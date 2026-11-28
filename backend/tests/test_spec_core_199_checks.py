@@ -194,6 +194,17 @@ def _sidecar_from_no_owner(env):
     return Case(row, "New.mp4", env.source(), "ReplaceError", "sidecar_owner_change")
 
 
+def _sidecar_of_another_row(env):
+    row = env.seed(
+        "Title.m4a", body=b"audio bytes", file_type="audio", mime="audio/mp4"
+    )
+    env.seed("Title.mp4", body=b"video bytes", file_type="video", mime="video/mp4")
+    env.path("a/Title.ja.vtt").write_bytes(b"WEBVTT\n\njapanese\n")
+    return Case(
+        row, "Title.ja.mp4", env.source(), "ReplaceError", "sidecar_owner_change"
+    )
+
+
 REFUSALS = [
     pytest.param(_nonexistent_row, id="nonexistent-row"),
     pytest.param(_trashed_row, id="trashed"),
@@ -214,6 +225,7 @@ REFUSALS = [
     pytest.param(_outside_drive, id="outside-drive"),
     pytest.param(_sidecar_owner_change_audio, id="sidecar-owner-change-audio"),
     pytest.param(_sidecar_from_no_owner, id="sidecar-owner-change-no-owner"),
+    pytest.param(_sidecar_of_another_row, id="sidecar-of-another-row"),
 ]
 
 
@@ -406,6 +418,31 @@ def test_i25_a_sidecar_owner_change_refusal_changes_nothing(env, replace):
     assert info.value.code == "sidecar_owner_change"
     before.unchanged(env)
     assert_source_untouched(vtt, source_before)
+
+
+def test_i25_another_rows_sidecar_keeps_its_owner_across_a_refused_replace(env, replace):
+    from app.services.subtitle import owner_stem, serving_stems
+
+    video = env.seed(
+        "Title.mp4", body=b"video bytes", file_type="video", mime="video/mp4"
+    )
+    audio = env.seed(
+        "Title.m4a", body=b"audio bytes", file_type="audio", mime="audio/mp4"
+    )
+    vtt = env.path("a/Title.ja.vtt")
+    vtt.write_bytes(b"WEBVTT\n\njapanese\n")
+    before = RefusalTrace(env)
+    source_before = source_state(vtt)
+
+    with pytest.raises(replace.ReplaceError) as info:
+        env.call(audio.id, "Title.ja.mp4", env.source())
+
+    assert info.value.code == "sidecar_owner_change"
+    before.unchanged(env)
+    assert_source_untouched(vtt, source_before)
+    assert owner_stem(
+        "Title.ja.vtt", serving_stems(env.db, video.drive, video.folder_path)
+    ) == "Title"
 
 
 def test_i25_a_replace_that_changes_no_sidecar_owner_is_not_refused(env, replace):

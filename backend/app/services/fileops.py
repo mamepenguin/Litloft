@@ -1589,8 +1589,12 @@ def _replace_owner_changes(
             continue
         owner_before = owner_stem(name, before)
         carried_name = name
+        # Only a row that owns the sidecar before the replace carries it. A row
+        # that serves no subtitles is not in the serving stems, so a sidecar
+        # named after that stem is not this row's.
         if (
-            owner_before == old_stem
+            serves_old
+            and owner_before == old_stem
             and serves_new
             and new_stem != old_stem
             and name.startswith(old_stem)
@@ -1598,7 +1602,10 @@ def _replace_owner_changes(
             carried_name = new_stem + name[len(old_stem):]
         owner_after = owner_stem(carried_name, after)
         stays_with_this_row = (
-            owner_before == old_stem and serves_new and owner_after == new_stem
+            serves_old
+            and owner_before == old_stem
+            and serves_new
+            and owner_after == new_stem
         )
         if owner_before != owner_after and not stays_with_this_row:
             changed.append(_relative_name(file.folder_path, name))
@@ -1765,6 +1772,7 @@ def _replace_file_content(
     backup = old_full.parent / f".{old_filename}{_REPLACE_BACKUP_INFIX}{file_id}"
     _stage_new_content(source_path, temporary, old_full)
 
+    described = False
     try:
         new_type, new_mime = refine_classification_with_probe(
             temporary, new_type, new_mime
@@ -1793,11 +1801,8 @@ def _replace_file_content(
             if probeable
             else []
         )
-    except BaseException as exc:
-        try:
-            temporary.unlink(missing_ok=True)
-        except OSError:
-            pass
+        described = True
+    except Exception as exc:
         if isinstance(exc, ReplaceError):
             raise
         if isinstance(exc, OSError):
@@ -1805,8 +1810,16 @@ def _replace_file_content(
                 "copy_failed", f"The staged copy could not be read: {exc}"
             ) from exc
         raise ReplaceError(
-            "copy_failed", f"The staged copy could not be described: {exc}"
+            "unexpected", f"The staged copy could not be described: {exc}"
         ) from exc
+    finally:
+        # An interrupt or a shutdown during the probes propagates, but only
+        # after the staged copy is gone.
+        if not described:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     scan_write_lock.acquire()
     aside = False

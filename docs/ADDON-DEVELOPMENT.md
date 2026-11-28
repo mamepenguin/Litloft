@@ -1934,7 +1934,8 @@ row = replace_file_content(
 - **Errors** are `ReplaceError` (`code`, `detail`), `ReplaceTargetChanged` and
   `ReplaceNameTaken` (`code`, `detail`, `names`), never `HTTPException`. Retry
   later only `copy_failed`, `write_failed`, `commit_failed` and
-  `drive_unavailable`; `reversal_failed` and `backup_exists` need a person.
+  `drive_unavailable`; `reversal_failed`, `backup_exists` and `unexpected` need
+  a person.
   `ReplaceTargetChanged` means re-read the row before deciding anything.
 - **Events**: `files.moved` for a renaming replace, then `files.updated`, each
   with `{"file_ids": [file_id]}` and the drive, emitted after the commit.

@@ -358,6 +358,14 @@ def _inject_step3(monkeypatch, kind):
 
         monkeypatch.setattr(fileops, "refine_classification_with_probe", boom)
         return RuntimeError
+    if kind in ("interrupt", "exit"):
+        error = KeyboardInterrupt() if kind == "interrupt" else SystemExit(3)
+
+        def boom(*_args, **_kwargs):
+            raise error
+
+        monkeypatch.setattr(fileops, "refine_classification_with_probe", boom)
+        return type(error)
     raise AssertionError(f"unknown step 3 injection {kind}")
 
 
@@ -386,7 +394,8 @@ def test_i10_i33_a_step_3_failure_removes_the_temporary_and_is_a_replace_error(
     assert type(info.value) is replace.ReplaceError
     if raised is OSError:
         assert info.value.code == "copy_failed"
-    else:
+    elif raised is RuntimeError:
+        assert info.value.code == "unexpected"
         assert isinstance(info.value.__cause__, raised)
     assert hidden_replace_leftovers(env.drive_dir) == []
     assert tree(env.drive_dir) == before["drive"]
@@ -396,6 +405,28 @@ def test_i10_i33_a_step_3_failure_removes_the_temporary_and_is_a_replace_error(
     assert chapters_snapshot(env.db, row.id) == before["chapters"]
     assert exif_snapshot(env.db, row.id) == before["exif"]
     assert_source_untouched(source, source_before)
+
+
+@pytest.mark.parametrize("kind", ["interrupt", "exit"])
+def test_i33_an_interrupt_during_step_3_removes_the_temporary_and_propagates(
+    env, monkeypatch, kind,
+):
+    row, old_rel = _seed("rename", env)
+    old_path = env.path(old_rel)
+    before = {
+        "row": row_snapshot(env.db, row.id),
+        "drive": tree(env.drive_dir),
+    }
+    raised = _inject_step3(monkeypatch, kind)
+
+    with pytest.raises(raised):
+        env.call(row.id, NEW_NAME, env.source())
+
+    assert hidden_replace_leftovers(env.drive_dir) == []
+    assert tree(env.drive_dir) == before["drive"]
+    assert old_path.read_bytes() == OLD_BYTES
+    assert not env.path("a/Title.mp4").exists()
+    assert row_snapshot(env.db, row.id) == before["row"]
 
 
 def _stage_then(env, monkeypatch, mutation):
