@@ -1571,11 +1571,14 @@ def _replace_owner_changes(
     index = FolderSidecars.load(db, file.drive, file.folder_path)
     old_stem = stem_of(file.filename)
     new_stem = stem_of(new_filename)
+    serves_old = _serves_subtitles(file)
     serves_new = _serves_subtitles_types(new_file_type, new_mime_type)
 
     before = list(index.stem_counts.elements())
     after = list(before)
-    if old_stem in after:
+    # A row that serves no subtitles is not in the folder's serving stems, so
+    # it must not take one out; another row may share the stem and keep it.
+    if serves_old and old_stem in after:
         after.remove(old_stem)
     if serves_new:
         after.append(new_stem)
@@ -1762,33 +1765,48 @@ def _replace_file_content(
     backup = old_full.parent / f".{old_filename}{_REPLACE_BACKUP_INFIX}{file_id}"
     _stage_new_content(source_path, temporary, old_full)
 
-    new_type, new_mime = refine_classification_with_probe(
-        temporary, new_type, new_mime
-    )
-    file_size = temporary.stat().st_size
-    file_hash = compute_file_hash(temporary)
+    try:
+        new_type, new_mime = refine_classification_with_probe(
+            temporary, new_type, new_mime
+        )
+        file_size = temporary.stat().st_size
+        file_hash = compute_file_hash(temporary)
 
-    duration = None
-    probeable = is_probeable_media(new_type, new_mime)
-    if probeable:
-        probed = get_video_duration(str(temporary))
-        if probed is not None and math.isfinite(probed) and probed > 0:
-            duration = probed
+        duration = None
+        probeable = is_probeable_media(new_type, new_mime)
+        if probeable:
+            probed = get_video_duration(str(temporary))
+            if probed is not None and math.isfinite(probed) and probed > 0:
+                duration = probed
 
-    image_width = None
-    image_height = None
-    exif = None
-    if new_type == "image":
-        dimensions = read_image_dimensions(temporary)
-        if dimensions is not None:
-            image_width, image_height = dimensions
-        exif = extract_exif(temporary)
+        image_width = None
+        image_height = None
+        exif = None
+        if new_type == "image":
+            dimensions = read_image_dimensions(temporary)
+            if dimensions is not None:
+                image_width, image_height = dimensions
+            exif = extract_exif(temporary)
 
-    chapters = (
-        normalise_chapters(get_media_chapters(str(temporary)))
-        if probeable
-        else []
-    )
+        chapters = (
+            normalise_chapters(get_media_chapters(str(temporary)))
+            if probeable
+            else []
+        )
+    except BaseException as exc:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+        if isinstance(exc, ReplaceError):
+            raise
+        if isinstance(exc, OSError):
+            raise ReplaceError(
+                "copy_failed", f"The staged copy could not be read: {exc}"
+            ) from exc
+        raise ReplaceError(
+            "copy_failed", f"The staged copy could not be described: {exc}"
+        ) from exc
 
     scan_write_lock.acquire()
     aside = False

@@ -406,3 +406,25 @@ def test_i25_a_sidecar_owner_change_refusal_changes_nothing(env, replace):
     assert info.value.code == "sidecar_owner_change"
     before.unchanged(env)
     assert_source_untouched(vtt, source_before)
+
+
+def test_i25_a_replace_that_changes_no_sidecar_owner_is_not_refused(env, replace):
+    from app.services.subtitle import owner_stem, serving_stems
+
+    video = env.seed("Title.mp4", body=b"video bytes", file_type="video",
+                     mime="video/mp4")
+    audio = env.seed("Title.m4a", body=b"audio bytes", file_type="audio",
+                     mime="audio/mp4")
+    vtt = env.path("a/Title.vtt")
+    vtt.write_bytes(b"WEBVTT\n\nhello\n")
+    source = env.source(name="other.m4a")
+
+    row = env.call(audio.id, "Other.m4a", source)
+
+    # The audio row never owned the sidecar, so the video row keeps it.
+    assert row.filename == "Other.m4a"
+    assert vtt.read_bytes() == b"WEBVTT\n\nhello\n"
+    assert env.db.get(File, video.id).filename == "Title.mp4"
+    assert owner_stem(
+        "Title.vtt", serving_stems(env.db, video.drive, video.folder_path)
+    ) == "Title"

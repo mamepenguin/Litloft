@@ -19,6 +19,7 @@ from tests.test_spec_core_199_support import (
     LOFT_MIME,
     TEST_DRIVE,
     _aw_original,
+    assert_source_untouched,
     backup_name,
     chapters_snapshot,
     env,
@@ -323,6 +324,78 @@ def test_i3_no_database_write_happens_before_the_copy_finishes(env, monkeypatch)
     assert all(done for _statement, done in writes), [
         statement for statement, done in writes if not done
     ]
+
+
+def _inject_step3(monkeypatch, kind):
+    """Make one call of step 3 (describe the staged copy) raise."""
+    import app.services.fileops as fileops
+
+    if kind == "stat":
+        real_stat = Path.stat
+
+        def fake_stat(self, *args, **kwargs):
+            if "litloft-replace-tmp" in self.name:
+                raise OSError(errno.EIO, "stat of the staged copy failed")
+            return real_stat(self, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "stat", fake_stat)
+        return OSError
+    if kind == "hash":
+        def boom(_path):
+            raise OSError(errno.EIO, "hashing the staged copy failed")
+
+        monkeypatch.setattr(fileops, "compute_file_hash", boom)
+        return OSError
+    if kind == "probe":
+        def boom(_path):
+            raise OSError(errno.EIO, "probing the staged copy failed")
+
+        monkeypatch.setattr(fileops, "get_video_duration", boom)
+        return OSError
+    if kind == "unexpected":
+        def boom(*_args, **_kwargs):
+            raise RuntimeError("describing the staged copy failed")
+
+        monkeypatch.setattr(fileops, "refine_classification_with_probe", boom)
+        return RuntimeError
+    raise AssertionError(f"unknown step 3 injection {kind}")
+
+
+@pytest.mark.parametrize(
+    "kind", ["stat", "hash", "probe", "unexpected"],
+)
+def test_i10_i33_a_step_3_failure_removes_the_temporary_and_is_a_replace_error(
+    env, replace, monkeypatch, kind,
+):
+    row, old_rel = _seed("rename", env)
+    old_path = env.path(old_rel)
+    source = env.source()
+    source_before = source_state(source)
+    before = {
+        "row": row_snapshot(env.db, row.id),
+        "chapters": chapters_snapshot(env.db, row.id),
+        "exif": exif_snapshot(env.db, row.id),
+        "drive": tree(env.drive_dir),
+    }
+    raised = _inject_step3(monkeypatch, kind)
+
+    with pytest.raises(replace.ReplaceError) as info:
+        env.call(row.id, NEW_NAME, source)
+
+    # I10: the old file and the row are as before, with no temporary or final file.
+    assert type(info.value) is replace.ReplaceError
+    if raised is OSError:
+        assert info.value.code == "copy_failed"
+    else:
+        assert isinstance(info.value.__cause__, raised)
+    assert hidden_replace_leftovers(env.drive_dir) == []
+    assert tree(env.drive_dir) == before["drive"]
+    assert old_path.read_bytes() == OLD_BYTES
+    assert not env.path("a/Title.mp4").exists()
+    assert row_snapshot(env.db, row.id) == before["row"]
+    assert chapters_snapshot(env.db, row.id) == before["chapters"]
+    assert exif_snapshot(env.db, row.id) == before["exif"]
+    assert_source_untouched(source, source_before)
 
 
 def _stage_then(env, monkeypatch, mutation):
