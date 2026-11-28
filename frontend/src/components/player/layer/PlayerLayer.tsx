@@ -173,6 +173,7 @@ function PlayerLayerFrame({
   const frameRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [pip, setPip] = useState(pictureInPictureOpen);
+  const [boxHovered, setBoxHovered] = useState(false);
 
   useEffect(() => subscribeSessionRemovals(store.noteRemoval), [store]);
 
@@ -452,9 +453,11 @@ function PlayerLayerFrame({
       data-mini-player-box={detached ? "true" : undefined}
       className={
         detached
-          ? "group/mini overflow-hidden rounded-xl bg-black shadow-card ring-1 ring-bg-border"
+          ? "overflow-hidden rounded-xl bg-black shadow-card ring-1 ring-bg-border"
           : undefined
       }
+      onPointerEnter={() => setBoxHovered(true)}
+      onPointerLeave={() => setBoxHovered(false)}
     >
       <QueuePageProvider value={attached ? served?.queuePage ?? null : null}>
         <FindMarksProvider value={attached ? served?.findMarks ?? NO_MARKS : NO_MARKS}>
@@ -473,7 +476,13 @@ function PlayerLayerFrame({
         <>
           {/* Both buttons top-left so they don't collide with the player's
               own overlays, which live at top-right. */}
-          <div className="absolute left-2 top-2 z-20 flex gap-1.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/mini:opacity-100 pointer-coarse:opacity-100">
+          <div
+            className={[
+              "absolute left-2 top-2 z-20 flex gap-1.5 transition-opacity duration-150",
+              boxHovered ? "opacity-100" : "opacity-0",
+              "focus-within:opacity-100 pointer-coarse:opacity-100",
+            ].join(" ")}
+          >
             <button
               type="button"
               aria-label={t("miniPlayerClose")}
