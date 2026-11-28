@@ -2,9 +2,42 @@
 
 decision:
 ran_in_app: yes
-at: 14a0682596505353245c00b770e5372fb0932e37
+at: a662371bb749e6376646247598ce606a59471103
 by: agent
 evidence: |
+  Re-run scoped to the fix in a662371bb (phone box z 20 -> 15): step 8 and I9 (sidebar, menu scrims, bottom menus over the box), plus a short regression.
+  Stack: `scripts/dev/r5_stack.py clone --port 3101` + `up` (http://video-share-mini-phone.localhost:3101), cloned data, drives read-only; temporary symlinks to the main checkout's config created for the run; down, destroyed and symlinks removed afterwards.
+  Environments: (C) Google Chrome headless via Playwright, 390x844, isMobile + hasTouch, touches via CDP Input.dispatchTouchEvent; (S) iOS 26.5 Simulator "iPhone 17e" Safari (innerHeight 699), real touches through idb, page state read through ios_webkit_debug_proxy. Locale English.
+  File: native video 動画/アニメ/7988-お彼岸の味.mp4 (I3e9u7RiDzz2), played on its page, then the header link "Back to アニメ"; the <video> was marked before leaving and the same marked element was found at every later step.
+  Screenshots (gitignored) in docs/process/reviews/feature-mini-player-phone/r5/, prefix r2-: c* = Chrome, s* = Simulator.
+
+  Box on the listing (C, S): 192x108, right 16, bottom 16, position fixed, inline z-index 15, playing (r2-c00, r2-s01).
+  More actions (C): the bottom menu and its scrim paint over the box. The scrim is `fixed inset-0 z-30 bg-black/30` (pointer-events none) inside the toolbar's `sticky top-0 z-20`; the panel (`fixed inset-x-2 ... z-40`) covers the whole box, so the box is not visible at all (not seen dimmed; it is hidden under the panel) (r2-c01). elementFromPoint at the box's centre and at two corners is a menu item, not the box; elementsFromPoint lists menu item, panel, then the box's restore button. A tap on the scrim away from the panel (195,120) closed the menu, URL unchanged.
+  Filter (C): same structure, the panel covers the whole box (r2-c03); a tap on the scrim closed it, URL unchanged.
+  A tap at the box's centre while More actions / Filter is open lands on the panel's menu item drawn there, not on a scrim: More actions -> the "Selection mode" row (menu closed, URL unchanged, no selection mode seen afterwards, r2-c05); Filter -> "Verified only", which was applied (the Filter button then read "Verified...", r2-c03-filter-menu-after-tap). In both cases the box kept playing, same element, and no navigation happened.
+  Add (C): a dropdown under the button (168-403 px tall, x 16-196), not a bottom menu and no scrim; it does not reach the box. elementFromPoint at the box's centre is the box's restore button while Add is open. A tap at the box's position closed Add and did not navigate (URL unchanged, box kept playing) (r2-c02).
+  Overlay sidebar (C): "Menu" opened it; elementFromPoint at the box's centre is the backdrop `DIV.fixed inset-0 z-30 bg-black/40`; the box is seen dimmed under it (r2-c04). A tap at the box's position closed the sidebar, URL unchanged, same element playing.
+  Simulator (S): More actions opened; the panel covers the box (the box is not visible, r2-s02); elementFromPoint at the box's centre was the "Size smallest" row (the panel lays out differently at innerHeight 699). A real tap on the scrim at (195,167 pt) closed the menu, no navigation, still playing (r2-s03). Filter: panel over the box ("Verification" heading at its centre, r2-s04); a tap on the scrim closed it, no navigation. Sidebar: backdrop at the box's centre, box dimmed (r2-s05); a real tap at the box's centre closed the sidebar, no navigation, still playing, the box back on top at its centre (r2-s06).
+  Regression (C):
+  - Not covered by page content: 15 sample points over the box all hit the box, on the listing at scrollTop 0 / 600 / 1400 / 2264 (scrolled the listing's SECTION scroller), in selection mode and on the image page (r2-c10).
+  - Selection bar: More actions -> Selection mode, two cards tapped; box bottom 707, bar top 723 -> 16 px, right 16 (r2-c11). After leaving selection mode the box returned to bottom 16.
+  - Inspector peek strip: client-side navigation to 動画/写真/IMG_0591.jpeg (OpoJDF-IhmmI) with the box shown: box bottom 772, the strip's top border at 788 in r2-c12 (the "Open the sheet" button's own top is 794.5) -> 16 px; right 16; same element playing.
+  - Play / pause in the box: Pause -> paused, time frozen over 1.2 s, button became "Play" (r2-c13); Play -> playing.
+  - Tap-restore: tap on the box -> /drive/動画/アニメ?file=I3e9u7RiDzz2, same element, playing, Litloft's controls (Pause, Mute, Settings, Full screen) back (r2-c14).
+  - Close: left again (box z 15, bottom 16, same element), the box's buttons were "Return player to original position", "Close mini player (stops playback)", "Pause"; Close removed the box and the <video> (videos 0) (r2-c15).
+  Console (C): only "Failed to load resource: 404" lines, as before; no React errors.
+  Not run in this re-run: anything outside the fix's scope (swipe, rotation, YouTube, keys, tablet width; recorded in the earlier run below); the inspector sheet at half / full; S regression beyond the menus and sidebar.
+pending: |
+  iOS app shell (unchanged by this spec; I8 and the shell part of I10 not run).
+  Real iPhone / Android device: Safari and Chrome with real touch and rotation lock, full-screen playback, Picture in Picture, background audio, Now Playing controls.
+  Audio and picture as heard and seen; playback over the real home LAN.
+
+## Earlier run (history)
+
+previous_ran_in_app: yes
+previous_at: 14a0682596505353245c00b770e5372fb0932e37
+previous_by: agent
+previous_evidence: |
   Stack: `scripts/dev/r5_stack.py clone` + `up` on port 3101 (http://video-share-mini-phone.localhost:3101), cloned data, drives read-only; brought down and destroyed afterwards.
   Environments: (S) iOS 26.5 Simulator "iPhone 17e" (390x844 pt, Safari, innerHeight 699), real touches through idb, page state read through ios_webkit_debug_proxy; (C) Google Chrome headless via Playwright, 390x844, isMobile + hasTouch (matchMedia pointer:coarse and hover:none true), touches sent with CDP Input.dispatchTouchEvent.
   Viewer profile set through /settings in each browser (S: R5sim, C: r5phone). UI locale was English.
@@ -35,7 +68,7 @@ evidence: |
   Seen once and not reproduced (S): in the first session (back link, restore, pause / play in the box, two negative swipes, then the minimizing swipe) Safari's Back after the swipe stayed on /drive/動画/アニメ and showed a forward arrow; a second Back reached the file page. Two later runs in S (fresh list -> video -> swipe -> Back, and back link -> restore -> swipe -> Back) and one in C returned to the file page on the first Back.
   Console (C): one run logged "Minified React error #418" (hydration mismatch) right after a full page load (page.goto) of /drive/動画/アニメ that followed earlier navigation in the same tab; other full loads in other runs logged none.
   Not exercised: the upload drawer's clearance (drives were read-only, no upload), a route committing more than 1 s after the swipe, a failing destination page, a PDF page's peek strip, a swipe on a non-boxable file page and in browser-controls mode; in S: the A -> B queue swipe, the selection bar, the sidebar and the bottom menus (all run in C only). The Sheet artboard's exact state (paused box over the peek strip) was not taken as one screenshot; its parts are c03 / s03 (paused box) and c13 / s18 (box over the peek strip).
-pending: |
+previous_pending: |
   iOS app shell (unchanged by this spec; I8 and the shell part of I10 not run).
   Real iPhone / Android device: Safari and Chrome with real touch and rotation lock, full-screen playback, Picture in Picture, background audio, Now Playing controls.
   Audio and picture as heard and seen; playback over the real home LAN.
