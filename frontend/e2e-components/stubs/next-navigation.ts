@@ -6,7 +6,8 @@
  * before it renders; every other one gets the empty query it had before.
  * `__fixtureNavigate` moves the stub router to another URL and re-renders
  * every reader, so a case can walk from one screen to the next without a
- * reload.
+ * reload. With `__fixtureFollowPushes` set, a push or replace is also
+ * followed through `__fixtureNavigate`.
  */
 
 import { useSyncExternalStore } from "react";
@@ -17,6 +18,7 @@ declare global {
     __fixturePathname?: string;
     __fixtureNavigate?: (pathname: string, query?: string) => void;
     __fixturePushes?: string[];
+    __fixtureFollowPushes?: boolean;
   }
 }
 
@@ -60,11 +62,14 @@ export function useParams(): Record<string, string> {
   return {};
 }
 
-/** Pushes and replaces are recorded, never followed. */
+/** Pushes and replaces are recorded, and followed only with `__fixtureFollowPushes`. */
 export function useRouter() {
   const record = (href: string) => {
     if (typeof window === "undefined") return;
     (window.__fixturePushes ??= []).push(href);
+    if (!window.__fixtureFollowPushes || !window.__fixtureNavigate) return;
+    const url = new URL(href, "http://fixture.invalid");
+    window.__fixtureNavigate(url.pathname, url.search.replace(/^\?/, ""));
   };
   return { push: record, replace: record, back: () => {}, refresh: () => {}, prefetch: () => {} };
 }

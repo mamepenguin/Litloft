@@ -171,6 +171,9 @@ const AT_THE_DESKTOP_WIDTH = [
   "player-layer-desktop.spec.ts",
   "player-layer-states-desktop.spec.ts",
   "player-layer-wheel-desktop.spec.ts",
+  "mini-player-box-desktop.spec.ts",
+  "mini-player-box-requests-desktop.spec.ts",
+  "mini-player-box-keys-desktop.spec.ts",
 ] as const;
 
 test.describe("the component fixture lays out at the width it was given", () => {

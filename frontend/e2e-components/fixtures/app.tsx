@@ -126,6 +126,7 @@ import { FILE_MENU_DIVIDER_ARRANGEMENTS } from "./fileMenuDivider";
 import { CONTEXT_MENU_EDGE_ARRANGEMENTS } from "./contextMenuEdge";
 import { BATCH_PROGRESS_ARRANGEMENTS } from "./batchProgress";
 import { FOCUS_MODE_ARRANGEMENTS } from "./focusMode";
+import { MINI_PLAYER_BOX_ARRANGEMENTS } from "./miniPlayerBox";
 import { TRANSCRIPT_TOUCH_ARRANGEMENTS } from "./transcriptTouch";
 import { APP_CARD_MENU_ARRANGEMENTS } from "./appCardMenu";
 import { FILE_GRID_APP_CARD_MENU_ARRANGEMENTS } from "./fileGridAppCardMenu";
@@ -2943,6 +2944,7 @@ const ARRANGEMENTS: Record<string, () => ReactElement> = {
   ...CONTEXT_MENU_EDGE_ARRANGEMENTS,
   ...BATCH_PROGRESS_ARRANGEMENTS,
   ...FOCUS_MODE_ARRANGEMENTS,
+  ...MINI_PLAYER_BOX_ARRANGEMENTS,
   ...TRANSCRIPT_TOUCH_ARRANGEMENTS,
   ...APP_CARD_MENU_ARRANGEMENTS,
   ...FILE_GRID_APP_CARD_MENU_ARRANGEMENTS,
