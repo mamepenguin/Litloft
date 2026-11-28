@@ -110,6 +110,7 @@ const AT_THE_PHONE_WIDTH = [
   "toast-motion.spec.ts",
   "queue-page-phone.spec.ts",
   "mini-player-box-phone.spec.ts",
+  "mini-player-menu-layer-phone.spec.ts",
   "mini-player-swipe-phone.spec.ts",
 ] as const;
 

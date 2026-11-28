@@ -299,9 +299,10 @@ function PlayerLayerFrame({
       frame.style.width = mobile ? "192px" : "min(320px, calc(100vw - 2rem))";
       frame.style.height = mobile ? "108px" : "180px";
       frame.style.clipPath = "none";
-      // Below the overlay sidebar's backdrop and the phone's menus, which the
-      // box must never paint over; above the attached player's own layer.
-      frame.style.zIndex = mobile ? "20" : "40";
+      // Below every surface the box must yield to. The phone toolbar is
+      // `sticky z-20`, so a menu inside it (`fixed z-30` / `z-40`) is capped
+      // at 20; only a box below that is painted under the menu.
+      frame.style.zIndex = mobile ? "15" : "40";
       // `clip`, not `hidden`: a focused descendant must not be able to
       // scroll the frame programmatically inside the 16:9 box.
       frame.style.overflow = "clip";
