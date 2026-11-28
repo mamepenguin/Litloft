@@ -173,7 +173,6 @@ function PlayerLayerFrame({
   const frameRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [pip, setPip] = useState(pictureInPictureOpen);
-  const [boxHovered, setBoxHovered] = useState(false);
 
   useEffect(() => subscribeSessionRemovals(store.noteRemoval), [store]);
 
@@ -258,6 +257,10 @@ function PlayerLayerFrame({
       frame.style.height = "180px";
       frame.style.clipPath = "none";
       frame.style.zIndex = "40";
+      // `clip`, not `hidden`: a focused descendant must not be able to
+      // scroll the frame programmatically inside the 16:9 box.
+      frame.style.overflow = "clip";
+      if (contentRef.current) contentRef.current.style.overflow = "clip";
       frame.inert = Boolean(pip);
       return;
     }
@@ -272,7 +275,39 @@ function PlayerLayerFrame({
     frame.style.visibility = "";
     frame.style.pointerEvents = "";
     frame.inert = false;
+    frame.style.overflow = "";
+    if (contentRef.current) contentRef.current.style.overflow = "";
   }, [state, chrome, pip]);
+
+  // The box shows the 16:9 frame and nothing the player drew below it: those
+  // controls are out of the frame's picture, so a keyboard must not reach them.
+  useLayoutEffect(() => {
+    if (state !== "detached") return;
+    const content = contentRef.current;
+    if (!content) return;
+    const marked = new Set<HTMLElement>();
+    const inertBelowFrame = () => {
+      const frame = content.querySelector('[data-testid="player-frame"]');
+      if (!frame) return;
+      for (let el: Element | null = frame; el && el !== content; el = el.parentElement) {
+        for (let sibling = el.nextElementSibling; sibling; sibling = sibling.nextElementSibling) {
+          if (sibling instanceof HTMLElement && !marked.has(sibling)) {
+            sibling.inert = true;
+            marked.add(sibling);
+          }
+        }
+      }
+    };
+    inertBelowFrame();
+    const observer =
+      typeof MutationObserver === "undefined" ? null : new MutationObserver(inertBelowFrame);
+    observer?.observe(content, { childList: true, subtree: true });
+    return () => {
+      observer?.disconnect();
+      for (const el of marked) el.inert = false;
+      marked.clear();
+    };
+  }, [state]);
 
   const lastSessionKey = session?.key ?? 0;
   const lastSessionState = session?.state ?? "none";
@@ -453,11 +488,9 @@ function PlayerLayerFrame({
       data-mini-player-box={detached ? "true" : undefined}
       className={
         detached
-          ? "overflow-hidden rounded-xl bg-black shadow-card ring-1 ring-bg-border"
+          ? "group/mini overflow-hidden rounded-xl bg-black shadow-card ring-1 ring-bg-border"
           : undefined
       }
-      onPointerEnter={() => setBoxHovered(true)}
-      onPointerLeave={() => setBoxHovered(false)}
     >
       <QueuePageProvider value={attached ? served?.queuePage ?? null : null}>
         <FindMarksProvider value={attached ? served?.findMarks ?? NO_MARKS : NO_MARKS}>
@@ -476,13 +509,7 @@ function PlayerLayerFrame({
         <>
           {/* Both buttons top-left so they don't collide with the player's
               own overlays, which live at top-right. */}
-          <div
-            className={[
-              "absolute left-2 top-2 z-20 flex gap-1.5 transition-opacity duration-150",
-              boxHovered ? "opacity-100" : "opacity-0",
-              "focus-within:opacity-100 pointer-coarse:opacity-100",
-            ].join(" ")}
-          >
+          <div className="absolute left-2 top-2 z-20 flex gap-1.5 opacity-0 transition-opacity duration-150 group-hover/mini:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
             <button
               type="button"
               aria-label={t("miniPlayerClose")}
