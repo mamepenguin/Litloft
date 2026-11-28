@@ -2,9 +2,36 @@
 
 decision:
 ran_in_app: yes
-at: a662371bb749e6376646247598ce606a59471103
+at: f635d57e7afe7a30f33dcd7f6d262f0148610f7a
 by: agent
 evidence: |
+  Re-run scoped to a333cbe0f (no Litloft controls in the phone box) and f635d57e7 (leaving full screen when the box becomes the phone box): step 4 / I9 and I7, plus a short regression.
+  Stack: `scripts/dev/r5_stack.py clone --port 3101` + `up` (http://video-share-mini-phone.localhost:3101), cloned data, drives read-only; temporary symlinks to the main checkout's config created for the run; down, destroyed and symlinks removed afterwards.
+  Environments: (C) Google Chrome headless via Playwright, isMobile + hasTouch (pointer: coarse true), touches via CDP Input.dispatchTouchEvent, viewport changed with setViewportSize; (S) iOS 26.5 Simulator "iPhone 17e" Safari (390x699 portrait, 844x280 landscape), real touches and rotation through idb, page state read through ios_webkit_debug_proxy. Locale English.
+  Files: YouTube .loft 動画/YouTube (l5LekH6cdRk3, Litloft mode: iframe src has controls=0), native video 動画/アニメ/7988-お彼岸の味.mp4 (I3e9u7RiDzz2). The iframe / <video> was marked on the file page and the same marked element was found at every later step.
+  Screenshots (gitignored) in docs/process/reviews/feature-mini-player-phone/r5/, prefix r3-: c* = Chrome, s* = Simulator.
+
+  I9, .loft in Litloft mode (C 390x844): Play on the page (page buttons Pause, Mute, Settings, Full screen) -> "Back to YouTube" -> box 192x108, right 16, bottom 16, same iframe. Buttons in the box: only "Return player to original position", "Close mini player (stops playback)", "Pause". Visible elements in the box: the iframe, the restore layer, the two buttons with their icons, the progress track and fill (aria-hidden) and the sr-only status; no slider, no gesture overlay, no time row, no fixed element. elementFromPoint over a 5x4 grid of the box (including 98% height) hits only the restore layer and the two buttons. Progress line advanced 1.06 -> 1.33 px over 1.5 s. Pause in the box -> label "Play", progress frozen at 1.34 px over 1.5 s (r3-cloft-02/03, crop r3-cloft-03b: picture, the two round buttons, the thin line; the captions seen are drawn inside YouTube's iframe). Tap at 70%/60% of the box -> /drive/動画/YouTube?file=l5LekH6cdRk3, same iframe, same src, Litloft's controls back (Play, Mute, Settings, Full screen) (r3-cloft-04).
+  I9, .loft (S): Play by tap, back link -> box 192x108 right/bottom 16, same iframe; buttons in the box are the same three; visible elements as in C; no slider, no fixed element; progress 1.95 -> 2.28 px (r3-s01). Pause in the box -> "Play", progress frozen at 3.20 px (r3-s02, crop r3-s02b: picture and the two buttons only). Tap on the box -> file page, same iframe, Litloft's controls back (r3-s03).
+  I9, native video (C 390x844): same steps. Box 192x108 right/bottom 16, same <video>, video.controls false, same three buttons, no slider / gesture overlay / fixed element, grid hits only the restore layer and the buttons. Pause in the box -> video.paused true, currentTime frozen at 8.16 s over 1.5 s, progress frozen. Tap-restore -> /drive/動画/アニメ?file=I3e9u7RiDzz2, same element, Litloft's controls back (r3-cvid-01..04). (S): box with the same three buttons only, same element (r3-s04).
+  I7 / full screen in the box, C: Play at 390x844, viewport to 844x390, breadcrumb "アニメ" -> box 320x180 right/bottom 16, same element, Litloft's controls in the box (Pause, Mute, Settings, Full screen). Tap Full screen in the box -> pseudo full screen (html data-player-fullscreen, frame data-pseudo-fullscreen, a fixed 844x390 frame, body overflow hidden; Chrome refused the element fullscreen request so the coarse-pointer fallback ran; document.fullscreenElement stayed null) (r3-cfs-api-02). Viewport to 390x844 -> box 192x108 right/bottom 16, same <video> 192x108 at (182,720), still playing, no data-player-fullscreen / data-pseudo-fullscreen, no fixed element inside the box, body overflow visible, box buttons are the phone box's three (r3-cfs-api-03). Pause in the phone box -> paused, label "Play". Viewport back to 844x390 -> 320x180 box, same element, no full screen (r3-cfs-api-04). The .loft did the same: pseudo full screen (iframe 693x390), then at 390x844 the 192x108 box with the same iframe, no full screen attributes, no fixed element (r3-cfs-loft-*).
+  I7 / full screen in the box, S (real rotation): native video playing in the phone box, rotate LANDSCAPE_LEFT -> 844x280, box 320x180 right 16 bottom 36, same element (r3-s05). A tap on the picture showed the box's controls (a first tap straight on the hidden Full screen button did nothing: its wrapper had opacity 0 / pointer-events none), then Full screen -> pseudo full screen (video 844x280 at 0,0, one fixed element in the box, html data-player-fullscreen) (r3-s06). Rotate PORTRAIT -> box 192x108 right/bottom 16, same element at (182,575), still playing, no data-player-fullscreen / data-pseudo-fullscreen, no fixed element in the box, body overflow visible, webkitDisplayingFullscreen false (r3-s07).
+  After that sequence Safari's Forward arrow was enabled (history.length 3). Forward stayed on /drive/動画/アニメ with history.state carrying litloftFullscreen, no full screen and the box unchanged (r3-s08); the next Back also stayed on /drive/動画/アニメ (marker gone), with no visible change either time.
+  Regression: play / pause in the phone box (C and S: Pause -> paused, "Play"; Play -> playing, "Pause"); tap-restore (C and S, both files, same element); Close (C both files, S native): box and media removed (media count 0) (r3-cloft-05, r3-cvid-05, r3-s09, r3-s10).
+  Seen outside the fixes' scope (C, file page at 844x390, player 240x135): the centre Play button (390,107.5, 64x64) is covered by the controls' bottom container and the time row ("-mb-2 flex items-center gap-1 px-2", 302,131 240x44); elementFromPoint at every point down the button's middle returns those DIVs, and a touch and a mouse click on it did not start playback. Playback was therefore started at 390x844 and the viewport turned to 844x390 afterwards.
+  Console (C): only "Failed to load resource: 404" lines; no React errors.
+  Not reached: the system Fullscreen API path in the 320x180 box (Chrome headless refused the request from a touch tap; a mouse click on the hidden button changed nothing), so only the pseudo path was exercised; anything outside the two fixes beyond the listed regression.
+pending: |
+  iOS app shell (unchanged by this spec; I8 and the shell part of I10 not run).
+  Real iPhone / Android device: Safari and Chrome with real touch and rotation lock, full-screen playback (including the system Fullscreen API on Android Chrome when the box turns into the phone box), Picture in Picture, background audio, Now Playing controls.
+  Audio and picture as heard and seen; playback over the real home LAN.
+
+## Earlier run (history): re-run at a662371bb
+
+r2_ran_in_app: yes
+r2_at: a662371bb749e6376646247598ce606a59471103
+r2_by: agent
+r2_evidence: |
   Re-run scoped to the fix in a662371bb (phone box z 20 -> 15): step 8 and I9 (sidebar, menu scrims, bottom menus over the box), plus a short regression.
   Stack: `scripts/dev/r5_stack.py clone --port 3101` + `up` (http://video-share-mini-phone.localhost:3101), cloned data, drives read-only; temporary symlinks to the main checkout's config created for the run; down, destroyed and symlinks removed afterwards.
   Environments: (C) Google Chrome headless via Playwright, 390x844, isMobile + hasTouch, touches via CDP Input.dispatchTouchEvent; (S) iOS 26.5 Simulator "iPhone 17e" Safari (innerHeight 699), real touches through idb, page state read through ios_webkit_debug_proxy. Locale English.
@@ -27,7 +54,7 @@ evidence: |
   - Close: left again (box z 15, bottom 16, same element), the box's buttons were "Return player to original position", "Close mini player (stops playback)", "Pause"; Close removed the box and the <video> (videos 0) (r2-c15).
   Console (C): only "Failed to load resource: 404" lines, as before; no React errors.
   Not run in this re-run: anything outside the fix's scope (swipe, rotation, YouTube, keys, tablet width; recorded in the earlier run below); the inspector sheet at half / full; S regression beyond the menus and sidebar.
-pending: |
+r2_pending: |
   iOS app shell (unchanged by this spec; I8 and the shell part of I10 not run).
   Real iPhone / Android device: Safari and Chrome with real touch and rotation lock, full-screen playback, Picture in Picture, background audio, Now Playing controls.
   Audio and picture as heard and seen; playback over the real home LAN.
