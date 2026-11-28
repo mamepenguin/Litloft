@@ -3,7 +3,7 @@
 SPEC-ID: SPEC-ADDON-193
 SPEC-ID: SPEC-ADDON-194
 
-Approval:
+Approval: sha256:6a32b912d491ff1d61ca6e4b060b3536dc9f9045c3634d80ce50a9a8e0362864 Yuichi Senga 2026-11-28
 
 ## Summary
 
