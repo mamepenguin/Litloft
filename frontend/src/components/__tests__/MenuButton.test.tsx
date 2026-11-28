@@ -23,6 +23,7 @@ vi.mock("../Header", () => ({ Header: () => <header /> }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/drive/main",
   useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
 }));
 vi.mock("../CurrentDriveProvider", () => ({ useCurrentDrive: () => "main" }));
 vi.mock("../TreeToggle", () => ({

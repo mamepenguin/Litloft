@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
 import { useShortcutsContext } from "@/components/ShortcutsProvider";
+import { PlayerShortcutsScope } from "@/lib/playerKeyGate";
 import type { ShortcutDef, ShortcutContextDef } from "@/lib/shortcuts";
 
 /**
@@ -22,6 +23,7 @@ export function useShortcuts(
   blocksLower: boolean = false,
 ): void {
   const { push, pop } = useShortcutsContext();
+  const inPlayer = useContext(PlayerShortcutsScope);
   const shortcutsRef = useRef<ShortcutDef[]>(shortcuts);
 
   useEffect(() => {
@@ -35,6 +37,7 @@ export function useShortcuts(
       label,
       priority,
       blocksLower,
+      player: inPlayer,
       // Proxy each handler through the ref so callers always invoke the
       // latest closure even after state updates.
       shortcuts: shortcuts.map((s) => ({
@@ -48,5 +51,5 @@ export function useShortcuts(
     push(ctx);
     return () => pop(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, label, push, pop, enabled, priority, blocksLower]);
+  }, [id, label, push, pop, enabled, priority, blocksLower, inPlayer]);
 }

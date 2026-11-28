@@ -4,6 +4,10 @@ import { ApiStatusError } from "@/lib/apiError";
 import { REQUEST_TIMEOUT_MS, type BatchAnswer } from "@/lib/batchChunks";
 import { seedFiles } from "@/lib/fileSeed";
 import {
+  noteFileRemoved,
+  noteFolderRemoved,
+} from "@/lib/playerSessionEvents";
+import {
   appendListingFilters,
   listingQueryUrl,
   listingUrl,
@@ -653,6 +657,7 @@ export async function moveFile(id: string, targetFolderPath: string, targetDrive
 export async function deleteFile(id: string): Promise<void> {
   const res = await fetch(`${API_BASE}/files/${id}`, { method: "DELETE", credentials: "include" });
   if (!res.ok) throw new Error(`API error: ${res.status}`);
+  noteFileRemoved(id);
 }
 
 // Backend auto-suffixes the filename on collision; on missing-state
@@ -699,6 +704,7 @@ export async function deleteFolder(drive: string, path: string): Promise<void> {
     { method: "DELETE", credentials: "include" }
   );
   if (!res.ok) throw new Error(`API error: ${res.status}`);
+  noteFolderRemoved(drive, path);
 }
 
 async function fetchUploadJSON<T>(url: string, options?: RequestInit): Promise<T> {
@@ -897,12 +903,29 @@ export async function batchDelete(
   ids: string[],
   options?: RequestOptions,
 ): Promise<BatchAnswer> {
-  return fetchJSON(`${API_BASE}/files/batch/delete`, {
+  const answer = await fetchJSON<BatchAnswer>(`${API_BASE}/files/batch/delete`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ids }),
     ...(options?.signal ? { signal: options.signal } : {}),
   });
+  notifyAnsweredRemovals(ids, answer, "deleted");
+  return answer;
+}
+
+function notifyAnsweredRemovals(
+  ids: readonly string[],
+  answer: BatchAnswer,
+  count: "deleted" | "purged",
+): void {
+  const removed = answer[count];
+  if (removed === undefined || removed + answer.errors.length !== ids.length) {
+    return;
+  }
+  const errored = new Set(answer.errors.map((entry) => entry.id));
+  for (const id of ids) {
+    if (!errored.has(id)) noteFileRemoved(id);
+  }
 }
 
 export interface BatchFileError {
@@ -1314,6 +1337,7 @@ export async function restoreFile(id: string): Promise<FileItem> {
 export async function purgeFile(id: string): Promise<void> {
   const res = await fetch(`${API_BASE}/files/${id}/purge`, { method: "DELETE", credentials: "include" });
   if (!res.ok) throw new Error(`API error: ${res.status}`);
+  noteFileRemoved(id);
 }
 
 export async function emptyTrash(
@@ -1371,12 +1395,14 @@ export async function batchPurge(
   ids: string[],
   options?: RequestOptions,
 ): Promise<BatchAnswer> {
-  return fetchJSON(`${API_BASE}/files/batch/purge`, {
+  const answer = await fetchJSON<BatchAnswer>(`${API_BASE}/files/batch/purge`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ids }),
     ...(options?.signal ? { signal: options.signal } : {}),
   });
+  notifyAnsweredRemovals(ids, answer, "purged");
+  return answer;
 }
 
 export async function getDuplicates(drive: string): Promise<DuplicatesResponse> {
