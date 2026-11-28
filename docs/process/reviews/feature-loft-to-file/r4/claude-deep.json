@@ -1,0 +1,225 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-deep",
+  "role": "read",
+  "risk": "CRITICAL",
+  "findings": [
+    {
+      "id": "CD4-1",
+      "origin": "reviewer",
+      "claim": "The r3 rewrite of `_replace_owner_changes` no longer refuses a stem-changing replace from a sole-owner serving row to a type that serves no subtitles. The call succeeds, carries the row's sidecars to the new stem, and leaves them with no owner.",
+      "impact": "Take `Old.loft` with its own `Old.vtt`, replaced to `New.m4a`. The same thing happens when the new name is `New.mp4` but the publish-window re-check refines it to audio-only. The replace succeeds and `Old.vtt` is moved to `New.vtt`, but the replaced row is audio and serves no subtitles. Nothing owns `New.vtt` afterwards and nothing reports it. Before r3, the same call was refused with `sidecar_owner_change`.",
+      "evidence": "backend/app/services/fileops.py:1600-1635. Here serves_old is True and sole_owner is True, and `after` is [] because `Old` is removed and `New` is not appended since serves_new is False. The loop at 1605-1620 discards `Old.vtt` from `names_after` and adds `New.vtt`, which goes into `moved_with_row`. In the judging loop, `New.vtt` has owner_before=None (before=['Old']) and owner_after=None (after=[]), so 1628 skips it. `Old.vtt` is no longer in `names_after`, so it is never judged. `changed` is empty. `_replace_sidecar_plan` (1653-1658) then calls `_sidecar_carry_plan`, which plans for the old (serving) row and always adds `new_stem` to `dest_stems` (fileops.py:534-537). As a result `target_owned` is True and the plan returns a `move` with no conflict (subtitle.py:347-387). Compare the r2 code removed by b86883104: for the same input it judged `Old.vtt` with owner_after=None, and because `stays_with_this_row` required serves_new, the name was listed and the call refused.",
+      "repro": "not_reproduced. Seed `Old.loft` and `a/Old.vtt`, then call replace_file_content(row.id, 'a/Old.loft', audio source, 'New.m4a'). Reading the code, the call returns the row as audio `New.m4a`, `a/New.vtt` holds the old track, and `owner_stem('New.vtt', serving_stems(...))` is None. The existing refusal case `_sidecar_owner_change_audio` keeps the stem (`Title.m4a`), so the moving loop never runs and that test still passes. No OWNERSHIP_CASES row combines a stem change with a non-serving new type.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "invariant_ref": "I25",
+        "reason": "I25 says that a call where the row owns a sidecar and the new type does not serve subtitles is refused with `sidecar_owner_change`, and that after a successful call every sidecar is owned by exactly the rows that owned it before. Here the call succeeds and the sidecar ends with no owner."
+      },
+      "severity": "MEDIUM",
+      "proposed_fix": "For a name in `moved_with_row`, require `owner_after == new_stem` and list it otherwise, rather than letting the `owner_before == owner_after` short-circuit accept it. Alternatively, run the moving loop only when `serves_new` is true and otherwise judge the original names. Add a stem-change-to-audio row to OWNERSHIP_CASES with `refused=True`."
+    },
+    {
+      "id": "CD4-2",
+      "origin": "reviewer",
+      "claim": "Whether `_replace_owner_changes` refuses a sole-owner replace depends on the directory listing order when one of the row's own sidecars is carried onto the name of another of its own sidecars.",
+      "impact": "Take `Title.loft` with `Title.vtt` and `Title.ja.vtt`, replaced to `Title.ja.mp4`. The carry plan handles this as a valid chain move. Depending on the order `iterdir` returns the two files, the call is either accepted or refused with `sidecar_owner_change`, so the same folder can give different answers on different filesystems or runs. A refusal changes nothing on disk or in the database.",
+      "evidence": "backend/app/services/fileops.py:1606-1620 iterates `index.files`, a dict in `iterdir` order (subtitle.py:138-157). If `Title.vtt` is seen first, the loop adds its target `Title.ja.vtt`, and processing `Title.ja.vtt` as a source then discards it again. Only `Title.ja.ja.vtt` (in `moved_with_row`) is judged, and the call is accepted. If `Title.ja.vtt` is seen first, it is discarded and then re-added as `Title.vtt`'s target, but it is not in `moved_with_row` because it is in `index.files` (1618). It is then judged with owner_before='Title' and owner_after='Title.ja' and listed, so the call is refused. The comment at 1616-1617 assumes that an existing target belongs to someone else, which is wrong when the holder is this row's own sidecar being moved away. `plan_sidecar_carry` accepts this chain (subtitle.py:353-362).",
+      "repro": "not_reproduced; traced by reading both iteration orders.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "A refusal changes nothing, so no invariant is broken. The trigger is rare: a new stem that extends the old one by a language-like segment."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Compute the discarded sources and the added targets in two passes: first discard every moved source, then add every target. Treat a target as `moved_with_row` when it was free or was one of this row's own moved sources."
+    }
+  ],
+  "specification_compliance": [
+    "CR3-1 (r3) is fixed for the case reported. With `Title.loft` and `Title.mp4` sharing the stem `Title`, and `Title.ja.vtt` in the folder, a replace to `Title.ja.mp4` now takes the early refusal at fileops.py:1591-1598, because stem_counts['Title'] is 2 and the track's owner_before is 'Title'. The new test `test_i25_a_shared_stem_sidecar_is_not_handed_over_by_a_stem_change` and the `shared-stem-stem-change` ownership case assert it.",
+    "The r2 CR2-1 case still refuses: an audio `Title.m4a` beside video `Title.mp4` and `Title.ja.vtt`, replaced to `Title.ja.mp4`. serves_old is False, so the moving loop is skipped, and `Title.ja.vtt` is judged under after=['Title','Title.ja'] and listed.",
+    "The normal conversion path is unaffected: `Title.loft` with `Title.vtt` replaced to `Title.mp4`. new_stem equals old_stem, so the shared check and the moving loop are skipped, `Title.vtt` keeps owner 'Title', and `_replace_sidecar_plan` returns [] (fileops.py:1653-1654).",
+    "The sole-owner stem change to a serving type (`Old.loft` with `Old.vtt`/`Old.ja.vtt` replaced to `New.mp4`) is accepted, and the carried names are judged under `New` through `moved_with_row`. The `sole-owner-stem-change` case covers it.",
+    "An unowned name taken by a carry (`_sidecar_from_no_owner`) is still `sidecar_owner_change`: an existing target is not in `moved_with_row`, and None→'New' is listed. A target held by another serving row with the same stem (`_carry_name_taken`, Song.vtt) is unchanged by owner and reaches the carry plan's `subtitle_name_taken` → `ReplaceNameTaken`, as I2/I36 require.",
+    "I25 is broken by the stem change to a non-serving type (CD4-1), which r3 introduced and which r2 refused.",
+    "The fix commits since r3 touch only `_replace_owner_changes` and test_spec_core_199_checks.py. The publish window, step 3, the scanner wrapper, atomic_write and the addon code are as r3 reviewed them."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Any stem-changing replace of a serving row whose stem another serving row shares is refused with `sidecar_owner_change` whenever a sidecar is named after that stem, even when no owner would change (for example `Title.loft` beside `Title.mp4` and `Title.vtt`, replaced to `Other.mp4`, where rename would copy the track).",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "It needs two serving rows with one stem plus a sidecar and a replace to a different stem, which the converting addon does not do. The user sees a refused conversion that rename would have allowed."
+    },
+    {
+      "behavior": "A sole-owner serving row replaced under a new stem to a non-subtitle-serving type moves its sidecars to the new stem and leaves them ownerless instead of being refused (CD4-1).",
+      "frequency": 1,
+      "impact": 5,
+      "reason": "It is triggered when a `.loft` is converted under a new name to an audio file, or to an `.mp4` that probes audio-only. The subtitle file is renamed and no longer shown for any file."
+    },
+    {
+      "behavior": "The accept/refuse decision for a chain carry among the row's own sidecars depends on the filesystem listing order (CD4-2).",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "It needs a new stem that extends the old stem by a language-like segment. The user may see the same replace refused on one run and accepted on another."
+    }
+  ],
+  "regression_risks": [
+    "The r3 rewrite replaced the per-name `carried_name`/`stays_with_this_row` predicates with a simulated `names_after` set. The `owner_before == owner_after` short-circuit now runs before the `moved_with_row` check, so a moved sidecar that ends with no owner is accepted. This reopens the refusal r2 had for a non-serving new type with a stem change (CD4-1).",
+    "The early shared-stem refusal is broader than the case it fixes: it refuses every stem change of a shared-stem serving row that has any sidecar.",
+    "`_sidecar_carry_plan` still assumes the new row serves subtitles (it always adds `new_stem` to `dest_stems`), so its own `target_owned` check cannot back up `_replace_owner_changes` for a non-serving new type."
+  ],
+  "test_coverage": [
+    "The new `shared-stem-stem-change` case and `test_i25_a_shared_stem_sidecar_is_not_handed_over_by_a_stem_change` would fail if the early shared-stem refusal were removed.",
+    "No case covers a stem change from a sole-owner serving row to a non-serving type. `_sidecar_owner_change_audio` keeps the stem, so a mutation that drops the non-serving refusal for moved names survives (CD4-1).",
+    "No case covers a chain carry where one own sidecar's target is another own sidecar's name, so the order dependence in CD4-2 is untested.",
+    "The `sole-owner-stem-change` case asserts the moved bytes and that the old names are gone, but not the ownership of the new names through `owner_stem`."
+  ],
+  "not_verified": [
+    "No test was run; both findings come from tracing the code by hand.",
+    "That `refine_classification_with_probe` returns a non-video type for an audio-only `.mp4`, which is the publish-window path of CD4-1. I did not open filetype.py.",
+    "Whether the scanner or any later step re-associates an ownerless `New.vtt`. I assumed `serving_stems` alone decides ownership.",
+    "That the checked-out addon trees match the submodule pointers.",
+    "I did not reread the addon workers, Media Import or scanner this round, because the fix commits since r3 do not touch them."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/indexer.py",
+      "read": "partial",
+      "reason": "Diff hunks only (`_reopen_empty_loft_stages` and its call site in `_apply_moves`); not changed since r3."
+    },
+    {
+      "path": "addons/intelligence/app/workers/clip.py",
+      "read": "partial",
+      "reason": "Diff hunks only; not changed since r3."
+    },
+    {
+      "path": "addons/intelligence/app/workers/frame_ocr.py",
+      "read": "partial",
+      "reason": "Diff hunks only; not changed since r3."
+    },
+    {
+      "path": "addons/intelligence/app/workers/frame_scan.py",
+      "read": "partial",
+      "reason": "Diff hunks only; not changed since r3."
+    },
+    {
+      "path": "addons/intelligence/app/workers/loft_media.py",
+      "read": "partial",
+      "reason": "Diff hunks only; not changed since r3."
+    },
+    {
+      "path": "addons/intelligence/app/workers/whisper.py",
+      "read": "partial",
+      "reason": "Diff hunks only; not changed since r3."
+    },
+    {
+      "path": "addons/media_import/backend/router.py",
+      "read": "partial",
+      "reason": "Diff hunks only (`refresh_loft` mime check, `_title_from_filename`)."
+    },
+    {
+      "path": "addons/media_import/backend/service.py",
+      "read": "partial",
+      "reason": "Diff hunks only (`_retry_failed_captions` query, `_fetch_and_update` guards)."
+    },
+    {
+      "path": "addons/media_import/frontend/ActivityFeed.test.tsx",
+      "read": "partial",
+      "reason": "Diff hunk only (two added tests)."
+    },
+    {
+      "path": "addons/media_import/frontend/ActivityFeed.tsx",
+      "read": "partial",
+      "reason": "Diff hunks only (`trimExtension` and its use)."
+    },
+    {
+      "path": "backend/app/services/atomic_write.py",
+      "read": "full",
+      "reason": "Every changed hunk (the four new functions whole) read in the diff."
+    },
+    {
+      "path": "backend/app/services/fileops.py",
+      "read": "full",
+      "reason": "The whole new block read in the diff. In the file, I read lines 505-564 (`_serves_subtitles`, `_sidecar_carry_plan`, `_carry_sidecars`) and 1555-1672 (`_replace_owner_changes` whole, `_replace_sidecar_plan`). I also read subtitle.py 40-398 for `owner_stem`, `FolderSidecars` and `plan_sidecar_carry`."
+    },
+    {
+      "path": "backend/app/services/maintenance.py",
+      "read": "full",
+      "reason": "The only hunk (`scan_write_lock`) read in the diff."
+    },
+    {
+      "path": "backend/app/services/scanner.py",
+      "read": "partial",
+      "reason": "Diff hunks only (the import, `_serialized_scan` whole, the decorator); I did not read the body of `_scan_and_register`."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_196_converted_file.py",
+      "read": "full",
+      "reason": "Read in full in the diff."
+    },
+    {
+      "path": "addons/media_import/backend/tests/test_spec_addon_195_converted_file.py",
+      "read": "full",
+      "reason": "Read in full in the diff."
+    },
+    {
+      "path": "backend/tests/test_listing_call_inventory.py",
+      "read": "partial",
+      "reason": "Only the one-line diff hunk."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_checks.py",
+      "read": "full",
+      "reason": "Read in full in the diff, including the new shared-stem test and OWNERSHIP_CASES."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_disk.py",
+      "read": "full",
+      "reason": "Read in full in the diff."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_failures.py",
+      "read": "full",
+      "reason": "Read in full in the diff."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_locks.py",
+      "read": "full",
+      "reason": "Read in full in the diff."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_result.py",
+      "read": "full",
+      "reason": "Read in full in the diff."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_support.py",
+      "read": "full",
+      "reason": "Read in full in the diff."
+    }
+  ],
+  "perspectives": [
+    {
+      "name": "scope",
+      "notes": "The fix commit b86883104 touches only `_replace_owner_changes` and test_spec_core_199_checks.py; 6f770a1f7 records review documents. Nothing reaches beyond the earlier footprint."
+    },
+    {
+      "name": "submodules",
+      "notes": "Neither pointer moves in the fix commits since r3. I did not verify that the pointers are reachable."
+    },
+    {
+      "name": "persistence",
+      "notes": "CD4-1 is a persisted on-disk effect: a sidecar renamed to a stem that no row serves. No database row records ownership, so nothing flags it later."
+    },
+    {
+      "name": "concurrency",
+      "notes": "The publish-window re-check calls the same `_replace_owner_changes` with the refined type, so the CD4-1 gap also applies when an `.mp4` refines to audio. The fix commits change no locking."
+    }
+  ],
+  "trajectory": "Yes, the design is still being patched. r1 added a `serves_old` condition to `after.remove`, and r2 added the same predicate to the carried-name rewrite and to `stays_with_this_row`. r3 (b86883104) removes those two predicates. In their place it adds new state (`names_after`, `moved_with_row`, `sole_owner`) and a new early-refusal branch for a shared stem. That is a fourth round of special-casing in the same function, again for a sharing or ownership shape found by the previous review. In the replacement, the old `serves_new` requirement for a carried sidecar to count as staying with this row was not reproduced, so the rewrite reopens a refusal r2 had (CD4-1). It also introduces an order dependence in the simulation (CD4-2). The `.loft` mime guards and step 3 were not changed this round.",
+  "confidence": 80
+}
