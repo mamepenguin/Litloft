@@ -1,0 +1,92 @@
+{
+  "risk": "CRITICAL",
+  "score": 13,
+  "base": 3,
+  "zone_max": "HIGH",
+  "modifiers": [
+    "persistence",
+    "concurrency"
+  ],
+  "promotions": [],
+  "zones_touched": [
+    {
+      "path": "addons/intelligence",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "addons/media_import",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "backend/app/services/atomic_write.py",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "backend/app/services/fileops.py",
+      "level": "HIGH"
+    },
+    {
+      "path": "backend/app/services/maintenance.py",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "backend/app/services/scanner.py",
+      "level": "HIGH"
+    },
+    {
+      "path": "backend/tests/test_listing_call_inventory.py",
+      "level": "LOW"
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_checks.py",
+      "level": "LOW"
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_disk.py",
+      "level": "LOW"
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_failures.py",
+      "level": "LOW"
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_locks.py",
+      "level": "LOW"
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_result.py",
+      "level": "LOW"
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_support.py",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/ADDON-DEVELOPMENT.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/addons/intelligence.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/addons/media-import.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/specs/INDEX.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/specs/replace-file-content.md",
+      "level": "LOW"
+    }
+  ],
+  "human_zones_touched": [],
+  "protected_paths_touched": [],
+  "docs_only": false,
+  "reasons": [
+    "highest zone HIGH (8 points)",
+    "modifiers: persistence concurrency"
+  ]
+}

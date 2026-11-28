@@ -1,0 +1,280 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-deep",
+  "role": "read",
+  "risk": "CRITICAL",
+  "findings": [
+    {
+      "id": "CD-1",
+      "origin": "reviewer",
+      "claim": "The `.loft` mime guard of SPEC-ADDON-196 covers `_write`, `_write_candidates` and the whisper `.loft` stores, but not three stores that `index_loft_media` reaches. Those are the frame scan store, the frame read store and the storyboard store. So a `.loft` task whose write runs after the `.loft` → media sync still adds rows and closes reopened stages.",
+      "impact": "Suppose the conversion's `files.moved` sync lands while a `.loft` fetch is in its yt-dlp lookup or its rendition download/decode. The fetch then writes the YouTube storyboard's CLIP rows and sets `clip_indexed` true. It also writes a `video_frame_scans` row with `frame_scan_indexed` true, and frame-text rows with `frame_ocr_read`/`frame_ocr_indexed` true. These go onto a file whose stages the sync had just reopened. The converted file then keeps scene CLIP from low-resolution storyboard tiles, and a scan/frame read from the remote rendition. Its own media file is never read for those stages, because they now have content and stay closed. Only the next `_write` raises `_NoLongerALoft`, after these stores have committed.",
+      "evidence": "addons/intelligence/app/workers/loft_media.py:672 calls `_storyboard_step` after the lookup; clip.py:1128-1142 (`index_storyboard`) stores clip embeddings and sets `clip_indexed = True` with no mime check. loft_media.py:756 and 768 call `index_frame_scan`/`index_frame_ocr` with `source_path`. frame_scan.py:208-209 skips the mime branch when `source_path` is given, and frame_scan.py:159-180 (`_store`) checks only `active` before adding `VideoFrameScan` and setting `frame_scan_indexed = True`. frame_ocr.py:528-547 (`_store_read`) does the same for `VideoFrameText` and `frame_ocr_read`. None of frame_scan.py, frame_ocr.py or clip.py is in the diff, although the spec's step 4 of SPEC-ADDON-196 names 'the stores of the scan, the frame read and the small pictures' rows'.",
+      "repro": "not_reproduced. Mutation-style reasoning: in test_spec_addon_196_i37_a_loft_fetch_after_the_sync_writes_nothing, move the `world.set(... mime_type=VIDEO_MIME ...)` from the `read_loft` stub into a stub of `youtube_source.run_lookup` or `index_frame_scan`. The storyboard or scan rows and flags would then be written, and `world.flags(FILE_ID)` / `world.scan_rows(FILE_ID)` would no longer match. The existing test only lands the sync before the first `_write`, so it cannot see this path.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "invariant_ref": "I37",
+        "reason": "I37 says a `.loft` task whose write transaction runs after the sync adds no scan, frame-text or candidate row and closes no reopened stage. These three stores are write transactions of `index_loft_media` and do both."
+      },
+      "severity": "MEDIUM",
+      "proposed_fix": "Pass a 'require `.loft` mime' flag (or the expected mime) into `index_frame_scan`/`index_frame_ocr` when `source_path` is given, and into `index_storyboard` from `_storyboard_step`. Check it inside each store's transaction, as `_write_candidates` does. Add an I37 test that lands the sync during the lookup and during the scan."
+    },
+    {
+      "id": "CD-2",
+      "origin": "reviewer",
+      "claim": "The diff edits `backend/tests/test_listing_call_inventory.py`, which is not in the touch-point list. It adds a classification entry for a new `os.scandir` call in `fileops._require_drive_available`.",
+      "impact": "No user impact. The inventory is a guard test, and editing it is how a new listing call is admitted. The entry is classified `listing-only`, which matches the call: it only tests that the drive root can be listed and compares no stored name. A reader of the touch-point list would not expect a guard inventory to change.",
+      "evidence": "backend/tests/test_listing_call_inventory.py:27 adds `(\"app/services/fileops.py\", \"_require_drive_available\", \"os.scandir\"): (1, LISTING_ONLY)`. backend/app/services/fileops.py `_require_drive_available` runs `with os.scandir(drive_path): pass` only to detect an unlistable root.",
+      "repro": "Read the diff hunk against the touch-point list; no list entry names this file.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "An unplanned but correct touch of a guard inventory; no invariant is affected."
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "CD-3",
+      "origin": "reviewer",
+      "claim": "The touch-point list names one test module, `backend/tests/test_spec_core_199_replace_file_content.py`. The diff instead adds six differently named modules (`test_spec_core_199_checks/disk/failures/locks/result/support.py`), and the named file does not exist.",
+      "impact": "No user impact. A reader following the touch-point list to find the SPEC-CORE-199 tests finds no file. `test_spec_core_199_support.py` is a fixture/harness module whose name starts with `test_`, so pytest collects it, but it holds no tests.",
+      "evidence": "The touch points in docs/specs/replace-file-content.md list `Tests: backend/tests/test_spec_core_199_replace_file_content.py (new)`. The diff adds backend/tests/test_spec_core_199_{checks,disk,failures,locks,result,support}.py.",
+      "repro": "Compare the touch-point list with the diff's new files.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "A mismatch between the planned and actual test paths; no invariant is affected."
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "CD-4",
+      "origin": "reviewer",
+      "claim": "whisper.py's change reaches functions that the native transcription path shares and that the touch points do not name: `_do_transcribe_and_index`, `_persist_transcript`, `_finish_without_segments` and `_flag_loft_indexed`. When `_persist_transcript` raises `_NoLongerALoft`, the JobRecord that `_do_transcribe_and_index` inserted as `running` is never finished.",
+      "impact": "Suppose a converted file's `.loft` STT-temp transcription finishes after the sync. Intelligence's per-file processing view (`_transcript_stage`) then shows the transcript as 'running'. This lasts until a newer transcription job for that file is inserted (the reopened whisper stage's native run on the next sweep) or until a restart marks orphaned running jobs failed. The native path is unaffected: `require_loft_mime` defaults to False.",
+      "evidence": "addons/intelligence/app/workers/whisper.py:1137 inserts a `running` JobRecord. 1209-1216 calls `_persist_transcript(..., require_loft_mime=...)`, which at ~1520 calls `_skip_no_longer_loft` inside its transaction. The exception propagates to `index_whisper`'s `except _NoLongerALoft: return False` with no `_finish_job_*` call. routers/files.py:137-138 reports state 'running' when the latest job is running.",
+      "repro": "not_reproduced. The sync must land while a provider transcription of the `.loft`'s STT temp audio is in flight.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "I37 holds (nothing is written in the store transaction and no failure is counted). This is an unplanned reach into shared functions, with a cosmetic leftover state."
+      },
+      "severity": "LOW",
+      "proposed_fix": "In `index_whisper`'s `except _NoLongerALoft`, mark the job skipped (as `_mark_job_skipped_corrected` does). Alternatively, raise before `_insert_running_job` when the mime has already changed."
+    },
+    {
+      "id": "CD-5",
+      "origin": "reviewer",
+      "claim": "`replace_file_content` uses diskpath functions and a subtitle rule other than those its touch points name. It calls `resolve_on_disk`, `resolve_parent` and `AmbiguousPath`, not the listed `existing_or_409`/`new_or_409`. It also adds `_serves_subtitles_types`, a third copy of the 'video or `.loft` mime serves subtitles' rule, where the touch points say it reuses `_serves_subtitles`.",
+      "impact": "No current user impact; the copies agree today. If someone changes the rule in `subtitle.serves_subtitles` or `fileops._serves_subtitles` (for example, to let audio serve subtitles), `_replace_owner_changes` keeps the old rule. A replace would then refuse or allow sidecar ownership changes differently from rename.",
+      "evidence": "backend/app/services/fileops.py:1446 `_serves_subtitles_types` duplicates fileops.py:511-512 `_serves_subtitles` and subtitle.py:84 `serves_subtitles`. `_existing_file_on_disk` and `_final_path` call `resolve_on_disk(..., strict=True)` and `resolve_parent(..., strict=True)`.",
+      "repro": "Read the new helpers against the touch-point list.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "The code differs from the planned reuse, but no invariant is affected."
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "CD-6",
+      "origin": "reviewer",
+      "claim": "`_replace_owner_changes` removes the old stem from the 'after' stems even when the replaced row does not itself serve subtitles. A same-stem serving row's ownership then disappears from the computation, and the call is wrongly refused with `sidecar_owner_change`.",
+      "impact": "Example folder: an audio row `Talk.m4a` beside a video `Talk.mp4` that owns `Talk.vtt`. A replace of `Talk.m4a` that keeps it audio is refused as if `Talk.vtt` would lose its owner, although `Talk.mp4` keeps it. Nothing changes on disk or in the database. The only planned caller starts from a `.loft`, which serves subtitles, so the converting addon does not reach this.",
+      "evidence": "backend/app/services/fileops.py:1576-1581. `before` comes from `index.stem_counts`, which holds only serving rows (subtitle.py:226-236 `serving_stems`). `after.remove(old_stem)` runs unconditionally, so it removes another row's instance of the stem when the replaced row does not serve.",
+      "repro": "not_reproduced; reasoned from the code path above.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "A spurious refusal changes nothing, and the declared caller (a `.loft` conversion) never reaches it. I25's text describes the refusal conditions but does not literally forbid this."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Remove `old_stem` from `after` only when the current row serves subtitles (`_serves_subtitles(file)`)."
+    }
+  ],
+  "specification_compliance": [
+    "Scope question: the diff reaches these places outside the touch-point list: backend/tests/test_listing_call_inventory.py (CD-2); six SPEC-CORE-199 test modules instead of the one named file (CD-3); whisper.py's shared transcription functions `_do_transcribe_and_index`, `_persist_transcript`, `_finish_without_segments` and `_flag_loft_indexed` (CD-4); and diskpath's `resolve_on_disk`/`resolve_parent`/`AmbiguousPath` plus a new `_serves_subtitles_types` in fileops (CD-5). Everything else in the diff (atomic_write, fileops, maintenance, scanner, both submodule pointers, the addon files, the docs, and the spec/INDEX/review records) is on the list or implicit.",
+    "The reverse gap also exists. The spec's SPEC-ADDON-196 step 4 names the scan, frame-read and storyboard stores of `index_loft_media`, but frame_scan.py, frame_ocr.py and clip.py are not in the diff and are unguarded (CD-1, I37).",
+    "I3/I13/I14 under the production engine: backend/app/database.py uses plain pysqlite (no explicit BEGIN, no isolation override, no timeout). SELECTs therefore run outside a SQLite transaction, and the publish-window re-read with `populate_existing` sees fresh rows, as in the test harness. The harness differs only in `timeout=30` against the default 5 s.",
+    "I13/I27: `_serialized_scan` checks `get_drive_path(...).exists()` before taking the lock and holds `scan_write_lock` around the whole scan, with `db.rollback()` before re-raise. `scan_drive` runs it in the default executor, so the event loop never blocks on the threading lock.",
+    "I10/I33: every exit after `scan_write_lock.acquire()` goes through `except BaseException` (rollback, temp unlink, put_back or unlink of the new file) and `finally` (release). The post-commit deletes run only when `committed` is set.",
+    "I38: atomic_write.py adds four functions. `_atomic` and the four existing functions are unchanged, and fileops has no `os.replace` of its own.",
+    "Temporary/backup name length: Media Import caps titles at 200 bytes (service.py:57-60). `.<name>.litloft-replace-tmp-<12>` and `.<name>.litloft-replace-backup-<12>` therefore stay under 255 bytes for files it created, so `copy_refused` for ENAMETOOLONG is not reached in ordinary conversions.",
+    "I16/I17/I18: refresh_loft rejects a non-`.loft` with 404 after the active check. `_fetch_and_update` checks the mime before the lookup and again on the loaded row before any write. `_retry_failed_captions` filters on `f.mime_type = :mime`.",
+    "I19/I28: `_title_from_filename` uses `rsplit('.', 1)[0]` and `trimExtension` uses `lastIndexOf`. Both give the same result as before for every name ending in `.loft`, including `.loft` itself."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "A scan holds the process-wide scan write lock after its commit as well, while it delivers `files.purged` and `scan.complete` through synchronous `emit_sync` HTTP posts (5 s timeout per listener) and counts rows, so a replace's publish window waits for those hook deliveries too.",
+      "frequency": 3,
+      "impact": 1,
+      "reason": "Any replace that starts near the end of a scan is delayed by up to a few seconds per unreachable addon listener; the user sees only a slower conversion."
+    },
+    {
+      "behavior": "A `.loft` STT-temp transcription skipped by the new mime guard leaves its JobRecord in status `running`, so the per-file processing view shows the transcript as running until a newer job or a restart replaces it.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "It needs a conversion while the `.loft`'s provider transcription is in flight; the user sees a stale 'running' transcript state for that file."
+    },
+    {
+      "behavior": "After a successful commit, the rest of the call is post-commit work: sidecar carry, thumbnail generation, `emit_sync` and `db.refresh(current)`. If any of it raises, the exception reaches the caller as a non-`ReplaceError`, although the replace already stood.",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "It needs a database or filesystem failure right after the commit; the calling addon would record a failed job for a file that was actually converted."
+    },
+    {
+      "behavior": "The per-file-id lock dictionary `_file_locks` gains one `threading.Lock` per file id ever replaced and never removes it.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Memory grows by one small object per converted file for the life of the process; nothing is visible to the user."
+    }
+  ],
+  "regression_risks": [
+    "CD-1: a conversion during an in-flight `.loft` fetch closes the reopened CLIP/scan/frame-read stages with remote-rendition or storyboard data, and the converted file is never re-read from its own media for those stages.",
+    "Every `_scan_and_register` call now takes a non-reentrant `threading.Lock`. Any future code path that calls a scan from inside a replace, or from a scan's own `emit_sync` listener in the same process, would deadlock.",
+    "whisper.py's shared `_persist_transcript`/`_finish_without_segments` gained a keyword-only flag. Native transcription depends on the default staying False."
+  ],
+  "test_coverage": [
+    "The I37 tests land the sync only before the first `_write` (in the `read_loft` stub) and in the whisper VTT/consumed-mark paths. No test lands it during the lookup, the storyboard step, or the scan/frame read, which is where CD-1 lives.",
+    "I6 EXIF: `test_i6_an_image_describes_the_new_file` uses a PIL JPEG with no EXIF and asserts `exif is None or ...`. No test shows a new image's EXIF being stored, or an old EXIF row replaced by a new one (delete plus add of the same primary key).",
+    "I25/I36: there is no test of a replace whose old row does not serve subtitles but shares a stem with a serving row (CD-6).",
+    "The SPEC-CORE-199 harness builds its own engine (WAL, timeout=30). The concurrency tests therefore do not exercise the app engine's 5 s busy timeout, though the transaction mode is the same (plain pysqlite).",
+    "I13 publish-window tests observe that the scan's walk and file reads wait. They do not cover a non-scan writer holding SQLite's write lock during the commit; the commit-failure path is simulated by a commit double."
+  ],
+  "not_verified": [
+    "That the checked-out addon trees under addons/intelligence and addons/media_import are at the pointer SHAs 218ebcb and 95d1a6a, and that those SHAs are reachable from the addon repositories' tracked branches (no git access; .gitmodules sets no branch).",
+    "`extract_exif`'s return shape against `FileExif(file_id=row.id, **exif)` in `_write_replaced_row`, and SQLAlchemy's handling of deleting and re-adding the same `file_exif` primary key in one flush.",
+    "`plan_sidecar_carry` internals for a stem-changing replace to a non-serving type when no sidecar is owned (whether it can raise `subtitle_owner_change` where `_replace_owner_changes` returned nothing).",
+    "`refine_classification_with_probe`, `read_image_dimensions` and `extract_exif` on a temporary file whose suffix is `.litloft-replace-tmp-<id>`: I did not confirm that none of them branch on the path suffix.",
+    "Lines 1-240 of loft_media.py, whisper.py outside the ranges listed in coverage, and the rest of `_fetch_and_update` after service.py:1039.",
+    "That a reconcile drift repair for a same-name replace runs the reopen with the indexed row's stored mime still the `.loft` mime (I only read the code path, not the drift detector)."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/indexer.py",
+      "read": "partial",
+      "reason": "The `_reopen_empty_loft_stages` hunk (236-272) and import hunk through the diff; lines 1800-1897 (`handle_files_moved`/`_apply_moves` and the CLIP re-enqueue) with Read."
+    },
+    {
+      "path": "addons/intelligence/app/workers/loft_media.py",
+      "read": "full",
+      "reason": "Read lines 241-850, which hold every changed hunk (`_write`, `_write_candidates`, `_candidates_stage`, `index_loft_media`) with its enclosing function, plus `_fetch` and `_apply_recorded_requests`."
+    },
+    {
+      "path": "addons/intelligence/app/workers/whisper.py",
+      "read": "partial",
+      "reason": "Read 160-189, 1112-1231 and 1940-2049. The `index_whisper`, `_persist_transcript` and `_finish_without_segments` hunks only through the diff context."
+    },
+    {
+      "path": "addons/media_import/backend/router.py",
+      "read": "partial",
+      "reason": "Read 262-311 (`refresh_loft`, whole changed hunk); the `_title_from_filename` hunk (whole function) through the diff."
+    },
+    {
+      "path": "addons/media_import/backend/service.py",
+      "read": "partial",
+      "reason": "Read 52-76 (title cap) and 930-1039 (`_retry_failed_captions` whole, `_fetch_and_update` up to the thumbnail save). The rest of `_fetch_and_update` was not read."
+    },
+    {
+      "path": "addons/media_import/frontend/ActivityFeed.test.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/media_import/frontend/ActivityFeed.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "backend/app/services/atomic_write.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "backend/app/services/fileops.py",
+      "read": "full",
+      "reason": "Every changed hunk (imports and the new 1376-1970 block) through the diff. Read 200-600 (reused helpers `resolve_db_path_conflict`, `_rename_thumbnail_owner`, `_serves_subtitles`, `_sidecar_carry_plan`, `_carry_sidecars`), 1560-1620 and 1720-1970 with Read."
+    },
+    {
+      "path": "backend/app/services/maintenance.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "backend/app/services/scanner.py",
+      "read": "partial",
+      "reason": "Read 425-504 (`_serialized_scan` and the start of `_scan_and_register`) and 845-1020 (emits, commit, `scan_drive`); the import hunk through the diff. The middle of `_scan_and_register` was not read."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_196_converted_file.py",
+      "read": "full",
+      "reason": "New file, read in full through the diff."
+    },
+    {
+      "path": "addons/media_import/backend/tests/test_spec_addon_195_converted_file.py",
+      "read": "full",
+      "reason": "New file, read in full through the diff."
+    },
+    {
+      "path": "backend/tests/test_listing_call_inventory.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_checks.py",
+      "read": "full",
+      "reason": "New file, read in full through the diff."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_disk.py",
+      "read": "full",
+      "reason": "New file, read in full through the diff."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_failures.py",
+      "read": "full",
+      "reason": "New file, read in full through the diff."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_locks.py",
+      "read": "full",
+      "reason": "New file, read in full through the diff."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_result.py",
+      "read": "full",
+      "reason": "New file, read in full through the diff."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_support.py",
+      "read": "full",
+      "reason": "New file, read in full through the diff."
+    }
+  ],
+  "perspectives": [
+    {
+      "name": "scope",
+      "notes": "Compared every path and function in the diff with the touch-point list; CD-2 through CD-5 are the unplanned reaches. CD-1 is the opposite case: stores the spec names but the diff does not reach."
+    },
+    {
+      "name": "submodules",
+      "notes": "Both pointers move (intelligence 1ce9e50→218ebcb, media_import e24ea0c→95d1a6a). .gitmodules sets no branch. I could not confirm reachability of the new SHAs or that the trees I read are at them (listed in not_verified)."
+    },
+    {
+      "name": "persistence",
+      "notes": "Checked the publish window's rollback and reversal, ghost purge/restore through rollback, post-commit deletes, the EXIF replace, the chapters 'keep if any' rule and the thumbnail pointer commit. The app engine is plain pysqlite with WAL, so the re-read is fresh."
+    },
+    {
+      "name": "concurrency",
+      "notes": "Lock order is per-id lock then scan_write_lock; a scan takes only scan_write_lock, so there is no cycle. The scan wrapper rolls back before release. The scan runs in an executor thread. The scan lock covers the post-commit webhook deliveries (unspecified entry). The I37 race in the `.loft` media task is CD-1."
+    }
+  ],
+  "confidence": 76
+}

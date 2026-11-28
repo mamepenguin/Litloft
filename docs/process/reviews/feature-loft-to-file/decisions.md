@@ -97,3 +97,12 @@ pending: |
   The activity feed's title trim seen in the UI (the converted entries sit beyond the feed's 50
   rows). Playback as seen and heard, iOS device, production NAS / NFS drive (agent_cannot_verify).
   Ask over a cloud LLM on a converted file.
+author_resolutions:
+- claude-read:CR-1 / claude-deep:CD-1 fix: the `.loft` mime guard now covers the scan, frame-read and storyboard stores reached by a `.loft` fetch (intelligence 3b115a7, tests reproduce the late write).
+- claude-read:CR-8 / claude-deep:CD-4 fix: a `.loft` transcription stopped by the conversion ends its job as `skipped` (3b115a7).
+- claude-read:CR-6 fix: step 3 failures remove the temporary file and raise `ReplaceError` (core 932d5439c).
+- claude-read:CR-7 / claude-deep:CD-6 fix: the owner-change check keeps a same-stem serving row's ownership (932d5439c).
+- claude-read:CR-2 / claude-deep:CD-2 accept: the listing inventory entry is the inventory's own admission procedure for a new listing call, classified listing-only; touch-point omission only.
+- claude-read:CR-3 / claude-deep:CD-3 accept: the acceptance tests were split into six modules; touch-point naming only.
+- claude-read:CR-4 / claude-deep:CD-5 accept: touch-point omission of the diskpath/thumbnail/heic helpers used; the duplicated "serves subtitles" rule agrees with the other two today.
+- claude-read:CR-5 accept: the shared whisper functions gained a keyword that defaults to the native behaviour; a regenerate request recorded during a fetch overtaken by the conversion is dropped, and the reopened stage covers it.
