@@ -64,7 +64,6 @@ interface LitloftVideoControlsProps {
   frameRef: RefObject<HTMLDivElement | null>;
   video: HTMLVideoElement | null;
   duration?: number | null;
-  playing: boolean;
   fullscreenToggleRef: MutableRefObject<(() => void) | null>;
   onPseudoFullscreenChange: (active: boolean) => void;
   onUseBrowserControls: () => void;
@@ -75,7 +74,6 @@ function LitloftVideoControls({
   frameRef,
   video,
   duration,
-  playing,
   fullscreenToggleRef,
   onPseudoFullscreenChange,
   onUseBrowserControls,
@@ -84,7 +82,6 @@ function LitloftVideoControls({
   useReassertCaptions(video, mc);
   const fullscreen = useFullscreen({
     frameRef,
-    autoRotateEnabled: playing,
     suppressSwipe: boosting,
   });
 
@@ -151,7 +148,6 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
   const frameRef = useRef<HTMLDivElement>(null);
   const fullscreenToggleRef = useRef<(() => void) | null>(null);
   const [playerUi, setPlayerUi] = useNativePlayerUiPreference();
-  const [playing, setPlaying] = useState(false);
   const [pseudoFullscreen, setPseudoFullscreen] = useState(false);
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
   // One controller for the life of this element, held in state so the
@@ -200,7 +196,6 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
   // history row. The row is what makes "completed" distinguishable from
   // "never started".
   const handleEnded = useCallback(() => {
-    setPlaying(false);
     notifyEnded();
     onEnded?.();
   }, [notifyEnded, onEnded]);
@@ -268,11 +263,6 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
           onLoadedMetadata={handleLoadedMetadata}
           onEnded={handleEnded}
           onError={onError}
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onWaiting={(event) =>
-            setPlaying(!event.currentTarget.paused && !event.currentTarget.ended)
-          }
         >
           {subtitles.map((sub) => {
             const key = sub.filename ?? String(sub.index);
@@ -308,7 +298,6 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
             frameRef={frameRef}
             video={videoElement}
             duration={duration}
-            playing={playing}
             fullscreenToggleRef={fullscreenToggleRef}
             onPseudoFullscreenChange={setPseudoFullscreen}
             onUseBrowserControls={handleUseBrowserControls}
