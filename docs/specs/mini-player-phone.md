@@ -184,7 +184,8 @@ Unchanged (SPEC-CORE-198 §6).
   file page are unchanged; a swipe is told apart by its travel, as today.
 - The selection bar, the inspector sheet and the upload drawer keep their own placement;
   only the box moves.
-- The keyboard rules of SPEC-CORE-198 (I6) hold on a phone with a keyboard; with focus on a
+- The keyboard rules of SPEC-CORE-198 (I6, as revised below) hold in the 320x180 box; in
+  the phone box the player's keys act nowhere, and with focus on a
   box button, Enter and Space press it.
 - SPEC-CORE-198's 320x180 box at 768px or wider is unchanged, its controls included.
 - No addon file is edited; no slot, prop or name changes.
