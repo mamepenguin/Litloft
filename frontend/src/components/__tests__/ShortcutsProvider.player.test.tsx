@@ -17,9 +17,16 @@ import {
 } from "@/lib/playerKeyGate";
 import enMessages from "@/messages-core/en.json";
 
-function PageKey({ handler }: { handler: () => void }) {
+function PageKey({
+  handler,
+  arrow,
+}: {
+  handler: () => void;
+  arrow: () => void;
+}) {
   useShortcuts("global", "Global", [
     { key: "space", label: "Page space", handler },
+    { key: "arrowright", label: "Page arrow", handler: arrow },
   ]);
   return null;
 }
@@ -27,15 +34,16 @@ function PageKey({ handler }: { handler: () => void }) {
 function PlayerKey({ handler }: { handler: () => void }) {
   useShortcuts("video-player", "Video player", [
     { key: "space", label: "Player space", handler },
+    { key: "arrowright", label: "Player arrow", handler },
   ]);
   return null;
 }
 
-function tree(page: () => void, player: () => void) {
+function tree(page: () => void, player: () => void, arrow: () => void = () => {}) {
   return (
     <NextIntlClientProvider locale="en" messages={enMessages}>
       <ShortcutsProvider>
-        <PageKey handler={page} />
+        <PageKey handler={page} arrow={arrow} />
         <PlayerShortcutsScope.Provider value={true}>
           <PlayerKey handler={player} />
         </PlayerShortcutsScope.Provider>
@@ -53,15 +61,18 @@ afterEach(() => {
 });
 
 describe("SPEC-CORE-198 I6: the player's context while detached", () => {
-  it("SPEC-CORE-198: with focus outside the box the page's key acts and the player's does not", () => {
+  it("SPEC-CORE-198: with focus outside the box the page's keys act and the player's do not", () => {
     const page = vi.fn();
     const player = vi.fn();
-    render(tree(page, player));
+    const arrow = vi.fn();
+    render(tree(page, player, arrow));
 
     act(() => setPlayerKeysSuppressed(true));
     fireEvent.keyDown(document, { key: " " });
+    fireEvent.keyDown(document, { key: "ArrowRight" });
 
     expect(page).toHaveBeenCalledTimes(1);
+    expect(arrow).toHaveBeenCalledTimes(1);
     expect(player).not.toHaveBeenCalled();
   });
 
