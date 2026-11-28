@@ -111,3 +111,4 @@ author_resolutions:
 - claude-read:CR2-2 fix: the CLIP worker's own `.loft` storyboard leg is guarded too (intelligence e177aa5).
 - R-5 warning (fileops.py changed since R-5) accept: the changes after R-5 touch only failure and edge paths (step 3 errors, sidecar ownership refusals) that ordinary use does not show; each is covered by a test that failed before its fix.
 - claude-read:CR3-1 fix: a stem-changing replace is refused whenever the old stem's sidecars are shared with another serving row, and the after-state is computed from the names left after the carry (core b86883104).
+- claude-deep:CD4-1 / claude-read:CR4-1 / CD4-2 / CR4-2 fix: per the owner's r4 revision (invariants.md I9, I24, I25, I36), the replace carries no sidecar and refuses every sidecar owner change deterministically (core 2d7dc5854 tests, 71cb8e4fb implementation).
