@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "navigationKind.ts:10-14 sets traversed=true on every popstate, and only consumeTraversal (navigationKind.ts:17-21) clears it. The two callers are PlayerLayerContext.ts:199, inside update() and only when initialTime changed, and PlayerLayerContext.ts:385 in attachExisting. startSession (PlayerLayerContext.ts:345-368) does not clear it. useFullscreen.ts:199-205 unwindHistoryEntry calls history.back() when pseudo full screen is left, so a popstate and a stale mark follow an ordinary exit from pseudo full screen. If a same-file link with a new t comes next, update() goes to the else branch at line 210: no controller.seek, and renderInitialTime=readTime(). That value reaches LoftPlayer through the cloneElement override at PlayerLayer.tsx:502-506. Result: the first such link does not seek (I8, and I7 through attachExisting). Traced by reading the code; not run in a browser."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "PlayerLayer.tsx:522 renders data-player-layer={session.fileId ?? served?.id ?? \"session\"}. PlayerSlot.tsx:117 renders data-player-slot={id}, where id comes from useId (PlayerSlot.tsx:54). readingAnchor.ts:63-70 matches the two attributes for equality, so whenever fileId is set no slot matches and the raw layer element is returned. readingAnchor.ts is not in the touch-point list."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F3",
+      "status": "confirmed",
+      "note": "frontend/src/lib/playerKeyGate.ts exists (PlayerShortcutsScope, setPlayerKeysSuppressed, playerKeysHeld) and ShortcutsProvider.tsx:18-19,114,141 uses it. The touch points name neither it nor any lib/ key-gate module."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F4",
+      "status": "confirmed",
+      "note": "frontend/src/lib/fileRecordStatus.ts exists. RightPaneFile.tsx:19,68-77 calls noteFileRecord and noteFileRecordFailed. useFileDetailData.ts:81 calls getFileShared and imports nothing from fileRecordStatus. /files/[id] (app/files/[id]/page.tsx:42) only redirects to the canonical ?file= URL, so the reader's observation is right: the record source differs from the one the touch points name. I could not run a git diff to prove the two named files are unchanged."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F5",
+      "status": "confirmed",
+      "note": "navigationKind.ts:10-14 adds a window popstate listener at module scope on import. The file is not in the touch-point list."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F6",
+      "status": "confirmed",
+      "note": "frontend/src/lib/playerSessionEvents.ts:22,26 exports noteFileRemoved and noteFolderRemoved. api.ts:7-8 imports them and calls them at api.ts:660, 707, 927 and 1340. The file is not in the touch-point list."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F7",
+      "status": "confirmed",
+      "note": "mediaClock.ts:195-199 exports refreshMediaClock, which runs tick() for an existing entry. PlayerLayerContext.ts:442 calls it in promotePending. mediaClock.ts is not in the touch-point list."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F8",
+      "status": "confirmed",
+      "note": "shortcuts.ts:34 declares `player?: boolean` on the context definition. ShortcutsProvider.tsx:114,141 reads it. shortcuts.ts is not in the touch-point list."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F9",
+      "status": "confirmed",
+      "note": "usePlayerGestures.ts lives at frontend/src/components/player/MediaControls/hooks/usePlayerGestures.ts, not at a top-level path. At lines 327-337, handleDoubleClick calls event.preventDefault() for every fine-pointer, interactive double click; nothing restricts it to the box. The file is not in the touch-point list. Without a diff I could not confirm that the preventDefault line is new."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F10",
+      "status": "confirmed",
+      "note": "frontend/src/components/player/layer/index.ts:3 exports usePlayerSessionBlocks, and FilePreview.tsx:20,115 uses it. index.ts is not among the touch points, which list the layer files individually."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F11",
+      "status": "confirmed",
+      "note": "e2e-components/stubs/next-navigation.ts:65-75: useRouter's push and replace call window.__fixtureNavigate when __fixtureFollowPushes is set. The stub is in stubs/, not in the fixtures/ directory the touch points name."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F12",
+      "status": "confirmed",
+      "note": "All five files exist. MenuButton.test.tsx:26 mocks useRouter, and row-action-reveal.test.ts:141 expects 15. I could not run a diff to confirm that useShortcuts.test.ts and bottomChrome.test.ts are unchanged."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "getRestoreHref (PlayerLayerContext.ts:299) sets restoring only when Restore is clicked; the flag stays set only if the remembered URL no longer shows the file, which is rare, and the user then sees a later t link keep the current time once."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "leaveAllFullscreen (useFullscreen.ts:28) runs when the box appears. Another instance would have to be in full screen at that moment, which is unusual since navigating away usually unmounts the page, and the user would see that other full screen close."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "The detached branch of resolve() (PlayerLayerContext.ts:273-277) closes the session for any cached video record on a ?file= route; a ?file= route with no player page is rare, and the user sees the box disappear and must reopen the file."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 2,
+      "impact": 2,
+      "reason": "ShortcutsProvider.tsx:141 filters at render time and focus changes do not re-render it. Opening the sheet usually re-renders it, so a stale list shows only if focus moves while the sheet is open, and the only effect is that player keys are listed or hidden wrongly."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 4,
+      "frequency": 2,
+      "impact": 2,
+      "reason": "readingAnchor's resolveLayerHit no longer maps a probe on the layer to its slot (PlayerLayer.tsx:522 compared with readingAnchor.ts:68), so after a layout change on a scrolled player page the reading position may be restored against the layer and not the slot, and the user sees a small scroll jump."
+    }
+  ],
+  "specification_compliance": [
+    "I7/I8: a stale Back/Forward mark (navigationKind.ts) can make the first same-file t link after any popstate, leaving pseudo full screen included, not seek; this is confirmed as F1.",
+    "I4: a destination record is reported only from RightPaneFile (fileRecordStatus); /files/{id} redirects to ?file=, so the Pending decision has a source on the canonical route."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Leaving pseudo full screen by its button calls history.back() (useFullscreen.ts:203), which fires popstate and sets the traversal mark. On the same page, the next description or chapter link that changes `t` then does not seek.",
+      "frequency": 3,
+      "impact": 5,
+      "reason": "The trigger is exiting pseudo full screen and then clicking a timestamp link to the same file; the user sees the video keep playing at its old time."
+    }
+  ],
+  "regression_risks": [
+    "navigationKind's global popstate flag interacts with DirtyBlocker's and useFullscreen's own history.back() calls.",
+    "The new preventDefault on double click in usePlayerGestures affects every player, not only the box.",
+    "readingAnchor's layer-to-slot mapping no longer matches."
+  ],
+  "test_coverage": [
+    "PlayerSession.test.ts covers fileRecordStatus-driven Pending decisions.",
+    "I found no test of a stale traversal mark followed by a link navigation with t."
+  ],
+  "not_verified": [
+    "Could not run git diff, so I did not confirm which lines are new compared with origin/develop (F9 preventDefault; that FileDetailContent.tsx, useFileDetailData.ts, useShortcuts.test.ts and bottomChrome.test.ts are unchanged).",
+    "Did not run any test or browser reproduction of F1; the analysis comes from reading the code.",
+    "Did not check whether description timestamps navigate by URL t or seek directly."
+  ],
+  "confidence": 80
+}
