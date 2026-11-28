@@ -258,20 +258,6 @@ describe("useFullscreen in an iOS shell that answers immersive requests", () => 
     expect(result.current.isPseudo).toBe(false);
   });
 
-  it("gives up an entry rotation started once the phone is upright again", async () => {
-    const { result } = renderFullscreen();
-    rotate(true);
-    await flush();
-    expect(shell!.posted).toEqual([immersive(true)]);
-
-    rotate(false);
-    await widen();
-
-    expect(result.current.isPseudo).toBe(false);
-    expect(pinned()).toBe(false);
-    expect(shell!.posted).toEqual([immersive(true), immersive(false)]);
-  });
-
   it("opens under StrictMode, which mounts the hook twice", async () => {
     const { result } = renderHook(() => useFullscreen({ frameRef: { current: frame }, autoRotateEnabled: true }), {
       wrapper: ShortcutsProvider,

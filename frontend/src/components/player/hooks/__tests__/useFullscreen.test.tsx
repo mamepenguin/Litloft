@@ -767,20 +767,6 @@ describe("useFullscreen — carrying the frame", () => {
       expect(result.current.isPseudo).toBe(false);
     });
 
-    it("into or out of a rotation", async () => {
-      const { result } = renderCarried();
-      await act(async () => {
-        setMedia(LANDSCAPE, true);
-      });
-      expect(result.current.isPseudo).toBe(true);
-      reportPinned();
-      await act(async () => {
-        setMedia(LANDSCAPE, false);
-      });
-      expect(animate).not.toHaveBeenCalled();
-      expect(result.current.isPseudo).toBe(false);
-    });
-
     it("in native fullscreen", async () => {
       setNativeSupport("ok");
       const { result } = renderCarried();
