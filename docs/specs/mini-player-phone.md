@@ -29,11 +29,19 @@ Decisions the owner made on 2026-11-29:
   dragged.
 - A tap on the box (anywhere but its buttons) opens the file's page, as Restore does, and
   the video keeps playing there.
-- A swipe down on the player on its file page minimizes it: the app goes to the previous
-  page when the viewer came from a page of Litloft in this tab, otherwise to the file's
-  folder, and the video keeps playing in the box.
+- A swipe down on the player on its file page minimizes it: the app goes back through this
+  tab's history, past every page of a video, `.loft` or audio file, to the nearest page
+  that is not one; with none, it goes to the file's folder. The video keeps playing in the
+  box (YouTube-like; the owner's proposal).
 - The box sits above the selection bar and above the inspector sheet's peek strip; a sheet
   pulled to half or full covers it while playback continues.
+- The overlay sidebar, a menu's scrim and the phone's bottom menus paint over the phone box,
+  which keeps playing under them.
+- In the phone box the player's own Litloft controls and the browser's native controls are
+  not drawn; YouTube's own UI in YouTube UI mode stays drawn inside its iframe (removing it
+  would reload the iframe).
+- Turning the phone while the box plays does not enter full screen.
+- The downward arrow on the Swipe artboard illustrates the gesture; nothing like it is drawn.
 - The iOS app is a later, separate spec.
 
 Decided by the author, shown to the owner with the design: the swipe needs 80px of mostly
@@ -61,9 +69,14 @@ Leaving the page (the SPEC-CORE-198 flow, now at every width in a browser):
 
 The phone box:
 
-4. The player's own controls are not reachable in the phone box: a transparent layer over
-   the whole frame takes every tap, the YouTube iframe's included, and the player's
-   gestures, its swipe into pseudo full screen included, do not act there.
+4. The player's own controls are neither drawn nor reachable in the phone box: Litloft's
+   controls and the browser's native controls are not drawn (without rebuilding the player);
+   YouTube's UI in YouTube UI mode stays drawn but is covered; a transparent button
+   (`miniPlayerRestore`) over the whole frame takes every tap, the YouTube iframe's
+   included; the player's gestures, its swipe into pseudo full screen included, and its
+   turn-to-landscape full screen do not act there. The player's keyboard shortcuts do not
+   act in the phone box either, wherever focus is; Enter and Space on a focused box button
+   (restore, close, play / pause) press it.
 5. A tap on the box outside its two buttons does what Restore does (SPEC-CORE-198 step 5):
    it navigates client-side to the last URL that showed the file, without `t` and `find`,
    and the player attaches there with its time and play state.
@@ -76,20 +89,33 @@ The phone box:
    is shown; 16px above the inspector sheet's peek strip while the sheet rests at peek.
    While the sheet is at half or full the box is not drawn, takes no focus and keeps
    playing; it is drawn again when the sheet returns to peek or closes. The upload drawer
-   stays clear of the box in every position.
+   stays clear of the box in every position (peek strip, gap and box height included).
+   The overlay sidebar and its backdrop, the menu scrims and the bottom-anchored phone
+   menus paint over the phone box, so a tap on a scrim over the box dismisses the menu.
 
 Swipe down to minimize:
 
-9. On a coarse pointer, on the attached player of its file page, outside pseudo and system
-   full screen, a single-finger swipe that travels 80px or more downward and more
-   vertically than sideways, starting outside the scrub bar and the swipe-exempt panels
-   (`[data-player-scrub]`, `[data-swipe-exempt]`), minimizes the player:
-   - if this tab reached the file page by a client-side navigation from another page of
-     Litloft, the app goes back one history entry; otherwise it navigates client-side to
-     the file's folder in its drive;
-   - the session goes to Detached and the box is shown on the destination, whether the
-     file was playing or paused, keeping its time and play state;
-   - for a file that is not boxable, the swipe does nothing.
+9. In a browser (not the iOS shell), on a coarse pointer, on the attached player of its
+   file page, outside pseudo and system full screen, a single-finger swipe that travels
+   80px or more downward and more vertically than sideways, starting outside the scrub bar
+   and the swipe-exempt panels (`[data-player-scrub]`, `[data-swipe-exempt]`), and not
+   held back by a long press, minimizes the player:
+   - The destination: Litloft keeps, in memory, the kind of page each entry of this tab's
+     history showed while Litloft rendered it (pushes, replaces, Back and Forward
+     included). The swipe goes back with `history.go(-n)` to the nearest earlier entry
+     that is not the page of a video, `.loft` or audio file. When no earlier entry known to
+     Litloft qualifies, it pushes the file's folder in its drive, so Back afterwards
+     returns to the file's page and attaches the player there.
+   - The session marks itself minimizing and keeps its slot until the navigation commits;
+     then it goes through Pending as SPEC-CORE-198 step 3 says, with the "playing" gate
+     waived, so a paused file is boxed too and keeps its play state. The destination is a
+     page that is not a player page by construction, so Pending ends in the box.
+   - If no route commits within 1 second of the swipe, the mark is dropped and nothing
+     changes.
+   - The swipe is not available where the frame does not receive the touch: in YouTube UI
+     mode, during a YouTube ad and on its in-page end screen (the iframe takes the pointer,
+     SPEC-ADDON-168); there a swipe does what the iframe does.
+   - For a file that is not boxable, and in the iOS shell, the swipe does nothing.
 10. A swipe down in pseudo or system full screen leaves full screen, as today, and does not
     minimize. A swipe up enters pseudo full screen, as today.
 
@@ -97,10 +123,10 @@ Swipe down to minimize:
 
 - As SPEC-CORE-198 §2 (stream or embed error inside the box, failed sends, full page loads,
   a failing destination, a failing trash or purge call).
-- The previous history entry is a Litloft page that now fails to load: the box is shown over
-  its failure view.
-- The swipe's navigation lands on the same file's page (the previous entry showed the same
-  file): the player attaches there, as SPEC-CORE-198 step 8 says; no box is drawn.
+- The history entry the swipe goes back to now fails to load: the box is shown over its
+  failure view.
+- The browser refuses or ignores the traversal (no route commits within 1 second): the
+  swipe changes nothing (step 9).
 - A tap on the box whose Restore URL no longer shows the file: as SPEC-CORE-198 §2.
 
 ### 3. States
@@ -109,8 +135,8 @@ SPEC-CORE-198's table holds with these changes:
 
 | State | Change |
 |---|---|
-| Attached | Left also by the swipe of step 9 (→ Detached, whatever the play state; the destination's slot, if it shows the same file, attaches it again) |
-| Pending | Entered at every width in a browser; still never in the iOS shell |
+| Attached | Left also by the swipe of step 9, when its navigation commits (→ Pending, whatever the play state) |
+| Pending | Entered at every width in a browser; still never in the iOS shell; "mounted, playing" becomes "mounted, playing, or paused when entered by the swipe" |
 | Detached | Drawn as the phone box at a phone viewport, as the 320x180 box otherwise; not drawn while the inspector sheet is at half or full |
 
 The phone box's play / pause is the player's own state; the session stays Detached.
@@ -156,8 +182,9 @@ and `pause` labels, and the tap layer `miniPlayerRestore`. No logging is added.
 - On a phone browser, leaving a playing video or YouTube `.loft` keeps it playing in a small
   box at the bottom right. Tapping it returns to the file's page.
 - The box has a close button, a play / pause button and a progress line, always visible.
-- A swipe down on the video on its page minimizes it into the box and goes back to the
-  previous page, or to the file's folder.
+- A swipe down on the video on its page minimizes it into the box and goes back past the
+  video pages to the page the viewer came from (a list, search, home), or to the file's
+  folder.
 - The box moves above the selection bar and the inspector sheet's strip, and hides while
   the sheet is pulled up.
 - User docs: `docs/user-guide/viewers-and-players.md` (the "Mini player" bullet: phones
@@ -176,9 +203,15 @@ and `pause` labels, and the tap layer `miniPlayerRestore`. No logging is added.
   `frontend/src/components/player/layer/MiniPlayerBoxContext.tsx` (width gate, phone box,
   tap layer, buttons, progress line, sheet placement, minimize)
 - `frontend/src/components/player/hooks/useFullscreen.ts` (the swipe down outside full
-  screen hands off to minimize)
-- `frontend/src/components/AppShell.tsx` (whether this tab reached the page from another
-  Litloft page)
+  screen hands off to minimize; no turn-to-landscape full screen in the phone box)
+- `frontend/src/components/AppShell.tsx` (the in-memory kind of each history entry this tab
+  showed)
+- `frontend/src/components/player/MediaControls/MediaControlsContainer.tsx`,
+  `frontend/src/components/VideoPlayer.tsx` (not drawing Litloft's and the browser's
+  controls in the phone box)
+- `frontend/src/components/Sidebar.tsx`, `frontend/src/components/DismissScrim.tsx`,
+  `frontend/src/components/SortButton.tsx`, `frontend/src/components/ToolbarMenu.tsx` (read:
+  the tiers that paint over the phone box)
 - `frontend/src/lib/navigationKind.ts` (read: the traversal mark the attach already uses)
 - `frontend/src/lib/bottomChrome.ts`, `frontend/src/components/UploadProgress.tsx`
 - `frontend/src/components/MobileInspectorSheet.tsx` (read: publishes the sheet state)
@@ -225,13 +258,16 @@ paused state and leaves the box shown, with the button's accessible name `pause`
 playing and `play` while paused. The progress line's width is
 `currentTime / duration` of the box's width within 2px once the clock has ticked.
 
-I5. On a coarse pointer, a single-finger swipe of at least 80px down and more vertical than
-sideways on the attached player outside full screen, starting off the scrub bar, goes back
-one history entry when the tab reached the page from another Litloft page, and otherwise to
-the file's folder; afterwards the box is drawn with the same element, time and play state,
-playing or paused. A swipe of 79px, a mostly sideways swipe, one starting on the scrub bar,
-one during a long press, and one on a page whose file is not boxable change neither the URL
-nor the player.
+I5. In a browser on a coarse pointer, a single-finger swipe of at least 80px down and more
+vertical than sideways on the attached player outside full screen, starting off the scrub
+bar, lands on the nearest earlier entry of this tab's history that Litloft showed and that
+is not the page of a video, `.loft` or audio file (history A list → B video → C video →
+D video, swiped on D, lands on A), and with no such entry pushes the file's folder, after
+which Back returns to the file's page with the same element attached; afterwards the box is
+drawn with the same element, time and play state, playing or paused, and no frame draws
+the box over a file page. A swipe of 79px, a mostly sideways swipe, one starting on the
+scrub bar, one during a long press, one on a page whose file is not boxable, and any swipe
+in the iOS shell change neither the URL nor the player.
 
 I6. In pseudo or system full screen a swipe down leaves full screen and does not minimize;
 a swipe up outside full screen still enters pseudo full screen.
@@ -239,13 +275,23 @@ a swipe up outside full screen still enters pseudo full screen.
 I7. Resizing the window across 768px while the box is shown keeps the same element and
 play state, and the box becomes 320x180 at 768px or wider and 192x108 below.
 
-I8. In the iOS shell no box is drawn at any width, and the player unmounts on leaving its
-page, as before this change.
+I8. In the iOS shell no box is drawn at any width, the player unmounts on leaving its page,
+and a swipe down on the player changes neither the URL nor the player, as before this
+change.
+
+I9. In the phone box, Litloft's controls and the browser's native controls are not drawn,
+the same element keeps playing, and they are drawn again after Restore; turning the
+viewport to landscape below 768px while the box plays leaves `document.fullscreenElement`
+null and draws no pseudo-full-screen frame; space, the arrow keys, `m`, `f` and `p` change
+nothing on the boxed player wherever focus is. With the overlay sidebar, a menu scrim or a
+bottom menu open over the box, a tap at the box's position dismisses that surface and does
+not navigate.
 
 ## Revises
 
 SPEC-CORE-198 I2. At 1280x800 and 1440x900 in a browser, a client-side navigation from the page of a playing boxable file (native video and YouTube `.loft`) to a page that is not a player page keeps the same `<video>` element or provider iframe: `currentTime` keeps advancing across the navigation, no new stream request starts at byte 0, and the box is drawn 320x180 with its right edge 16px from the viewport's and its bottom edge 16px above the safe-area bottom, or 16px above the selection bar's top while that is shown; the upload drawer overlaps the box in neither position. Leaving from pseudo or system full screen ends with the box drawn and `document.fullscreenElement` null, and full screen entered from the box (a double click, the browser's controls) ends with the same box, element and play state. The box is 320x180 in the browser-controls and YouTube UI modes too. Below 768px the box is the phone box of SPEC-CORE-200.
 SPEC-CORE-198 I3. A navigation away from a boxable file's page while it is paused (other than by the swipe of SPEC-CORE-200), or in the iOS shell, and any navigation away from an audio, Vimeo, link-card or restricted-card page, leaves no box and no mounted `<video>` or provider iframe for that file.
+SPEC-CORE-198 I6. While the session is Pending or Detached and focus is outside the box, pressing space, an arrow key, `m`, `f` or `p` outside an editing element changes neither the play state, the time, the mute nor the full screen of the session's player, for native video and for the YouTube `.loft` alike, the shortcut sheet lists none of the player's keys, and the media session's `nexttrack` and `previoustrack` actions are unset; in the 320x180 box, with focus on the box's frame, space toggles play and the arrow keys and `p` act as on its page, while in the phone box of SPEC-CORE-200 the player's keys act nowhere and Enter or Space press the focused box button. With focus outside the box, space and the arrow keys do on the page exactly what they do with no session (the file grid's arrow keys, the page's own contexts, the browser's scrolling). Once attached again, the shortcuts and the handlers the player asked for are back.
 SPEC-CORE-198 I11. In the 320x180 box, Close and Restore are shown while the pointer is over the box or focus is inside it, and they are always shown while a provider iframe takes the pointer itself with no Litloft controls over it (YouTube UI mode), since hover over a cross-origin iframe does not reach the page; in the phone box of SPEC-CORE-200, close and play / pause are always shown.
 
 ## Checked, no action
@@ -256,9 +302,14 @@ SPEC-CORE-198 I11. In the 320x180 box, Close and Restore are shown while the poi
   and the sheet by itself.
 - **A full-width bar like the YouTube app.** Rejected by the owner in favour of the small
   window.
-- **Swipe down on a page reached by Back.** The swipe goes back one entry whenever this tab
-  came from another Litloft page, so it can land on the page the viewer came from either
-  way; the Back / Forward rule for `t` (SPEC-CORE-198 I7) applies to the attach, not here.
+- **History before Litloft loaded in this tab.** Entries Litloft never rendered (another
+  site, a full load's predecessors) have no known kind and are never a destination; the
+  folder fallback covers them.
+- **The swipe's own traversal and the `t` rule.** The swipe never lands on a player page,
+  so the Back / Forward rule for `t` (SPEC-CORE-198 I7) does not meet it; its `history.go`
+  is the viewer's traversal, not an internal step.
+- **`emptyTrash`, the queue overlay and other phone surfaces** not named in step 8 keep
+  their own tiers; only the named ones were checked against the phone box.
 - **Phone landscape.** A phone in landscape is often 768px or wider and gets the 320x180
   box; below that, the phone box. No special case.
 - **The touch layout in the 320x180 box on a coarse pointer at 768px or wider** (a tablet)
