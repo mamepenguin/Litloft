@@ -1,6 +1,6 @@
 """SPEC-CORE-199: what a successful call leaves on the drive and on listeners.
 
-Covers I5, I9, I11, I15, I24, the success half of I25 and I38.
+Covers I5, I9 (r4), I11, I15, I24 (r4), the success half of I25 (r4) and I38.
 """
 from __future__ import annotations
 
@@ -20,7 +20,6 @@ from tests.test_spec_core_199_support import (
     assert_source_untouched,
     chapters_snapshot,
     env,
-    fake_move_sidecars,
     patch_aw,
     replace,  # noqa: F401 - fixture
     row_snapshot,
@@ -83,21 +82,21 @@ def test_i11_a_successful_call_leaves_the_source_untouched(env):
     assert_source_untouched(source, before)
 
 
-def test_i9_a_stem_change_carries_the_rows_own_sidecars(env):
+def test_i9_a_stem_change_beside_a_sidecar_is_refused_and_moves_nothing(
+    env, replace
+):
     row = env.seed("Old.loft")
     vtt = env.path("a/Old.vtt")
     ja = env.path("a/Old.ja.vtt")
     vtt.write_bytes(b"WEBVTT\n\nplain\n")
     ja.write_bytes(b"WEBVTT\n\njapanese\n")
+    before = tree(env.drive_dir)
 
-    env.call(row.id, "New.mp4", env.source())
+    with pytest.raises(replace.ReplaceError) as info:
+        env.call(row.id, "New.mp4", env.source())
 
-    assert not vtt.exists()
-    assert not ja.exists()
-    assert env.path("a/New.vtt").read_bytes() == b"WEBVTT\n\nplain\n"
-    assert env.path("a/New.ja.vtt").read_bytes() == b"WEBVTT\n\njapanese\n"
-    index = FolderSidecars.load(env.db, TEST_DRIVE, "a")
-    assert [sidecar.name for sidecar in index.own("New")] == ["New.vtt", "New.ja.vtt"]
+    assert info.value.code == "sidecar_owner_change"
+    assert tree(env.drive_dir) == before
 
 
 def test_i9_an_unchanged_stem_moves_no_sidecar(env):
@@ -182,44 +181,50 @@ def test_i15_a_failed_call_emits_nothing(env, replace, monkeypatch):
     assert spy.calls == []
 
 
-def test_i24_a_failed_carry_is_reported_and_the_replace_stands(env, monkeypatch):
-    row = env.seed("Old.loft")
-    env.path("a/Old.vtt").write_bytes(b"WEBVTT\n\nold\n")
-    fake_move_sidecars(monkeypatch, ["a/New.vtt"])
+def test_i24_sidecar_errors_is_accepted_and_left_empty(env):
+    row = env.seed("Title.loft")
+    vtt = env.path("a/Title.vtt")
+    vtt.write_bytes(b"WEBVTT\n\nserved\n")
+    before = vtt.stat().st_mtime_ns
     sidecar_errors: list[str] = []
 
     result = env.call(
-        row.id, "New.mp4", env.source(), sidecar_errors=sidecar_errors
+        row.id, "Title.mp4", env.source(), sidecar_errors=sidecar_errors
     )
 
-    assert sidecar_errors == ["a/New.vtt"]
-    assert result.file_path == "a/New.mp4"
-    assert env.path("a/Old.vtt").exists()
+    assert sidecar_errors == []
+    assert result.file_path == "a/Title.mp4"
+    assert vtt.read_bytes() == b"WEBVTT\n\nserved\n"
+    assert vtt.stat().st_mtime_ns == before
 
 
-def test_i24_a_successful_carry_leaves_sidecar_errors_empty(env):
-    row = env.seed("Old.loft")
-    env.path("a/Old.vtt").write_bytes(b"WEBVTT\n\nold\n")
+def test_i24_a_refused_call_leaves_sidecar_errors_empty(env, replace):
+    row = env.seed("Title.loft")
+    env.path("a/Title.vtt").write_bytes(b"WEBVTT\n\nserved\n")
     sidecar_errors: list[str] = []
 
-    env.call(row.id, "New.mp4", env.source(), sidecar_errors=sidecar_errors)
+    with pytest.raises(replace.ReplaceError) as info:
+        env.call(
+            row.id, "Title.m4a", env.source(name="audio.m4a"),
+            sidecar_errors=sidecar_errors,
+        )
 
+    assert info.value.code == "sidecar_owner_change"
     assert sidecar_errors == []
-    assert env.path("a/New.vtt").exists()
 
 
-def test_i25_ownership_is_the_same_after_a_successful_carry(env):
+def test_i25_a_same_stem_replace_keeps_every_owner(env):
     row = env.seed("A.mp4", body=b"a movie", file_type="video", mime="video/mp4")
     env.path("a/A.vtt").write_bytes(b"WEBVTT\n\nfor a\n")
     env.seed("B.mp4", body=b"b movie", file_type="video", mime="video/mp4")
     env.path("a/B.vtt").write_bytes(b"WEBVTT\n\nfor b\n")
 
-    env.call(row.id, "C.mp4", env.source())
+    env.call(row.id, "A.mkv", env.source())
 
     index = FolderSidecars.load(env.db, TEST_DRIVE, "a")
-    assert [sidecar.name for sidecar in index.own("C")] == ["C.vtt"]
+    assert [sidecar.name for sidecar in index.own("A")] == ["A.vtt"]
     assert [sidecar.name for sidecar in index.own("B")] == ["B.vtt"]
-    assert index.own("A") == []
+    assert env.path("a/A.vtt").read_bytes() == b"WEBVTT\n\nfor a\n"
     assert env.path("a/B.vtt").read_bytes() == b"WEBVTT\n\nfor b\n"
 
 

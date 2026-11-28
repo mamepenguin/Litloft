@@ -1,11 +1,13 @@
 """SPEC-CORE-199: every refusal is a check, and a check leaves no trace.
 
-Covers I1, I2, I21, I25 (the refusal half), I26 and the recognition half of I36.
+Covers I1, I2, I21, I25 (r4, the refusal half), I26 and the recognition half
+of I36 (r4).
 """
 from __future__ import annotations
 
 import os
 import unicodedata
+from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
@@ -108,15 +110,12 @@ def _active_row_at_final_path(env):
     return Case(row, "Title.mp4", env.source(), "ReplaceNameTaken", "name_taken")
 
 
-def _carry_name_taken(env):
+def _old_stem_sidecar_on_a_stem_change(env):
     row = env.seed("Old.loft")
     env.path("a/Old.vtt").write_bytes(b"WEBVTT\n\nold\n")
     env.seed("Song.mp4", body=b"other video", file_type="video", mime="video/mp4")
     env.path("a/Song.vtt").write_bytes(b"WEBVTT\n\nanother row's bytes\n")
-    return Case(
-        row, "Song.mkv", env.source(), "ReplaceNameTaken", "subtitle_name_taken",
-        names=["a/Song.vtt"],
-    )
+    return Case(row, "Song.mkv", env.source(), "ReplaceError", "sidecar_owner_change")
 
 
 def _drive_unknown(env):
@@ -213,7 +212,7 @@ REFUSALS = [
     pytest.param(_old_file_absent, id="old-file-absent"),
     pytest.param(_final_name_on_disk, id="final-name-on-disk"),
     pytest.param(_active_row_at_final_path, id="active-row-at-final-path"),
-    pytest.param(_carry_name_taken, id="carry-name-taken"),
+    pytest.param(_old_stem_sidecar_on_a_stem_change, id="old-stem-sidecar-stem-change"),
     pytest.param(_drive_unknown, id="drive-unknown"),
     pytest.param(_drive_unavailable, id="drive-unavailable"),
     pytest.param(_invalid_name, id="invalid-name"),
@@ -454,13 +453,14 @@ def test_i25_a_replace_that_changes_no_sidecar_owner_is_not_refused(env, replace
                      mime="audio/mp4")
     vtt = env.path("a/Title.vtt")
     vtt.write_bytes(b"WEBVTT\n\nhello\n")
-    source = env.source(name="other.m4a")
+    before = vtt.stat().st_mtime_ns
 
-    row = env.call(audio.id, "Other.m4a", source)
+    row = env.call(audio.id, "Title.m4a", env.source(name="audio.m4a"))
 
     # The audio row never owned the sidecar, so the video row keeps it.
-    assert row.filename == "Other.m4a"
+    assert row.filename == "Title.m4a"
     assert vtt.read_bytes() == b"WEBVTT\n\nhello\n"
+    assert vtt.stat().st_mtime_ns == before
     assert env.db.get(File, video.id).filename == "Title.mp4"
     assert owner_stem(
         "Title.vtt", serving_stems(env.db, video.drive, video.folder_path)
@@ -496,7 +496,8 @@ def test_i25_a_shared_stem_sidecar_is_not_handed_over_by_a_stem_change(
 
 class OwnershipCase:
     def __init__(self, row, new_filename, source, *, refused,
-                 after_files=None, gone=(), keep_owner=None):
+                 after_files=None, gone=(), keep_owner=None,
+                 reverse_listing=False):
         self.row = row
         self.new_filename = new_filename
         self.source = source
@@ -504,42 +505,56 @@ class OwnershipCase:
         self.after_files = after_files or {}
         self.gone = gone
         self.keep_owner = keep_owner
+        self.reverse_listing = reverse_listing
 
 
-def _shared_stem_stem_change(env):
-    row = env.seed("Title.loft")
+def _sidecar_owner(env, name, row):
+    from app.services.subtitle import owner_stem, serving_stems
+
+    return owner_stem(name, serving_stems(env.db, row.drive, row.folder_path))
+
+
+def _sidecar_files(env):
+    return {
+        str(path.relative_to(env.drive_dir)): (
+            path.stat().st_mtime_ns,
+            path.read_bytes(),
+        )
+        for path in sorted(env.drive_dir.rglob("*"))
+        if path.is_file() and path.suffix.lower() in (".vtt", ".srt")
+    }
+
+
+def _reverse_listing(monkeypatch, root):
+    """Make every ``iterdir()`` under the drive hand its entries back reversed."""
+    real = Path.iterdir
+    seen: list[list[str]] = []
+
+    def fake(self):
+        entries = list(real(self))
+        if self == root or root in self.parents:
+            entries.reverse()
+            if self.name == "a":
+                seen.append([entry.name for entry in entries])
+        return iter(entries)
+
+    monkeypatch.setattr(Path, "iterdir", fake)
+    return seen
+
+
+def _cr7_audio_to_audio(env):
+    row = env.seed(
+        "Title.m4a", body=b"audio bytes", file_type="audio", mime="audio/mp4"
+    )
     env.seed("Title.mp4", body=b"video bytes", file_type="video", mime="video/mp4")
-    env.path("a/Title.ja.vtt").write_bytes(b"WEBVTT\n\njapanese\n")
-    return OwnershipCase(
-        row, "Title.ja.mp4", env.source(), refused=True,
-        keep_owner=("Title.ja.vtt", "Title"),
-    )
-
-
-def _sole_owner_stem_change(env):
-    row = env.seed("Old.loft")
-    env.path("a/Old.vtt").write_bytes(b"WEBVTT\n\nplain\n")
-    env.path("a/Old.ja.vtt").write_bytes(b"WEBVTT\n\njapanese\n")
-    return OwnershipCase(
-        row, "New.mp4", env.source(), refused=False,
-        after_files={
-            "a/New.vtt": b"WEBVTT\n\nplain\n",
-            "a/New.ja.vtt": b"WEBVTT\n\njapanese\n",
-        },
-        gone=("a/Old.vtt", "a/Old.ja.vtt"),
-    )
-
-
-def _same_stem(env):
-    row = env.seed("Title.loft")
     env.path("a/Title.vtt").write_bytes(b"WEBVTT\n\nserved\n")
     return OwnershipCase(
-        row, "Title.mp4", env.source(), refused=False,
-        after_files={"a/Title.vtt": b"WEBVTT\n\nserved\n"},
+        row, "Title.m4a", env.source(name="audio.m4a"), refused=False,
+        keep_owner=("Title.vtt", "Title"),
     )
 
 
-def _audio_old_row_another_sidecar(env):
+def _cr2_1_audio_row_anothers_sidecar(env):
     row = env.seed(
         "Title.m4a", body=b"audio bytes", file_type="audio", mime="audio/mp4"
     )
@@ -551,27 +566,129 @@ def _audio_old_row_another_sidecar(env):
     )
 
 
+def _cr3_1_shared_sidecar(env):
+    row = env.seed("Title.loft")
+    env.seed("Title.mp4", body=b"video bytes", file_type="video", mime="video/mp4")
+    env.path("a/Title.ja.vtt").write_bytes(b"WEBVTT\n\njapanese\n")
+    return OwnershipCase(
+        row, "Title.ja.mp4", env.source(), refused=True,
+        keep_owner=("Title.ja.vtt", "Title"),
+    )
+
+
+def _cd4_1_sole_owner_to_audio(env):
+    row = env.seed("Old.loft")
+    env.path("a/Old.vtt").write_bytes(b"WEBVTT\n\nplain\n")
+    return OwnershipCase(
+        row, "New.m4a", env.source(name="audio.m4a"), refused=True,
+        keep_owner=("Old.vtt", "Old"),
+    )
+
+
+def _cd4_1_sole_owner_to_probed_audio(env):
+    row = env.seed("Old.loft")
+    env.path("a/Old.vtt").write_bytes(b"WEBVTT\n\nplain\n")
+    return OwnershipCase(
+        row, "New.mp4", env.audio_only_mp4(), refused=True,
+        keep_owner=("Old.vtt", "Old"),
+    )
+
+
+def _cd4_2_chain_sidecars(env, reverse):
+    row = env.seed("Title.loft")
+    env.path("a/Title.vtt").write_bytes(b"WEBVTT\n\nplain\n")
+    env.path("a/Title.ja.vtt").write_bytes(b"WEBVTT\n\njapanese\n")
+    return OwnershipCase(
+        row, "Title.ja.mp4", env.source(), refused=True,
+        keep_owner=("Title.ja.vtt", "Title"),
+        reverse_listing=reverse,
+    )
+
+
+def _cd4_2_chain_forward(env):
+    return _cd4_2_chain_sidecars(env, reverse=False)
+
+
+def _cd4_2_chain_reversed(env):
+    return _cd4_2_chain_sidecars(env, reverse=True)
+
+
+def _same_stem(env):
+    row = env.seed("Title.loft")
+    env.path("a/Title.vtt").write_bytes(b"WEBVTT\n\nserved\n")
+    return OwnershipCase(
+        row, "Title.mp4", env.source(), refused=False,
+        after_files={"a/Title.vtt": b"WEBVTT\n\nserved\n"},
+        keep_owner=("Title.vtt", "Title"),
+    )
+
+
+def _same_stem_probed_audio(env):
+    row = env.seed("Title.loft")
+    env.path("a/Title.vtt").write_bytes(b"WEBVTT\n\nserved\n")
+    return OwnershipCase(
+        row, "Title.mp4", env.audio_only_mp4(), refused=True,
+        keep_owner=("Title.vtt", "Title"),
+    )
+
+
 def _no_sidecars(env):
     row = env.seed("Title.loft")
     return OwnershipCase(row, "New.mp4", env.source(), refused=False)
 
 
-OWNERSHIP_CASES = [
-    pytest.param(_shared_stem_stem_change, id="shared-stem-stem-change"),
-    pytest.param(_sole_owner_stem_change, id="sole-owner-stem-change"),
-    pytest.param(_same_stem, id="same-stem"),
-    pytest.param(_audio_old_row_another_sidecar, id="audio-old-row-anothers-sidecar"),
-    pytest.param(_no_sidecars, id="no-sidecars"),
+def _new_stem_claims_an_unowned_sidecar(env):
+    row = env.seed("Old.loft")
+    env.path("a/New.vtt").write_bytes(b"WEBVTT\n\nunowned\n")
+    return OwnershipCase(
+        row, "New.mp4", env.source(), refused=True,
+        keep_owner=("New.vtt", None),
+    )
+
+
+def _new_stem_claims_another_rows_sidecar(env):
+    row = env.seed("Old.loft")
+    env.seed("New.loft")
+    env.path("a/New.vtt").write_bytes(b"WEBVTT\n\nanother row's\n")
+    return OwnershipCase(
+        row, "New.mp4", env.source(), refused=True,
+        keep_owner=("New.vtt", "New"),
+    )
+
+
+REVISION_CASES = [
+    pytest.param(_cr7_audio_to_audio, id="cr-7-audio-to-audio-same-owner"),
+    pytest.param(_cr2_1_audio_row_anothers_sidecar,
+                 id="cr2-1-audio-row-anothers-sidecar"),
+    pytest.param(_cr3_1_shared_sidecar, id="cr3-1-shared-sidecar-stem-change"),
+    pytest.param(_cd4_1_sole_owner_to_audio, id="cd4-1-sole-owner-to-audio"),
+    pytest.param(_cd4_1_sole_owner_to_probed_audio,
+                 id="cd4-1-sole-owner-to-probed-audio"),
+    pytest.param(_cd4_2_chain_forward, id="cd4-2-chain-sidecars-forward"),
+    pytest.param(_cd4_2_chain_reversed, id="cd4-2-chain-sidecars-reversed"),
+    pytest.param(_same_stem, id="same-stem-allowed"),
+    pytest.param(_same_stem_probed_audio, id="same-stem-probed-audio"),
+    pytest.param(_no_sidecars, id="no-sidecars-stem-change-allowed"),
+    pytest.param(_new_stem_claims_an_unowned_sidecar,
+                 id="new-stem-claims-unowned-sidecar"),
+    pytest.param(_new_stem_claims_another_rows_sidecar,
+                 id="new-stem-claims-anothers-sidecar"),
 ]
 
 
-@pytest.mark.parametrize("build", OWNERSHIP_CASES)
-def test_i25_sidecar_ownership_across_a_replace(env, replace, build):
-    from app.services.subtitle import owner_stem, serving_stems
-
+@pytest.mark.parametrize("build", REVISION_CASES)
+def test_i25_sidecar_ownership_across_a_replace(env, replace, monkeypatch, build):
     case = build(env)
+    listing = []
+    if case.reverse_listing:
+        listing = _reverse_listing(monkeypatch, env.drive_dir)
     before = RefusalTrace(env)
+    sidecars_before = _sidecar_files(env)
     source_before = source_state(case.source)
+    other_ids = [
+        entry.id for entry in env.db.query(File).all() if entry.id != case.row.id
+    ]
+    others_before = {file_id: row_snapshot(env.db, file_id) for file_id in other_ids}
 
     if case.refused:
         with pytest.raises(replace.ReplaceError) as info:
@@ -579,17 +696,21 @@ def test_i25_sidecar_ownership_across_a_replace(env, replace, build):
         assert info.value.code == "sidecar_owner_change"
         before.unchanged(env)
         assert_source_untouched(case.source, source_before)
-        if case.keep_owner is not None:
-            name, owner = case.keep_owner
-            assert owner_stem(
-                name, serving_stems(env.db, case.row.drive, case.row.folder_path)
-            ) == owner
-        return
+    else:
+        row = env.call(case.row.id, case.new_filename, case.source)
+        assert row.filename == case.new_filename
+        assert_source_untouched(case.source, source_before)
+        assert _sidecar_files(env) == sidecars_before
+        for rel, body in case.after_files.items():
+            assert env.path(rel).read_bytes() == body
+        for rel in case.gone:
+            assert not env.path(rel).exists()
+        for file_id, snapshot in others_before.items():
+            assert row_snapshot(env.db, file_id) == snapshot
 
-    row = env.call(case.row.id, case.new_filename, case.source)
-    assert row.filename == case.new_filename
-    assert_source_untouched(case.source, source_before)
-    for rel, body in case.after_files.items():
-        assert env.path(rel).read_bytes() == body
-    for rel in case.gone:
-        assert not env.path(rel).exists()
+    if case.reverse_listing:
+        assert listing, "the sidecar folder was never listed"
+
+    if case.keep_owner is not None:
+        name, owner = case.keep_owner
+        assert _sidecar_owner(env, name, case.row) == owner

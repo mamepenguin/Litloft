@@ -398,6 +398,19 @@ class Env:
         Image.new("RGB", size, (120, 60, 20)).save(path)
         return path
 
+    def audio_only_mp4(self, name: str = "audio_only.mp4") -> Path:
+        """A `.mp4` whose extension says video and whose probe says audio."""
+        path = self.src_dir / name
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-v", "quiet",
+                "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+                "-c:a", "aac", str(path),
+            ],
+            check=True,
+        )
+        return path
+
     # -- calls -------------------------------------------------------------
 
     def call(self, file_id, new_filename, source, expected_file_path=None,
