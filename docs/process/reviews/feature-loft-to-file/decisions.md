@@ -110,3 +110,4 @@ author_resolutions:
 - claude-deep:CD2-1 fix: step 3 catches Exception only; OSError → copy_failed, anything else → unexpected (not retryable); interrupts propagate after the temporary file is removed (dfb10add3).
 - claude-read:CR2-2 fix: the CLIP worker's own `.loft` storyboard leg is guarded too (intelligence e177aa5).
 - R-5 warning (fileops.py changed since R-5) accept: the changes after R-5 touch only failure and edge paths (step 3 errors, sidecar ownership refusals) that ordinary use does not show; each is covered by a test that failed before its fix.
+- claude-read:CR3-1 fix: a stem-changing replace is refused whenever the old stem's sidecars are shared with another serving row, and the after-state is computed from the names left after the carry (core b86883104).
