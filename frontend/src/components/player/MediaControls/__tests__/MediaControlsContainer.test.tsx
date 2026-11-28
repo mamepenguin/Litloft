@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import type { MediaController } from "@/lib/mediaController";
+import { MiniPlayerBoxContext } from "@/components/player/layer/MiniPlayerBoxContext";
 import MediaControls from "..";
 
 function makeMc(overrides: Partial<MediaController> = {}): MediaController {
@@ -67,6 +68,30 @@ function renderControls(mc: MediaController | null, durationHint?: number | null
   return render(
     <MediaControls mc={mc} frameRef={{ current: frame }} durationHint={durationHint} />,
   );
+}
+
+function renderInMiniBox(mc: MediaController | null) {
+  Object.defineProperty(frame, "getBoundingClientRect", {
+    configurable: true,
+    value: () => ({ width: 320, height: 180 }) as DOMRect,
+  });
+  return render(
+    <MiniPlayerBoxContext.Provider value={true}>
+      <MediaControls mc={mc} frameRef={{ current: frame }} />
+    </MiniPlayerBoxContext.Provider>,
+  );
+}
+
+function stubPointer(query: "coarse" | "fine") {
+  window.matchMedia = vi.fn().mockImplementation((value: string) => ({
+    matches: value.includes(`pointer: ${query}`),
+    media: value,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
 }
 
 /**
@@ -485,5 +510,21 @@ describe("MediaControlsContainer", () => {
         expect(blocking[0]).toHaveAttribute("data-player-gestures");
       },
     );
+  });
+});
+
+describe("SPEC-CORE-198: the mini box keeps the device's pointer mode", () => {
+  it("SPEC-CORE-198: a coarse pointer draws the touch layout in the box", () => {
+    stubPointer("coarse");
+    const { container } = renderInMiniBox(makeMc());
+    expect(container.querySelector('[data-testid="touch-controls-root"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="compact-controls-root"]')).toBeNull();
+  });
+
+  it("SPEC-CORE-198: a fine pointer draws the compact layout in the box", () => {
+    stubPointer("fine");
+    const { container } = renderInMiniBox(makeMc());
+    expect(container.querySelector('[data-testid="compact-controls-root"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="touch-controls-root"]')).toBeNull();
   });
 });

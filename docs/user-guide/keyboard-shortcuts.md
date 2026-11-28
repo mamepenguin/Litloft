@@ -110,6 +110,8 @@ Also works for YouTube videos imported with the media_import addon.
 
 Media keys on your keyboard and the lock screen also control playback.
 
+These keys act while the player has the keyboard focus. When a playing video has been left in the mini player on another page, they do not act there; click the mini player first. See [viewers and players](viewers-and-players.md#video-player).
+
 ### Scenes timeline (intelligence addon)
 
 On a video's page, the ruler in the **Scenes** panel is one tab stop; these keys work while it has focus and stay out of the page's other shortcuts.

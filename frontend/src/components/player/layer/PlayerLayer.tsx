@@ -1,23 +1,48 @@
 "use client";
 
 import {
+  cloneElement,
   Component,
+  isValidElement,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
+  type ReactElement,
   type ReactNode,
 } from "react";
 import { useTranslations } from "next-intl";
+import { CornerUpLeft, X } from "lucide-react";
 
 import { FindMarksProvider } from "@/components/FileDetail/find/FindContext";
+import type { FindMarksValue } from "@/components/FileDetail/find/types";
 import { QueuePageProvider } from "@/components/queue/QueuePageContext";
+import { miniPlayerBottom, setMiniPlayerShown, useBottomChrome } from "@/lib/bottomChrome";
+import {
+  getFileRecordVersion,
+  subscribeFileRecords,
+} from "@/lib/fileRecordStatus";
+import {
+  PlayerShortcutsScope,
+  setMiniPlayerBoxElement,
+  setPlayerKeysSuppressed,
+} from "@/lib/playerKeyGate";
+import { setMediaSessionNavigationSuppressed } from "@/lib/mediaSession";
+import { subscribeSessionRemovals } from "@/lib/playerSessionEvents";
 
+import { leaveAllFullscreen } from "../hooks/useFullscreen";
+import { MiniPlayerBoxContext } from "./MiniPlayerBoxContext";
 import {
   PlayerLayerContext,
   PlayerLayerStore,
+  type PlayerRoute,
 } from "./PlayerLayerContext";
+
+const NO_MARKS: FindMarksValue = { term: null, currentRow: null, rows: [] };
+const EMPTY_ROUTE: PlayerRoute = { pathname: "", query: "" };
 
 interface Area {
   left: number;
@@ -122,14 +147,48 @@ function PlayerErrorCard() {
   );
 }
 
-function PlayerLayerFrame({ store }: { store: PlayerLayerStore }) {
+function pictureInPictureOpen(): boolean {
+  return (
+    typeof document !== "undefined" &&
+    (document as Document & { pictureInPictureElement?: Element | null })
+      .pictureInPictureElement != null
+  );
+}
+
+function PlayerLayerFrame({
+  store,
+  route,
+  navigate,
+}: {
+  store: PlayerLayerStore;
+  route: PlayerRoute;
+  navigate?: (href: string) => void;
+}) {
   useSyncExternalStore(store.subscribe, store.getVersion, store.getVersion);
+  const t = useTranslations("player");
+  const chrome = useBottomChrome();
+  const session = store.getSession();
+  const state = session?.state ?? "none";
   const served = store.getServed();
-  const servedId = served?.id ?? null;
   const frameRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const [pip, setPip] = useState(pictureInPictureOpen);
+  const [providerOwnsPointer, setProviderOwnsPointer] = useState(false);
+
+  useEffect(() => subscribeSessionRemovals(store.noteRemoval), [store]);
+
+  useEffect(() => {
+    const sync = () => setPip(pictureInPictureOpen());
+    document.addEventListener("enterpictureinpicture", sync);
+    document.addEventListener("leavepictureinpicture", sync);
+    return () => {
+      document.removeEventListener("enterpictureinpicture", sync);
+      document.removeEventListener("leavepictureinpicture", sync);
+    };
+  }, []);
 
   const follow = useCallback(() => {
+    if (store.getSession()?.state !== "attached") return;
     const frame = frameRef.current;
     const content = contentRef.current;
     const slot = store.getServed()?.slotEl;
@@ -144,6 +203,12 @@ function PlayerLayerFrame({ store }: { store: PlayerLayerStore }) {
     }
     frame.style.display = "";
     frame.inert = false;
+    frame.style.visibility = "";
+    frame.style.pointerEvents = "";
+    frame.style.right = "";
+    frame.style.bottom = "";
+    frame.style.zIndex = "";
+    frame.style.clipPath = "";
 
     let rect = slot.getBoundingClientRect();
     frame.style.top = `${rect.top}px`;
@@ -176,7 +241,162 @@ function PlayerLayerFrame({ store }: { store: PlayerLayerStore }) {
     follow();
   });
 
+  // The box's own place, the pending player's hiding, and the full screen's
+  // frame are all states of the same element.
   useLayoutEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    if (state === "detached") {
+      frame.style.display = "";
+      frame.style.visibility = pip ? "hidden" : "";
+      frame.style.pointerEvents = pip ? "none" : "";
+      frame.style.top = "";
+      frame.style.left = "";
+      frame.style.right = "16px";
+      frame.style.bottom = miniPlayerBottom(chrome);
+      frame.style.width = "min(320px, calc(100vw - 2rem))";
+      frame.style.height = "180px";
+      frame.style.clipPath = "none";
+      frame.style.zIndex = "40";
+      // `clip`, not `hidden`: a focused descendant must not be able to
+      // scroll the frame programmatically inside the 16:9 box.
+      frame.style.overflow = "clip";
+      if (contentRef.current) contentRef.current.style.overflow = "clip";
+      frame.inert = Boolean(pip);
+      return;
+    }
+    if (state === "pending") {
+      frame.style.display = "none";
+      frame.style.visibility = "";
+      frame.style.pointerEvents = "";
+      frame.inert = true;
+      return;
+    }
+    frame.style.display = "";
+    frame.style.visibility = "";
+    frame.style.pointerEvents = "";
+    frame.inert = false;
+    frame.style.overflow = "";
+    if (contentRef.current) contentRef.current.style.overflow = "";
+  }, [state, chrome, pip]);
+
+  // The box shows the 16:9 frame and nothing the player drew below it: those
+  // controls are out of the frame's picture, so a keyboard must not reach them.
+  useLayoutEffect(() => {
+    if (state !== "detached") return;
+    const content = contentRef.current;
+    if (!content) return;
+    const marked = new Set<HTMLElement>();
+    const inertBelowFrame = () => {
+      const frame = content.querySelector('[data-testid="player-frame"]');
+      if (!frame) return;
+      for (let el: Element | null = frame; el && el !== content; el = el.parentElement) {
+        for (let sibling = el.nextElementSibling; sibling; sibling = sibling.nextElementSibling) {
+          if (sibling instanceof HTMLElement && !marked.has(sibling)) {
+            sibling.inert = true;
+            marked.add(sibling);
+          }
+        }
+      }
+    };
+    inertBelowFrame();
+    const observer =
+      typeof MutationObserver === "undefined" ? null : new MutationObserver(inertBelowFrame);
+    observer?.observe(content, { childList: true, subtree: true });
+    return () => {
+      observer?.disconnect();
+      for (const el of marked) el.inert = false;
+      marked.clear();
+    };
+  }, [state]);
+
+  // A provider's own UI takes the pointer inside its iframe, so hovering the
+  // box never reaches the page. With no Litloft controls over that media the
+  // box's own buttons stand visible instead of waiting for a hover.
+  useLayoutEffect(() => {
+    if (state !== "detached") {
+      setProviderOwnsPointer(false);
+      return;
+    }
+    const content = contentRef.current;
+    if (!content) return;
+    let owned = false;
+    const read = () => {
+      let next = false;
+      for (const frame of content.querySelectorAll('[data-testid="player-frame"]')) {
+        if (
+          frame.querySelector("iframe") &&
+          !frame.querySelector("[data-player-gestures], [data-player-chrome]")
+        ) {
+          next = true;
+          break;
+        }
+      }
+      if (next !== owned) {
+        owned = next;
+        setProviderOwnsPointer(next);
+      }
+    };
+    read();
+    const observer =
+      typeof MutationObserver === "undefined" ? null : new MutationObserver(read);
+    observer?.observe(content, { childList: true, subtree: true });
+    return () => observer?.disconnect();
+  }, [state, session?.key]);
+
+  const lastSessionKey = session?.key ?? 0;
+  const lastSessionState = session?.state ?? "none";
+  const recordVersion = useSyncExternalStore(
+    subscribeFileRecords,
+    getFileRecordVersion,
+    getFileRecordVersion,
+  );
+
+  useLayoutEffect(() => {
+    store.setRoute(route);
+    store.resolve();
+    store.commitRoute();
+  }, [
+    store,
+    route,
+    route.pathname,
+    route.query,
+    recordVersion,
+    lastSessionKey,
+    lastSessionState,
+  ]);
+
+  useLayoutEffect(() => {
+    setPlayerKeysSuppressed(state === "pending" || state === "detached");
+    setMediaSessionNavigationSuppressed(
+      state === "pending" || state === "detached",
+    );
+  }, [state]);
+
+  useLayoutEffect(() => {
+    if (state === "detached") leaveAllFullscreen();
+  }, [state, lastSessionKey]);
+
+  useLayoutEffect(() => {
+    setMiniPlayerShown(state === "detached" && !pip);
+  }, [state, pip]);
+
+  useLayoutEffect(() => {
+    setMiniPlayerBoxElement(state === "detached" && !pip ? frameRef.current : null);
+    return () => setMiniPlayerBoxElement(null);
+  }, [state, pip]);
+
+  useEffect(() => {
+    return () => {
+      setPlayerKeysSuppressed(false);
+      setMediaSessionNavigationSuppressed(false);
+      setMiniPlayerShown(false);
+      setMiniPlayerBoxElement(null);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (store.getSession()?.state !== "attached") return;
     const slot = store.getServed()?.slotEl;
     if (!slot) return;
 
@@ -238,6 +458,7 @@ function PlayerLayerFrame({ store }: { store: PlayerLayerStore }) {
     // scroll whatever is behind the layer instead of the page.
     const frame = frameRef.current;
     const onWheel = (event: WheelEvent) => {
+      if (store.getSession()?.state !== "attached") return;
       const slot = store.getServed()?.slotEl;
       const scroller = slot ? nearestScroller(slot) : null;
       if (!frame || !scroller) return;
@@ -273,39 +494,118 @@ function PlayerLayerFrame({ store }: { store: PlayerLayerStore }) {
       document.removeEventListener("transitionend", runTransition);
       document.removeEventListener("transitioncancel", runTransition);
     };
-  }, [store, servedId, follow]);
+  }, [store, served?.id, state, follow]);
 
-  if (!served) return null;
+  const player = (() => {
+    if (!session) return null;
+    const element = session.player;
+    if (!isValidElement(element)) return element;
+    const overrides: Record<string, unknown> = {
+      onMediaController: session.api.onMediaController,
+      onEnded: session.api.onEnded,
+      initialTime: session.renderInitialTime,
+    };
+    if (session.kind === "video") overrides.ref = session.api.ref;
+    return cloneElement(
+      element as ReactElement<Record<string, unknown>>,
+      overrides,
+    );
+  })();
+
+  if (!session) return null;
+
+  const detached = session.state === "detached";
+  const attached = session.state === "attached";
+
   return (
-    <div ref={frameRef} data-player-layer={served.id}>
-      <QueuePageProvider value={served.queuePage}>
-        <FindMarksProvider value={served.findMarks}>
-          <div ref={contentRef} className="w-full">
-            <PlayerErrorBoundary key={served.id}>
-              {served.player}
-            </PlayerErrorBoundary>
-          </div>
+    <div
+      ref={frameRef}
+      data-player-layer={attached ? (served?.id ?? "") : ""}
+      data-player-file={session.fileId ?? undefined}
+      data-mini-player-box={detached ? "true" : undefined}
+      className={
+        detached
+          ? "group/mini overflow-hidden rounded-xl bg-black shadow-card ring-1 ring-bg-border"
+          : undefined
+      }
+    >
+      <QueuePageProvider value={attached ? served?.queuePage ?? null : null}>
+        <FindMarksProvider value={attached ? served?.findMarks ?? NO_MARKS : NO_MARKS}>
+          <MiniPlayerBoxContext value={detached}>
+            <PlayerShortcutsScope.Provider value={true}>
+              <div ref={contentRef} className="w-full">
+                <PlayerErrorBoundary key={session.key}>
+                  {player}
+                </PlayerErrorBoundary>
+              </div>
+            </PlayerShortcutsScope.Provider>
+          </MiniPlayerBoxContext>
         </FindMarksProvider>
       </QueuePageProvider>
+      {detached && (
+        <>
+          {/* Both buttons top-left so they don't collide with the player's
+              own overlays, which live at top-right. */}
+          <div
+            className="absolute left-2 top-2 z-20 flex gap-1.5 opacity-0 transition-opacity duration-150 group-hover/mini:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100"
+            style={providerOwnsPointer ? { opacity: 1 } : undefined}
+          >
+            <button
+              type="button"
+              aria-label={t("miniPlayerClose")}
+              onClick={() => store.close()}
+              className="rounded-full bg-black/70 p-1.5 text-white hover:bg-black/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+            >
+              <X size={14} />
+            </button>
+            <button
+              type="button"
+              aria-label={t("miniPlayerRestore")}
+              onClick={() => {
+                const href = store.getRestoreHref();
+                if (href) navigate?.(href);
+              }}
+              className="rounded-full bg-black/70 p-1.5 text-white hover:bg-black/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+            >
+              <CornerUpLeft size={14} />
+            </button>
+          </div>
+          <span className="sr-only" role="status" aria-live="polite">
+            {t("miniPlayerAnnounced")}
+          </span>
+        </>
+      )}
     </div>
   );
 }
 
 export function PlayerLayerProvider({
   enabled = true,
+  route,
+  navigate,
   children,
 }: {
   enabled?: boolean;
+  route?: PlayerRoute;
+  navigate?: (href: string) => void;
   children: ReactNode;
 }) {
   const store = useMemo(
     () => (enabled ? new PlayerLayerStore() : null),
     [enabled],
   );
+  const activeRoute = route ?? EMPTY_ROUTE;
+  if (store) store.setRoute(activeRoute);
   return (
     <PlayerLayerContext.Provider value={store}>
       {children}
-      {store ? <PlayerLayerFrame store={store} /> : null}
+      {store ? (
+        <PlayerLayerFrame
+          store={store}
+          route={activeRoute}
+          navigate={navigate}
+        />
+      ) : null}
     </PlayerLayerContext.Provider>
   );
 }

@@ -4,12 +4,14 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { useTranslations } from "next-intl";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { useEntryVisibility } from "@/hooks/useEntryVisibility";
 import {
@@ -127,6 +129,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { hidden: hiddenEntries } = useEntryVisibility(useCurrentDrive());
   useReportPageBackground();
   const tFocus = useTranslations("focusMode");
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const route = useMemo(
+    () => ({ pathname, query: searchParams.toString() }),
+    [pathname, searchParams],
+  );
+  const navigate = useCallback(
+    (href: string) => router.push(href),
+    [router],
+  );
 
   const focusState = useFocusState();
   const focusLayout = useFocusLayout();
@@ -378,7 +391,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <QuickNoteProvider>
         <GlobalSearchProvider>
           <FileHeaderRowProvider>
-            <PlayerLayerProvider enabled={!nativeShell}>
+            <PlayerLayerProvider enabled={!nativeShell} route={route} navigate={navigate}>
               <FocusModeShortcuts active={filePageUrl} />
               <div className="min-h-dvh">
                 <Sidebar hiddenKeys={hiddenEntries} />

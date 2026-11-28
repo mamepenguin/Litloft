@@ -138,3 +138,26 @@ describe("SPEC-CORE-194 I13: a second slot waits for the served one", () => {
     expect(events).toEqual(["mount-a", "unmount-a", "mount-b"]);
   });
 });
+
+describe("SPEC-CORE-194 I11 / SPEC-CORE-128: the layer's reading-anchor id", () => {
+  it("SPEC-CORE-194 I11: an attached session names the layer with its slot's id, so a hit on it resolves to the slot", () => {
+    const { container } = render(
+      withIntl(
+        <PlayerLayerProvider>
+          <PlayerSlot fileId="file-a" kind="video">
+            <WorkingPlayer label="anchored" />
+          </PlayerSlot>
+        </PlayerLayerProvider>,
+      ),
+    );
+
+    const layer = container.querySelector<HTMLElement>("[data-player-layer]");
+    const slot = container.querySelector<HTMLElement>("[data-player-slot]");
+    expect(layer).not.toBeNull();
+    expect(slot).not.toBeNull();
+    expect(layer!.getAttribute("data-player-layer")).toBe(
+      slot!.getAttribute("data-player-slot"),
+    );
+    expect(layer!.getAttribute("data-player-file")).toBe("file-a");
+  });
+});

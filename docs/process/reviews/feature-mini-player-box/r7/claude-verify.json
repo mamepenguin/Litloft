@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "I traced the code by hand and did not run anything. frontend/src/lib/navigationKind.ts:60-62: noteRouteCommit clears `landed` only when the mark is for a different route. The single unit test that calls commitRoute after a popstate is PlayerSession.test.ts:333-345, and it commits the same route the mark landed on (file=a&t=2), so line 61 does nothing there. The next update uses file=a&t=12, and takeRouteTraversal (navigationKind.ts:48-54) already returns false for it because sameRoute fails, so seek(12) happens whether or not line 61 is there. The other popstate tests (PlayerSession.test.ts:299-331, 347-357) never call commitRoute. Restore test 373-387 has no popstate, so `landed` is null. No popstate case exists in PlayerLayer.test.tsx. On the real-browser side, e2e-components/stubs/next-navigation.ts:39-44 has __fixtureNavigate only replace the pathname and searchParams. It never touches history or dispatches popstate, and no e2e spec calls goBack or history.back. Deleting line 61 would therefore leave every test green. The case it guards is still reachable: a mark for X is followed by a commit of Y, and a later link push lands on X. The stale mark would then make takeRouteTraversal return true and suppress the t seek that I7 and I8 require."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "The case needs a session to exist for a file. The user then goes Back or Forward to that file's smart-queue URL (written with a raw `queue=smart:` colon at SmartFolderSaveButton.tsx:375), and that URL also has to carry `t`. window.location.search keeps the raw colon while AppShell.tsx:136 builds the query with searchParams.toString(), which encodes it as %3A, so the traversal is not recognised. The player then jumps to the old `t` instead of keeping its time, a rare and easily corrected seek."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "readingAnchor.ts:52-57 probes only 2-60px below the top of the visible content, while the box sits in the bottom-right corner (PlayerLayer.tsx:523 sets the attribute to an empty string when not attached). A probe almost never lands on the box. If it does, it resolves to an element inside the box and not a slot, and at worst a reading position is restored slightly off."
+    }
+  ],
+  "specification_compliance": [
+    "I7 Back / Forward clause and I8 same-file t seek: the logic in navigationKind.ts and PlayerLayerContext.ts:189-217 and :389-425 matches the declared behavior on my code reading. The retirement path in noteRouteCommit has no test (F1 confirmed)."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "A regression that drops the retirement of a stale traversal mark (navigationKind.ts:61) would go unnoticed by both the unit and e2e suites. Its effect would be a later same-file t link that does not seek."
+  ],
+  "test_coverage": [
+    "PlayerSession.test.ts covers a traversal attach keeping time, an unrelated popstate, an internal history step, and a session started on a Back page. None of these distinguishes noteRouteCommit's retirement branch.",
+    "e2e-components has no popstate or history traversal case; the fixture's __fixtureNavigate only replaces the pathname and searchParams and never touches history."
+  ],
+  "not_verified": [
+    "I did not run the unit or e2e suites, and I did not mutate line 61 to confirm that every test stays green. The claim rests on tracing the code by hand.",
+    "I did not check whether other query values, such as spaces or folder paths, differ between window.location.search and URLSearchParams.toString() in ordinary links.",
+    "I did not check the box's on-screen geometry against readingAnchor probe positions in a real browser."
+  ],
+  "confidence": 85,
+  "coverage": [
+    {
+      "path": "frontend/src/lib/navigationKind.ts",
+      "read": "full",
+      "reason": "subject of F1"
+    }
+  ]
+}

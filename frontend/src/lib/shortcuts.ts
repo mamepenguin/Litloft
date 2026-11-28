@@ -30,6 +30,8 @@ export interface ShortcutContextDef {
    * reader cannot see.
    */
   blocksLower?: boolean
+  /** Pushed from inside the player, which can outlive its page in a box. */
+  player?: boolean
 }
 
 /** Tier for modals and other overlays that must win their chords outright. */

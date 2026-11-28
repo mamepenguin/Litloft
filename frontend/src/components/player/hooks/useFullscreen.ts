@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useShortcuts } from "@/hooks/useShortcuts";
 import { shellAnswersImmersive } from "@/lib/nativeBridge";
+import { markInternalHistoryStep } from "@/lib/navigationKind";
 import { holdImmersive, type ImmersiveHold } from "@/lib/shellImmersive";
 import { useFrameTransition } from "./useFrameTransition";
 
@@ -18,6 +19,29 @@ import { useFrameTransition } from "./useFrameTransition";
 const HISTORY_MARKER = "litloftFullscreen";
 const COARSE_POINTER_QUERY = "(pointer: coarse)";
 const LANDSCAPE_QUERY = "(orientation: landscape)";
+
+const fullscreenLeavers = new Set<() => void>();
+
+/**
+ * Leaves full screen on every mounted instance, the addon embeds' own
+ * instances included, so the player can be shown in the box instead.
+ */
+export function leaveAllFullscreen(): void {
+  for (const leave of [...fullscreenLeavers]) {
+    try {
+      leave();
+    } catch {
+      // A leaving instance must not stop the others.
+    }
+  }
+  if (
+    typeof document !== "undefined" &&
+    document.fullscreenElement &&
+    typeof document.exitFullscreen === "function"
+  ) {
+    document.exitFullscreen().catch(() => {});
+  }
+}
 
 const SWIPE_DISMISS_PX = 80;
 
@@ -177,6 +201,7 @@ export function useFullscreen({
     if (!historyEntryLiveRef.current) return;
     historyEntryLiveRef.current = false;
     if ((window.history.state as Record<string, unknown> | null)?.[HISTORY_MARKER]) {
+      markInternalHistoryStep();
       window.history.back();
     }
   }, []);
@@ -201,6 +226,13 @@ export function useFullscreen({
   );
 
   const exit = useCallback(() => leave(true), [leave]);
+
+  useEffect(() => {
+    fullscreenLeavers.add(exit);
+    return () => {
+      fullscreenLeavers.delete(exit);
+    };
+  }, [exit]);
 
   const isFullscreen = nativeActive || pseudoOpen;
 

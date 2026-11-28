@@ -16,6 +16,7 @@ import { InboxDetailHostProvider } from "@/components/inbox/inboxDetailHost";
 import { useSelectedFile } from "@/hooks/useSelectedFile";
 import { getFileShared } from "@/lib/api";
 import { peekFileSeed } from "@/lib/fileSeed";
+import { noteFileRecord, noteFileRecordFailed } from "@/lib/fileRecordStatus";
 import { resolveFileNavOrdering } from "@/lib/fileNavOrdering";
 import { normalizeSortParam } from "@/lib/sortField";
 import type { FileItem } from "@/types";
@@ -66,10 +67,16 @@ export function RightPaneFile({ fileId, drive }: RightPaneFileProps) {
     setState(initialState(fileId));
     getFileShared(fileId)
       .then((file) => {
-        if (!cancelled) setState({ status: "loaded", file });
+        if (!cancelled) {
+          noteFileRecord(file);
+          setState({ status: "loaded", file });
+        }
       })
       .catch(() => {
-        if (!cancelled) setState({ status: "error" });
+        if (!cancelled) {
+          noteFileRecordFailed(fileId);
+          setState({ status: "error" });
+        }
       });
     return () => {
       cancelled = true;

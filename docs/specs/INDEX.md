@@ -395,3 +395,4 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-CORE-194 | implemented | docs/specs/player-layer.md | sha256:55ce580ac3587bdc1d4e5ea70fb4a772a9b1e1f5eb0e80c9a02b4c80df131dce |
 | SPEC-ADDON-193 | implemented | docs/specs/loft-media-any-provider.md | sha256:6a32b912d491ff1d61ca6e4b060b3536dc9f9045c3634d80ce50a9a8e0362864 |
 | SPEC-ADDON-194 | implemented | docs/specs/loft-media-any-provider.md | sha256:6a32b912d491ff1d61ca6e4b060b3536dc9f9045c3634d80ce50a9a8e0362864 |
+| SPEC-CORE-198 | implemented | docs/specs/mini-player-box.md | sha256:c25e5bddf84a800a3cce3651f1aea97195e6ed3ffe41d1ef20290cbc9840952d |
