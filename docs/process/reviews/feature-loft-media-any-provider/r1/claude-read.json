@@ -1,0 +1,294 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "TP-1",
+      "origin": "reviewer",
+      "claim": "The diff changes `_file_question_stream` in `routers/rag.py`, so `file_question.is_text_video` now runs through `asyncio.to_thread`. The touch-point list names only the file question's `image_applies` in `_text_question_stream`.",
+      "impact": "The frames-path decision for every video file question now does a synchronous DB read in a worker thread before the stream starts. No user-visible difference is expected, but reviewers who scope the change from the touch points would not check this call site.",
+      "evidence": "addons/intelligence/app/routers/rag.py:504-509: `await asyncio.to_thread(file_question.is_text_video, material)`. This is needed because `is_text_video` now calls `_has_frame_source(file_id, drive)` (file_question.py:361-372), which queries `indexed_files` (file_question.py:337-349) and, for a `.loft`, queries again in `_loft_frame_url` (file_question.py:310-327). The touch point reads \"`addons/intelligence/app/routers/rag.py`: the file question's `image_applies`, which calls `_has_frame_source`\".",
+      "repro": "not_reproduced; found by comparing the diff with the touch-point list.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "No invariant breaks. The unlisted place is a second call site in a listed file that the `_has_frame_source` signature change made necessary."
+      },
+      "severity": "INFO",
+      "proposed_fix": "Name `_file_question_stream`'s `is_text_video` call beside `image_applies` in the touch points."
+    },
+    {
+      "id": "TP-2",
+      "origin": "reviewer",
+      "claim": "The diff adds test files that are not in the touch-point test list: the backend `test_spec_addon_193_*` and `test_spec_addon_194_*` files, and the frontend `IndexDetailsDialogLoftWeb.test.tsx` and `LoftMediaLabel.test.ts`.",
+      "impact": "No product impact. The touch points name only the section 7 families (for the frontend, `IndexDetailsDialogLoft.test.tsx` and `ScenesSectionLoftVisualIndex.test.tsx`) and the listed doubles, so these new files are outside the declared list.",
+      "evidence": "New files: tests/test_spec_addon_193_image.py, test_spec_addon_193_loft_media_web.py, test_spec_addon_193_pick_format.py, test_spec_addon_193_reclassification.py, test_spec_addon_193_scenes.py, test_spec_addon_194_file_ask.py, test_spec_addon_194_live_frames.py, frontend/IndexDetailsDialogLoftWeb.test.tsx and frontend/LoftMediaLabel.test.ts. Section 7 and the Tests touch point list neither the 193/194 families nor these two frontend files.",
+      "repro": "not_reproduced; found by comparing the file list with the touch points.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "These are acceptance tests of this spec's own invariants. Leaving them out of the list breaks no invariant."
+      },
+      "severity": "INFO",
+      "proposed_fix": "Add the 193/194 test families and the two new frontend test files to the Tests touch point."
+    },
+    {
+      "id": "TP-3",
+      "origin": "reviewer",
+      "claim": "The diff adds `is_frame_source` and `FRAME_SOURCE_FAILURE_CAP` to `youtube_source.py` and exports them. Four call sites use them: `files.py` `_extract_loft_frame`, `video_visual.py` `_read_or_extract_frame`, and `file_question.py` through the new `_loft_frame_url`. The `youtube_source.py` touch points name none of these.",
+      "impact": "The frame-source rule of SPEC-ADDON-194 has one implementation shared by `/frame`, the Visual Index live read and both Ask paths. A reviewer working from the touch points would not know this shared predicate is the place to check.",
+      "evidence": "youtube_source.py:192-208 (`is_frame_source`: `youtube` always; otherwise not `generic`, `loft_source == 'web'` and failures < 3); youtube_source.py:645-657 (`__all__`); files.py:1768-1772; video_visual.py:205-210; file_question.py:310-327. Also, `_image_route_indexed_file` (files.py:1740-1749) now returns `loft_source` and `loft_fetch_failures`. It is the `/frame` helper, which is covered by the `/frame` touch point.",
+      "repro": "not_reproduced; found by comparing the diff with the touch-point list.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "These are new symbols in listed files. Their behaviour matches the I16/I17 frame-source definition as written."
+      },
+      "severity": "INFO",
+      "proposed_fix": "Name `is_frame_source` and `_loft_frame_url` in the touch points."
+    }
+  ],
+  "specification_compliance": [
+    "I1: `_fetch` classifies before any network call (loft_media.py:581-603). `None` or `generic` gives `other` with the four flags closed; `youtube` gives `youtube`; any other provider gives `web`. A read that raises returns with nothing written.",
+    "I2: a `web` lookup with no rendition writes `other` and closes the four flags; the failure count is unchanged and nothing is downloaded (loft_media.py:652-667). A `youtube` lookup in the same case still goes through `_count_failure`.",
+    "I3: a web-provider `.loft` stored as `other` returns before any lookup (loft_media.py:598-600). The storyboard step is gated to `youtube` (loft_media.py:649-650). The live-read paths go through `is_frame_source`, which accepts `youtube` whatever its loft source.",
+    "I4 (r5): `pick_format` puts formats in three buckets: video-only, muxed, and unknown `vcodec` (None). It returns the best of the first bucket that has one. A format whose `vcodec` is the string 'none', or that is not https, has no URL, or has a height that is not an integer in 1..720, is rejected (youtube_source.py:210-255).",
+    "I5: `DOWNLOAD_FORMAT` is `bv[...]/bv*[...]`. The tests run it through yt-dlp's real selector on the same descriptions.",
+    "I7: `_reclassify_other_lofts` runs in its own `begin()` transaction after the `_migrate_loft_columns` block and before the vec migrations. It is guarded by the marker and logs `loft source reclassification failed (<cls>)` on failure (database.py:1252-1284, 138).",
+    "I9: `/status`, the sweep, `rebuild_only`, `wants_candidates`, the vec_clip reopen and the text-model rebuild all include `web` (indexer.py and database.py hunks).",
+    "I10: `_require_analysable_loft` accepts `youtube` or `web`. For an unclassified `.loft` it still re-reads the reference and accepts only provider `youtube`.",
+    "I11/I15: the schema, `api.ts` and the dialog accept `web`; the messages are updated.",
+    "I14: both Dockerfiles install `yt-dlp[default,curl-cffi]>=2026.10.26`.",
+    "I16/I17: `/frame`, `_youtube_frame_to_cache`, `available` and `is_text_video` all route through `is_frame_source`, using the stored `loft_source` and `loft_fetch_failures`."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "`pick_format` and yt-dlp's `DOWNLOAD_FORMAT` can choose different renditions. One case is a known-codec muxed 360p beside an unknown-codec 720p. Another is a format with `vcodec` null and `acodec` 'none': `pick_format` ranks it below muxed formats, while yt-dlp's `bv` treats it as video-only. In these cases the disk guard (`_space_allows(fmt)`) and the frame reads use one format while the download fetches another.",
+      "frequency": 2,
+      "impact": 3,
+      "reason": "It needs a provider whose lookup mixes unknown-codec and known-codec formats. The user sees scene frames and OCR from a different (often taller) rendition than the one the disk-space check sized, and the guard may be off by the size difference."
+    },
+    {
+      "behavior": "A `.loft` whose provider is a web provider and whose stored loft source is `other` returns from the fetch without writing anything, even when its flags are open. Only a CLIP regenerate (which sets NULL) reopens it.",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "Open flags on an `other` row come only from hand-edited data or a partial old state, and the sweep never selects `other` rows, so in ordinary use nothing is seen."
+    },
+    {
+      "behavior": "The `/frame` rejection of a capped or `other` web `.loft` still logs `youtube frame failed: file=<id> class=not_youtube`, although the reference may be a classified web reference that was given up.",
+      "frequency": 3,
+      "impact": 1,
+      "reason": "An operator grepping the log sees `not_youtube` for web references that have reached the cap, which mislabels the cause."
+    }
+  ],
+  "regression_risks": [
+    "`_has_frame_source` now reads `file_type`, `mime_type` and `file_path` from the DB row of the request drive instead of the `Material` fields. A caller whose material came from another drive or a stale row would get a different answer.",
+    "Each live `large` Ask frame now does an extra DB read in `_youtube_frame_to_cache` through `_loft_frame_url`. This is minor for up to 20 frames.",
+    "The reclassification reopens every `other` `.loft` once. On the first start, about 124 web references plus every `generic` one are queued at -10, and the generic ones are closed again locally. The backlog grows once.",
+    "The existing yt-dlp version pin plus `curl-cffi` changes the image's dependency set (the CRITICAL zone of the addon repo)."
+  ],
+  "test_coverage": [
+    "I1/I2/I3/I6/I12/I13 have direct tests in test_spec_addon_193_loft_media_web.py, run through LoftWorld doubles.",
+    "I4/I5 have a table of descriptions in test_spec_addon_193_pick_format.py. I5 uses yt-dlp's real `build_format_selector`, but hands it unsorted formats, so yt-dlp's own format sorting, which decides which format `bv*` picks, is not exercised.",
+    "No test covers the case where `pick_format` and `DOWNLOAD_FORMAT` pick different formats (for example, known-codec muxed 360 beside unknown-codec 720). I5 checks only that yt-dlp selects some format, not that it selects the same one.",
+    "I7 has tests in test_spec_addon_193_reclassification.py, including the trigger-forced failure and the retry.",
+    "I16/I17 have tests in test_spec_addon_194_live_frames.py and test_spec_addon_194_file_ask.py, covering the capped, other, unclassified and generic cases.",
+    "The section 7 families named as changing with this contract (076_*, 078, 108, 111, 114, 133_*, 171, 179, test_rag_context, test_reindex_endpoint, test_video_visual_router, test_video_scenes_endpoint, IndexDetailsDialogLoft.test.tsx, ScenesSectionLoftVisualIndex.test.tsx) are not in this diff. I did not check whether they still pass with the new `_has_frame_source` signature."
+  ],
+  "not_verified": [
+    "I did not run any test, so I cannot say whether the suite is green.",
+    "I did not check how yt-dlp's real format sorting resolves `bv*` among unknown-codec and known-codec formats.",
+    "I did not check whether tests outside the diff call `_has_frame_source` with the old four-argument signature (my grep found no app callers outside the diff; I did not grep the tests).",
+    "I did not read `indexer.py`, `database.py`, `video_visual.py`, `scenes.py` or `context.py` beyond the diff hunks.",
+    "I did not read the repository's rules documents (.claude/rules/*) or docs/process/PROJECT.md."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/Dockerfile",
+      "read": "full",
+      "reason": "The single changed line of the hunk; there is no enclosing function."
+    },
+    {
+      "path": "addons/intelligence/Dockerfile.test",
+      "read": "full",
+      "reason": "The single changed line of the hunk; there is no enclosing function."
+    },
+    {
+      "path": "addons/intelligence/app/database.py",
+      "read": "partial",
+      "reason": "Diff hunks only: the init_search_db call site, the vec_clip reopen, the vec_text loft clause and the new `_reclassify_other_lofts` in full."
+    },
+    {
+      "path": "addons/intelligence/app/indexer.py",
+      "read": "partial",
+      "reason": "Diff hunks only: get_index_status pipeline_frame, the `_resume_incomplete` filters, and prioritize rebuild_only/wants_candidates."
+    },
+    {
+      "path": "addons/intelligence/app/models.py",
+      "read": "full",
+      "reason": "A comment-only hunk."
+    },
+    {
+      "path": "addons/intelligence/app/rag/context.py",
+      "read": "partial",
+      "reason": "Diff hunks only: `_is_analysable_loft` and its call in build_file_context."
+    },
+    {
+      "path": "addons/intelligence/app/rag/file_question.py",
+      "read": "full",
+      "reason": "Lines 280-530 (`_type_label`, `_loft_frame_url`, `_has_frame_source`, `is_text_video`, `available`, `load_material`) plus the `_youtube_frame_to_cache` hunk."
+    },
+    {
+      "path": "addons/intelligence/app/routers/files.py",
+      "read": "full",
+      "reason": "`_get_indexed_file_or_404` at lines 56-96, and lines 1715-1784 (`_image_route_indexed_file`, `_extract_loft_frame`)."
+    },
+    {
+      "path": "addons/intelligence/app/routers/rag.py",
+      "read": "full",
+      "reason": "Lines 480-589: `_file_question_stream` and the start of `_text_question_stream`, including `image_applies`."
+    },
+    {
+      "path": "addons/intelligence/app/routers/scenes.py",
+      "read": "partial",
+      "reason": "Diff hunks only: `_require_analysable_loft` and the get_scenes call."
+    },
+    {
+      "path": "addons/intelligence/app/schemas.py",
+      "read": "partial",
+      "reason": "The one-line hunk in IndexDetailsResponse only."
+    },
+    {
+      "path": "addons/intelligence/app/workers/loft_media.py",
+      "read": "full",
+      "reason": "Lines 560-690 (`_failed_result` tail and `_fetch` through the download), plus the diff hunks for `_State` and `_load_state`."
+    },
+    {
+      "path": "addons/intelligence/app/workers/video_visual.py",
+      "read": "partial",
+      "reason": "Diff hunks only: is_visual_index_file, `_frame_source_row`, `_read_or_extract_frame`, and the enqueue_unprocessed filter."
+    },
+    {
+      "path": "addons/intelligence/app/youtube_source.py",
+      "read": "partial",
+      "reason": "Diff hunks: is_frame_source, pick_format (whole function shown), DOWNLOAD_FORMAT and `__all__`."
+    },
+    {
+      "path": "addons/intelligence/frontend/IndexDetailsDialog.tsx",
+      "read": "partial",
+      "reason": "The frame_ocr hunk of isTaskApplicable only."
+    },
+    {
+      "path": "addons/intelligence/frontend/IndexDetailsDialogLoftWeb.test.tsx",
+      "read": "full",
+      "reason": "A new file, shown whole in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/LoftMediaLabel.test.ts",
+      "read": "full",
+      "reason": "A new file, shown whole in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/api.ts",
+      "read": "full",
+      "reason": "The one-line type hunk."
+    },
+    {
+      "path": "addons/intelligence/frontend/messages/en.json",
+      "read": "full",
+      "reason": "The one-line label hunk."
+    },
+    {
+      "path": "addons/intelligence/frontend/messages/ja.json",
+      "read": "full",
+      "reason": "The one-line label hunk."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_117_loft_ask_context.py",
+      "read": "partial",
+      "reason": "Diff hunks only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_117_loft_media_fetch.py",
+      "read": "partial",
+      "reason": "Diff hunks only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_117_loft_media_queue.py",
+      "read": "partial",
+      "reason": "Diff hunks only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_117_loft_media_schema.py",
+      "read": "partial",
+      "reason": "Diff hunks only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_117_loft_media_start.py",
+      "read": "partial",
+      "reason": "Diff hunks only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_118_loft_visual_index.py",
+      "read": "partial",
+      "reason": "Diff hunks only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_146_candidates_stage.py",
+      "read": "partial",
+      "reason": "The one-line diff hunk only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_146_loft_candidates_queue.py",
+      "read": "partial",
+      "reason": "Diff hunks only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_193_image.py",
+      "read": "full",
+      "reason": "A new file, shown whole in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_193_loft_media_web.py",
+      "read": "full",
+      "reason": "A new file, shown whole in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_193_pick_format.py",
+      "read": "full",
+      "reason": "A new file, shown whole in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_193_reclassification.py",
+      "read": "full",
+      "reason": "A new file, shown whole in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_193_scenes.py",
+      "read": "full",
+      "reason": "A new file, shown whole in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_194_file_ask.py",
+      "read": "full",
+      "reason": "A new file, shown whole in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_194_live_frames.py",
+      "read": "full",
+      "reason": "A new file, shown whole in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/youtube_frame_doubles.py",
+      "read": "partial",
+      "reason": "The fake yt-dlp download selection hunk only."
+    }
+  ],
+  "confidence": 75
+}
