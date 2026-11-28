@@ -173,6 +173,7 @@ function PlayerLayerFrame({
   const frameRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [pip, setPip] = useState(pictureInPictureOpen);
+  const [providerOwnsPointer, setProviderOwnsPointer] = useState(false);
 
   useEffect(() => subscribeSessionRemovals(store.noteRemoval), [store]);
 
@@ -308,6 +309,40 @@ function PlayerLayerFrame({
       marked.clear();
     };
   }, [state]);
+
+  // A provider's own UI takes the pointer inside its iframe, so hovering the
+  // box never reaches the page. With no Litloft controls over that media the
+  // box's own buttons stand visible instead of waiting for a hover.
+  useLayoutEffect(() => {
+    if (state !== "detached") {
+      setProviderOwnsPointer(false);
+      return;
+    }
+    const content = contentRef.current;
+    if (!content) return;
+    let owned = false;
+    const read = () => {
+      let next = false;
+      for (const frame of content.querySelectorAll('[data-testid="player-frame"]')) {
+        if (
+          frame.querySelector("iframe") &&
+          !frame.querySelector("[data-player-gestures], [data-player-chrome]")
+        ) {
+          next = true;
+          break;
+        }
+      }
+      if (next !== owned) {
+        owned = next;
+        setProviderOwnsPointer(next);
+      }
+    };
+    read();
+    const observer =
+      typeof MutationObserver === "undefined" ? null : new MutationObserver(read);
+    observer?.observe(content, { childList: true, subtree: true });
+    return () => observer?.disconnect();
+  }, [state, session?.key]);
 
   const lastSessionKey = session?.key ?? 0;
   const lastSessionState = session?.state ?? "none";
@@ -509,7 +544,10 @@ function PlayerLayerFrame({
         <>
           {/* Both buttons top-left so they don't collide with the player's
               own overlays, which live at top-right. */}
-          <div className="absolute left-2 top-2 z-20 flex gap-1.5 opacity-0 transition-opacity duration-150 group-hover/mini:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+          <div
+            className="absolute left-2 top-2 z-20 flex gap-1.5 opacity-0 transition-opacity duration-150 group-hover/mini:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100"
+            style={providerOwnsPointer ? { opacity: 1 } : undefined}
+          >
             <button
               type="button"
               aria-label={t("miniPlayerClose")}

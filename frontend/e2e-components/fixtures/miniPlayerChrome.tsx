@@ -44,9 +44,11 @@ const ChromePlayer = forwardRef(function ChromePlayer(
   {
     onMediaController,
     withIframe,
+    withControls,
   }: {
     onMediaController?: (mc: MediaController | null) => void;
     withIframe?: boolean;
+    withControls?: boolean;
   },
   _ref: Ref<HTMLVideoElement>,
 ) {
@@ -74,6 +76,13 @@ const ChromePlayer = forwardRef(function ChromePlayer(
             onPointerOver={(event) => event.stopPropagation()}
           />
         )}
+        {withControls && (
+          <div
+            data-player-gestures=""
+            data-player-chrome=""
+            className="absolute inset-0"
+          />
+        )}
       </div>
       <div className="px-1 py-2">
         <button type="button" data-testid="below-frame">
@@ -88,6 +97,7 @@ function Route(): ReactElement {
   const [inFile, setInFile] = useState(true);
   const params = new URLSearchParams(location.search);
   const withIframe = params.get("iframe") === "1";
+  const withControls = params.get("controls") === "1";
   const route = inFile
     ? { pathname: "/drive/fixture", query: `file=${FILE_ID}` }
     : { pathname: "/drive/fixture", query: "" };
@@ -105,7 +115,7 @@ function Route(): ReactElement {
             drive="fixture"
             folderPath=""
           >
-            <ChromePlayer withIframe={withIframe} />
+            <ChromePlayer withIframe={withIframe} withControls={withControls} />
           </PlayerSlot>
         )}
       </PlayerLayerProvider>

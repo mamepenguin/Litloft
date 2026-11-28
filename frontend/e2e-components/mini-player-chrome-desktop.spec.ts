@@ -5,7 +5,7 @@
  * iframe included, whose events never reach the page.
  */
 
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 
 import enMessages from "../src/messages-core/en.json";
 import { FIXTURE_URL, serveFixture } from "./fixtureOrigin";
@@ -29,23 +29,49 @@ test.beforeEach(async ({ context }) => {
 
 async function openPage(
   page: Page,
-  { iframe = false } = {},
+  { iframe = false, controls = false } = {},
 ): Promise<void> {
   await page.setViewportSize({ width: 1280, height: 800 });
   const params = new URLSearchParams({ arrangement: "mini-chrome", run: String(++run) });
   if (iframe) params.set("iframe", "1");
+  if (controls) params.set("controls", "1");
   await page.goto(`${FIXTURE_URL}?${params}`);
   await expect(page.getByTestId("leave")).toBeVisible();
 }
 
-async function openBox(page: Page, options: { iframe?: boolean } = {}): Promise<void> {
+async function openBox(
+  page: Page,
+  options: { iframe?: boolean; controls?: boolean } = {},
+): Promise<void> {
   await openPage(page, options);
   await page.getByTestId("leave").click();
   await expect(page.locator("[data-mini-player-box]")).toHaveCount(1);
 }
 
+/** The desktop project reports a coarse pointer here; these cases need fine. */
+async function emulateFinePointer(page: Page, context: BrowserContext): Promise<void> {
+  const client = await context.newCDPSession(page);
+  await client.send("Emulation.setEmulatedMedia", {
+    features: [
+      { name: "pointer", value: "fine" },
+      { name: "any-pointer", value: "fine" },
+      { name: "hover", value: "hover" },
+    ],
+  });
+}
+
 const closeButton = (page: Page) =>
   page.getByRole("button", { name: CLOSE_LABEL, exact: true });
+
+const closeOpacity = (page: Page) =>
+  page.evaluate((label) => {
+    const close = [...document.querySelectorAll("button")].find(
+      (button) => button.getAttribute("aria-label") === label,
+    );
+    return close?.parentElement
+      ? getComputedStyle(close.parentElement).opacity
+      : null;
+  }, CLOSE_LABEL);
 
 test.describe("SPEC-CORE-198: what the box shows", () => {
   test("SPEC-CORE-198: Shift+Tab from Close never reaches the control below the frame and the box never scrolls", async ({
@@ -71,14 +97,7 @@ test.describe("SPEC-CORE-198: what the box shows", () => {
     page,
     context,
   }) => {
-    const client = await context.newCDPSession(page);
-    await client.send("Emulation.setEmulatedMedia", {
-      features: [
-        { name: "pointer", value: "fine" },
-        { name: "any-pointer", value: "fine" },
-        { name: "hover", value: "hover" },
-      ],
-    });
+    await emulateFinePointer(page, context);
     await openBox(page, { iframe: true });
     // The reveal must come from hovering the box, whose `:hover` reaches an
     // iframe child, rather than from pointer events the embed swallows.
@@ -105,15 +124,27 @@ test.describe("SPEC-CORE-198: what the box shows", () => {
     );
 
     await expect
-      .poll(() =>
-        page.evaluate((label) => {
-          const close = [...document.querySelectorAll("button")].find(
-            (button) => button.getAttribute("aria-label") === label,
-          );
-          if (!close?.parentElement) return null;
-          return getComputedStyle(close.parentElement).opacity;
-        }, CLOSE_LABEL),
-      )
+      .poll(() => closeOpacity(page))
       .toBe("1");
+  });
+
+  test("SPEC-CORE-198 I11: a provider iframe with no Litloft controls over it shows Close with the pointer away", async ({
+    page,
+    context,
+  }) => {
+    await emulateFinePointer(page, context);
+    await openBox(page, { iframe: true });
+    await page.mouse.move(1, 1);
+    await expect.poll(() => closeOpacity(page)).toBe("1");
+  });
+
+  test("SPEC-CORE-198 I11: Litloft controls over the media keep Close hidden with the pointer away", async ({
+    page,
+    context,
+  }) => {
+    await emulateFinePointer(page, context);
+    await openBox(page, { iframe: true, controls: true });
+    await page.mouse.move(1, 1);
+    await expect.poll(() => closeOpacity(page)).toBe("0");
   });
 });
