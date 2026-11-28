@@ -18,11 +18,15 @@ when yt-dlp can read its video. With this change, every `.loft` whose provider i
 `generic` and whose lookup yields a usable video format goes through the same pipeline
 (SPEC-ADDON-193), and its Ask frames and `/frame` misses are read live from its stream
 (SPEC-ADDON-194). Such a `.loft` is classified `web`. A `.loft` whose lookup yields no
-usable video format (an audio-only site) is classified `other` and closed, as a `.loft`
-of an unsupported provider is today. The intelligence image gains yt-dlp's
+usable video format (audio only, only HLS or DASH formats, an unknown video codec, no integer height, or a playlist with no formats) is classified `other` and closed for good, as a `.loft` of
+an unsupported provider is today; only a CLIP regenerate of that file reopens it. The intelligence image gains yt-dlp's
 impersonation support (`curl_cffi`). Storyboards and the player's time links stay
 YouTube-only. It is for the single viewer of a personal Litloft who keeps references
-to videos on sites other than YouTube; production holds about 124 such files.
+to videos on sites other than YouTube. Production holds about 124 such files; measured
+on 2026-11-28 in the production database, every one of them has a stored provider that
+is neither `generic` nor `youtube`, a provider registered by a private, in-process addon.
+Intelligence reads that provider string from the `.loft` file itself, so a provider
+registered only by such an addon is a web provider like any other.
 
 This spec, its tests and the docs it changes name no site that the public repositories
 do not already name (YouTube, Vimeo, SoundCloud). The measured providers are described
@@ -53,8 +57,11 @@ there, with these changes:
 - **Rendition**: what `pick_format` returns. The tallest video-only format (ties: `avc1`,
   then mp4), as today; when there is none, the tallest muxed format by the same ranking;
   `None` when there is neither.
-- **Frame source** of a `.loft` (SPEC-ADDON-194): a `.loft` whose provider is `youtube`,
-  or whose provider is a web provider and whose loft source is `web`.
+- **Frame source** of a `.loft` (SPEC-ADDON-194): a `.loft` whose provider is `youtube`
+  (whatever its loft source, as today), or whose provider is a web provider, whose loft
+  source is `web` and whose `loft_fetch_failures` is below the cap (3). A capped `web`
+  `.loft` is not a frame source; a `web` `.loft` that was never looked up and is not
+  capped is one, and its first frame request makes the lookup live.
 - **Reclassification marker**: a row of `index_meta` with key
   `loft_source_web_reclassified`, written by the one-time migration (section 4).
 
@@ -64,16 +71,19 @@ there, with these changes:
 
 SPEC-ADDON-193, analysis:
 
-1. **Upgrade.** On the first start of this build, one migration, inside
-   `init_search_db` after `_migrate_loft_columns` and before the vector-table
-   migrations, runs when the reclassification marker is absent: for every `.loft` row
+1. **Upgrade.** On the first start of this build, one migration in `init_search_db`,
+   after the `begin()` block that runs `_migrate_loft_columns` and before the
+   vector-table migrations, in a transaction of its own, runs when the reclassification
+   marker is absent: for every `.loft` row
    with loft source `other` it sets loft source NULL, `frame_scan_indexed`,
    `frame_ocr_read`, `frame_ocr_indexed` and `loft_candidates_done` false and
    `loft_fetch_failures` 0, then writes the marker, in one transaction. The classifier
    lives in the fetch, which reads the drive, so the migration cannot tell a web
    provider's `other` row from a `generic` one and reopens them all; the fetch closes the
    `generic` ones again without a network call. With the marker present it does
-   nothing. A row with any other loft source is untouched.
+   nothing. A row with any other loft source is untouched. When it raises, its
+   transaction rolls back, it logs one WARNING line `loft source reclassification
+   failed (<exception class>)`, and startup continues without reclassifying.
 2. **Queuing.** Unchanged in shape: an unclassified or analysable `.loft` with a stage
    wanted gets one `loft_media` task (new file 0, sweep backlog -10, reindex or
    prioritize 100). The sweep (`_resume_incomplete`) and `prioritize` treat a `web`
@@ -146,15 +156,18 @@ SPEC-ADDON-194, live frames:
   impersonation on an image without `curl_cffi`, timeout, private or removed): counted as
   for YouTube under the existing rule (only after an answered request in this process),
   capped at 3; loft source stays `web`. Log `loft_media lookup failed (file <id>)`.
-- **No usable video format** (`web`, e.g. audio only): `other`, closed, not counted. Log
+- **No usable video format** (`web`: audio only, only HLS or DASH formats, an unknown video codec, no integer height, or a playlist with no formats): `other`,
+  closed for good, not counted; only a CLIP regenerate of that file reopens it. Log
   `loft_media no rendition (file <id>)` as today.
 - **Download fails** (CDN refuses, stall, space, time limit, short file): as today.
 - **Live frame read fails** (194): the route's existing answers, 502 `Frame source
   unavailable` (no lookup, no rendition), 500 (ffmpeg), 504 (deadline). A CDN that would
   need impersonation for the stream itself fails here with 500 even though the download
   works; Ask then reports the image as unavailable, as for a YouTube frame failure.
-- **The upgrade migration fails**: its transaction rolls back, the marker is not
-  written, and the next start tries again.
+- **The upgrade migration fails**: its own transaction rolls back, the WARNING line
+  `loft source reclassification failed (<exception class>)` is logged, startup
+  continues with every row as it was, the marker is not written, and the next start
+  tries again.
 - **A `.loft` whose provider changed** after classification (edited file): picked up only
   by a CLIP regenerate, which sets loft source NULL, as today.
 
@@ -170,7 +183,12 @@ requested and requested during a run as in SPEC-ADDON-117.
 - Any → CLIP regenerate → NULL.
 - `other` → NULL only by the one-time upgrade migration or a CLIP regenerate.
 - `youtube` never becomes `web` or the reverse without passing through NULL.
-- Not allowed: a network call for loft source `other` or provider `generic`; a
+- Frame source (194): a YouTube-provider `.loft` is one in every state; a `web` `.loft`
+  is one while its failure count is below 3 (looked up or not) and stops being one when
+  it is capped or becomes `other`; NULL and `other` with a provider other than `youtube`
+  are not.
+- Not allowed: a network call for provider `generic`, or for loft source `other` with a
+  provider other than `youtube`; a
   storyboard call for `web`; a counted failure for "no rendition" of `web`; the upgrade
   migration running a second time once the marker exists.
 
@@ -212,7 +230,9 @@ the Visual Index keeps its feature, drive policy and `llm_cloud` checks; `/frame
 
 ### 7. Effect on existing features
 
-- YouTube `.loft`s and native videos: unchanged, except that a YouTube video whose only
+- YouTube `.loft`s and native videos: unchanged. A `.loft` whose provider is `youtube`
+  stays a frame source whatever its loft source (`other` included) and is read live as
+  today; no loft source check is added on the YouTube path. The only difference is that a YouTube video whose only
   qualifying formats are muxed now gets a rendition (not observed; YouTube serves
   video-only formats).
 - `generic` `.loft`s: reopened once by the upgrade, then closed again by a local read.
@@ -232,6 +252,10 @@ the Visual Index keeps its feature, drive policy and `llm_cloud` checks; `/frame
   `test_spec_addon_179_file_block`, `test_rag_context`, `test_reindex_endpoint`,
   `test_video_visual_router`, `test_video_scenes_endpoint`, and the frontend
   `IndexDetailsDialogLoft.test.tsx`, `ScenesSectionLoftVisualIndex.test.tsx`.
+- Test families that must still pass unchanged: `test_spec_addon_119_loft_fetch_counting.py`,
+  `test_spec_addon_119_loft_fetch_pacing.py`, `test_spec_addon_121_loft_fetch_storyboard.py`,
+  `test_spec_addon_078_youtube_storyboard.py`, `test_spec_addon_079_scene_tiles.py`,
+  `test_z_clip_thumbnail_dispatch.py`.
 
 ### 8. Error behavior
 
@@ -252,7 +276,10 @@ so the filter needs no other host.
 - The index widget's `loft_media` row is labelled 「リンク先の映像解析」 / "Linked video
   analysis" (was 「YouTube の映像解析」 / "YouTube video analysis"); place, icon and file
   name are unchanged.
-- An audio-only `.loft` shows no change: it stays without frames.
+- A `.loft` whose lookup yields no usable video format (audio only, only HLS or DASH formats, an unknown video codec, no integer height, or a playlist with no formats) shows no change: it
+  stays without frames for good, until a CLIP regenerate of that file.
+- A `web` `.loft` whose lookups failed three times stops offering Ask frames and `/frame`
+  (`No frame source`), as it has no frame text or Visual Index either.
 - Citations and transcript seeks of a `web` `.loft` behave as today.
 
 ### 10. Non-functional
@@ -278,7 +305,18 @@ cloned stack; the human checks one in production.
 - Migrations: one additive data migration guarded by an `index_meta` marker; no schema
   change.
 - i18n: the label in `addons/intelligence/frontend/messages/{ja,en}.json`.
-- Docs: `docs/addons/intelligence.md`.
+- Docs:
+  - `docs/addons/intelligence.md`: the privacy note, "YouTube references", the frame
+    route, "Reading a reference's whole video" and the container requirements extend to
+    web references; the image's `yt-dlp[default,curl-cffi]` is stated.
+  - `docs/reference/api.md`, Ask about one file: the availability row's "a `.loft` counts
+    only when it can be read and names a YouTube source" becomes a `.loft` that is a frame
+    source (YouTube, or a web reference that is classified and not given up), and "A
+    YouTube `.loft` or other video with indexed text" names a web `.loft` that is a frame
+    source too.
+  - `docs/user-guide/search.md`, Scene candidates: "A YouTube reference can be found this
+    way too…" also covers a reference to a video on another site once its video has been
+    read.
 
 ## Touch points
 
@@ -320,7 +358,9 @@ cloned stack; the human checks one in production.
   `loft_media/` directory.
 - Worker: `loft_media`; endpoints `/frame`, `/scenes`, `/visual-index`,
   `/visual-index/generate`, `/index-details`, `/status`, `/reindex`.
-- Docs: `docs/addons/intelligence.md`.
+- Docs: `docs/addons/intelligence.md`, `docs/reference/api.md` (Ask about one file:
+  availability and the text-video sentence), `docs/user-guide/search.md` (Scene
+  candidates, the YouTube reference paragraph).
 - Rules: `.claude/rules/design-decisions.md` (Intelligence, drive policy),
   `.claude/rules/backend-conventions.md` (additive migrations, no language rules),
   `.claude/rules/frontend-conventions.md` (i18n).
@@ -331,11 +371,11 @@ cloned stack; the human checks one in production.
 
 I1. (SPEC-ADDON-193) A fetch classifies a `.loft` before any network call: `read_loft` returning `None` or provider `generic` writes loft source `other` and closes `frame_scan_indexed`, `frame_ocr_read`, `frame_ocr_indexed` and `loft_candidates_done`; provider `youtube` writes `youtube`; any other provider writes `web`; raising writes nothing.
 I2. (SPEC-ADDON-193) A `web` `.loft` whose lookup succeeds and whose `pick_format` returns `None` ends with loft source `other`, those four flags closed, its failure count not increased, no download, and no counted failure; a `youtube` `.loft` in the same case is a counted failure as before.
-I3. (SPEC-ADDON-193) A `.loft` of loft source `other` or provider `generic` is never looked up, downloaded or read live by any path; a `web` `.loft` gets no storyboard lookup, no storyboard rows and no `frames/{id}/tiles/` from either the fetch or the storyboard leg.
+I3. (SPEC-ADDON-193) A `.loft` of provider `generic`, and a `.loft` of loft source `other` whose provider is not `youtube`, is never looked up, downloaded or read live by any path, while a `.loft` of provider `youtube` is read live as before whatever its loft source; a `web` `.loft` gets no storyboard lookup, no storyboard rows and no `frames/{id}/tiles/` from either the fetch or the storyboard leg.
 I4. (SPEC-ADDON-193) `pick_format` returns the tallest video-only format (ties: `avc1`, then mp4) when one exists; otherwise the tallest muxed format by the same ranking; otherwise `None`; it never returns a format that is not `https`, has no video codec, no URL, or a height that is not an integer in 1..720.
 I5. (SPEC-ADDON-193) For every lookup description for which `pick_format` returns a format, yt-dlp's selector `DOWNLOAD_FORMAT` selects a format, and it selects a video-only one whenever the description has a video-only format.
 I6. (SPEC-ADDON-193) For the same downloaded pictures, the candidates stage, the scan and the frame OCR of a `web` `.loft` write the same rows, cache entries and flags as for a YouTube `.loft` of that file id, and its frame text reaches search, find, the one-file Ask and the drive-wide Ask (the frame-text snippets of `rag/context.py`) through the same paths.
-I7. (SPEC-ADDON-193) With the reclassification marker absent, the start sets every `.loft` row of loft source `other` to loft source NULL with `frame_scan_indexed`, `frame_ocr_read`, `frame_ocr_indexed` and `loft_candidates_done` false and `loft_fetch_failures` 0, changes no other row, and writes the marker in the same transaction; with the marker present it changes nothing; a failure writes neither and the next start runs it again.
+I7. (SPEC-ADDON-193) With the reclassification marker absent, the start sets every `.loft` row of loft source `other` to loft source NULL with `frame_scan_indexed`, `frame_ocr_read`, `frame_ocr_indexed` and `loft_candidates_done` false and `loft_fetch_failures` 0, changes no other row, and writes the marker in the same transaction, a transaction of its own; with the marker present it changes nothing; a failure writes neither, logs one WARNING line `loft source reclassification failed (<exception class>)`, lets startup continue, and the next start runs it again.
 I8. (SPEC-ADDON-193) A `web` `.loft` is eligible for the Visual Index exactly as a YouTube `.loft` is (not when capped); its scene frame is the `small` cache entry at its time or else a `small` frame read live from its stream, never ffmpeg on the `.loft`'s path; a `.loft` of loft source `other` or NULL is never eligible (`visual-index` answers `eligible: false`, generate answers 404).
 I9. (SPEC-ADDON-193) `/status`, `_resume_incomplete` and `prioritize` treat a `web` `.loft` as a YouTube `.loft` (pending counts, the rebuild-only `frame_ocr` task when its read is stored and its rows are not, the candidates clause, the fetch at -10 or 100), and never count or queue a `.loft` of loft source `other`; the `vec_clip` dimension reset reopens `loft_candidates_done` and the text-model rebuild sets `frame_ocr_indexed` false for a `web` `.loft` as for a YouTube one.
 I10. (SPEC-ADDON-193) `GET /files/{id}/scenes` answers for a `web` `.loft` as for a YouTube one, and 400 `Not a video file` for a `.loft` of loft source `other` and for an unclassified `.loft` whose provider is not `youtube`.
@@ -343,9 +383,9 @@ I11. (SPEC-ADDON-193) `index-details` carries `loft_source` `"web"` for a `web` 
 I12. (SPEC-ADDON-193) YouTube and `web` fetches share one pacing state: the 30 s pause, the refusal run, the back-off and "counted only after an answered request" apply to their results together, and a `web` lookup that yields no rendition is an answered request.
 I13. (SPEC-ADDON-193) No log line, stored error or HTTP response written by a lookup, download, fetch or live frame read of any `.loft` contains a URL, a signed URL, a request header, or a path segment or query value of 6 or more characters from the stored URL (what `_scrub` removes from the one stderr line a failed lookup logs).
 I14. (SPEC-ADDON-193) `addons/intelligence/Dockerfile` and `Dockerfile.test` install `yt-dlp[default,curl-cffi]` at version 2026.10.26 or later, and in the test image `curl_cffi` imports and yt-dlp lists at least one impersonation target.
-I15. (SPEC-ADDON-193) The `semanticSearch.tasks.loft_media.label` message contains no provider name in ja or en.
-I16. (SPEC-ADDON-194) On a cache miss, `GET /files/{id}/frame` for a `.loft` that is a frame source reads the frame from the rendition `pick_format` returns, passing that format's `http_headers` to ffmpeg, under the deadline, slot and description-cache rules of YouTube frames; for a `.loft` that is not a frame source it answers 400 `No frame source`, makes no lookup and writes no file.
-I17. (SPEC-ADDON-194) A one-file Ask about a `.loft` that is a frame source (availability, the frames path for a text video, the frames of a text-less video, the single-image attempt) behaves as for a YouTube `.loft`, its `large` frames read live as I16 states; a `.loft` that is not a frame source reports image status `"none"` and attempts no image.
+I15. (SPEC-ADDON-193) The `semanticSearch.tasks.loft_media.label` message is 「リンク先の映像解析」 in ja and "Linked video analysis" in en.
+I16. (SPEC-ADDON-194) On a cache miss, `GET /files/{id}/frame` for a `.loft` that is a frame source reads the frame from the rendition `pick_format` returns, passing that format's `http_headers` to ffmpeg, under the deadline, slot and description-cache rules of YouTube frames; for a `.loft` that is not a frame source (a capped `web` `.loft` included) it answers 400 `No frame source`, makes no lookup and writes no file; a `web` `.loft` below the cap that was never looked up is a frame source and gets the live lookup.
+I17. (SPEC-ADDON-194) A one-file Ask about a `.loft` that is a frame source (availability, the frames path for a text video, the frames of a text-less video, the single-image attempt) behaves as for a YouTube `.loft`, its `large` frames read live as I16 states; a `.loft` that is not a frame source (a capped `web` `.loft` included) is answered as a non-frame-source `.loft`: availability as SPEC-ADDON-108 I1 as revised states, image status `"none"`, and no image attempted.
 
 ## Revises
 
@@ -365,12 +405,12 @@ SPEC-ADDON-111 I8. Only native videos and YouTube or web `.loft`s are ever scann
 SPEC-ADDON-111 I10. Every item of the scenes route and of `list_video_scenes` carries `frame_time`, `list_video_scenes` fetches each scene's frame at its `frame_time`, and `/status` counts native videos and YouTube or web `.loft`s whose scan is pending, and unclassified `.loft`s with an open flag, in `pending.frame_scan` and `pending.total`, shown as the Scene change scan bar and queue row.
 SPEC-ADDON-066 I4. An unreachable file (checked before reading and again after an ffmpeg error or stall, or a render error), or an engine that cannot be created at the start or partway, writes nothing and leaves every flag as it was; a file that is no longer an active row at write time gets nothing written; neither reader sends anything over the network (a YouTube or web `.loft` is read from the file its SPEC-ADDON-117 fetch downloaded) or writes or removes another file's rows; purging a file deletes its `video_frame_texts` and `pdf_page_ocr_texts` rows.
 SPEC-ADDON-066 I7. With `on_index`, a new file's frame or page task is queued at priority 0, backlog tasks at -10 and a reindex at 100 (for a `.loft`, as its SPEC-ADDON-117 fetch); with `manual` only reindex or prioritize queue it; with `false` never, and reindex answers 422 for `frame_ocr` or `page_ocr`, as it does for a task on a file of the wrong type (a `.loft` of source `other` is one); a mode change takes effect only after a restart and removes no stored text. A file that is neither a video nor a YouTube, web or unclassified `.loft` never gets a frame task and one that is not a PDF never gets a page task, and neither counts as pending. `pending.frame_ocr` and `pending.page_ocr` count only under `on_index`, and only then join `pending.total`. The rebuild-only frame task, which calls no engine, is the exception: `_resume_incomplete` queues it under every mode.
-SPEC-ADDON-076 I1. For a `.loft` whose JSON `provider` is `youtube`, or is neither `youtube` nor `generic` with loft source `web` (SPEC-ADDON-194), `GET /files/{id}/frame` returns the video stream's frame at `t`, `small` 320 px wide q70 or `large` with its long edge at most 1280 px and never enlarged, and stores it under the same cache path a native frame uses; for any other `.loft`, an unreadable `.loft`, or one without a `url`, it answers 400 and writes nothing.
+SPEC-ADDON-076 I1. For a `.loft` whose JSON `provider` is `youtube`, or is neither `youtube` nor `generic` with loft source `web` and fewer than 3 counted fetch failures (SPEC-ADDON-194), `GET /files/{id}/frame` returns the video stream's frame at `t`, `small` 320 px wide q70 or `large` with its long edge at most 1280 px and never enlarged, and stores it under the same cache path a native frame uses; for any other `.loft`, an unreadable `.loft`, or one without a `url`, it answers 400 and writes nothing.
 SPEC-ADDON-076 I3. One request spends at most 15 s in all, lookup and ffmpeg together; at most 4 ffmpeg runs for `.loft` frames, YouTube and web together, go at once in a process, and a request that cannot take a slot in time answers 504; concurrent requests for one file id share one lookup, and a waiting request whose deadline passes neither fails the others nor ends the lookup.
-SPEC-ADDON-076 I6. Ask on a `.loft` that is a frame source (SPEC-ADDON-194: provider `youtube`, or another non-`generic` provider with loft source `web`) and has a text chunk, with a profile that can see, sends the frame set of SPEC-ADDON-114 read through the `large` frame route, under every invariant of SPEC-ADDON-071 (profile, `llm_cloud`, one slot, nothing stored or logged but the `large` cache entries); any frame failure leaves that frame out, and when none is sent the answer is from the text with `"unavailable"`; such a `.loft` with no text chunk is answered from frames by SPEC-ADDON-108; Ask on any other `.loft` is unchanged apart from the file block and rules of SPEC-ADDON-179, SPEC-ADDON-180 and SPEC-ADDON-181.
+SPEC-ADDON-076 I6. Ask on a `.loft` that is a frame source (SPEC-ADDON-194: provider `youtube`, or another non-`generic` provider with loft source `web` below the failure cap) and has a text chunk, with a profile that can see, sends the frame set of SPEC-ADDON-114 read through the `large` frame route, under every invariant of SPEC-ADDON-071 (profile, `llm_cloud`, one slot, nothing stored or logged but the `large` cache entries); any frame failure leaves that frame out, and when none is sent the answer is from the text with `"unavailable"`; such a `.loft` with no text chunk is answered from frames by SPEC-ADDON-108; Ask on any other `.loft` is unchanged apart from the file block and rules of SPEC-ADDON-179, SPEC-ADDON-180 and SPEC-ADDON-181.
 SPEC-ADDON-076 I9. `GET /files/{id}/scenes` for a YouTube or web `.loft` returns the selection a native video gets from the same rows (with no change frames and no scan), makes no network call and no LLM call, and writes nothing; for any other `.loft` it answers 400 `Not a video file`; for a native video it answers as SPEC-ADDON-113 states.
 SPEC-ADDON-076 I10. No passage of a `.loft` carries a `frame_url`, and on a drive that holds no YouTube or web `.loft` every result of `/search` and `/search/scene-segments`, with its score and order, is the same as before this change.
-SPEC-ADDON-108 I1. A video with at least one `transcript_chunks` or `fts_text_content` row gets the availability it had before SPEC-ADDON-108, the passages it had then with its repeated frame-text lines removed as SPEC-ADDON-171 states, and its frames by SPEC-ADDON-114; availability answers `true` for a text-less video only when some profile can see, and `false` for audio with no text chunk and for a `.loft` that is unreadable or is not a frame source (SPEC-ADDON-194).
+SPEC-ADDON-108 I1. A video with at least one `transcript_chunks` or `fts_text_content` row gets the availability it had before SPEC-ADDON-108, the passages it had then with its repeated frame-text lines removed as SPEC-ADDON-171 states, and its frames by SPEC-ADDON-114; availability answers `true` for a text-less video only when some profile can see, and `false` for audio with no text chunk and for a `.loft` that is unreadable or is not a frame source (SPEC-ADDON-194: provider `youtube`, or another non-`generic` provider with loft source `web` below the failure cap).
 SPEC-ADDON-188 I8. A file question about a `.loft` that is not a frame source (SPEC-ADDON-194) reports image status `"none"` and prepares no image, while a frame-source `.loft` with text still takes the frames path.
 
 ## Checked, no action
@@ -438,10 +478,8 @@ SPEC-ADDON-188 I8. A file question about a `.loft` that is not a frame source (S
   closed until a CLIP regenerate. An older build's `IndexDetailsResponse` rejects `web`
   until then. Accepted for a personal tool where a rollback is rare.
 - **A design artifact**: no new screen; one label changes.
-- **Docs**: `docs/addons/intelligence.md` (privacy note, "YouTube references", the frame
-  route, "Reading a reference's whole video", the container requirements) names only
-  YouTube, Vimeo and SoundCloud, as today; the image's `yt-dlp[default,curl-cffi]` is
-  stated there.
+- **Docs**: the three pages in the Project questions name only YouTube, Vimeo and
+  SoundCloud, as today.
 - **Site names**: no site beyond YouTube, Vimeo and SoundCloud is named in this spec, its
   tests, fixtures, commit messages, PR text or docs; fixtures use made-up hosts.
 - **The MCP tools** `get_video_frame` and `list_video_scenes` (`mcp-server/src/tools/video.ts`)
@@ -454,3 +492,13 @@ SPEC-ADDON-188 I8. A file question about a `.loft` that is not a frame source (S
   `youtube-full-pipeline.md`, SPEC-ADDON-111 for `representative-frames-v3.md`,
   SPEC-ADDON-144 for `scene-frames-ten-second-fill.md`, SPEC-ADDON-188 for
   `loft-non-youtube-errors.md`); the base text is the latest approved revision.
+
+### Questions for the human
+
+- **A `web` `.loft` with no usable video format becomes `other` for good.** Audio only,
+  only HLS or DASH formats, an unknown video codec, no integer height, or a playlist with
+  no formats all close the file, and only a CLIP regenerate of that file reopens it; a
+  site that later starts serving plain https video is not picked up by itself.
+  Recommendation: accept. Re-trying closed files on a schedule would look up every
+  audio-only reference again for ever, and the regenerate is there for the rare file
+  that changes.
