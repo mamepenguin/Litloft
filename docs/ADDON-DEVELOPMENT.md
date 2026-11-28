@@ -1816,6 +1816,7 @@ In-process addons share the Python process and import core modules.
 | `app.models` | `File`, `Tag`, `active_file_filter()`, … | Read-only queries |
 | `app.auth` | `get_unlocked_groups`, `check_drive_access`, `filter_drives`, `require_admin`, `get_viewer_id` | Access control |
 | `app.services.scanner` | `register_single_file()` | Register a new file |
+| `app.services.fileops` | `replace_file_content()` | Replace a file's content, keeping its id |
 | `app.services.chapters` | `normalise_chapters()`, `replace_chapters()` | Write a file's chapters |
 | `app.services.provider_registry` | `register_provider()` | `.loft` providers |
 | `app.services.ws` | `manager.broadcast()`, `broadcast_from_thread()` | Browser notifications |
@@ -1895,6 +1896,65 @@ search text, or `None` without a search. Narrow your own query to
   surface.
 - It filters by the drive it is given and does not check access itself: run
   your own drive check first (see [Drive context header](#drive-context-header-x-lit-drive)).
+
+### `replace_file_content`
+
+Put another file's bytes at a name in a file's folder, keeping the row and its
+id — for an in-process addon that converts a `.loft` into the media file it
+points at.
+
+```python
+from app.services.fileops import (
+    ReplaceError, ReplaceNameTaken, ReplaceTargetChanged, replace_file_content,
+)
+
+row = replace_file_content(
+    db,
+    file_id,
+    expected_file_path,   # the row's drive-relative file_path, as last read
+    source,               # a finished regular file the backend can read
+    "Title.mp4",
+    sidecar_errors=errors,
+)
+```
+
+- **It blocks** on the copy, the ffprobe runs, every running scan and the event
+  listeners, so call it from a worker thread, never the event loop, with that
+  thread's own session and nothing pending on it: the call starts with
+  `db.rollback()` and commits on `db` itself.
+- **It keeps** the id, its creation time, tags, comments, collection items,
+  watch history, favourites and likes, its chapters and its thumbnail.
+- **It updates** filename, path, title (when the name changed), size, hash,
+  type, mime, duration, image dimensions and EXIF, the modification time and
+  the chapter probe stamp. A row with no chapters gets the new media's, and a
+  `thumbnail_path` that named no file is filled from the new content when its
+  type has a generator.
+- `source` stays yours: its bytes are copied, never moved, changed or deleted,
+  on success or failure.
+- **Errors** are `ReplaceError` (`code`, `detail`), `ReplaceTargetChanged` and
+  `ReplaceNameTaken` (`code`, `detail`, `names`), never `HTTPException`.
+  `ReplaceNameTaken` is raised only for a name a file holds on disk or an
+  active row holds at the final path. Retry later only `copy_failed`,
+  `write_failed`, `commit_failed` and `drive_unavailable`; `reversal_failed`,
+  `backup_exists`, `sidecar_owner_change` and `unexpected` need a person.
+  `ReplaceTargetChanged` means re-read the row before deciding anything.
+- **Sidecars** are never moved, renamed, copied or deleted. The call is
+  refused with `ReplaceError` code `sidecar_owner_change` (not retryable),
+  changing nothing, when:
+  - the stem changes while any sidecar file in the folder is owned under the
+    old stem (by this row or another serving row sharing it);
+  - the row owns a sidecar and the new type does not serve subtitles, checked
+    again with the type the probe refines it to; or
+  - the new name and type would make the row the owner of a sidecar file that
+    another row or no row owned before.
+
+  A same-stem replace leaves a `.vtt` beside the file served exactly as
+  before. `sidecar_errors` is accepted for compatibility and is always left
+  empty.
+- **Events**: `files.moved` for a renaming replace, then `files.updated`, each
+  with `{"file_ids": [file_id]}` and the drive, emitted after the commit.
+- It performs no access control: check the viewer's drive access yourself, as
+  for every `fileops` function.
 
 ### Rules
 

@@ -1,4 +1,5 @@
 import asyncio
+import functools
 import json
 import logging
 import os
@@ -40,6 +41,7 @@ from app.services.maintenance import (
     MaintenanceBusyError,
     _lock as _scan_lock,
     maintenance_operation,
+    scan_write_lock,
 )
 from app.services.subtitle import is_subtitle_file
 from app.services.heic import is_heic_file
@@ -429,6 +431,31 @@ def register_single_file(db: Session, drive_name: str, file_path: Path) -> str:
         raise
 
 
+def _serialized_scan(scan):
+    """Hold the scan write lock around a scan of an existing drive.
+
+    A scan whose root is gone reads nothing, so it must not wait for a
+    replace's publish window to close before it can say so.
+    """
+
+    @functools.wraps(scan)
+    def run(db: Session, drive_name: str) -> dict[str, int]:
+        if not config.get_drive_path(drive_name).exists():
+            return scan(db, drive_name)
+        with scan_write_lock:
+            try:
+                return scan(db, drive_name)
+            except BaseException:
+                # Before the re-raise, so a caller's own rollback finds nothing
+                # to undo and the lock is never released while the session
+                # still holds SQLite's write lock.
+                db.rollback()
+                raise
+
+    return run
+
+
+@_serialized_scan
 def _scan_and_register(db: Session, drive_name: str) -> dict[str, int]:
     drive_path = config.get_drive_path(drive_name)
     if not drive_path.exists():

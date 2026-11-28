@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "CRITICAL",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR3-1",
+      "status": "confirmed",
+      "note": "Reproduced by tracing the code. Setup: two serving rows share stem 'Title' (e.g. Title.mkv and Title.loft), Title.ja.vtt is beside them, and Title.loft is replaced to Title.ja.mp4. _replace_owner_changes (fileops.py:1577-1611): before=['Title','Title'], after=['Title','Title.ja']. owner_stem('Title.ja.vtt', before) gives 'Title' through the language candidate (subtitle.py:97-116, regex at :50). Because that equals old_stem, line 1602 sets carried_name='Title.ja.ja.vtt'. owner_stem of that name in after gives 'Title.ja' == new_stem, so stays_with_this_row is True and nothing is listed. _sidecar_carry_plan (fileops.py:528-550) passes own('Title') with owners=2, so plan_sidecar_carry gives mode 'copy' (subtitle.py:369). target_owned is True. The post-check loop skips carried_names (subtitle.py:389-391), so the original Title.ja.vtt is never re-judged against dest_stems ['Title','Title.ja']. After the commit, owner_stem('Title.ja.vtt', ['Title','Title.ja']) returns the full base 'Title.ja' (the replaced row, as its bare track). Title.mkv loses its Japanese track, and the replaced row also gets Title.ja.ja.vtt. The recheck in the publish window (fileops.py:1849) calls the same functions and does not catch it either. This breaks I25: afterwards the sidecar is not owned by exactly the rows that owned it before."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "It happens only when a conversion lands while a CLIP task's .loft leg is in flight, and the user sees at most a spurious failed-task record that the next reconciliation clears."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "It takes a probe helper raising a non-OSError on the staged copy, and the user sees a refused replace with an undocumented code 'unexpected' while nothing on disk or in the database changes."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 6,
+      "reason": "Replacing one of two same-stem serving rows to a name like 'Title.ja.mp4' silently moves the other video's 'Title.ja.vtt' track to the replaced row; the file is kept but the other video no longer lists that subtitle."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 0,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "A non-OSError raised by the step 3 probes reports code 'unexpected' (outside the spec list), while one raised in the publish window propagates raw; the user sees only an inconsistently coded refused replace with nothing changed."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 1,
+      "frequency": 1,
+      "impact": 4,
+      "reason": "A probe or image helper raising an OSError on an odd file makes the replace fail with copy_failed instead of proceeding without probe data, so the user cannot convert that file although nothing is lost."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 2,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "A conversion that overtakes the CLIP worker's .loft leg logs a misleading WARNING 'CLIP indexing failed ... will retry' for a file that is fine; nothing else is affected."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 3,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Replacing a .loft to a name whose stem equals another video's stem makes that video's sidecars appear as shared tracks of the converted file without refusal, an extra subtitle listing the user can remove by renaming."
+    }
+  ],
+  "specification_compliance": [
+    "I25 is broken by the CR3-1 scenario: a sidecar shared by two same-stem rows is handed solely to the replaced row when the new stem adds a language-like segment.",
+    "I36: sidecar_owner_change is raised from _replace_owner_changes before the carry plan (fileops.py:1624-1629), and the plan is re-run with the refined type in the publish window (fileops.py:1849)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "Fixing CR3-1 by also re-judging copied originals in plan_sidecar_carry would change the shared rename/move path (pre-existing), which uses the same post-check skip of carried_names."
+  ],
+  "test_coverage": [
+    "I did not find a test that covers two same-stem serving rows where one is replaced to a stem with a language-like suffix (CR3-1); I did not open test_spec_core_199_replace_file_content.py to confirm."
+  ],
+  "not_verified": [
+    "I did not run any test; CR3-1 was reproduced by reading the code only.",
+    "I did not check whether the rename path (rename_file) shows the same shared-copy owner change, which would make the underlying plan_sidecar_carry behavior pre-existing.",
+    "I did not inspect the addon code (media_import, intelligence) behind the CLIP-related unspecified behaviors."
+  ],
+  "confidence": 88,
+  "coverage": [
+    {
+      "path": "backend/app/services/fileops.py",
+      "read": "partial",
+      "reason": "Read _sidecar_carry_plan, _replace_owner_changes, _replace_sidecar_plan, step 3 and the publish-window recheck."
+    },
+    {
+      "path": "backend/app/services/subtitle.py",
+      "read": "partial",
+      "reason": "Read owner_stem, _candidate_stems, FolderSidecars and plan_sidecar_carry."
+    }
+  ]
+}

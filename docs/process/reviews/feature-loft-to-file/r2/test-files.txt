@@ -1,0 +1,9 @@
+addons/intelligence/tests/test_spec_addon_196_converted_file.py
+addons/media_import/backend/tests/test_spec_addon_195_converted_file.py
+backend/tests/test_listing_call_inventory.py
+backend/tests/test_spec_core_199_checks.py
+backend/tests/test_spec_core_199_disk.py
+backend/tests/test_spec_core_199_failures.py
+backend/tests/test_spec_core_199_locks.py
+backend/tests/test_spec_core_199_result.py
+backend/tests/test_spec_core_199_support.py
