@@ -66,15 +66,16 @@ as "an in-process addon that converts a `.loft` into the media file it points at
     It carries `code: str` and `detail: str`. Its codes: `invalid_name`,
     `subtitle_extension_reserved`, `markdown_not_supported`, `source_not_file`,
     `ambiguous_path`, `outside_drive`, `drive_unknown`, `drive_unavailable`,
-    `sidecar_owner_change`, `copy_failed`, `write_failed`, `commit_failed`,
-    `reversal_failed`.
+    `sidecar_owner_change`, `backup_exists`, `copy_failed`, `copy_refused`,
+    `write_failed`, `commit_failed`, `reversal_failed`.
   - `ReplaceTargetChanged(ReplaceError)`: the row is not an active file at the path the
     caller expects (absent, trashed, missing, renamed or moved, or its old file is no
     longer on disk). `code` `"target_changed"`.
-  - `ReplaceNameTaken(ReplaceError)`: the final name, or a name a carried sidecar would
-    take, is taken (on disk, by an active row, or a sidecar refusal). `code` is
-    `"name_taken"` or the sidecar refusal's code, and it carries `names: list[str]` (the
-    sidecar refusal's drive-relative names, empty otherwise).
+  - `ReplaceNameTaken(ReplaceError)`: a name collision only: the final name, or a name a
+    carried sidecar would take, is held (on disk or by an active row). `code` is
+    `"name_taken"` or the carry plan's `subtitle_name_taken`, and it carries
+    `names: list[str]` (the plan's drive-relative names, empty otherwise). An ownership
+    change is never `ReplaceNameTaken` (it is `sidecar_owner_change`).
 
   A caller that treats them differently catches the two subclasses before the base.
 - **Still a `.loft`**: the row's `mime_type` is `application/vnd.litloft.loft+json`
@@ -107,7 +108,15 @@ on another filesystem (NFS). `sidecar_errors` is optional and has rename's meani
 `db.rollback()`, so any pending, flushed or uncommitted change in the caller's session is
 discarded (pending and flushed writes cannot be told apart reliably from outside, so the
 function does not try to detect them). It then commits on `db` itself and rolls `db` back
-on any failure, leaving it usable. The caller has already
+on any failure, leaving it usable.
+
+One call per file id at a time: right after the rollback, and before step 2's copy, the
+call takes a per-file-id lock (a process-wide `dict` of `threading.Lock`s keyed by
+`file_id`, guarded by its own lock) and holds it until it returns or raises. A second call
+for the same id waits for the first to end. Because of this the temporary name, fixed per
+id, is never in use by a live call, and the leftover removal of step 2 only ever removes a
+crashed call's file. Calls for different ids do not wait on each other except for the
+scan write lock. The caller has already
 checked that the viewer may change this file; the function trusts it, as the other
 `fileops` functions do. The first caller passes the `.loft`'s stem plus `.mp4` as
 `new_filename`: a renaming replace with an unchanged stem from a `.loft` to a video, both
@@ -136,28 +145,56 @@ of which serve subtitles, so no sidecar moves or changes owner. That is the norm
       the name on disk in either spelling (`name_taken`), and no **active** row of the
       drive holds the final path; either is `ReplaceNameTaken` `name_taken`. A same-name
       replace skips the `name_taken` check, which its own old file would fail.
-   7. Sidecars, judged by what the row serves **after** the replace (`_serves_subtitles`
-      of the new `file_type`/`mime_type` from `classify(new_filename)`):
-      - The replace never changes which rows own a sidecar of the folder (the
-        longest-stem rule of `design-decisions.md`, Drives), counting this row under its
-        new name and type. It is refused with `ReplaceError` `sidecar_owner_change` (not
-        retryable) when the row owns a sidecar and the new type does not serve subtitles
-        (an audio or document result would drop it), or when the new name or type would
-        hand a sidecar to or from this row (the new stem is the longest owning stem of a
-        sidecar another row owns, or of one no row owns).
-      - Otherwise, when the stem changes, the row's own sidecars are carried as rename
-        carries them (`_sidecar_carry_plan`); the owner stays this row. A name the carry
-        would take that is held is `ReplaceNameTaken` with the plan's code and names.
-      - A same stem with a subtitle-serving new type plans nothing.
+   7. Sidecars. A new helper in `fileops.py`, `_replace_owner_changes(db, file,
+      new_filename, new_file_type, new_mime_type) -> list[str]`, evaluates the folder's
+      sidecar ownership before and after the replace, reading only, with `subtitle.py`'s
+      `FolderSidecars.load` (the folder's sidecar files and serving stems, through
+      `serving_stems`), `owner_stem`, `stem_of` and the rule of `serves_subtitles` (video
+      or the `.loft` mime) applied to the new type:
+      - before: the stems of the folder's serving rows as they are, the old row under its
+        old name and type;
+      - after: the same rows with this row under `new_filename` and the new type (dropped
+        from the stems when the new type does not serve subtitles); a sidecar of this row
+        that the stem change carries is judged under its carried name.
+
+      It returns the drive-relative name of every sidecar whose owner stem differs between
+      the two (this row's own carried sidecars count as unchanged when they stay with this
+      row). Any name returned refuses the call with `ReplaceError` `sidecar_owner_change`
+      (not retryable), for example an audio result beside the row's `Title.vtt`, or a new
+      stem that would take a sidecar from another row or from no owner. This rule is
+      checked before the carry plan. Then, when the stem changes, the row's own sidecars
+      are planned as rename plans them (`_sidecar_carry_plan`); a `subtitle_name_taken`
+      refusal of the plan is `ReplaceNameTaken`, and a `subtitle_owner_change` refusal,
+      which the rule above makes unreachable, is mapped to `sidecar_owner_change` too. A
+      same stem with a subtitle-serving new type plans nothing. `subtitle.py` is not
+      changed.
 2. **Copy.** The bytes of `source` are streamed into a temporary file in the final path's
    directory, so it is on the destination's filesystem whatever `source`'s is (contents
    only: the new file's modification time is the time of the copy). The temporary file is
    given the old file's permission bits and is `fsync`ed. Before the copy, a leftover file
    at the temporary name (from a crashed earlier call for the same id) is removed.
    `os.replace` later moves the temporary file onto the final path within that one
-   filesystem, which is atomic there. A failure here
-   removes the temporary file and raises `ReplaceError` `copy_failed`. Nothing is written
-   to the database before this step ends.
+   filesystem, which is atomic there.
+
+   Every file operation of the publish goes through `app/services/atomic_write.py`, which
+   gains the public functions the replace needs (no other module of `backend/app` gains an
+   `os.replace` call, so the publish inventory of `backend/tests/test_atomic_write.py`
+   passes unchanged, with no new exception entry):
+   - `stage_copy(source, temporary, mode_from)`: copies `source` into the caller-named
+     `temporary` (here `.<new_filename>.litloft-replace-tmp-<file_id>`, beside the
+     destination), gives it `mode_from`'s permission bits (the old file's), `fsync`s it,
+     and removes it when anything fails;
+   - `publish_staged(temporary, destination)`: `os.replace(temporary, destination)`;
+   - `set_aside(path, backup)` and `put_back(backup, path)`: the same-name replace's
+     backup rename (refusing when `backup` exists) and its reversal (`os.replace`).
+
+   The four existing functions (`replacing_file`, `generating_file`,
+   `replace_file_contents`, `write_generated_file`) and `_atomic` keep their signatures
+   and behaviour. A failure here removes the temporary file and raises
+   `ReplaceError` `copy_refused` (not retryable) for an `OSError` whose errno is
+   `ENAMETOOLONG`, `EACCES`, `EPERM`, `EROFS`, `ENOSPC` or `EDQUOT`, `source_not_file`
+   when `source` vanished, and `copy_failed` (retryable) for any other I/O error. Nothing
+   is written to the database before this step ends.
 3. **Describe the new content**, from the temporary file, before the publish window:
    - `file_type`, `mime_type`: `classify(new_filename)`, then
      `refine_classification_with_probe` on the temporary file.
@@ -167,19 +204,18 @@ of which serve subtitles, so no sidecar moves or changes owner. That is the norm
      it is not probeable media, NULL.
    - For an image: `image_width`/`image_height` (`read_image_dimensions`) and the EXIF
      (`extract_exif`). For anything else, both dimensions NULL and no EXIF.
-   - Chapters: the chapters probed from the new content (`get_media_chapters`, then
-     `normalise_chapters`) when the new type is probeable media and the row has no
-     `file_chapters` row at this moment. Whether they are written is decided again in
-     step 4.5.
+   - Chapters: for probeable media, always the chapters probed from the new content
+     (`get_media_chapters`, then `normalise_chapters`). Whether they are written is
+     decided in step 4.5 only.
 4. **Publish window**, holding the scan write lock (waiting for it while any scan runs):
    1. The row is read again from the database (not from the session's identity map). If
       it is no longer active, or its `file_path` is no longer `expected_file_path`, the
       call raises `ReplaceTargetChanged`.
    2. The drive root is checked again (`drive_unavailable`). For a renaming replace,
       `name_taken` on the final path is checked again (`ReplaceNameTaken`). For both, the
-      old file must still exist (`ReplaceTargetChanged`). The sidecar rule of step 1.7 is
-      judged again with the type step 3 refined (an `.mp4` that probes as audio-only
-      serves no subtitles) and the folder's sidecars as they are now
+      old file must still exist (`ReplaceTargetChanged`). `_replace_owner_changes` and the
+      carry plan run again with the type step 3 refined (an `.mp4` that probes as
+      audio-only serves no subtitles) and the folder's sidecars as they are now
       (`sidecar_owner_change`, `ReplaceNameTaken`).
    3. For a renaming replace, `resolve_db_path_conflict(db, final_rel, drive)` frees the
       path (purges a trashed ghost, retires a missing row's path); an active row there is
@@ -187,8 +223,12 @@ of which serve subtitles, so no sidecar moves or changes owner. That is the norm
       A database error in 4.1 or 4.3 (before any rename) rolls the session back, removes
       the temporary file, releases the lock and raises `ReplaceError` `commit_failed`
       (retryable); the old file and the row are untouched.
-   4. A same-name replace renames the old file to the backup. Then the temporary file is
-      `os.replace`d onto the final path.
+   4. A same-name replace first checks the backup name: when a file already holds it (a
+      crashed earlier call's backup), the call logs one WARNING line naming the file id and
+      the backup's drive-relative path and raises `ReplaceError` `backup_exists` (not
+      retryable) before any rename; the owner resolves the leftover by hand. Otherwise it
+      renames the old file to the backup. Then the temporary file is `os.replace`d onto
+      the final path.
    5. In one transaction, the row gets: `filename`, `file_path`, `title`
       (`_filename_to_title(new_filename)`, only when the filename changed), `file_size`,
       `file_hash`, `file_type`, `mime_type`, `duration`, `image_width`, `image_height`,
@@ -201,6 +241,11 @@ of which serve subtitles, so no sidecar moves or changes owner. That is the norm
       Then it commits.
    6. After the commit: a renaming replace deletes the old file; a same-name replace
       deletes the backup. The lock is released.
+
+   Every exit from the publish window, whatever is raised (`ReplaceTargetChanged`,
+   `ReplaceNameTaken`, any `ReplaceError` or an unexpected exception), rolls `db` back,
+   removes the temporary file if it still exists, reverses the renames as section 2
+   states, and releases the scan write lock, in a `finally`.
 5. **After the publish window** (best effort, nothing here undoes the replace):
    1. The ghost's picture from `resolve_db_path_conflict` is removed
       (`remove_thumbnail_quietly`), and, when the old file was a HEIC picture, its
@@ -255,12 +300,15 @@ still holds SQLite's write lock. Nothing else in the scan changes.
       emits nothing.
 3. The startup caption retry (`_retry_failed_captions`) selects only rows still a `.loft`
    (`f.mime_type = :mime` added to its query).
-4. `_title_from_filename` returns the filename without its last extension (what
-   `PurePosixPath(filename).stem` gives), so a converted `Title.mp4` is listed as
-   `Title`. For every name ending in `.loft` the result is the same as today.
-5. The activity feed (`ActivityFeed.tsx`) shows an entry's filename without its last
-   extension (`trimLoftExt` becomes a last-extension trim, the same rule as step 4), so
-   a converted `Title.mp4` reads `Title`; a `.loft` entry reads as today.
+4. `_title_from_filename` returns the filename without its last extension: everything
+   before the last `.`, so a converted `Title.mp4` is listed as `Title`. A name with no
+   `.` is returned whole. A name that is only an extension (a leading `.` and no other,
+   such as `.loft`) gives the empty string, as `.loft` does today (it is not
+   `PurePosixPath(".loft").stem`, which is `.loft`). For every name ending in `.loft` the
+   result is the same as today.
+5. The activity feed (`ActivityFeed.tsx`) shows an entry's filename with the same rule
+   (`trimLoftExt` becomes a last-extension trim), so a converted `Title.mp4` reads
+   `Title`; a `.loft` entry reads as today.
 6. Unchanged: the `loft_metadata` row of a converted file stays (provider, item id, URL,
    description, channel). `lookup_dedup` matches an active file in the same folder by
    `(provider, provider_item_id)` whatever its mime, so a subscription that sees the item
@@ -284,14 +332,30 @@ still holds SQLite's write lock. Nothing else in the scan changes.
    - `clip_indexed`, when it has no `embeddings` row with `embedding_type` `clip` (its
      only CLIP rows, if any, are `clip_thumbnail`).
 
-   A stage that has content keeps its flag, its rows and its vectors. Every other column
-   (`loft_source`, `loft_fetch_failures`, `loft_candidates_done`, the other flags) is
-   left as it is.
+   A stage already false stays false. A stage that has content keeps its flag, its rows
+   and its vectors. The reopen changes no other flag or column (`loft_source`,
+   `loft_fetch_failures`, `loft_candidates_done`, the other flags). What the sync already
+   does is unchanged: a filename change marks the idf terms stale
+   (`mark_idf_terms_stale`: `idf_terms_indexed` false, `idf_terms_gen` + 1, SPEC-ADDON-021
+   I2), and after the transaction `reset_falsely_completed_clip_thumbnail` runs and
+   enqueues a CLIP task for each file it reopens.
 3. It reopens nothing for a file whose drive's `index` policy is off (the sync itself
    skips that drive today); the drift repair reopens it once the policy is on.
-4. The reopened stages are queued by the existing resume path for a native video
-   (`_resume_incomplete` on its next sweep, under each stage's mode); nothing new is
-   queued directly.
+4. A `.loft` task that was running at the sync cannot close a reopened stage. Every
+   transaction in which `index_loft_media` (`workers/loft_media.py`: `_write`, and so
+   `_count_failure` and the `loft_source` writes; `_write_candidates`; the stores of the
+   scan, the frame read and the small pictures' rows) or the whisper task's `.loft` branch
+   (`workers/whisper.py`: the adjacent-VTT index `_index_loft_vtt`, the STT temp
+   transcription's store and `_mark_whisper_indexed` for it,
+   `_mark_loft_stt_temp_consumed`) writes `indexed_files` flags or loft columns first
+   checks, in that transaction, that the row's stored `mime_type` is still the `.loft`
+   mime (for example `UPDATE … WHERE file_id = :id AND mime_type = :loft`). When it is
+   not, the transaction writes nothing (rows of that store included), the task logs one
+   INFO line `loft task skipped, no longer a .loft (file <id>)` and ends; no counted
+   failure, no flag, no loft column.
+5. The reopened stages are queued by the existing resume path for a native video
+   (`_resume_incomplete` on its next sweep, under each stage's mode). The reopen queues
+   nothing itself; the sync's existing direct CLIP enqueue (step 2) is unchanged.
 
 ### 2. Failure cases
 
@@ -299,8 +363,20 @@ still holds SQLite's write lock. Nothing else in the scan changes.
 
 - **A check of step 1 fails**: the exception of section 1. Nothing on disk or in the
   database changes, and no temporary file exists.
-- **The copy fails** (read error, no space, the source vanishes): the temporary file is
-  removed; `ReplaceError` `copy_failed`. Old file and row unchanged.
+- **The copy fails**: the temporary file is removed; `ReplaceError` `copy_refused` (not
+  retryable: name too long, permission, read-only filesystem, no space or quota),
+  `source_not_file` (the source vanished) or `copy_failed` (retryable: any other I/O
+  error). Old file and row unchanged.
+- **Another call for the same file id is running**: this call waits for it (the
+  per-file-id lock) and then runs its own checks, which normally end in
+  `ReplaceTargetChanged` because the first call changed the path.
+- **The backup name is already taken** (same-name replace, step 4.4): WARNING with the
+  file id and the backup's drive-relative path; `ReplaceError` `backup_exists`, not
+  retryable; nothing renamed, the temporary file removed.
+- **Anything unexpected is raised inside the publish window**: the `finally` of step 4
+  rolls `db` back, removes the temporary file, reverses any rename (section 2's rules,
+  `reversal_failed` when that fails) and releases the scan write lock; the exception
+  propagates.
 - **A probe fails or times out** (step 3): not an error. Type and mime stay as `classify`
   gives them, the duration keeps the row's value, no chapters are written.
 - **The row changed during the copy** (trashed, missing, renamed or moved by someone else)
@@ -350,15 +426,17 @@ still holds SQLite's write lock. Nothing else in the scan changes.
   - during the copy: a hidden temporary file stays in the folder (removed by the next call
     for the same id);
   - after `os.replace` and before the commit of a renaming replace: both files exist and
-    the next scan registers the new one as a separate file;
+    the next scan registers the new one as a second row;
   - between the backup rename and `os.replace` of a same-name replace: the row's path is
     empty, so the next scan marks the row Missing, and the old content is in the backup
     file. This is accepted and named as a state, "missing, content in the replace
     backup"; the owner recovers by renaming the backup back, after which a scan recovers
     the row;
   - after `os.replace` and before the commit of a same-name replace: the new content holds
-    the path, the old content is in the hidden backup, and the next scan updates the row's
-    hash and size.
+    the path and the old content is in the hidden backup, which is left. For probeable
+    media the next scan rewrites the row's hash and size (and clears its chapter stamp);
+    for any other type `_refresh_file_identity` runs with `detect_content_change=False`
+    and leaves the row's stored hash and size as they are.
 
   No content is lost in any of them.
 
@@ -389,11 +467,18 @@ Per row, around a replace:
   `reversal_failed`).
 - publishing → **missing, content in the replace backup** (the process died between the
   backup rename and `os.replace`; the next scan marks the row Missing).
+- publishing → **two rows** (renaming replace, the process died after `os.replace` and
+  before the commit: the next scan adds a second row for the new file).
+- publishing → **row rewritten by the scan, backup left** (same-name replace, the process
+  died after `os.replace` and before the commit; the scan rewrites hash and size for
+  probeable media only).
+- active, new content, plus **a leftover old file** (deleting the old file after the
+  commit failed, ERROR logged): the next scan may add a second row for it.
 - Not allowed: the row changed before the commit succeeds; the old content removed from
-  disk before the commit succeeds; the row trashed, or missing other than by the state
-  above, as a result of a replace; a sidecar changing owner;
-  two rows for the file after a successful replace; a scan's walk of the drive overlapping
-  a publish window.
+  disk before the commit succeeds; the row trashed, or missing other than by the crash
+  state above, as a result of a replace; a sidecar changing owner; two rows for the file
+  after a successful replace except when deleting the old file failed; a scan's walk of
+  the drive overlapping a publish window; two calls for one file id running at once.
 
 Per indexed file in Intelligence (SPEC-ADDON-196): `.loft` mime → media mime, with each
 empty stage reopened (false) and each stage with content unchanged → the native video's
@@ -476,7 +561,8 @@ thumbnail download and no caption download.
   text and scene frames from the media file, each under its stage's mode on the next
   sweep. Every stage with content keeps its flag, its embeddings, transcript, frame-text
   rows, scan row, scene rows and Visual Index; a corrected transcript or picture text is
-  never reopened. The frame cache is keyed by file id, so frames cut from the `.loft`'s
+  never reopened, and a `.loft` fetch or `.loft` transcription still running at the
+  conversion ends without writing. The frame cache is keyed by file id, so frames cut from the `.loft`'s
   stream stay and are served. With the mime now a native video's, the `.loft` gates no
   longer apply: under `video_frame_ocr` `on_index`, a row whose stored frame read has no
   rule or an older one (`_outdated_frame_read`) is read again from the media file.
@@ -513,11 +599,13 @@ thumbnail download and no caption download.
 - Media Import: the INFO line `loft fetch skipped, not a .loft (file <id>)`. A refresh of
   a converted file answers 404; a page still open from before the conversion shows the
   existing `refreshFailed` toast; a reloaded page offers no Refresh.
-- Retrying: `ReplaceError` with code `copy_failed`, `write_failed`, `commit_failed` or
-  `drive_unavailable` is worth retrying later with the same arguments (the function
-  re-checks everything); `reversal_failed` is never retried, because a file is left
-  behind that the owner must look at. `ReplaceTargetChanged` means the caller must
-  re-read the row before deciding anything; `ReplaceNameTaken` and the other
+- Retrying: only `ReplaceError` with code `copy_failed`, `write_failed`, `commit_failed`
+  or `drive_unavailable` is worth retrying later with the same arguments (the function
+  re-checks everything), and only when no reversal failed (a failed reversal is always
+  `reversal_failed`). `reversal_failed` and `backup_exists` are never retried: a file is
+  left behind that the owner must look at. `copy_refused` is not retried (the name,
+  permission, filesystem or space needs a person). `ReplaceTargetChanged` means the caller
+  must re-read the row before deciding anything; `ReplaceNameTaken` and the other
   `ReplaceError` codes (`sidecar_owner_change`, `drive_unknown` and the validation codes)
   repeat until something else changes.
 - Viewers see nothing on failure: the file stays as it was.
@@ -598,10 +686,14 @@ index details, and a scan afterwards.
 - `backend/app/services/fileops.py`: new `replace_file_content`; reuses
   `validate_filename`, `_is_markdown_file`, `_filename_to_title`,
   `resolve_db_path_conflict`, `_sidecar_carry_plan`, `_carry_sidecars`,
-  `_serves_subtitles`, `_rename_thumbnail_owner`, `validate_within_drive`.
+  `_serves_subtitles`, `_rename_thumbnail_owner`, `validate_within_drive`; new
+  `_replace_owner_changes`, the replace error classes, and the per-file-id lock.
 - `backend/app/services/maintenance.py`: the scan write lock (new).
 - `backend/app/services/scanner.py`: `_scan_and_register` takes the scan write lock.
-- `backend/app/services/atomic_write.py`: temporary-file naming (read, or a helper reused).
+- `backend/app/services/atomic_write.py` (changed): `stage_copy`, `publish_staged`,
+  `set_aside`, `put_back`; the existing four functions and `_atomic` unchanged.
+- `backend/tests/test_atomic_write.py`: must pass unchanged (its `ROLES` inventory and
+  signature test are not edited).
 - `backend/app/services/diskpath.py`: `existing_or_409`, `new_or_409`, `name_taken`
   (unchanged).
 - `backend/app/services/chapters.py`: `normalise_chapters`, `replace_chapters` (unchanged).
@@ -609,7 +701,7 @@ index details, and a scan afterwards.
   `is_probeable_media`, `is_hidden` (unchanged).
 - `backend/app/services/thumbnail.py`: `get_thumbnail_generator`, `thumbnail_slot_rel`,
   `write_thumbnail_atomically`, `get_video_duration`, `get_media_chapters` (unchanged).
-- `backend/app/services/subtitle.py`: sidecar planning and carrying (unchanged).
+- `backend/app/services/subtitle.py`: `FolderSidecars.load`, `serving_stems`, `owner_stem`, `stem_of`, `serves_subtitles` (its rule), `plan_sidecar_carry`, `move_sidecar_subtitles` (read, unchanged).
 - `backend/app/services/hash.py`, `backend/app/services/image_dimensions.py`,
   `backend/app/services/exif.py`, `backend/app/services/mtime.py`,
   `backend/app/services/heic.py` (unchanged).
@@ -632,6 +724,12 @@ index details, and a scan afterwards.
   `frame_scan_indexed`, `frame_ocr_read`, `frame_ocr_indexed`, `clip_indexed`,
   `transcript_corrected`, `picture_text_corrected`; tables `transcript_chunks`,
   `video_frame_scans`, `video_frame_texts`, `embeddings` (read, unchanged).
+- `addons/intelligence/app/workers/loft_media.py`: `_write`, `_count_failure`,
+  `_write_candidates`, the `loft_source` writes and the stores of `index_loft_media` (the
+  `.loft` mime guard).
+- `addons/intelligence/app/workers/whisper.py`: the `.loft` branch of `index_whisper`
+  (`_index_loft_vtt`, the STT temp store, `_mark_whisper_indexed` on that path,
+  `_mark_loft_stt_temp_consumed`).
 - `addons/intelligence/tests/` (new tests citing SPEC-ADDON-196).
 - `docs/addons/intelligence.md`: one sentence that a `.loft` converted into its media
   file is indexed as a native video for the stages it had no content for.
@@ -661,7 +759,7 @@ I11. (SPEC-CORE-199) `source` exists with its bytes and modification time unchan
 I12. (SPEC-CORE-199) A scan of the drive that runs while the copy is in progress registers no row for the temporary file and changes nothing on the replaced row.
 I13. (SPEC-CORE-199) While `_scan_and_register` runs for any drive, a replace performs no `os.replace`, no backup rename and no commit until the scan has committed or failed, and a scan that starts while a replace is in its publish window reads its drive's rows only after that window has closed.
 I14. (SPEC-CORE-199) A row that stops being active, or whose `file_path` stops being `expected_file_path`, between the first check and the publish window makes the call raise `ReplaceTargetChanged` with the effects of I10; a name or active row that takes the final path in that time makes it raise `ReplaceNameTaken` with the same effects.
-I14b. (SPEC-CORE-199) A failure of the copy, of a database statement in the publish window before any rename, of the backup rename or `os.replace`, or of the commit, whose reversal succeeds, raises `ReplaceError` (not a subclass) with code `copy_failed` (the copy), `commit_failed` (a database statement or the commit) or `write_failed` (the backup rename or `os.replace`), releases the scan write lock, and leaves `db` rolled back and usable.
+I14b. (SPEC-CORE-199) A failure whose reversal succeeds raises `ReplaceError` (not a subclass) with code `copy_refused` for a copy that failed with errno `ENAMETOOLONG`, `EACCES`, `EPERM`, `EROFS`, `ENOSPC` or `EDQUOT`, `copy_failed` for a copy that failed otherwise, `commit_failed` for a database statement in the publish window or the commit, and `write_failed` for the backup rename or `os.replace`; it releases the scan write lock and leaves `db` rolled back and usable.
 I15. (SPEC-CORE-199) A successful renaming replace emits `files.moved` and then `files.updated`, each once with `{"file_ids": [file_id]}` and the drive hint `[drive]`; a successful same-name replace emits only `files.updated`; both are emitted after the row's commit and after the thumbnail pointer is committed; a failed call emits nothing.
 I21. (SPEC-CORE-199) The call's first database action is `db.rollback()`: an object the caller added, changed or deleted in `db` before the call, flushed or not, is not in the database after the call, whatever the call's outcome.
 I22. (SPEC-CORE-199) A renaming replace that purges a trashed ghost or retires a missing row at the final path and then fails before or at its commit leaves that row as it was (same id, path and columns) and its thumbnail file in place; the ghost's thumbnail file is removed only after the replace's commit has succeeded.
@@ -670,16 +768,22 @@ I24. (SPEC-CORE-199) A sidecar carry that fails after the commit adds that sidec
 I25. (SPEC-CORE-199) A call refused with `sidecar_owner_change` (the row owns a sidecar and the new type does not serve subtitles, or the new name or type would hand a sidecar to or from this row) changes nothing; after any successful call every sidecar file of the folder is owned by exactly the rows that owned it before, this row counted under its new name.
 I26. (SPEC-CORE-199) A drive whose root is absent or cannot be listed makes the call raise `ReplaceError` `drive_unavailable`, and a drive not in `drives.json` `ReplaceError` `drive_unknown`, never `ReplaceTargetChanged`, with the effects of I1.
 I27. (SPEC-CORE-199) `_scan_and_register` for a drive whose root does not exist returns without taking the scan write lock; otherwise it holds the lock from before its first read of the drive's rows until after its commit has returned or, when it raises, until after `db.rollback()` has returned.
+I33. (SPEC-CORE-199) Every exit from the publish window other than success, whatever is raised (`ReplaceTargetChanged`, `ReplaceNameTaken`, any `ReplaceError`, or an unexpected exception), leaves the scan write lock released, `db` rolled back, and no temporary file in the folder; the old file and the backup are as I10 states.
+I34. (SPEC-CORE-199) Two calls for the same file id never overlap: a second call does nothing on disk or in the database until the first has returned or raised; calls for different file ids do not wait on that lock.
+I35. (SPEC-CORE-199) A same-name replace whose backup name is already held raises `ReplaceError` `backup_exists` and logs one WARNING line naming the file id and the backup's drive-relative path, before any rename; the held file, the old file and the row are unchanged and no temporary file is left.
+I36. (SPEC-CORE-199) `sidecar_owner_change` is raised exactly when `_replace_owner_changes` returns a name, before any carry is planned; the carry plan's `subtitle_owner_change`, if it occurs, is also `sidecar_owner_change`; `ReplaceNameTaken` is raised only for a held final name, an active row at the final path, or a held name a carry would take.
+I38. (SPEC-CORE-199) `replace_file_content` performs every `os.replace` of the publish (the temporary file onto the final path, the backup back onto the path) through `app/services/atomic_write.py`; `backend/tests/test_atomic_write.py` passes with its `ROLES` table and signature test unchanged; and `replacing_file`, `generating_file`, `replace_file_contents` and `write_generated_file` behave for their existing callers as before (same temporary naming, mode policy, cleanup and atomicity).
 I16. (SPEC-ADDON-195) `POST /link/{file_id}/refresh` for an active file of the scoped drive that is not still a `.loft` answers 404 and queues nothing, while one that is still a `.loft` is queued as before.
 I17. (SPEC-ADDON-195) `_fetch_and_update` for a row that is absent or not still a `.loft` makes no metadata lookup; and for a row that stops being a `.loft` while a lookup that succeeds is in flight it writes nothing: `files.duration`, `files.thumbnail_path`, the thumbnail slot's bytes, `file_chapters`, `loft_metadata` and every file in the row's folder stay as they were, no STT audio is downloaded and no event is emitted. (A lookup that raises keeps SPEC-ADDON-165 I6's write.)
 I18. (SPEC-ADDON-195) The startup caption retry queues a fetch only for rows still a `.loft`; a converted row with `has_captions` true and `captions_downloaded` false is not queued.
-I19. (SPEC-ADDON-195) `_title_from_filename` returns the name without its last extension (`Title.mp4` → `Title`, `v1.2 talk.mp4` → `v1.2 talk`) and, for every name ending in `.loft`, the same string as before this change.
+I19. (SPEC-ADDON-195) `_title_from_filename` returns the name without its last extension (`Title.mp4` → `Title`, `v1.2 talk.mp4` → `v1.2 talk`), a name with no `.` whole, the empty string for `.loft`, and, for every name ending in `.loft`, the same string as before this change.
 I20. (SPEC-ADDON-195) A converted file keeps its `loft_metadata` row, and a subscription import of the same `(provider, item id)` into the same folder reuses that file's id and writes no new `.loft`.
-I28. (SPEC-ADDON-195) The activity feed shows an entry's filename without its last extension (`Title.mp4` → `Title`) and shows every name ending in `.loft` as before this change.
-I29. (SPEC-ADDON-196) When `handle_files_moved` syncs a file whose stored `mime_type` is the `.loft` mime and whose core mime is not, afterwards exactly these flags are false: `whisper_indexed` if the file has no `transcript_chunks` row and `transcript_corrected` is false; `frame_scan_indexed` if it has no `video_frame_scans` row; `frame_ocr_read` and `frame_ocr_indexed` if it has no `video_frame_texts` row and `picture_text_corrected` is false; `clip_indexed` if it has no `embeddings` row of `embedding_type` `clip`; every other flag and column besides the synced snapshot is as before.
+I28. (SPEC-ADDON-195) The activity feed shows an entry's filename by the rule of I19 (`Title.mp4` → `Title`) and shows every name ending in `.loft` as before this change.
+I29. (SPEC-ADDON-196) When `handle_files_moved` syncs a file whose stored `mime_type` is the `.loft` mime and whose core mime is not, the reopen sets false exactly the empty stages: `whisper_indexed` if the file has no `transcript_chunks` row and `transcript_corrected` is false; `frame_scan_indexed` if it has no `video_frame_scans` row; `frame_ocr_read` and `frame_ocr_indexed` if it has no `video_frame_texts` row and `picture_text_corrected` is false; `clip_indexed` if it has no `embeddings` row of `embedding_type` `clip`. A stage already false stays false, and the reopen changes no other flag or column.
 I30. (SPEC-ADDON-196) In that sync, a stage with content keeps its flag and every row and vector it stored (`transcript_chunks` and their embeddings, `video_frame_scans`, `video_frame_texts` and their lines, `clip` embeddings, `clip_thumbnail` embeddings, Visual Index rows), and no stage of a file whose `transcript_corrected` or `picture_text_corrected` is true is reopened for that kind.
-I31. (SPEC-ADDON-196) A sync in which the stored mime is not the `.loft` mime, or the core mime is the `.loft` mime (a rename of a `.loft`, `video/mp4` to `audio/mp4`, no change), changes no flag; a sync that raises reopens nothing and the next drift repair applies I29.
-I32. (SPEC-ADDON-196) A stage I29 reopened is queued by `_resume_incomplete` as for a native video of the same mime under the same modes, and is not queued by `handle_files_moved` itself.
+I31. (SPEC-ADDON-196) A sync in which the stored mime is not the `.loft` mime, or the core mime is the `.loft` mime (a rename of a `.loft`, `video/mp4` to `audio/mp4`, no change), performs no reopen, and the sync's other existing effects (the snapshot, the idf-stale mark on a filename change, `reset_falsely_completed_clip_thumbnail`) are as before this change; a sync that raises reopens nothing and the next drift repair applies I29.
+I32. (SPEC-ADDON-196) A stage I29 reopened is queued by `_resume_incomplete` as for a native video of the same mime under the same modes; the reopen queues no task itself, and `handle_files_moved`'s existing direct CLIP enqueue after `reset_falsely_completed_clip_thumbnail` is unchanged.
+I37. (SPEC-ADDON-196) A `.loft` task (`index_loft_media`, or the whisper task's `.loft` branch) whose write transaction runs after the `.loft` → media sync of its file writes nothing in that transaction: no reopened stage is closed, no `loft_source`, `loft_fetch_failures` or `loft_candidates_done` is written, no transcript chunk, scan, frame-text or candidate row of that store is added, and the task ends without a counted failure.
 
 ## Revises
 
@@ -740,10 +844,12 @@ SPEC-ADDON-165 I7. The startup caption retry selects the rows it selected before
   mime in `indexer.py` (the other readers are an R-5 check, §7).
 - **Reopening on any other mime change**: not done; only the `.loft` → media change
   closes stages for lack of a source.
-- **Earlier specs about `handle_files_moved`**: no approved invariant states that it keeps
-  every flag (searched `docs/specs/` for `handle_files_moved`, `files-moved`,
-  `files.moved` and drift; the hits, SPEC-ADDON-021, SPEC-CORE-042, SPEC-CORE-034 and
-  SPEC-ADDON-022, say nothing about flags), so SPEC-ADDON-196 revises none.
+- **Earlier specs about `handle_files_moved`**: SPEC-ADDON-021 I2 (`idf-term-table.md`)
+  requires the sync to mark a renamed file's idf terms stale (`idf_terms_indexed` false,
+  `idf_terms_gen` + 1); SPEC-ADDON-196 keeps that and scopes its own promises (I29, I31)
+  to the reopen, so I2 still holds and needs no revision. The other hits of a search for
+  `handle_files_moved`, `files-moved`, `files.moved` and drift (SPEC-CORE-042,
+  SPEC-CORE-034, SPEC-ADDON-022) say nothing about flags.
 - **Media Import's `_save_loft_thumbnail`**: it writes the id's slot in place (the slot
   name is the same for every row), so the survey's "deletes the old thumbnail" holds only
   when the previous `thumbnail_path` was not the slot. With I17 it is never reached for a
