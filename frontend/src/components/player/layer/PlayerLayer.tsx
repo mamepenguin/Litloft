@@ -187,14 +187,15 @@ function PlayerLayerFrame({
   const t = useTranslations("player");
   const chrome = useBottomChrome();
   const mobile = useIsMobile();
+  const [playerFullscreen, setPlayerFullscreen] = useState(false);
   const session = store.getSession();
   const state = session?.state ?? "none";
   const sheetHidesBox = boxHiddenBySheet(chrome);
-  const boxHeight = mobile
+  const served = store.getServed();
+  const phoneBox = mobile && state === "detached" && !playerFullscreen;
+  const boxHeight = phoneBox
     ? PHONE_MINI_PLAYER_HEIGHT_PX
     : MINI_PLAYER_HEIGHT_PX;
-  const served = store.getServed();
-  const phoneBox = mobile && state === "detached";
   // The phone box's progress line is the only consumer while it is up, and it
   // shares the player's own clock rather than starting a second timer.
   const controller = session?.api.controller ?? null;
@@ -224,6 +225,34 @@ function PlayerLayerFrame({
     return () => {
       document.removeEventListener("enterpictureinpicture", sync);
       document.removeEventListener("leavepictureinpicture", sync);
+    };
+  }, []);
+
+  // The box a player in full screen belongs to does not shrink under it: the
+  // phone box waits until that full screen ends. Native full screen and the
+  // pseudo frame each publish a mark of their own.
+  useLayoutEffect(() => {
+    const sync = () => setPlayerFullscreen(isFullscreenNow(frameRef.current));
+    sync();
+    document.addEventListener("fullscreenchange", sync);
+    window.addEventListener("resize", sync);
+    const observer =
+      typeof MutationObserver === "undefined"
+        ? null
+        : new MutationObserver(sync);
+    observer?.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-player-fullscreen"],
+    });
+    observer?.observe(document.body, {
+      attributes: true,
+      attributeFilter: ["data-pseudo-fullscreen"],
+      subtree: true,
+    });
+    return () => {
+      document.removeEventListener("fullscreenchange", sync);
+      window.removeEventListener("resize", sync);
+      observer?.disconnect();
     };
   }, []);
 
@@ -296,13 +325,15 @@ function PlayerLayerFrame({
       frame.style.left = "";
       frame.style.right = "16px";
       frame.style.bottom = miniPlayerBottom(chrome);
-      frame.style.width = mobile ? "192px" : "min(320px, calc(100vw - 2rem))";
-      frame.style.height = mobile ? "108px" : "180px";
+      frame.style.width = phoneBox
+        ? "192px"
+        : "min(320px, calc(100vw - 2rem))";
+      frame.style.height = phoneBox ? "108px" : "180px";
       frame.style.clipPath = "none";
       // Below every surface the box must yield to. The phone toolbar is
       // `sticky z-20`, so a menu inside it (`fixed z-30` / `z-40`) is capped
       // at 20; only a box below that is painted under the menu.
-      frame.style.zIndex = mobile ? "15" : "40";
+      frame.style.zIndex = phoneBox ? "15" : "40";
       // `clip`, not `hidden`: a focused descendant must not be able to
       // scroll the frame programmatically inside the 16:9 box.
       frame.style.overflow = "clip";
@@ -323,7 +354,7 @@ function PlayerLayerFrame({
     frame.inert = false;
     frame.style.overflow = "";
     if (contentRef.current) contentRef.current.style.overflow = "";
-  }, [state, chrome, pip, mobile, sheetHidesBox]);
+  }, [state, chrome, pip, mobile, phoneBox, sheetHidesBox]);
 
   // The box shows the 16:9 frame and nothing the player drew below it: those
   // controls are out of the frame's picture, so a keyboard must not reach them.
@@ -420,8 +451,8 @@ function PlayerLayerFrame({
   }, [state, phoneBox]);
 
   useLayoutEffect(() => {
-    if (state === "detached" || phoneBox) leaveAllFullscreen();
-  }, [state, lastSessionKey, phoneBox]);
+    if (state === "detached") leaveAllFullscreen();
+  }, [state, lastSessionKey]);
 
   useLayoutEffect(() => {
     setMiniPlayerShown(

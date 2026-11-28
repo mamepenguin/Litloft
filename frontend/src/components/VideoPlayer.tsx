@@ -5,7 +5,6 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
-  useLayoutEffect,
   useRef,
   useState,
   type MutableRefObject,
@@ -164,12 +163,6 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
   }, [setPlayerUi]);
 
   useImperativeHandle(ref, () => videoElement!, [videoElement]);
-
-  // The frame's controls are what leave pseudo full screen, and the phone box
-  // unmounts them. Keep the frame in its slot when they go.
-  useLayoutEffect(() => {
-    if (inPhoneBox) setPseudoFullscreen(false);
-  }, [inPhoneBox]);
 
   useEffect(() => {
     if (!videoElement) return;
