@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "CRITICAL",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR5-1",
+      "status": "confirmed",
+      "note": "docs/specs/replace-file-content.md:165-168 still plans the carry with `_sidecar_carry_plan` and maps `subtitle_name_taken` to ReplaceNameTaken. :216-219 re-runs 'the carry plan' in the publish window. :253-254 says `_carry_sidecars` fills `sidecar_errors`. :422 lists 'A sidecar carry fails'. :688 names `_sidecar_carry_plan` and `_carry_sidecars` as touch points. :767 and :774 still hold the original I24 and I36. The code does none of this. backend/app/services/fileops.py:1559-1603 (`_replace_owner_changes`) refuses any stem change involving an old-stem sidecar and plans nothing. The only calls to `_carry_sidecars` (fileops.py:505, 623, 726) belong to rename, move and copy, not to the replace path at :1694 onward. fileops.py:1702 documents `sidecar_errors` as left empty. Only the r4 revision in invariants.md records the change."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "CD5-1",
+      "status": "confirmed",
+      "note": "The same evidence confirms this one. The spec's Terms entry at docs/specs/replace-file-content.md:75-76 says ReplaceNameTaken covers 'a name a carried sidecar would take'. :497 says the replace 'moves sidecars when the stem changes'. Step 1.7, step 5.2 (:253) and the failure case (:422) still describe carrying. The code at backend/app/services/fileops.py:1591-1592 refuses a stem change with old-stem sidecars, and fileops.py:1546-1556 raises ReplaceNameTaken only for name_taken or an active row."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 0,
+      "impact": 3,
+      "reason": "`serving_stems` (subtitle.py:226-236) does count trashed rows that are not retired. A refusal needs a stem-changing replace onto a ghost's path whose stem has a sidecar. The only caller keeps the stem, and when the stem stays the same the ghost's stem equals the old stem, so nothing is refused; in ordinary use the user never sees this."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 0,
+      "impact": 1,
+      "reason": "This is code hygiene only: an accepted `sidecar_errors` list that is always empty (fileops.py:1702) and an unused test double (test_spec_core_199_support.py:225-226). A user sees no difference."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 0,
+      "frequency": 1,
+      "impact": 4,
+      "reason": "A `.loft` with a downloaded `Title.vtt` whose media turns out to be audio-only `.mp4` passes the step-1 check, which uses the extension type (fileops.py:1746). It is refused with `sidecar_owner_change` only at the publish-window re-check (fileops.py:1829), after the full copy and probe. The user sees a failed conversion, and every retry repeats the full copy."
+    }
+  ],
+  "specification_compliance": [
+    "The code follows the r4 revisions of I9, I24, I25 and I36: `_replace_owner_changes` (fileops.py:1559-1603) refuses instead of carrying, and the replace path never calls `_carry_sidecars`.",
+    "The body of docs/specs/replace-file-content.md is out of step with r4 in several places: Terms :75-76, step 1.7, step 4.2, step 5.2, failure cases :422, :497 and touch points :688."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The stale spec text could lead a later change to put back the sidecar carry that r4 removed."
+  ],
+  "test_coverage": [
+    "backend/tests/test_spec_core_199_disk.py:184-213 checks that `sidecar_errors` stays empty for a successful call and for a refused one."
+  ],
+  "not_verified": [
+    "I did not run any test, because I cannot execute commands.",
+    "I did not read the whole of `_replace_file_content` beyond the sidecar checks and their call sites.",
+    "I did not check the addon submodules."
+  ],
+  "confidence": 88
+}

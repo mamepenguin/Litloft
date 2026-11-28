@@ -112,3 +112,8 @@ author_resolutions:
 - R-5 warning (fileops.py changed since R-5) accept: the changes after R-5 touch only failure and edge paths (step 3 errors, sidecar ownership refusals) that ordinary use does not show; each is covered by a test that failed before its fix.
 - claude-read:CR3-1 fix: a stem-changing replace is refused whenever the old stem's sidecars are shared with another serving row, and the after-state is computed from the names left after the carry (core b86883104).
 - claude-deep:CD4-1 / claude-read:CR4-1 / CD4-2 / CR4-2 fix: per the owner's r4 revision (invariants.md I9, I24, I25, I36), the replace carries no sidecar and refuses every sidecar owner change deterministically (core 2d7dc5854 tests, 71cb8e4fb implementation).
+- claude-deep:CD5-1 / claude-read:CR5-1 accept: the approved spec body still describes the sidecar carry; the approved spec is not edited after approval, and docs/process/reviews/feature-loft-to-file/invariants.md (r4) is the binding record of the owner's revision. Stated in the PR description.
+- claude-read:unspecified (trashed ghost stem counted) accept: needs a renaming replace onto a trashed ghost's path whose stem owns a sidecar; refused with nothing changed.
+- claude-read:unspecified (unused `sidecar_errors`, test double) accept: kept for the documented signature; harmless.
+- claude-deep:unspecified (probe-refined refusal after the copy) accept: a refusal after a full copy only for content that probes audio-only beside a caption; nothing changes.
+- R-5 warning (fileops.py, ADDON-DEVELOPMENT.md changed since R-5) accept: after R-5 only the refusal rules for sidecar owner changes and failure paths changed; the ordinary same-stem `.loft` → `.mp4` path R-5 exercised is unchanged and its tests pass.
