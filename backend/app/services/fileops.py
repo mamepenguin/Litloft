@@ -1566,7 +1566,8 @@ def _replace_owner_changes(
     """Sidecars whose owning stem would change across this replace.
 
     A sidecar this row carries to a new stem keeps this row as its owner, so it
-    is unchanged even though the stem it is named after is not.
+    is unchanged even though the stem it is named after is not. A name that
+    changes hands, or that starts or stops being a sidecar, refuses the call.
     """
     index = FolderSidecars.load(db, file.drive, file.folder_path)
     old_stem = stem_of(file.filename)
@@ -1583,32 +1584,54 @@ def _replace_owner_changes(
     if serves_new:
         after.append(new_stem)
 
+    # A stem this row shares with another serving row is not carried: the plan
+    # copies a shared track and leaves its original name on disk, where the new
+    # stem can claim it. Which row keeps such a name depends on how the new
+    # stem spells the language, so refuse instead of guessing.
+    if serves_old and new_stem != old_stem and index.stem_counts[old_stem] > 1:
+        shared = [
+            _relative_name(file.folder_path, name)
+            for name in sorted(index.files)
+            if is_subtitle_file(name) and owner_stem(name, before) == old_stem
+        ]
+        if shared:
+            return shared
+
+    # The names that exist after the carry: a moved sidecar leaves its old name
+    # and takes the new one; a shared track is copied, so it keeps both.
+    names_after = set(index.files)
+    moved_with_row: set[str] = set()
+    sole_owner = index.stem_counts[old_stem] == 1
+    if serves_old and new_stem != old_stem:
+        for name in index.files:
+            if not is_subtitle_file(name):
+                continue
+            if owner_stem(name, before) != old_stem:
+                continue
+            target = new_stem + name[len(old_stem):]
+            if target == name:
+                continue
+            if sole_owner:
+                names_after.discard(name)
+                # A name that already existed belongs to whoever held it, even
+                # when this row's sidecar lands on it.
+                if target not in index.files:
+                    moved_with_row.add(target)
+            names_after.add(target)
+
     changed: list[str] = []
-    for name in sorted(index.files):
+    for name in sorted(names_after):
         if not is_subtitle_file(name):
             continue
         owner_before = owner_stem(name, before)
-        carried_name = name
-        # Only a row that owns the sidecar before the replace carries it. A row
-        # that serves no subtitles is not in the serving stems, so a sidecar
-        # named after that stem is not this row's.
-        if (
-            serves_old
-            and owner_before == old_stem
-            and serves_new
-            and new_stem != old_stem
-            and name.startswith(old_stem)
-        ):
-            carried_name = new_stem + name[len(old_stem):]
-        owner_after = owner_stem(carried_name, after)
-        stays_with_this_row = (
-            serves_old
-            and owner_before == old_stem
-            and serves_new
-            and owner_after == new_stem
-        )
-        if owner_before != owner_after and not stays_with_this_row:
-            changed.append(_relative_name(file.folder_path, name))
+        owner_after = owner_stem(name, after)
+        if owner_before == owner_after:
+            continue
+        # A sidecar this row alone owned and carried is still this row's; only
+        # the stem it is named after changed.
+        if name in moved_with_row and owner_after == new_stem:
+            continue
+        changed.append(_relative_name(file.folder_path, name))
     return changed
 
 

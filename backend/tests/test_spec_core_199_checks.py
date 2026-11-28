@@ -465,3 +465,131 @@ def test_i25_a_replace_that_changes_no_sidecar_owner_is_not_refused(env, replace
     assert owner_stem(
         "Title.vtt", serving_stems(env.db, video.drive, video.folder_path)
     ) == "Title"
+
+
+def test_i25_a_shared_stem_sidecar_is_not_handed_over_by_a_stem_change(
+    env, replace
+):
+    """Two serving rows share ``Title``; the track stays the other row's."""
+    from app.services.subtitle import owner_stem, serving_stems
+
+    loft = env.seed("Title.loft")
+    video = env.seed(
+        "Title.mp4", body=b"video bytes", file_type="video", mime="video/mp4"
+    )
+    vtt = env.path("a/Title.ja.vtt")
+    vtt.write_bytes(b"WEBVTT\n\njapanese\n")
+    before = RefusalTrace(env)
+    source = env.source()
+
+    with pytest.raises(replace.ReplaceError) as info:
+        env.call(loft.id, "Title.ja.mp4", source)
+
+    assert info.value.code == "sidecar_owner_change"
+    before.unchanged(env)
+    assert vtt.read_bytes() == b"WEBVTT\n\njapanese\n"
+    assert env.db.get(File, video.id).filename == "Title.mp4"
+    assert owner_stem(
+        "Title.ja.vtt", serving_stems(env.db, video.drive, video.folder_path)
+    ) == "Title"
+
+
+class OwnershipCase:
+    def __init__(self, row, new_filename, source, *, refused,
+                 after_files=None, gone=(), keep_owner=None):
+        self.row = row
+        self.new_filename = new_filename
+        self.source = source
+        self.refused = refused
+        self.after_files = after_files or {}
+        self.gone = gone
+        self.keep_owner = keep_owner
+
+
+def _shared_stem_stem_change(env):
+    row = env.seed("Title.loft")
+    env.seed("Title.mp4", body=b"video bytes", file_type="video", mime="video/mp4")
+    env.path("a/Title.ja.vtt").write_bytes(b"WEBVTT\n\njapanese\n")
+    return OwnershipCase(
+        row, "Title.ja.mp4", env.source(), refused=True,
+        keep_owner=("Title.ja.vtt", "Title"),
+    )
+
+
+def _sole_owner_stem_change(env):
+    row = env.seed("Old.loft")
+    env.path("a/Old.vtt").write_bytes(b"WEBVTT\n\nplain\n")
+    env.path("a/Old.ja.vtt").write_bytes(b"WEBVTT\n\njapanese\n")
+    return OwnershipCase(
+        row, "New.mp4", env.source(), refused=False,
+        after_files={
+            "a/New.vtt": b"WEBVTT\n\nplain\n",
+            "a/New.ja.vtt": b"WEBVTT\n\njapanese\n",
+        },
+        gone=("a/Old.vtt", "a/Old.ja.vtt"),
+    )
+
+
+def _same_stem(env):
+    row = env.seed("Title.loft")
+    env.path("a/Title.vtt").write_bytes(b"WEBVTT\n\nserved\n")
+    return OwnershipCase(
+        row, "Title.mp4", env.source(), refused=False,
+        after_files={"a/Title.vtt": b"WEBVTT\n\nserved\n"},
+    )
+
+
+def _audio_old_row_another_sidecar(env):
+    row = env.seed(
+        "Title.m4a", body=b"audio bytes", file_type="audio", mime="audio/mp4"
+    )
+    env.seed("Title.mp4", body=b"video bytes", file_type="video", mime="video/mp4")
+    env.path("a/Title.ja.vtt").write_bytes(b"WEBVTT\n\njapanese\n")
+    return OwnershipCase(
+        row, "Title.ja.mp4", env.source(), refused=True,
+        keep_owner=("Title.ja.vtt", "Title"),
+    )
+
+
+def _no_sidecars(env):
+    row = env.seed("Title.loft")
+    return OwnershipCase(row, "New.mp4", env.source(), refused=False)
+
+
+OWNERSHIP_CASES = [
+    pytest.param(_shared_stem_stem_change, id="shared-stem-stem-change"),
+    pytest.param(_sole_owner_stem_change, id="sole-owner-stem-change"),
+    pytest.param(_same_stem, id="same-stem"),
+    pytest.param(_audio_old_row_another_sidecar, id="audio-old-row-anothers-sidecar"),
+    pytest.param(_no_sidecars, id="no-sidecars"),
+]
+
+
+@pytest.mark.parametrize("build", OWNERSHIP_CASES)
+def test_i25_sidecar_ownership_across_a_replace(env, replace, build):
+    from app.services.subtitle import owner_stem, serving_stems
+
+    case = build(env)
+    before = RefusalTrace(env)
+    source_before = source_state(case.source)
+
+    if case.refused:
+        with pytest.raises(replace.ReplaceError) as info:
+            env.call(case.row.id, case.new_filename, case.source)
+        assert info.value.code == "sidecar_owner_change"
+        before.unchanged(env)
+        assert_source_untouched(case.source, source_before)
+        if case.keep_owner is not None:
+            name, owner = case.keep_owner
+            assert owner_stem(
+                name, serving_stems(env.db, case.row.drive, case.row.folder_path)
+            ) == owner
+        return
+
+    row = env.call(case.row.id, case.new_filename, case.source)
+    assert row.filename == case.new_filename
+    assert_source_untouched(case.source, source_before)
+    for rel, body in case.after_files.items():
+        assert env.path(rel).read_bytes() == body
+    for rel in case.gone:
+        assert not env.path(rel).exists()
