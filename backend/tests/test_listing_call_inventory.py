@@ -24,6 +24,7 @@ INVENTORY: dict[tuple[str, str, str], tuple[int, str]] = {
     ("app/services/diskpath.py", "_matching_entries", "os.scandir"): (1, STORED_NAME),
     ("app/services/drive_seed.py", "seed_drives_from_mounts", "iterdir"): (1, LISTING_ONLY),
     ("app/services/fileops.py", "_validate_no_duplicates", "iterdir"): (1, STORED_NAME),
+    ("app/services/fileops.py", "_require_drive_available", "os.scandir"): (1, LISTING_ONLY),
     ("app/services/markdown_image_import.py", "initialize_interrupted_jobs", "glob"): (1, LISTING_ONLY),
     ("app/services/scanner.py", "_scan_and_register", "rglob"): (2, LISTING_ONLY),
     ("app/services/sidecar_match.py", "match_siblings", "fnmatch.fnmatchcase"): (1, STORED_NAME),
