@@ -397,3 +397,4 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-ADDON-194 | implemented | docs/specs/loft-media-any-provider.md | sha256:6a32b912d491ff1d61ca6e4b060b3536dc9f9045c3634d80ce50a9a8e0362864 |
 | SPEC-CORE-199 | draft | docs/specs/replace-file-content.md | |
 | SPEC-ADDON-195 | draft | docs/specs/replace-file-content.md | |
+| SPEC-ADDON-196 | draft | docs/specs/replace-file-content.md | |
