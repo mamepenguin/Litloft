@@ -64,6 +64,13 @@ pending: |
   - The 61f527103 run's open item, a hardware pointer over the YouTube iframe in YouTube UI mode, is
     no longer needed: in that mode the buttons are shown without a hover (read above with the
     pointer away and over the iframe). Native browser-controls mode was not re-run at this sha.
+author_resolutions:
+- claude-read:F1 accept: the untested retirement only matters when the viewer reaches the exact same URL with t by Back, leaves, and returns to it by a link while the file is boxed; the seek missed once is visible and easily redone.
+- unspecified 1 accept: needs a Back / Forward to a smart-queue URL that also carries t; no producer writes both.
+- unspecified 2 accept: the reading-anchor probes run near the top of the content and the box sits at the bottom right.
+- r6 claude-read:F2 fix: the layer is named with its slot's id again (1b2bab2df).
+- r6 claude-read:F3..F12 accept: new modules and test files missing from the touch-point list, and the double-click preventDefault that stops the frame and the gesture layer from toggling full screen twice; no behaviour beyond the spec.
+- r6 unspecified (Restore flag, leaveAllFullscreen scope, cached record on a ?file= route without a player page, stale shortcut-sheet filter) accept, except the Restore flag, fixed in cb1479210: each needs an uncommon sequence and the user sees it and can redo the action.
 
 ## Earlier R-5 at 61f527103 (history)
 

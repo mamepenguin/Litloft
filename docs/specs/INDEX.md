@@ -393,4 +393,4 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-CORE-196 | implemented | docs/specs/addon-video-source.md | sha256:16ce7779a1bffec7b68d05b4779c1d9375bbe91b78b40442b8adbe614aa3da78 |
 | SPEC-CORE-197 | implemented | docs/specs/addon-video-source.md | sha256:16ce7779a1bffec7b68d05b4779c1d9375bbe91b78b40442b8adbe614aa3da78 |
 | SPEC-CORE-194 | implemented | docs/specs/player-layer.md | sha256:55ce580ac3587bdc1d4e5ea70fb4a772a9b1e1f5eb0e80c9a02b4c80df131dce |
-| SPEC-CORE-198 | approved | docs/specs/mini-player-box.md | sha256:c25e5bddf84a800a3cce3651f1aea97195e6ed3ffe41d1ef20290cbc9840952d |
+| SPEC-CORE-198 | implemented | docs/specs/mini-player-box.md | sha256:c25e5bddf84a800a3cce3651f1aea97195e6ed3ffe41d1ef20290cbc9840952d |
