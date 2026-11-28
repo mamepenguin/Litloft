@@ -277,7 +277,10 @@ On the video app's **Recommended** cards, right-click or long-press opens the ad
 | Double-tap the left or right half | Back / forward 10 s, and show the seek bar with its watched band |
 | Keep tapping the same side | Skip further (20 s, 30 s …) |
 | Press and hold | Play at 2x until you let go |
-| Swipe up or down, or pinch | Enter / leave full screen |
+| Swipe up or pinch | Enter full screen |
+| Swipe down | Leave full screen; outside full screen, minimize into the mini player |
+
+Turning the phone no longer enters or leaves full screen.
 
 **Mouse**
 
