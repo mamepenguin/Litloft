@@ -2,9 +2,35 @@
 
 decision:
 ran_in_app: yes
-at: f635d57e7afe7a30f33dcd7f6d262f0148610f7a
+at: f0aa08a25f38fe0319ae80e74a5dff4e895fbc17
 by: agent
 evidence: |
+  Re-run scoped to f0aa08a25 (full screen entered from the 320x180 box survives the turn to portrait; the phone box appears when that full screen ends): I10 and I7, plus a short regression.
+  Stack: `scripts/dev/r5_stack.py clone --port 3101` + `up` (http://video-share-mini-phone.localhost:3101), cloned data, drives read-only; temporary symlinks to the main checkout's config created for the run; down, destroyed and symlinks removed afterwards.
+  Environments: (C) Google Chrome headless via Playwright, isMobile + hasTouch, taps and swipes via CDP Input.dispatchTouchEvent, viewport changed with setViewportSize; (S) iOS 26.5 Simulator "iPhone 17e" Safari (390x699 portrait, 844x280 landscape), real touches, swipes and rotation through idb, page state read through ios_webkit_debug_proxy. Locale English.
+  Files: native video 動画/アニメ/7988-お彼岸の味.mp4 (I3e9u7RiDzz2), YouTube .loft 動画/YouTube (l5LekH6cdRk3, Litloft mode, iframe src controls=0). The <video> / iframe was marked on the file page; every step below found the same marked element and exactly one of it.
+  Screenshots (gitignored) in docs/process/reviews/feature-mini-player-phone/r5/, prefix r4-: c* = Chrome, s* = Simulator.
+
+  I10 / I7, native video, S (real rotation): Play by tap on the page, header back link "アニメ" -> phone box 192x108 at (182,575). Rotate LANDSCAPE_LEFT -> 844x280, box 320x180 at (508,64), same element, playing (r4-s01). Tap on the picture, then Full screen -> pseudo full screen: html data-player-fullscreen, [data-pseudo-fullscreen] present, frame position fixed 844x280 at 0,0, button "Exit full screen" (r4-s02). Rotate PORTRAIT -> after 1 s and after 4 s: still pseudo full screen, frame fixed 390x699 at 0,0, <video> 390x699, same element, playing (time 36.1 -> 38.9), webkitDisplayingFullscreen false, fullscreenElement null; the box's controls still mounted (Pause, Mute, Settings, Exit full screen) and the box slot measured 320x180 underneath (r4-s03). Swipe down on the picture (idb, 180 pt, 0.25 s) -> data-player-fullscreen and [data-pseudo-fullscreen] gone, phone box 192x108 at (182,575), right/bottom 16, frame position relative (not fixed), same element, still playing, box buttons only "Return player to original position", "Close mini player (stops playback)", "Pause" (r4-s04). Safari's Forward arrow was enabled afterwards (history.length 3), as in the previous run.
+  Same sequence ending with the "Exit full screen" button instead of the swipe: rotate landscape -> 320x180, Full screen -> pseudo, rotate portrait -> still pseudo, same element, playing (r4-s05); the exit button sits under the controls layer, which was hidden (opacity 0 / pointer-events none) at the first two taps, which only revealed / toggled the controls; after a tap on the picture the next tap on "Exit full screen" left full screen -> phone box 192x108 at (182,575), same element, playing, frame not fixed (r4-s06).
+  I10 / I7, .loft, S: Play, back link -> phone box, same iframe. Rotate landscape -> 320x180 box. Full screen -> pseudo (frame 844x280, iframe 498x280) (r4-s08). Rotate portrait -> still pseudo, frame fixed 390x699, iframe 390x219, same iframe, box label "Pause" (r4-s09). Swipe down -> phone box 192x108 at (182,575), same iframe, src unchanged (controls=0), no full-screen attributes, progress line advancing 5.03 -> 5.39 px over 2 s (r4-s10). Close removed the box and the iframe (iframes 0).
+  I10 / I7, C 844x390 -> 390x844, both files: Play at 390x844, viewport to 844x390, breadcrumb link to the folder -> box 320x180 at (508,194), same element, playing. Tap on the box, Full screen -> pseudo full screen (frame fixed 844x390, body overflow hidden, fullscreenElement null: Chrome took the pseudo path). Viewport to 390x844 -> after 0.5 s and 2.5 s: still pseudo, frame fixed 390x844, same element, playing (video time 8.26 -> 10.36), controls mounted with "Exit full screen" (r4-cvid-swipe-04/05, r4-cloft-swipe-04/05). Leaving by swipe down (CDP touch, 180 px): phone box 192x108 at (182,720), same element, playing, frame relative, no full-screen attributes, body overflow visible, box buttons the phone box's three (r4-cvid-swipe-06/07, r4-cloft-swipe-06/07). Leaving by the "Exit full screen" button (native video): the same result (r4-cvid-btn-06/07). Viewport back to 844x390 afterwards -> 320x180 box, same element, no full screen (…-08).
+  Regression, no full screen: C, both files: 390x844 -> 192x108, 800x600 -> 320x180, 767x600 -> 192x108, 768x600 -> 320x180, 390x844 -> 192x108, same element at every step, playing (r4-cvid-reg-r*, r4-cloft-reg-r*). S native: rotate portrait -> landscape -> portrait gave 320x180 at (508,64) then 192x108 at (182,575), same element, playing, no full-screen attributes.
+  Regression, phone box: Pause -> paused (native: video.paused true, time frozen), label "Play"; Play -> playing, label "Pause" (C both files, S native). Tap on the box -> file page, same element, playing (C both files, S native r4-s07). Back link then Close -> box and media removed (C both files, S native and .loft).
+  Seen, outside the fix's scope: in pseudo full screen entered from the box, the page header's "Menu" and "Show tree" buttons are drawn over the full-screen frame at its top-left and take taps there (elementFromPoint at (32,28) and (80,28) in S portrait returns those two header buttons, not the frame); visible in r4-s03, r4-s05, r4-cvid-swipe-03/05 and already in the previous run's r3-cfs-api-02.
+  Console (C): no errors other than "Failed to load resource" lines.
+  Not reached: the system Fullscreen API path (document.fullscreenElement set) — Chrome headless and iOS Safari both took the pseudo path; one attempt of the Chrome regression script failed on its own Play locator (a hidden "Play" button matched; the tap restored the player) and was re-run with a hit-tested target.
+pending: |
+  iOS app shell (unchanged by this spec; I8 and the shell part of I10 not run).
+  Real iPhone / Android device: Safari and Chrome with real touch and rotation lock, full-screen playback (including the system Fullscreen API on Android Chrome across the turn into the phone box), Picture in Picture, background audio, Now Playing controls.
+  Audio and picture as heard and seen; playback over the real home LAN.
+
+## Earlier run (history): re-run at f635d57e7
+
+r3_ran_in_app: yes
+r3_at: f635d57e7afe7a30f33dcd7f6d262f0148610f7a
+r3_by: agent
+r3_evidence: |
   Re-run scoped to a333cbe0f (no Litloft controls in the phone box) and f635d57e7 (leaving full screen when the box becomes the phone box): step 4 / I9 and I7, plus a short regression.
   Stack: `scripts/dev/r5_stack.py clone --port 3101` + `up` (http://video-share-mini-phone.localhost:3101), cloned data, drives read-only; temporary symlinks to the main checkout's config created for the run; down, destroyed and symlinks removed afterwards.
   Environments: (C) Google Chrome headless via Playwright, isMobile + hasTouch (pointer: coarse true), touches via CDP Input.dispatchTouchEvent, viewport changed with setViewportSize; (S) iOS 26.5 Simulator "iPhone 17e" Safari (390x699 portrait, 844x280 landscape), real touches and rotation through idb, page state read through ios_webkit_debug_proxy. Locale English.
@@ -21,7 +47,7 @@ evidence: |
   Seen outside the fixes' scope (C, file page at 844x390, player 240x135): the centre Play button (390,107.5, 64x64) is covered by the controls' bottom container and the time row ("-mb-2 flex items-center gap-1 px-2", 302,131 240x44); elementFromPoint at every point down the button's middle returns those DIVs, and a touch and a mouse click on it did not start playback. Playback was therefore started at 390x844 and the viewport turned to 844x390 afterwards.
   Console (C): only "Failed to load resource: 404" lines; no React errors.
   Not reached: the system Fullscreen API path in the 320x180 box (Chrome headless refused the request from a touch tap; a mouse click on the hidden button changed nothing), so only the pseudo path was exercised; anything outside the two fixes beyond the listed regression.
-pending: |
+r3_pending: |
   iOS app shell (unchanged by this spec; I8 and the shell part of I10 not run).
   Real iPhone / Android device: Safari and Chrome with real touch and rotation lock, full-screen playback (including the system Fullscreen API on Android Chrome when the box turns into the phone box), Picture in Picture, background audio, Now Playing controls.
   Audio and picture as heard and seen; playback over the real home LAN.
