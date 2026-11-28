@@ -23,6 +23,58 @@ export interface MediaSessionHandlers {
 
 const SEEK_OFFSET = 10;
 
+/**
+ * While the player is kept alive past its page, the next / previous actions
+ * would move a page the viewer is no longer on. The player still asks for
+ * them, so the answer is withheld here.
+ */
+let navigationSuppressed = false;
+const navBindings = new Set<NavBinding>();
+
+interface NavBinding {
+  ms: MediaSession;
+  handlers: MediaSessionHandlers;
+  registered: Set<"nexttrack" | "previoustrack">;
+}
+
+function applyNavigation(binding: NavBinding) {
+  const { ms, handlers } = binding;
+  const set = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+    try {
+      ms.setActionHandler(action, handler);
+    } catch {
+      // Action not supported in this browser — fine.
+    }
+  };
+  const actions = ["nexttrack", "previoustrack"] as const;
+  for (const action of actions) {
+    const handler =
+      action === "nexttrack" ? handlers.onNextTrack : handlers.onPreviousTrack;
+    const registered = binding.registered.has(action);
+    if (navigationSuppressed) {
+      if (!registered) continue;
+      set(action, null);
+      binding.registered.delete(action);
+      continue;
+    }
+    if (handler) {
+      set(action, () => handler());
+      binding.registered.add(action);
+    } else if (registered) {
+      set(action, null);
+      binding.registered.delete(action);
+    }
+  }
+}
+
+export function setMediaSessionNavigationSuppressed(next: boolean): void {
+  if (navigationSuppressed === next) return;
+  navigationSuppressed = next;
+  for (const binding of navBindings) {
+    applyNavigation(binding);
+  }
+}
+
 export function setupMediaSession(
   mc: MediaController,
   metadata: MediaSessionMetadataInput,
@@ -68,14 +120,9 @@ export function setupMediaSession(
     if (details.seekTime == null) return;
     mc.seek(details.seekTime);
   });
-  if (handlers.onNextTrack) {
-    const next = handlers.onNextTrack;
-    register("nexttrack", () => next());
-  }
-  if (handlers.onPreviousTrack) {
-    const prev = handlers.onPreviousTrack;
-    register("previoustrack", () => prev());
-  }
+  const binding: NavBinding = { ms, handlers, registered: new Set() };
+  navBindings.add(binding);
+  applyNavigation(binding);
 
   /**
    * `setPositionState` throws on anything it considers incoherent — a
@@ -110,6 +157,16 @@ export function setupMediaSession(
 
   return () => {
     unsubscribe();
+    if (navBindings.delete(binding)) {
+      for (const action of binding.registered) {
+        try {
+          ms.setActionHandler(action, null);
+        } catch {
+          // ignore
+        }
+      }
+      binding.registered.clear();
+    }
     for (const action of registered) {
       try {
         ms.setActionHandler(action, null);

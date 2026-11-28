@@ -17,7 +17,7 @@ import { OfficeExcerpt } from "./OfficeExcerpt";
 import { OfficePreview } from "./office/OfficePreview";
 import { officeViewerFor } from "@/lib/officeFiles";
 import LoftPlayer from "./loft/LoftPlayer";
-import { PlayerSlot } from "./player/layer";
+import { PlayerSlot, usePlayerSessionBlocks } from "./player/layer";
 import { formatFileSize } from "@/lib/format";
 import { getStreamUrl, getThumbnailUrl } from "@/lib/api";
 import { playerKind } from "@/lib/playerKind";
@@ -110,11 +110,22 @@ export function FilePreview({
 
   const kind = playerKind(file);
   const posterUrl = file.has_thumbnail ? getThumbnailUrl(file.id) : undefined;
+  // A player kept alive from another file owns the only player until its
+  // session is gone; an audio player may not read its progress before that.
+  const blockedBySession = usePlayerSessionBlocks(file.id);
 
   if (kind === "loft") {
     return (
       <div className="-mx-4 -mt-4 bg-black md:mx-0 md:mt-0">
-        <PlayerSlot>
+        <PlayerSlot
+          fileId={file.id}
+          kind="loft"
+          initialTime={initialTime}
+          drive={file.drive}
+          folderPath={file.folder_path}
+          onMediaController={relayMc}
+          onEnded={onEnded}
+        >
           <LoftPlayer
             fileId={file.id}
             onMediaController={relayMc}
@@ -136,7 +147,17 @@ export function FilePreview({
   if (kind === "video") {
     return (
       <div className="-mx-4 -mt-4 bg-black md:mx-0 md:mt-0">
-        <PlayerSlot>
+        <PlayerSlot
+          fileId={file.id}
+          kind="video"
+          initialTime={initialTime}
+          autoPlay={autoPlay}
+          drive={file.drive}
+          folderPath={file.folder_path}
+          onMediaController={relayMc}
+          onEnded={onEnded}
+          videoRef={videoRef}
+        >
           <VideoPlayer
             ref={videoRef}
             videoId={file.id}
@@ -160,6 +181,7 @@ export function FilePreview({
   }
 
   if (kind === "audio") {
+    if (blockedBySession) return null;
     return (
       <AudioPlayer
         file={file}

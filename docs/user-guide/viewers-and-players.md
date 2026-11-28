@@ -103,7 +103,8 @@ Litloft draws its own control bar over the video. It looks different with a mous
 - **Browser controls** hands the video to the browser's own bar, which is where AirPlay lives. **Use Litloft controls**, under the player, switches back.
 - **Subtitles**: put `movie.srt` or `movie.vtt` next to `movie.mp4`, or `movie.en.srt`, `movie.ja.vtt` and so on for several languages. They load automatically, for `.loft` files too, and do not appear in the file list. On a video's **Info** tab, **字幕** lists each track; **字幕を追加** adds one, and each row can replace or delete it. Renaming or moving the video in Litloft takes them along. Without one, the intelligence addon's generated track is offered.
 - Resume: a video starts where you left off. A link with a time in it, such as an Ask citation, starts there instead.
-- The lock screen and media keys control playback, including next and previous in a collection.
+- The lock screen and media keys control playback. Next and previous walk a collection, except while the video is in the mini player (below).
+- **Mini player**: at desktop widths in a browser, leaving the page of a playing video or YouTube `.loft` keeps it playing in a box at the bottom right. Restore (the arrow) returns to the file's page at the current time; Close (the ×) stops it. Opening another video, `.loft` or audio file closes the box, and so does trashing or purging the file in this tab; leaving a paused video closes it too. A queue does not advance from the box, and its next / previous media keys do nothing.
 - **Cast**: a Chromecast button appears when one is found.
 - `.mts` files have no player, because that extension also names a TypeScript module. For footage from a camcorder, rename them to `.m2ts`.
 

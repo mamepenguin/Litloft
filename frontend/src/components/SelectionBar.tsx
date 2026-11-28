@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 import {
   Check,
@@ -28,6 +28,10 @@ import {
 } from "@/lib/api";
 import { runChunked, type BatchAnswer } from "@/lib/batchChunks";
 import { useImeKeyGuard } from "@/lib/ime";
+import {
+  setSelectionBarHeight,
+  setSelectionBarShown,
+} from "@/lib/bottomChrome";
 import { ActionMenuItem } from "./ActionMenuItem";
 import { BatchRenameDialog } from "./BatchRenameDialog";
 import { Button } from "./Button";
@@ -146,8 +150,34 @@ export function SelectionBar({
   const [runIsRetry, setRunIsRetry] = useState(false);
   const runningRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
+  const barRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => () => abortRef.current?.abort(), []);
+
+  const visible = count > 0;
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!visible || !bar) {
+      setSelectionBarShown(false);
+      return;
+    }
+    setSelectionBarShown(true);
+    const measure = () => setSelectionBarHeight(bar.getBoundingClientRect().height);
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      return () => {
+        setSelectionBarShown(false);
+        setSelectionBarHeight(0);
+      };
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      setSelectionBarShown(false);
+      setSelectionBarHeight(0);
+    };
+  }, [visible]);
 
   if (count === 0) return null;
 
@@ -487,6 +517,7 @@ export function SelectionBar({
   return (
     <>
       <div
+        ref={barRef}
         className="fixed bottom-0 left-0 right-0 z-50 animate-slide-up-bar"
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >

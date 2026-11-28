@@ -1,0 +1,9 @@
+frontend/src/__tests__/row-action-reveal.test.ts
+frontend/src/__tests__/uploadDrawerPlacement.test.tsx
+frontend/src/components/__tests__/MenuButton.test.tsx
+frontend/src/components/__tests__/ShortcutsProvider.player.test.tsx
+frontend/src/components/player/MediaControls/__tests__/MediaControlsContainer.test.tsx
+frontend/src/components/player/layer/__tests__/PlayerLayer.test.tsx
+frontend/src/components/player/layer/__tests__/PlayerSession.test.ts
+frontend/src/lib/__tests__/mediaSession.test.ts
+frontend/src/lib/__tests__/playerSessionHooks.test.ts

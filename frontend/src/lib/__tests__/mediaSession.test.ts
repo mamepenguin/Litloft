@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { setupMediaSession } from "../mediaSession";
+import { setupMediaSession, setMediaSessionNavigationSuppressed } from "../mediaSession";
 import { MEDIA_CLOCK_ACTIVE_MS } from "../mediaClock";
 import type { MediaController } from "../mediaController";
 
@@ -95,6 +95,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setMediaSessionNavigationSuppressed(false);
   vi.useRealTimers();
   Object.defineProperty(navigator, "mediaSession", {
     configurable: true,
@@ -311,5 +312,52 @@ describe("setupMediaSession", () => {
     expect(() => setupMediaSession(mc, { title: "t" })()).not.toThrow();
     // Nothing to poll for, so nothing was started.
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  describe("SPEC-CORE-198: next and previous while the player is kept", () => {
+    it("SPEC-CORE-198: suppresses nexttrack and previoustrack but keeps play, pause and seek", () => {
+      const onNext = vi.fn();
+      const onPrevious = vi.fn();
+      const { mc } = stubController();
+      const stop = setupMediaSession(
+        mc,
+        { title: "t" },
+        { onNextTrack: onNext, onPreviousTrack: onPrevious },
+      );
+      const ms = session();
+      expect(ms.handlers.nexttrack).not.toBeNull();
+
+      setMediaSessionNavigationSuppressed(true);
+      expect(ms.handlers.nexttrack).toBeNull();
+      expect(ms.handlers.previoustrack).toBeNull();
+      expect(ms.handlers.play).not.toBeNull();
+      expect(ms.handlers.pause).not.toBeNull();
+      expect(ms.handlers.seekto).not.toBeNull();
+
+      setMediaSessionNavigationSuppressed(false);
+      ms.handlers.nexttrack?.({} as MediaSessionActionDetails);
+      expect(onNext).toHaveBeenCalled();
+      ms.handlers.previoustrack?.({} as MediaSessionActionDetails);
+      expect(onPrevious).toHaveBeenCalled();
+      stop();
+    });
+
+    it("SPEC-CORE-198: Close leaves no metadata, and the next file's handlers survive the old cleanup", () => {
+      const { mc } = stubController();
+      const first = setupMediaSession(mc, { title: "first" }, { onNextTrack: vi.fn() });
+      setMediaSessionNavigationSuppressed(true);
+      first();
+      expect(session().metadata).toBeNull();
+      expect(session().handlers.nexttrack).toBeNull();
+
+      const next = stubController().mc;
+      const onNext = vi.fn();
+      const stop = setupMediaSession(next, { title: "second" }, { onNextTrack: onNext });
+      setMediaSessionNavigationSuppressed(false);
+      session().handlers.nexttrack?.({} as MediaSessionActionDetails);
+      expect(onNext).toHaveBeenCalled();
+      expect(session().metadata?.title).toBe("second");
+      stop();
+    });
   });
 });

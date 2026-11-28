@@ -7,11 +7,17 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactElement,
   type ReactNode,
 } from "react";
 
 import { useImeKeyGuard } from "@/lib/ime";
+import {
+  getPlayerKeyGateVersion,
+  playerKeysHeld,
+  subscribePlayerKeyGate,
+} from "@/lib/playerKeyGate";
 import {
   normalizeKey,
   orderContexts,
@@ -41,6 +47,12 @@ export function ShortcutsProvider({ children }: { children: ReactNode }): ReactE
   const [stack, setStack] = useState<ShortcutContextDef[]>([]);
   const [cheatSheetOpen, setCheatSheetOpen] = useState(false);
   const openCheatSheet = useCallback(() => setCheatSheetOpen(true), []);
+  // Re-render when the box opens or closes: the sheet lists what would act.
+  useSyncExternalStore(
+    subscribePlayerKeyGate,
+    getPlayerKeyGateVersion,
+    getPlayerKeyGateVersion,
+  );
 
   const stackRef = useRef<ShortcutContextDef[]>(stack);
   useEffect(() => {
@@ -99,6 +111,7 @@ export function ShortcutsProvider({ children }: { children: ReactNode }): ReactE
       const ordered = orderContexts(stackRef.current);
       for (let i = 0; i < ordered.length; i++) {
         const ctx = ordered[i];
+        if (ctx.player && playerKeysHeld()) continue;
         const match = ctx.shortcuts.find((s) => {
           if (s.key !== normalized) return false;
           // editingOnly === false: fires regardless of focus state.
@@ -125,7 +138,7 @@ export function ShortcutsProvider({ children }: { children: ReactNode }): ReactE
       {children}
       <ShortcutCheatSheet
         open={cheatSheetOpen}
-        stack={stack}
+        stack={stack.filter((ctx) => !(ctx.player && playerKeysHeld()))}
         onClose={() => setCheatSheetOpen(false)}
       />
     </ShortcutsContext.Provider>

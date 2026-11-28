@@ -32,6 +32,7 @@ import {
 } from "./player/hooks/useCaptionTrackSelection";
 import { useReassertCaptions } from "./player/hooks/useReassertCaptions";
 import { useVideoShortcuts } from "./player/hooks/useVideoShortcuts";
+import { useInMiniPlayerBox } from "./player/layer/MiniPlayerBoxContext";
 import { ShellVideoPlayer } from "./player/ShellVideoPlayer";
 import { isNativeShell } from "@/lib/nativeBridge";
 import { useQueuePage } from "./queue/QueuePageContext";
@@ -142,6 +143,7 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
 ) {
   const t = useTranslations("player");
   const queuePage = useQueuePage();
+  const inMiniBox = useInMiniPlayerBox();
   const frameRef = useRef<HTMLDivElement>(null);
   const fullscreenToggleRef = useRef<(() => void) | null>(null);
   const [playerUi, setPlayerUi] = useNativePlayerUiPreference();
@@ -238,6 +240,12 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
         ref={frameRef}
         data-testid="player-frame"
         tabIndex={0}
+        onDoubleClick={(event) => {
+          if (!inMiniBox || playerUi !== "litloft") return;
+          if (event.defaultPrevented) return;
+          if ((event.target as Element | null)?.closest?.("button")) return;
+          fullscreenToggleRef.current?.();
+        }}
         className={[
           "overflow-hidden bg-black focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
           pseudoFullscreen
@@ -304,7 +312,7 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
         )}
       </div>
 
-      {playerUi === "browser" && (
+      {playerUi === "browser" && !inMiniBox && (
         <div className="mt-2 px-1">
           <button
             type="button"
