@@ -2,9 +2,95 @@
 
 decision:
 ran_in_app: yes
-at: c369bb7d24f08f301418db934ac97ea96617dc78
+at: 61f527103a666b4d6ae697d2fa7ab3fda851ba6e
 by: agent
 evidence: |
+  Scope: a re-run limited to D1, D2 and a regression pass of box / Restore / Close, after fix commit
+  61f527103. D3 and D4 and the rest of the earlier evidence (below, at c369bb7d2) were not re-run.
+  Environment: worktree video_share-mini-box at the sha above, own clone stack
+  (scripts/dev/r5_stack.py clone, port 3101, read-only drives, frontend image built 21:26 JST from
+  this tree), http://video-share-mini-box.localhost:3101 in installed Google Chrome 158 (headed, own
+  profile, no --autoplay-policy), window resized so the viewport is 1280x800, driven over CDP with
+  Playwright (connectOverCDP): pointer = page.mouse (CDP Input.dispatchMouseEvent), keys =
+  page.keyboard. The YouTube embed's own <video> time was read through its iframe debug target.
+  Files: native 6635-ボタンとリボン (テスト), .loft 【日本橋 八重洲】… (YouTube). Each box was made by
+  playing on the file page with a real click and leaving by the breadcrumb (client-side). Screenshots:
+  docs/process/reviews/feature-mini-player-box/r5/rerun-61f5-*.png (gitignored).
+
+  D1 (controls below the frame, scrolling):
+  - .loft, YouTube UI mode, boxed: "Back to the Litloft player" is in the box's DOM with an inert
+    ancestor. Close focused with element.focus(), then Shift+Tab x4: focus went into the YouTube
+    iframe (its own controls) and stayed there; never on "Back to the Litloft player". Tab from
+    Close: Restore, then out of the box to the sidebar. End and PageDown with focus on Restore, and a
+    wheel over the box: no element in the box had scrollTop/scrollLeft != 0 at any step; the player
+    frame and the iframe stayed at 0,0 320x180 inside the box (rerun-61f5-r5-ytui-shifttab1,
+    -r5-ytui-tabwalk). Same iframe element, 0 iframe loads, embed kept playing.
+  - Native, browser-controls mode: "Use Litloft controls" is shown on the page under the frame; while
+    boxed it is not in the DOM at all (not merely inert). Shift+Tab from Close went to the <video>
+    (its native controls), then on to the listing; no scrolled element; video at 0,0 320x180; same
+    <video> element, playing (rerun-61f5-r7-native-browser-shifttab1).
+  - .loft Litloft mode and native Litloft mode: Shift+Tab from Close walked Seek, Mute, Pause, the
+    iframe/video; no scrolled element; frame at 0,0 320x180.
+  - After Restore the below-frame button is back and usable: YouTube UI "Back to the Litloft player"
+    inert=false and displayed; native browser mode "Use Litloft controls" inert=false and displayed.
+
+  D2 (Close / Restore revealed on hover), CDP pointer moved in steps from the listing into the box:
+  - Native, browser-controls mode: at the box center (hit VIDEO), bottom-right, top-middle and
+    bottom-left the button group read opacity 1 and the box matched :hover; back to 0 when the pointer
+    left (rerun-61f5-r7-native-browser-hover-center, -hover-left).
+  - Native Litloft mode: same, opacity 1 at the four points, 0 after leaving (-r11-native-lit-hover-center).
+  - .loft Litloft mode: same, opacity 1 at the four points and while resting 4 s at the center, 0
+    after leaving (-r6-loftlit-cdp-hover-center, -hover-left).
+  - .loft YouTube UI mode: at the box center (hit IFRAME), bottom-right, top-middle and bottom-left
+    the group stayed at opacity 0 and the box did not match :hover (rerun-61f5-r2-ytui-hover-center,
+    -r5-ytui-cdp-hover-center). They are shown only while one of them has focus or the pointer is
+    on their own top-left spot. Control on the attached file page in YouTube UI mode: with the CDP
+    pointer over the iframe, iframe:hover and its parent's :hover were false too, and the document's
+    :hover chain stayed on the element last crossed before the iframe. So this driver does not make
+    the embedder see hover over the cross-origin YouTube iframe at all.
+  - OS cursor (CGEvent mouse moves, Chrome activated with NSRunningApplication): not a clean
+    measurement. In the one run where Chrome visibly received the moves (YouTube drew its own hover
+    controls in the box), Close/Restore stayed at opacity 0 over the iframe at +600 and +1500 ms
+    (rerun-61f5-r5-ytui-os-cursor-over-box). But runs with activation also had clicks this script
+    never sent: one opened the listing card under the parked cursor, one paused the embed and focused
+    the iframe, and one coincided with a page load; Litloft-mode readings flipped between runs. A
+    guarded attempt without activation failed its control (a listing card did not get :hover and
+    YouTube drew no hover controls), so its samples are discarded (rerun-61f5-r13-ytui-os-guarded).
+
+  Regression (CDP pointer, Restore and Close clicked on the box's own buttons):
+  - Native browser mode: Restore -> client-side navigation to the file URL, same <video>, time
+    42.03 -> 44.61 -> 46.12 playing, no document load; left again -> box, same element; Close -> box
+    and <video> gone, same document (-r8-native-browser-restored, -closed).
+  - Native Litloft mode: Restore -> same <video>, 68.95 -> 70.45 playing; re-boxed; Close -> gone.
+    (The first "boxed" line of that run read a listing preview <video>, not the boxed one.)
+  - .loft Litloft mode: Restore -> same iframe, embed 320.35 -> 322.89 -> 324.40 playing; re-boxed;
+    Close -> box gone, no YouTube iframe target left (-r9-loftlit-restored, -closed).
+  - .loft YouTube UI mode: Restore -> same iframe, embed 339.81 -> 342.32 -> 343.82 playing; re-boxed;
+    Close -> gone (-r10-ytui-restored, -closed).
+  - A paused .loft left by the breadcrumb (YouTube UI mode, first click had not started it): no box,
+    no iframe.
+
+  Differences from the spec:
+  - D1: not reproduced at this sha in either YouTube UI mode or native browser-controls mode.
+  - D2: YouTube UI mode still does not reveal Close / Restore while the pointer is over the YouTube
+    iframe, as far as this driver can observe; hover over the embed is not observable with the CDP
+    pointer (see the attached-page control above), and the OS-cursor reading that agrees is not clean.
+    Litloft mode and native video (both modes) reveal and hide as specified.
+pending: |
+  - D2 with a hardware pointer over the YouTube iframe in YouTube UI mode: whether Close / Restore
+    appear. The CDP pointer cannot make the page see hover over the embed, and the OS-cursor runs
+    were contaminated by clicks not sent by the agent.
+  - Carried from the earlier run (not re-run here): hardware media keys next / previous while boxed;
+    whether the polite live region is spoken by a screen reader; leaving full screen with Escape and
+    closing Picture-in-Picture with its own button; audio and video as heard and seen
+    (agent_cannot_verify).
+
+## Earlier R-5 at c369bb7d2 (history)
+
+earlier_r5_c369bb7d2_ran_in_app: yes
+earlier_r5_c369bb7d2_at: c369bb7d24f08f301418db934ac97ea96617dc78
+earlier_r5_c369bb7d2_by: agent
+earlier_r5_c369bb7d2_evidence: |
   Environment: worktree video_share-mini-box at the sha above, own clone stack
   (scripts/dev/r5_stack.py clone, port 3101, read-only drives), opened at
   http://video-share-mini-box.localhost:3101 in installed Google Chrome 158 (headed, own profile),
@@ -183,7 +269,7 @@ evidence: |
     the .loft-from-box path matches the no-box path; the mismatch with the Autoplay preference is
     not specific to the box. Native and audio files opened from the box followed the preference
     (paused with OFF, playing with ON).
-pending: |
+earlier_r5_c369bb7d2_pending: |
   - Hardware media keys next / previous while boxed: only the handler state was observed
     (nexttrack / previoustrack null); no real key press.
   - Whether the polite live region is spoken by a screen reader, including while
