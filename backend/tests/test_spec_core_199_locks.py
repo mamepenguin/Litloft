@@ -65,6 +65,17 @@ def test_i12_a_scan_during_the_copy_changes_nothing_on_the_replaced_row(env, mon
     old_path = env.path(row.file_path)
     _complete_identity(row, old_path)
     env.db.commit()
+
+    from app.services.scanner import _scan_and_register
+
+    # A first scan stamps the row (chapters_probed_at, updated_at). I12 is
+    # about what the replace's temporary file does to a row the scanner has
+    # already seen, not about that first-time stamping.
+    setup_session = env.new_session()
+    try:
+        _scan_and_register(setup_session, TEST_DRIVE)
+    finally:
+        setup_session.close()
     before = row_snapshot(env.db, row.id)
 
     entered = threading.Event()
@@ -93,8 +104,6 @@ def test_i12_a_scan_during_the_copy_changes_nothing_on_the_replaced_row(env, mon
     assert entered.wait(15), "the copy never started"
     temporary = env.path("a") / temp_name(row.id, "Title.mp4")
     assert temporary.exists()
-
-    from app.services.scanner import _scan_and_register
 
     def do_scan():
         session = env.new_session()
@@ -262,6 +271,7 @@ def test_i13_a_scan_started_in_the_publish_window_reads_after_it_closes(env, mon
     result = scan_outcome["result"]
     assert (result["added"], result["missing"]) == (0, 0)
     assert classified.is_set()
+    env.db.expire_all()
     assert env.db.get(File, row.id).file_path == "a/Title.mp4"
 
 
@@ -368,6 +378,8 @@ def test_i27_a_scan_that_raises_releases_the_lock(env, monkeypatch):
 
 
 def test_i34_a_second_call_for_the_same_id_waits_for_the_first(env, monkeypatch):
+    from app.services.fileops import ReplaceTargetChanged
+
     row = env.seed()
     old_path = env.path(row.file_path)
     before = tree(env.drive_dir)
@@ -405,7 +417,8 @@ def test_i34_a_second_call_for_the_same_id_waits_for_the_first(env, monkeypatch)
     second_thread.join(20)
 
     assert "error" not in first_outcome, repr(first_outcome.get("error"))
-    assert isinstance(second_outcome.get("error"), replace.ReplaceTargetChanged)
+    assert isinstance(second_outcome.get("error"), ReplaceTargetChanged)
+    env.db.expire_all()
     assert env.db.get(File, row.id).file_path == "a/Title.mp4"
 
 

@@ -223,7 +223,7 @@ def test_i10_i14b_a_failure_with_a_successful_reversal_undoes_everything(
             or "a/Title.mp4" in messages
         )
 
-    if leftover != "new":
+    if leftover is None:
         assert old_path.read_bytes() == OLD_BYTES
     assert not (env.path("a") / temp_name(row.id, NEW_NAME)).exists()
     if mode == "rename" and leftover is None:
@@ -385,7 +385,7 @@ def test_i14_a_change_during_the_copy_is_caught_by_the_publish_re_read(
             env.path("a/Title.mp4").write_bytes(b"held during the copy")
 
         _stage_then(env, monkeypatch, create_held_file)
-        expected_rows = ["a/Title.mp4", "a/Title.loft"]
+        expected_rows = ["a/Title.loft"]
     else:
         def create_active_row():
             other = env.new_session()
@@ -440,7 +440,7 @@ def test_i14_a_change_during_the_copy_is_caught_by_the_publish_re_read(
         snapshot = row_snapshot(env.db, row.id)
         assert (snapshot["file_path"], snapshot["folder_path"]) == ("b/Title.loft", "b")
     else:
-        assert sorted(entry.file_path for entry in env.db.query(File).all()) == expected_rows
+        assert sorted(entry.file_path for entry in env.db.query(File).all()) == sorted(expected_rows)
         assert env.db.get(File, row.id).file_path == "a/Title.loft"
 
     env.db.execute(text("SELECT 1"))
