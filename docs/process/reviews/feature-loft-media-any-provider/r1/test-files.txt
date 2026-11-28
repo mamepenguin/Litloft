@@ -1,0 +1,16 @@
+addons/intelligence/tests/test_spec_addon_117_loft_ask_context.py
+addons/intelligence/tests/test_spec_addon_117_loft_media_fetch.py
+addons/intelligence/tests/test_spec_addon_117_loft_media_queue.py
+addons/intelligence/tests/test_spec_addon_117_loft_media_schema.py
+addons/intelligence/tests/test_spec_addon_117_loft_media_start.py
+addons/intelligence/tests/test_spec_addon_118_loft_visual_index.py
+addons/intelligence/tests/test_spec_addon_146_candidates_stage.py
+addons/intelligence/tests/test_spec_addon_146_loft_candidates_queue.py
+addons/intelligence/tests/test_spec_addon_193_image.py
+addons/intelligence/tests/test_spec_addon_193_loft_media_web.py
+addons/intelligence/tests/test_spec_addon_193_pick_format.py
+addons/intelligence/tests/test_spec_addon_193_reclassification.py
+addons/intelligence/tests/test_spec_addon_193_scenes.py
+addons/intelligence/tests/test_spec_addon_194_file_ask.py
+addons/intelligence/tests/test_spec_addon_194_live_frames.py
+addons/intelligence/tests/youtube_frame_doubles.py
