@@ -2,13 +2,15 @@
  * SPEC-CORE-030 I13 — the drawer itself, not a fixture: where it sits for each
  * state of the mini-player and the inspector sheet, and whether it is drawn.
  */
-import { act, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { UploadProgress } from "@/components/UploadProgress";
 import {
   MINI_PLAYER_GAP_PX,
   MINI_PLAYER_HEIGHT_PX,
+  PHONE_MINI_PLAYER_HEIGHT_PX,
+  boxHiddenBySheet,
   getBottomChrome,
   miniPlayerBottom,
   setInspectorSheetState,
@@ -61,10 +63,12 @@ describe("SPEC-CORE-030 I13 the drawer's place", () => {
     ["the mini-player", true, "none", [`${MINI_PLAYER_HEIGHT_PX + MINI_PLAYER_GAP_PX}px`]],
     ["the inspector bar", false, "peek", [`${SHEET_PEEK_PX}px`]],
     [
+      // The box sits above the peek strip, so the drawer clears the strip
+      // and the box together rather than whichever is higher.
       "both",
       true,
       "peek",
-      [`${MINI_PLAYER_HEIGHT_PX + MINI_PLAYER_GAP_PX}px`, `${SHEET_PEEK_PX}px`, "max("],
+      [`${SHEET_PEEK_PX + MINI_PLAYER_HEIGHT_PX + MINI_PLAYER_GAP_PX}px`],
     ],
   ] as const)("sits above %s", (_name, mini, sheet, parts) => {
     arrange(mini, sheet);
@@ -121,5 +125,50 @@ describe("SPEC-CORE-198: the box raised over the selection bar", () => {
     expect(miniPlayerBottom(getBottomChrome())).toBe(
       `calc(env(safe-area-inset-bottom, 0px) + ${MINI_PLAYER_GAP_PX}px)`,
     );
+  });
+});
+
+describe("SPEC-CORE-200 I1: the phone box's height reaches the drawer", () => {
+  it("SPEC-CORE-200 I1: the drawer clears the 108px box over the peek strip", () => {
+    act(() => {
+      setMiniPlayerShown(true, PHONE_MINI_PLAYER_HEIGHT_PX);
+      setInspectorSheetState("peek");
+    });
+    const { container } = render(<UploadProgress />);
+
+    expect(drawerBottom(container)).toContain(
+      `${SHEET_PEEK_PX + PHONE_MINI_PLAYER_HEIGHT_PX + MINI_PLAYER_GAP_PX}px`,
+    );
+    expect(miniPlayerBottom(getBottomChrome())).toBe(
+      `calc(${SHEET_PEEK_PX}px + env(safe-area-inset-bottom, 0px) + ${MINI_PLAYER_GAP_PX}px)`,
+    );
+  });
+
+  it("SPEC-CORE-200 I1: the drawer clears the 108px box over the selection bar", () => {
+    act(() => {
+      setMiniPlayerShown(true, PHONE_MINI_PLAYER_HEIGHT_PX);
+      setSelectionBarShown(true);
+      setSelectionBarHeight(92);
+    });
+    const { container } = render(<UploadProgress />);
+
+    expect(drawerBottom(container)).toContain(
+      `${92 + PHONE_MINI_PLAYER_HEIGHT_PX + MINI_PLAYER_GAP_PX}px`,
+    );
+    expect(miniPlayerBottom(getBottomChrome())).toBe(
+      `calc(${92}px + ${MINI_PLAYER_GAP_PX}px)`,
+    );
+  });
+
+  it("SPEC-CORE-200 I2: a raised sheet hides the box and the drawer", () => {
+    for (const sheet of ["half", "full"] as const) {
+      arrange(true, sheet);
+      expect(boxHiddenBySheet(getBottomChrome()), sheet).toBe(true);
+      const { container } = render(<UploadProgress />);
+      expect(container.firstElementChild, sheet).toBeNull();
+      cleanup();
+    }
+    arrange(true, "peek");
+    expect(boxHiddenBySheet(getBottomChrome())).toBe(false);
   });
 });

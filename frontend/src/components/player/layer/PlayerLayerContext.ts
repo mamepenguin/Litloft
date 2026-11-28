@@ -89,8 +89,31 @@ export interface LayerSession {
   api: SessionApi;
 }
 
-const BOX_MIN_WIDTH = 768;
 const PENDING_DEADLINE_MS = 1000;
+
+/**
+ * Whether a committed route may be the swipe's destination: the page itself
+ * is not a player page, and a file page has answered with a non-player record.
+ * Unread and failed records are not known, so they are not remembered.
+ */
+export function rememberableRoute(route: PlayerRoute): boolean {
+  const fileId = routeFileId(route);
+  if (fileId === null) return true;
+  const record = getFileRecord(fileId);
+  if (!record || record.status === "failed") return false;
+  return playerKind(record.file) === null;
+}
+
+function driveFolderHref(drive: string | null, folderPath: string | null): string | null {
+  if (!drive) return null;
+  const base = `/drive/${encodeURIComponent(drive)}`;
+  const path = (folderPath ?? "")
+    .split("/")
+    .filter(Boolean)
+    .map(encodeURIComponent)
+    .join("/");
+  return path ? `${base}/${path}` : base;
+}
 
 function readTime(session: LayerSession): number | undefined {
   try {
@@ -132,6 +155,8 @@ export class PlayerLayerStore {
   private committedRoute: PlayerRoute | null = null;
   private pendingSince = 0;
   private deadline: ReturnType<typeof setTimeout> | null = null;
+  /** When the swipe asked for the box; the first leave within 1 s uses it. */
+  private minimizingSince: number | null = null;
   private keySeq = 0;
   private version = 0;
 
@@ -220,7 +245,8 @@ export class PlayerLayerStore {
     if (!this.slots.delete(id)) return;
     const session = this.session;
     if (session && session.slotId === id) {
-      if (this.canBox(session)) this.promotePending(session);
+      const minimizing = this.takeMinimizeMark();
+      if (this.canBox(session, minimizing)) this.promotePending(session);
       else this.closeSession(false);
     }
     this.publish();
@@ -310,6 +336,25 @@ export class PlayerLayerStore {
 
   close = (): void => {
     this.closeSession(true);
+  };
+
+  /**
+   * The swipe down asked for the box. The destination is pushed only after
+   * the file is known to be boxable, so an audio page or a player with no
+   * controller neither navigates nor changes anything.
+   */
+  minimize = (
+    rememberedHref: string | null,
+    navigate?: (href: string) => void,
+  ): void => {
+    const session = this.session;
+    if (!session || session.state !== "attached") return;
+    if (this.minimizingSince !== null) return;
+    if (!this.canMinimize(session)) return;
+    const href = rememberedHref ?? driveFolderHref(session.drive, session.folderPath);
+    if (!href || !navigate) return;
+    this.minimizingSince = Date.now();
+    navigate(href);
   };
 
   getRestoreHref = (): string | null => {
@@ -443,13 +488,33 @@ export class PlayerLayerStore {
     assignRef(registration.videoRef, session.api.videoEl);
   }
 
-  private canBox(session: LayerSession): boolean {
+  /**
+   * Whether the swipe may minimize this player: a boxable file that has a
+   * controller. The playing gate is the leave's, not the swipe's, because the
+   * swipe asks for the box explicitly.
+   */
+  private canMinimize(session: LayerSession): boolean {
     if (session.fileId === null) return false;
     if (session.kind !== "video" && session.kind !== "loft") return false;
     if (typeof window === "undefined") return false;
-    if (window.innerWidth < BOX_MIN_WIDTH) return false;
+    if (isNativeShell()) return false;
+    return session.api.controller !== null;
+  }
+
+  /** The swipe's mark is good for the first leave within its second, once. */
+  private takeMinimizeMark(): boolean {
+    const at = this.minimizingSince;
+    this.minimizingSince = null;
+    return at !== null && Date.now() - at <= PENDING_DEADLINE_MS;
+  }
+
+  private canBox(session: LayerSession, minimizing = false): boolean {
+    if (session.fileId === null) return false;
+    if (session.kind !== "video" && session.kind !== "loft") return false;
+    if (typeof window === "undefined") return false;
     if (isNativeShell()) return false;
     if (session.api.controller === null) return false;
+    if (minimizing) return true;
     return isPlaying(session.api.controller);
   }
 

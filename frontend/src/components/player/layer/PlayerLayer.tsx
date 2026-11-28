@@ -20,7 +20,15 @@ import { CornerUpLeft, X } from "lucide-react";
 import { FindMarksProvider } from "@/components/FileDetail/find/FindContext";
 import type { FindMarksValue } from "@/components/FileDetail/find/types";
 import { QueuePageProvider } from "@/components/queue/QueuePageContext";
-import { miniPlayerBottom, setMiniPlayerShown, useBottomChrome } from "@/lib/bottomChrome";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import {
+  boxHiddenBySheet,
+  MINI_PLAYER_HEIGHT_PX,
+  miniPlayerBottom,
+  PHONE_MINI_PLAYER_HEIGHT_PX,
+  setMiniPlayerShown,
+  useBottomChrome,
+} from "@/lib/bottomChrome";
 import {
   getFileRecordVersion,
   subscribeFileRecords,
@@ -167,8 +175,13 @@ function PlayerLayerFrame({
   useSyncExternalStore(store.subscribe, store.getVersion, store.getVersion);
   const t = useTranslations("player");
   const chrome = useBottomChrome();
+  const mobile = useIsMobile();
   const session = store.getSession();
   const state = session?.state ?? "none";
+  const sheetHidesBox = boxHiddenBySheet(chrome);
+  const boxHeight = mobile
+    ? PHONE_MINI_PLAYER_HEIGHT_PX
+    : MINI_PLAYER_HEIGHT_PX;
   const served = store.getServed();
   const frameRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -247,22 +260,26 @@ function PlayerLayerFrame({
     const frame = frameRef.current;
     if (!frame) return;
     if (state === "detached") {
-      frame.style.display = "";
+      // A raised sheet is a surface over the picture, not a smaller place to
+      // draw it: the box leaves the page while the player keeps playing.
+      frame.style.display = sheetHidesBox ? "none" : "";
       frame.style.visibility = pip ? "hidden" : "";
-      frame.style.pointerEvents = pip ? "none" : "";
+      frame.style.pointerEvents = pip || sheetHidesBox ? "none" : "";
       frame.style.top = "";
       frame.style.left = "";
       frame.style.right = "16px";
       frame.style.bottom = miniPlayerBottom(chrome);
-      frame.style.width = "min(320px, calc(100vw - 2rem))";
-      frame.style.height = "180px";
+      frame.style.width = mobile ? "192px" : "min(320px, calc(100vw - 2rem))";
+      frame.style.height = mobile ? "108px" : "180px";
       frame.style.clipPath = "none";
-      frame.style.zIndex = "40";
+      // Below the overlay sidebar's backdrop and the phone's menus, which the
+      // box must never paint over; above the attached player's own layer.
+      frame.style.zIndex = mobile ? "20" : "40";
       // `clip`, not `hidden`: a focused descendant must not be able to
       // scroll the frame programmatically inside the 16:9 box.
       frame.style.overflow = "clip";
       if (contentRef.current) contentRef.current.style.overflow = "clip";
-      frame.inert = Boolean(pip);
+      frame.inert = Boolean(pip) || sheetHidesBox;
       return;
     }
     if (state === "pending") {
@@ -278,7 +295,7 @@ function PlayerLayerFrame({
     frame.inert = false;
     frame.style.overflow = "";
     if (contentRef.current) contentRef.current.style.overflow = "";
-  }, [state, chrome, pip]);
+  }, [state, chrome, pip, mobile, sheetHidesBox]);
 
   // The box shows the 16:9 frame and nothing the player drew below it: those
   // controls are out of the frame's picture, so a keyboard must not reach them.
@@ -378,13 +395,18 @@ function PlayerLayerFrame({
   }, [state, lastSessionKey]);
 
   useLayoutEffect(() => {
-    setMiniPlayerShown(state === "detached" && !pip);
-  }, [state, pip]);
+    setMiniPlayerShown(
+      state === "detached" && !pip && !sheetHidesBox,
+      boxHeight,
+    );
+  }, [state, pip, sheetHidesBox, boxHeight]);
 
   useLayoutEffect(() => {
-    setMiniPlayerBoxElement(state === "detached" && !pip ? frameRef.current : null);
+    setMiniPlayerBoxElement(
+      state === "detached" && !pip && !sheetHidesBox ? frameRef.current : null,
+    );
     return () => setMiniPlayerBoxElement(null);
-  }, [state, pip]);
+  }, [state, pip, sheetHidesBox]);
 
   useEffect(() => {
     return () => {
