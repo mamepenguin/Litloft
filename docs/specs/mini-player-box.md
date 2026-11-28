@@ -87,7 +87,9 @@ Leaving the page:
      then; a destination that turns out later to be a player page of another file still
      closes it.
 4. Showing the box:
-   - from pseudo or system full screen, the player leaves full screen first;
+   - from pseudo or system full screen, the player leaves full screen first, the YouTube
+     embed's own `useFullscreen` instance included (core asks every instance inside the
+     layer to leave; the addon is not edited);
    - while system Picture-in-Picture is open, nothing is drawn; the box is shown when it
      closes;
    - `miniPlayerAnnounced` is announced through a polite live region.
@@ -128,13 +130,18 @@ Leaving the page:
    every attach). On the file's own page the trash closes it before the page navigates, so
    no box is drawn.
 
-The player keeps, for the whole session, the element and the callbacks it was created
-with: `onMediaController`, its ref, `initialTime` and the media-session handlers never
-change identity or value after it starts, so neither player rebuilds its controller nor
-the YouTube embed its iframe. What follows the page goes through the layer: while attached,
-the slot's latest subtitles, title, poster and duration, its queue page, find marks and
-`onEnded`; while Pending or Detached, the last data values, and no queue page, find marks
-or `onEnded`.
+The player keeps, for the whole session, the element it was created with, and every
+callback it was handed (`onMediaController`, its ref, `onEnded`, the queue's previous /
+next) keeps its identity: each forwards to the attached slot's latest callback, and to
+none while Pending or Detached. So detaching, attaching and restoring rebuild neither the
+controller nor the YouTube iframe. A rebuild the player makes on its own (switching between
+Litloft and YouTube UI, an embed becoming restricted) happens as today, and its new
+controller reaches the attached page. Data follows the attached slot: its subtitles, title,
+poster, duration, `mediaSessionMetadata`, queue page and find marks; while Pending or
+Detached the last data values stay, with no queue page and no find marks. `initialTime`
+also follows the attached slot, except that an attach keeps the value the player has, so
+only a change made while attached reaches it (a same-file link with a new `t` reseeks as
+today); step 8's seek on attach is a seek on the session's controller.
 10. While the selection bar (`SelectionBar`) is shown, the box's bottom edge sits 16px
     above the bar's top, and the upload drawer stays clear of the box in that position. The
     box returns when the bar goes.
@@ -223,8 +230,9 @@ are full page loads, so a file never keeps playing past a change of the access c
   anywhere inside the box (the frame after a click, or one of its controls) the player's
   keys act as on its page. Contexts pushed outside the player (focus mode's `T`, the page's
   own keys, overlays) are not affected.
-- Close and step 6 tear the session's media-session handlers down before the next file's
-  player sets its own, so the new file's handlers and metadata survive.
+- Close and step 6 tear the session's player down, its media-session cleanup included,
+  before the next file's player (video, `.loft`, or the in-page `AudioPlayer`) reads its
+  progress or sets the media session, so the new file's handlers and metadata survive.
 - Media session: while Pending or Detached, `setupMediaSession` leaves the `nexttrack` and
   `previoustrack` actions unset, whoever asked for them (`VideoPlayer`'s queue handlers or
   the YouTube embed's `onNextTrack`). Play, pause, seek and the metadata stay. Attaching
@@ -290,7 +298,11 @@ As in §2. No new message text. No logging is added.
   file plays it)
 - `frontend/src/components/VideoPlayer.tsx`, `frontend/src/components/loft/LoftPlayer.tsx`
   (pause, leave full screen, Picture-in-Picture state for the session)
-- `frontend/src/hooks/useShortcuts.ts`
+- `frontend/src/hooks/useShortcuts.ts`, `frontend/src/components/ShortcutsProvider.tsx`
+- `frontend/src/components/player/hooks/useFullscreen.ts` (leaving every instance's full
+  screen inside the layer)
+- `frontend/src/components/AudioPlayer.tsx` (read: an audio destination's player starts
+  after the session's teardown)
 - `frontend/src/components/player/hooks/useVideoShortcuts.ts`
 - `frontend/src/lib/mediaSession.ts`
 - `frontend/src/lib/api.ts` (`deleteFile`, `batchDelete`, `deleteFolder`, `purgeFile`,
@@ -369,8 +381,10 @@ an arrow key, `m`, `f` or `p` outside an editing element changes neither the pla
 the time, the mute nor the full screen of the session's player, for native video and for
 the YouTube `.loft` alike, the shortcut sheet lists none of the player's keys, and the
 media session's `nexttrack` and `previoustrack` actions are unset; with focus on the box's
-frame, space toggles play. Once attached again, the shortcuts and the handlers the player
-asked for are back.
+frame, space toggles play and the arrow keys and `p` act as on its page. With focus
+outside the box, space and the arrow keys do on the page exactly what they do with no
+session (the file grid's arrow keys, the page's own contexts, the browser's scrolling).
+Once attached again, the shortcuts and the handlers the player asked for are back.
 
 I7. Restore navigates to the last URL that showed the file, with `t` and `find` removed,
 and the player there keeps its element, its `currentTime` (within 0.5 s) and its play
@@ -379,8 +393,11 @@ state. Opening the session's file page by a link navigation with an explicit `t`
 its time; by a queue action a native video plays and a `.loft` keeps its play state; for
 native video and YouTube `.loft` alike.
 
-I8. Close removes the box and the player, and after the teardown's sends no progress or
-played-range send for that file follows.
+I8. Close removes the box and the player, after the teardown's sends no progress or
+played-range send for that file follows, and `navigator.mediaSession.metadata` is null.
+After a video, `.loft` or audio file is opened from the box, the media session's metadata
+and play / pause / seek handlers are the new file's. While Attached, a same-file link with
+a new `t` seeks the player to it, for native video and YouTube `.loft` alike.
 
 I9. A destination that fails to load, and a navigation whose destination file record is
 still being read, never draw the session's player over that page: it is drawn nowhere while
@@ -399,10 +416,10 @@ are the same objects throughout.
 
 SPEC-CORE-190 I2. Selection after an end: after a file in a ready queue ends while its slot is mounted on the queue page, the selected file is the first item after the ended one, in the queue's order, that is a playable item; with loop on, the search continues from the queue's start and stops at the ended item; when no item qualifies, the selected file does not change; the newly selected file starts playing. A file that ends in the mini player of SPEC-CORE-198 selects nothing.
 SPEC-CORE-109 I5. Smart Collection playback is `/drive/{drive}?file={id}&queue=smart:{smartId}` (SPEC-CORE-191), and `/files/{id}?smart_collection=<id>` redirects there (SPEC-CORE-192). Ending a file while its slot is mounted on the queue page opens the next queued entry, and ending it in the mini player of SPEC-CORE-198 opens nothing; `queue=` survives next, previous, a queue-row choice, an advance and gallery close; no reorder or remove control is drawn. With no stored queue the page evaluates the saved query once with relevance, and the file starts playing only when the Autoplay preference is on. A failure shows the failure line in the queue pane and is not retried by later navigations. A file not in the queue shows no current row and nothing follows it.
-SPEC-CORE-151 I4. The button is rendered only with `MediaControls` mounted, a profile, a finite duration above 0, a seek bar that is not disabled, interactive controls and at least one spot, and `p` (as the matcher reads it, never while an editing element has focus) acts and is consumed only under those conditions and while the player is not in the mini player of SPEC-CORE-198; otherwise there is no button, `P` does nothing and is not consumed, and a label on screen hides, as it does on a change of the registered file or nickname.
+SPEC-CORE-151 I4. The button is rendered only with `MediaControls` mounted, a profile, a finite duration above 0, a seek bar that is not disabled, interactive controls and at least one spot, and `p` (as the matcher reads it, never while an editing element has focus) acts and is consumed only under those conditions and, while the player is in the mini player of SPEC-CORE-198, only with focus inside the box; otherwise there is no button, `P` does nothing and is not consumed, and a label on screen hides, as it does on a change of the registered file or nickname.
 SPEC-CORE-194 I6. A chapter press, a description timestamp and an Ask time pill change the player's `currentTime`; the cast button, the frame capture and the addon `videoRef` read the layer's `<video>`; find-in-file frame outlines are drawn on the player as SPEC-CORE-135 I7 states; with focus on the page, space, the arrow keys, `m`, `f` and `p` act on the player as before, except while it is in the mini player of SPEC-CORE-198 and focus is outside the box; on a queue page the end of a file and the media session's next / previous move through the queue as SPEC-CORE-190 states, and do nothing while the player is in that mini player; focus mode's header reveals when the pointer enters the top strip over the player, an iframe included (SPEC-CORE-128 I10).
 SPEC-CORE-194 I13. While one slot is served, a second slot that mounts draws an empty box of its size and no player; when the served slot unmounts, the first player is gone before the second slot's player is created, except that the mini player of SPEC-CORE-198 keeps the player past its slot's unmount and a later slot of the same file takes that same player.
-SPEC-CORE-140 I6. In the pointer and compact layouts, the −10 / +10 buttons and the `useVideoShortcuts` arrow keys reveal the whole bar, and the arrow keys still seek by 10 and 60 seconds, except while the player is in the mini player of SPEC-CORE-198, where the arrow keys do not reach it.
+SPEC-CORE-140 I6. In the pointer and compact layouts, the −10 / +10 buttons and the `useVideoShortcuts` arrow keys reveal the whole bar, and the arrow keys still seek by 10 and 60 seconds, except while the player is in the mini player of SPEC-CORE-198 and focus is outside the box, where the arrow keys do not reach it.
 
 ## Checked, no action
 
