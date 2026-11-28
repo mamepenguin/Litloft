@@ -1932,11 +1932,25 @@ row = replace_file_content(
 - `source` stays yours: its bytes are copied, never moved, changed or deleted,
   on success or failure.
 - **Errors** are `ReplaceError` (`code`, `detail`), `ReplaceTargetChanged` and
-  `ReplaceNameTaken` (`code`, `detail`, `names`), never `HTTPException`. Retry
-  later only `copy_failed`, `write_failed`, `commit_failed` and
-  `drive_unavailable`; `reversal_failed`, `backup_exists` and `unexpected` need
-  a person.
+  `ReplaceNameTaken` (`code`, `detail`, `names`), never `HTTPException`.
+  `ReplaceNameTaken` is raised only for a name a file holds on disk or an
+  active row holds at the final path. Retry later only `copy_failed`,
+  `write_failed`, `commit_failed` and `drive_unavailable`; `reversal_failed`,
+  `backup_exists`, `sidecar_owner_change` and `unexpected` need a person.
   `ReplaceTargetChanged` means re-read the row before deciding anything.
+- **Sidecars** are never moved, renamed, copied or deleted. The call is
+  refused with `ReplaceError` code `sidecar_owner_change` (not retryable),
+  changing nothing, when:
+  - the stem changes while any sidecar file in the folder is owned under the
+    old stem (by this row or another serving row sharing it);
+  - the row owns a sidecar and the new type does not serve subtitles, checked
+    again with the type the probe refines it to; or
+  - the new name and type would make the row the owner of a sidecar file that
+    another row or no row owned before.
+
+  A same-stem replace leaves a `.vtt` beside the file served exactly as
+  before. `sidecar_errors` is accepted for compatibility and is always left
+  empty.
 - **Events**: `files.moved` for a renaming replace, then `files.updated`, each
   with `{"file_ids": [file_id]}` and the drive, emitted after the commit.
 - It performs no access control: check the viewer's drive access yourself, as

@@ -1563,11 +1563,10 @@ def _replace_owner_changes(
     new_file_type: str,
     new_mime_type: str,
 ) -> list[str]:
-    """Sidecars whose owning stem would change across this replace.
+    """Sidecars whose owning rows this replace would change.
 
-    A sidecar this row carries to a new stem keeps this row as its owner, so it
-    is unchanged even though the stem it is named after is not. A name that
-    changes hands, or that starts or stops being a sidecar, refuses the call.
+    The replace carries no sidecar: a stem change that involves one is refused
+    rather than planned, so every name stays under the stem that served it.
     """
     index = FolderSidecars.load(db, file.drive, file.folder_path)
     old_stem = stem_of(file.filename)
@@ -1575,7 +1574,7 @@ def _replace_owner_changes(
     serves_old = _serves_subtitles(file)
     serves_new = _serves_subtitles_types(new_file_type, new_mime_type)
 
-    before = list(index.stem_counts.elements())
+    before = sorted(index.stem_counts.elements())
     after = list(before)
     # A row that serves no subtitles is not in the folder's serving stems, so
     # it must not take one out; another row may share the stem and keep it.
@@ -1584,86 +1583,41 @@ def _replace_owner_changes(
     if serves_new:
         after.append(new_stem)
 
-    # A stem this row shares with another serving row is not carried: the plan
-    # copies a shared track and leaves its original name on disk, where the new
-    # stem can claim it. Which row keeps such a name depends on how the new
-    # stem spells the language, so refuse instead of guessing.
-    if serves_old and new_stem != old_stem and index.stem_counts[old_stem] > 1:
-        shared = [
-            _relative_name(file.folder_path, name)
-            for name in sorted(index.files)
-            if is_subtitle_file(name) and owner_stem(name, before) == old_stem
-        ]
-        if shared:
-            return shared
+    names = sorted(name for name in index.files if is_subtitle_file(name))
+    owned_by_old = [
+        name for name in names if owner_stem(name, before) == old_stem
+    ]
 
-    # The names that exist after the carry: a moved sidecar leaves its old name
-    # and takes the new one; a shared track is copied, so it keeps both.
-    names_after = set(index.files)
-    moved_with_row: set[str] = set()
-    sole_owner = index.stem_counts[old_stem] == 1
-    if serves_old and new_stem != old_stem:
-        for name in index.files:
-            if not is_subtitle_file(name):
-                continue
-            if owner_stem(name, before) != old_stem:
-                continue
-            target = new_stem + name[len(old_stem):]
-            if target == name:
-                continue
-            if sole_owner:
-                names_after.discard(name)
-                # A name that already existed belongs to whoever held it, even
-                # when this row's sidecar lands on it.
-                if target not in index.files:
-                    moved_with_row.add(target)
-            names_after.add(target)
+    if new_stem != old_stem and owned_by_old:
+        return [_relative_name(file.folder_path, name) for name in owned_by_old]
+
+    if serves_old and owned_by_old and not serves_new:
+        return [_relative_name(file.folder_path, name) for name in owned_by_old]
 
     changed: list[str] = []
-    for name in sorted(names_after):
-        if not is_subtitle_file(name):
-            continue
-        owner_before = owner_stem(name, before)
-        owner_after = owner_stem(name, after)
-        if owner_before == owner_after:
-            continue
-        # A sidecar this row alone owned and carried is still this row's; only
-        # the stem it is named after changed.
-        if name in moved_with_row and owner_after == new_stem:
-            continue
-        changed.append(_relative_name(file.folder_path, name))
+    for name in names:
+        was_owned = serves_old and owner_stem(name, before) == old_stem
+        becomes_owned = serves_new and owner_stem(name, after) == new_stem
+        if becomes_owned and not was_owned:
+            changed.append(_relative_name(file.folder_path, name))
     return changed
 
 
-def _replace_sidecar_plan(
+def _require_sidecar_owners_unchanged(
     db: Session,
     file: File,
-    old_full: Path,
-    new_full: Path,
     new_filename: str,
     new_file_type: str,
     new_mime_type: str,
-) -> list[SidecarCarry]:
-    changed = _replace_owner_changes(db, file, new_filename, new_file_type, new_mime_type)
+) -> None:
+    changed = _replace_owner_changes(
+        db, file, new_filename, new_file_type, new_mime_type
+    )
     if changed:
         raise ReplaceError(
             "sidecar_owner_change",
             f"Sidecars would change owner: {', '.join(changed)}",
         )
-    if stem_of(file.filename) == stem_of(new_filename):
-        return []
-    try:
-        return _sidecar_carry_plan(
-            db, file, old_full, new_full, file.drive, file.folder_path
-        )
-    except HTTPException as exc:
-        detail = exc.detail if isinstance(exc.detail, dict) else {}
-        names = list(detail.get("names") or [])
-        if detail.get("code") == "subtitle_name_taken":
-            raise ReplaceNameTaken("subtitle_name_taken", names) from None
-        raise ReplaceError(
-            "sidecar_owner_change", "A sidecar carry would change an owner"
-        ) from None
 
 
 def _stage_new_content(source: Path, temporary: Path, mode_from: Path) -> None:
@@ -1744,6 +1698,9 @@ def replace_file_content(
     The call blocks — on the copy, the probes, every scan and the event hooks —
     so an in-process addon runs it off the event loop, with a session of its
     own and nothing pending on it.
+
+    `sidecar_errors` is accepted for compatibility and left empty: the call
+    never moves, renames, copies or deletes a sidecar.
     """
     db.rollback()
     with _file_id_lock(file_id):
@@ -1787,8 +1744,8 @@ def _replace_file_content(
         _require_free_final_path(db, file, new_full, new_rel)
 
     new_type, new_mime = classify(new_filename)
-    carries = _replace_sidecar_plan(
-        db, file, old_full, new_full, new_filename, new_type, new_mime
+    _require_sidecar_owners_unchanged(
+        db, file, new_filename, new_type, new_mime
     )
 
     temporary = new_full.parent / f".{new_filename}{_REPLACE_TMP_INFIX}{file_id}"
@@ -1869,8 +1826,8 @@ def _replace_file_content(
                 _require_free_final_path(db, current, new_full, new_rel)
             if not old_full.exists():
                 raise ReplaceTargetChanged("The old file is no longer on disk")
-            carries = _replace_sidecar_plan(
-                db, current, old_full, new_full, new_filename, new_type, new_mime
+            _require_sidecar_owners_unchanged(
+                db, current, new_filename, new_type, new_mime
             )
             if not same_name:
                 ghost_picture = resolve_db_path_conflict(db, new_rel, file.drive)
@@ -1991,10 +1948,6 @@ def _replace_file_content(
         remove_thumbnail_quietly(ghost_picture)
     if is_heic_mime(old_mime_type) or is_heic_file(old_filename):
         cleanup_heic_cache(str(old_full.resolve()), config.CONVERTED_DIR)
-
-    failed = _carry_sidecars(carries)
-    if sidecar_errors is not None:
-        sidecar_errors.extend(failed)
 
     generator = get_thumbnail_generator(new_type, new_mime)
     if current.thumbnail_path is None and generator is not None:
