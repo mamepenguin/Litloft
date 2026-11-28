@@ -24,6 +24,16 @@ pending: |
   iOS app shell (unchanged by this spec; I8 and the shell part of I10 not run).
   Real iPhone / Android device: Safari and Chrome with real touch and rotation lock, full-screen playback (including the system Fullscreen API on Android Chrome across the turn into the phone box), Picture in Picture, background audio, Now Playing controls.
   Audio and picture as heard and seen; playback over the real home LAN.
+author_resolutions:
+- r8 unspecified 1 accept: an EPUB in full screen over a page with a boxed video is an unusual mix; the box returns to the phone box when the EPUB leaves full screen, and the EPUB's frame covers it meanwhile.
+- r8 unspecified 2 accept: the closing transition lands in the 320x180 box for a few frames before the phone box; a brief size jump, nothing lost.
+- r8 unspecified 3 accept: keeping full screen across the turn is I10; the phone box follows when full screen ends, which is what I7 needs once no full screen is held.
+- r8 unspecified 4 accept: the per-frame progress line writes one style only while the phone box is shown; the shared clock ticks at 250 ms and would visibly trail on short media.
+- r8 unspecified 5 accept: z-15 is what lets the toolbar menus, scrims and sidebar paint over the phone box (step 8); another raised surface at the bottom right covers it briefly while it keeps playing.
+- r8 unspecified 6 accept: a desktop window narrower than 768px gets the phone box; a click restores it and widening brings back the 320x180 box.
+- r6 claude-read:F1 fix (a333cbe0f); r6 F2 fixed in f0aa08a25 (the turn keeps full screen and the phone box follows when it ends); r7 claude-read:F1 fix (f0aa08a25).
+- r6 claude-read:F3..F6 accept: modules, fixtures and tests outside the touch-point list (playerKeyGate.ts, the layer barrel, the stub router log, the menu-layer fixture, VideoPlayer.test.tsx, the rewritten SPEC-CORE-198 I3 desktop case); none changes behaviour beyond the spec.
+- R-5 notes accept: a tap on a menu row covering the box selects that row (the box is not visible there); a swipe from the hidden scrub bar's spot minimizes, as the swipe up into full screen already does; a stray forward entry after leaving full screen through the turn costs one Back.
 
 ## Earlier run (history): re-run at f635d57e7
 
