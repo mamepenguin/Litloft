@@ -225,8 +225,8 @@ and `pause` labels, and the tap layer `miniPlayerRestore`. No logging is added.
 - `frontend/src/components/VideoPlayer.tsx`, `frontend/src/components/player/ShellVideoPlayer.tsx`,
   `frontend/src/components/epub/EpubPreview.tsx` (the `autoRotateEnabled` option goes away;
   the media_import `YouTubeEmbed` still passes it and it is ignored, so no addon edit)
-- `frontend/src/components/AppShell.tsx` (the in-memory kind of each history entry this tab
-  showed)
+- `frontend/src/components/AppShell.tsx` (remembers, in memory, the URL of the most recent
+  committed route that is not a player page)
 - `frontend/src/components/player/MediaControls/MediaControlsContainer.tsx`,
   `frontend/src/components/VideoPlayer.tsx` (not drawing Litloft's and the browser's
   controls in the phone box)
