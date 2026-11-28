@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>シートの帯の上の小窓</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#62625b}a:hover{color:#211922}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #ffffff; color: #211922; font-family: -apple-system, system-ui, sans-serif">
+<header style="height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid rgba(145,145,140,0.2)">
+<span style="font-size: 17px; font-weight: 600">設定資料.jpg</span>
+</header>
+<div style="padding: 16px">
+<div style="height: 520px; border-radius: 12px; background: linear-gradient(160deg, #e9e3d6, #d9d0bf)"></div>
+</div>
+<div style="position: absolute; right: 16px; bottom: 96px; width: 192px; height: 108px; border-radius: 12px; overflow: hidden; background: #000000; box-shadow: 0 4px 16px rgba(0,0,0,0.18); outline: 1px solid rgba(145,145,140,0.2)">
+<a href="Swipe.dc.html" aria-label="プレイヤーをファイルのページに戻す" style="position: absolute; inset: 0; display: block; background: linear-gradient(135deg, #3a4a5c, #1d2630)"></a>
+<div style="position: absolute; left: 4px; top: 4px; display: flex; gap: 2px">
+<button aria-label="ミニプレイヤーを閉じる（再生を止める）" style="width: 44px; height: 44px; border: 0; background: none; display: flex; align-items: center; justify-content: center; padding: 0">
+<span style="width: 32px; height: 32px; border-radius: 999px; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+</span>
+</button>
+<button aria-label="再生" style="width: 44px; height: 44px; border: 0; background: none; display: flex; align-items: center; justify-content: center; padding: 0">
+<span style="width: 32px; height: 32px; border-radius: 999px; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>
+</span>
+</button>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,0.25)">
+<div style="width: 64%; height: 3px; background: #d63031"></div>
+</div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; height: 80px; background: #ffffff; border-top-left-radius: 16px; border-top-right-radius: 16px; box-shadow: 0 -2px 12px rgba(0,0,0,0.08); display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 8px; box-sizing: border-box">
+<div style="width: 36px; height: 4px; border-radius: 999px; background: rgba(145,145,140,0.45)"></div>
+<div style="display: flex; gap: 24px; font-size: 14px; color: #62625b">
+<span style="color: #211922; font-weight: 600">情報</span>
+<span>コメント</span>
+<span>関連</span>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
