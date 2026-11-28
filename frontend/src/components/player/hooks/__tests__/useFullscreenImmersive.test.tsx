@@ -152,13 +152,21 @@ describe("useFullscreen in an iOS shell that answers immersive requests", () => 
     expect(shell!.posted).toStrictEqual([immersive(true, { landscape: true })]);
   });
 
-  it("does not ask for landscape when the device itself was turned", async () => {
-    renderFullscreen(true, () => true);
+  it("SPEC-CORE-200 I10: turning the device to landscape and back while playing asks the shell for nothing and pins nothing", async () => {
+    const { result } = renderFullscreen(true, () => true);
 
     rotate(true);
     await flush();
+    await widen();
+    expect(result.current.isPseudo).toBe(false);
+    expect(pinned()).toBe(false);
 
-    expect(shell!.posted).toStrictEqual([immersive(true)]);
+    rotate(false);
+    await flush();
+
+    expect(shell!.posted).toStrictEqual([]);
+    expect(result.current.isPseudo).toBe(false);
+    expect(pinned()).toBe(false);
   });
 
   it("lets go of the shell only once the frame is back in its slot", async () => {

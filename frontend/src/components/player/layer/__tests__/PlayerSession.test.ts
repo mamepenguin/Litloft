@@ -247,13 +247,13 @@ describe("SPEC-CORE-198 §1 step 3: when a session may start", () => {
     expect(store.getSession()).toBeNull();
   });
 
-  it("SPEC-CORE-198: below 768px the player ends with its page", () => {
-    for (const width of [767, 320]) {
+  it("SPEC-CORE-200 step 1: below 768px in a browser a playing file's page ending keeps the session through Pending", () => {
+    for (const width of [767, 390, 320]) {
       setWidth(width);
       const store = new PlayerLayerStore();
       const { registration } = attachedPlaying(store);
       store.unregister(registration.id);
-      expect(store.getSession(), `at ${width}px`).toBeNull();
+      expect(store.getSession()?.state, `at ${width}px`).toBe("pending");
     }
   });
 
