@@ -16,7 +16,7 @@ import type { MediaController } from "@/lib/mediaController";
 import type { RemovedEvent } from "@/lib/playerSessionEvents";
 import { playerKind, type PlayerKind } from "@/lib/playerKind";
 import { isNativeShell } from "@/lib/nativeBridge";
-import { consumeTraversal } from "@/lib/navigationKind";
+import { noteRouteCommit, takeRouteTraversal } from "@/lib/navigationKind";
 import { refreshMediaClock } from "@/lib/mediaClock";
 
 export interface PlayerRoute {
@@ -129,6 +129,7 @@ export class PlayerLayerStore {
   private session: LayerSession | null = null;
   private servedId: string | null = null;
   private route: PlayerRoute = { pathname: "", query: "" };
+  private committedRoute: PlayerRoute | null = null;
   private pendingSince = 0;
   private deadline: ReturnType<typeof setTimeout> | null = null;
   private keySeq = 0;
@@ -196,7 +197,7 @@ export class PlayerLayerStore {
     if (registration.drive !== undefined) session.drive = registration.drive;
     if (registration.folderPath !== undefined) session.folderPath = registration.folderPath;
     if (registration.initialTime !== session.lastSlotInitialTime) {
-      const traversed = consumeTraversal();
+      const traversed = takeRouteTraversal(this.route);
       const requested = registration.initialTime;
       if (!traversed && requested !== undefined && Number.isFinite(requested)) {
         if (session.kind === "video") {
@@ -275,6 +276,24 @@ export class PlayerLayerStore {
     if (record?.status === "ok" && playerKind(record.file) !== null) {
       this.closeSession(false);
     }
+  };
+
+  /**
+   * The frame's route effect has run for the route now in `this.route`.
+   * A Restore that landed elsewhere must not suppress a later `t` link.
+   */
+  commitRoute = (): void => {
+    const previous = this.committedRoute;
+    if (
+      previous &&
+      previous.pathname === this.route.pathname &&
+      previous.query === this.route.query
+    ) {
+      return;
+    }
+    this.committedRoute = { ...this.route };
+    if (this.session) this.session.restoring = false;
+    noteRouteCommit(this.route);
   };
 
   /** A trash or purge from this tab answered for a file or folder. */
@@ -382,7 +401,7 @@ export class PlayerLayerStore {
     this.servedId = registration.id;
     session.lastUrl = this.route;
 
-    const traversed = consumeTraversal();
+    const traversed = takeRouteTraversal(this.route);
     const requested = routeTime(this.route);
     if (session.restoring) {
       session.restoring = false;

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useShortcuts } from "@/hooks/useShortcuts";
 import { shellAnswersImmersive } from "@/lib/nativeBridge";
+import { markInternalHistoryStep } from "@/lib/navigationKind";
 import { holdImmersive, type ImmersiveHold } from "@/lib/shellImmersive";
 import { useFrameTransition } from "./useFrameTransition";
 
@@ -200,6 +201,7 @@ export function useFullscreen({
     if (!historyEntryLiveRef.current) return;
     historyEntryLiveRef.current = false;
     if ((window.history.state as Record<string, unknown> | null)?.[HISTORY_MARKER]) {
+      markInternalHistoryStep();
       window.history.back();
     }
   }, []);

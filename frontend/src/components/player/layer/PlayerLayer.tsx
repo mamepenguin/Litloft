@@ -355,6 +355,7 @@ function PlayerLayerFrame({
   useLayoutEffect(() => {
     store.setRoute(route);
     store.resolve();
+    store.commitRoute();
   }, [
     store,
     route,

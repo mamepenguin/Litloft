@@ -13,7 +13,10 @@ import {
   noteFileRecord,
   noteFileRecordFailed,
 } from "@/lib/fileRecordStatus";
-import { _setTraversalForTests } from "@/lib/navigationKind";
+import {
+  markInternalHistoryStep,
+  resetNavigationKindForTests,
+} from "@/lib/navigationKind";
 import { isNativeShell } from "@/lib/nativeBridge";
 
 import {
@@ -100,12 +103,19 @@ function setWidth(width: number) {
   });
 }
 
+/** Back / Forward: the URL moves, then the browser reports the traversal. */
+function traverseTo(pathname: string, query: string, base = "/drive/drive") {
+  window.history.pushState({}, "", `${base}${query ? `?${query}` : ""}`);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  return { pathname, query };
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   setWidth(1280);
   vi.mocked(isNativeShell).mockReturnValue(false);
   _resetFileRecordsForTests();
-  _setTraversalForTests(false);
+  resetNavigationKindForTests();
 });
 
 afterEach(() => {
@@ -286,27 +296,64 @@ describe("SPEC-CORE-198 step 8 and I8: the t seek", () => {
     expect(controller.mc.seek).toHaveBeenCalledWith(5);
   });
 
-  it("SPEC-CORE-198: Back / Forward to a URL with t keeps the player's time", () => {
+  it("SPEC-CORE-198 I7: Back / Forward to a URL with t keeps the player's time", () => {
     const store = new PlayerLayerStore();
     const { registration, controller } = attachedPlaying(store);
     store.unregister(registration.id);
 
-    _setTraversalForTests(true);
-    store.setRoute({ pathname: "/drive/drive", query: "file=a&t=5" });
+    store.setRoute(traverseTo("/drive/drive", "file=a&t=5"));
     store.register(slot("a"));
     expect(controller.mc.seek).not.toHaveBeenCalled();
+  });
+
+  it("SPEC-CORE-198 I8: a popstate from an unrelated navigation does not stop a same-file t link from seeking", () => {
+    const store = new PlayerLayerStore();
+    const { registration, controller } = attachedPlaying(store);
+
+    traverseTo("/drive/drive", "file=b&t=5");
+    store.setRoute({ pathname: "/drive/drive", query: "file=a&t=9" });
+    store.update({ ...registration, initialTime: 9 });
+    expect(controller.mc.seek).toHaveBeenCalledWith(9);
   });
 
   it("SPEC-CORE-198 I8: a same-file link with a new t seeks native video while attached", () => {
     const store = new PlayerLayerStore();
     const { registration, controller } = attachedPlaying(store);
 
+    store.setRoute({ pathname: "/drive/drive", query: "file=a&t=9" });
     store.update({ ...registration, initialTime: 9 });
     expect(controller.mc.seek).toHaveBeenCalledWith(9);
 
-    _setTraversalForTests(true);
+    traverseTo("/drive/drive", "file=a&t=12");
+    store.setRoute({ pathname: "/drive/drive", query: "file=a&t=12" });
     store.update({ ...registration, initialTime: 12 });
     expect(controller.mc.seek).not.toHaveBeenCalledWith(12);
+  });
+
+  it("SPEC-CORE-198 I8: a session started on a page reached by Back seeks a later t link", () => {
+    const store = new PlayerLayerStore();
+    store.setRoute(traverseTo("/drive/drive", "file=a&t=2"));
+    const registration = slot("a", { initialTime: 2 });
+    store.register(registration);
+    const controller = fakeController();
+    store.getSession()!.api.onMediaController(controller.mc);
+    store.commitRoute();
+
+    store.setRoute({ pathname: "/drive/drive", query: "file=a&t=12" });
+    store.update({ ...registration, initialTime: 12 });
+    expect(controller.mc.seek).toHaveBeenCalledWith(12);
+  });
+
+  it("SPEC-CORE-198 I8: leaving pseudo full screen does not make the next t link keep its time", () => {
+    const store = new PlayerLayerStore();
+    const { registration, controller } = attachedPlaying(store);
+
+    markInternalHistoryStep();
+    traverseTo("/drive/drive", "file=a&t=2");
+
+    store.setRoute({ pathname: "/drive/drive", query: "file=a&t=15" });
+    store.update({ ...registration, initialTime: 15 });
+    expect(controller.mc.seek).toHaveBeenCalledWith(15);
   });
 
   it("SPEC-CORE-198: an attach after Restore keeps its time and does not seek the URL's t", () => {
@@ -321,6 +368,22 @@ describe("SPEC-CORE-198 step 8 and I8: the t seek", () => {
     store.setRoute({ pathname: "/drive/drive", query: "file=a&t=7" });
     store.register(slot("a"));
     expect(controller.mc.seek).not.toHaveBeenCalled();
+  });
+
+  it("SPEC-CORE-198: a Restore that lands on a page without the file does not suppress a later t link", () => {
+    const store = new PlayerLayerStore();
+    store.setRoute({ pathname: "/drive/drive", query: "file=a" });
+    const { registration, controller } = attachedPlaying(store);
+    store.unregister(registration.id);
+    vi.advanceTimersByTime(1000);
+
+    expect(store.getRestoreHref()).toBe("/drive/drive?file=a");
+    store.setRoute({ pathname: "/drive/drive", query: "" });
+    store.commitRoute();
+
+    store.setRoute({ pathname: "/drive/drive", query: "file=a&t=20" });
+    store.register(slot("a"));
+    expect(controller.mc.seek).toHaveBeenCalledWith(20);
   });
 });
 
