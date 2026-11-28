@@ -106,3 +106,7 @@ author_resolutions:
 - claude-read:CR-3 / claude-deep:CD-3 accept: the acceptance tests were split into six modules; touch-point naming only.
 - claude-read:CR-4 / claude-deep:CD-5 accept: touch-point omission of the diskpath/thumbnail/heic helpers used; the duplicated "serves subtitles" rule agrees with the other two today.
 - claude-read:CR-5 accept: the shared whisper functions gained a keyword that defaults to the native behaviour; a regenerate request recorded during a fetch overtaken by the conversion is dropped, and the reopened stage covers it.
+- claude-read:CR2-1 fix: a sidecar is carried only when the replaced row owned it; handing another row's sidecar to the replaced row is refused (core dfb10add3).
+- claude-deep:CD2-1 fix: step 3 catches Exception only; OSError → copy_failed, anything else → unexpected (not retryable); interrupts propagate after the temporary file is removed (dfb10add3).
+- claude-read:CR2-2 fix: the CLIP worker's own `.loft` storyboard leg is guarded too (intelligence e177aa5).
+- R-5 warning (fileops.py changed since R-5) accept: the changes after R-5 touch only failure and edge paths (step 3 errors, sidecar ownership refusals) that ordinary use does not show; each is covered by a test that failed before its fix.
