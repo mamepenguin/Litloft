@@ -2,8 +2,6 @@
 
 import { useEffect, useState } from "react";
 
-import { useInMiniPlayerBox } from "../layer/MiniPlayerBoxContext";
-
 const COARSE_QUERY = "(pointer: coarse)";
 const FINE_QUERY = "(pointer: fine)";
 
@@ -33,7 +31,6 @@ function readMode(): PointerMode {
  */
 export function usePointerMode(): PointerMode {
   const [mode, setMode] = useState<PointerMode>("unknown");
-  const inMiniBox = useInMiniPlayerBox();
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
@@ -48,7 +45,5 @@ export function usePointerMode(): PointerMode {
     return () => queries.forEach((query) => query.removeEventListener?.("change", sync));
   }, []);
 
-  // The box lives in a desktop browser by phase 1, and its 320px frame has
-  // no room for the touch layout's larger targets beside a picture.
-  return inMiniBox ? "fine" : mode;
+  return mode;
 }
