@@ -20,6 +20,17 @@ const HISTORY_MARKER = "litloftFullscreen";
 const COARSE_POINTER_QUERY = "(pointer: coarse)";
 const LANDSCAPE_QUERY = "(orientation: landscape)";
 
+let swipeDownHandler: (() => void) | null = null;
+
+/**
+ * The layer's way of minimizing on a downward swipe outside full screen. A
+ * module handler rather than an option because the provider's embed builds
+ * its own `useFullscreen` and must take part without being edited.
+ */
+export function setSwipeDownHandler(handler: (() => void) | null): void {
+  swipeDownHandler = handler;
+}
+
 const fullscreenLeavers = new Set<() => void>();
 
 /**
@@ -443,8 +454,12 @@ export function useFullscreen({
       // A drag that travels further sideways is a scrub or a scroll
       // attempt, not a request to change size.
       if (Math.abs(dy) <= Math.abs(dx)) return;
-      if (dy >= SWIPE_DISMISS_PX) exit();
-      else if (dy <= -SWIPE_DISMISS_PX) enter("manual");
+      if (dy >= SWIPE_DISMISS_PX) {
+        // In full screen the swipe only leaves it. Outside it is the request
+        // for the box, which the layer decides on.
+        if (isFullscreenRef.current) exit();
+        else swipeDownHandler?.();
+      } else if (dy <= -SWIPE_DISMISS_PX) enter("manual");
     };
 
     const onTouchCancel = forget;

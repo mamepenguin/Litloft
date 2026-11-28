@@ -43,8 +43,12 @@ import { setMediaSessionNavigationSuppressed } from "@/lib/mediaSession";
 import { setPhoneMiniPlayerBox } from "@/lib/playerKeyGate";
 import { subscribeSessionRemovals } from "@/lib/playerSessionEvents";
 
-import { leaveAllFullscreen } from "../hooks/useFullscreen";
 import {
+  leaveAllFullscreen,
+  setSwipeDownHandler,
+} from "../hooks/useFullscreen";
+import {
+  litloftControlsTakeSwipe,
   MiniPlayerBoxContext,
   PhoneMiniPlayerBoxContext,
 } from "./MiniPlayerBoxContext";
@@ -172,10 +176,12 @@ function PlayerLayerFrame({
   store,
   route,
   navigate,
+  minimizeHref,
 }: {
   store: PlayerLayerStore;
   route: PlayerRoute;
   navigate?: (href: string) => void;
+  minimizeHref?: string | null;
 }) {
   useSyncExternalStore(store.subscribe, store.getVersion, store.getVersion);
   const t = useTranslations("player");
@@ -200,6 +206,16 @@ function PlayerLayerFrame({
   const [providerOwnsPointer, setProviderOwnsPointer] = useState(false);
 
   useEffect(() => subscribeSessionRemovals(store.noteRemoval), [store]);
+
+  useEffect(() => {
+    setSwipeDownHandler(() => {
+      if (store.getSession()?.state !== "attached") return;
+      // Where the frame's touch goes to Litloft's controls, not the embed's.
+      if (!litloftControlsTakeSwipe(contentRef.current)) return;
+      store.minimize(minimizeHref ?? null, navigate);
+    });
+    return () => setSwipeDownHandler(null);
+  }, [store, minimizeHref, navigate]);
 
   useEffect(() => {
     const sync = () => setPip(pictureInPictureOpen());
@@ -698,11 +714,14 @@ export function PlayerLayerProvider({
   enabled = true,
   route,
   navigate,
+  minimizeHref = null,
   children,
 }: {
   enabled?: boolean;
   route?: PlayerRoute;
   navigate?: (href: string) => void;
+  /** The last non-player page this tab showed; the swipe's destination. */
+  minimizeHref?: string | null;
   children: ReactNode;
 }) {
   const store = useMemo(
@@ -719,6 +738,7 @@ export function PlayerLayerProvider({
           store={store}
           route={activeRoute}
           navigate={navigate}
+          minimizeHref={minimizeHref}
         />
       ) : null}
     </PlayerLayerContext.Provider>

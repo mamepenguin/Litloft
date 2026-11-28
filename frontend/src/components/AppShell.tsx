@@ -22,6 +22,10 @@ import {
 } from "@/hooks/useFocusMode";
 import { useReportPageBackground } from "@/hooks/useReportPageBackground";
 import { canTakeFocusModeShortcut, isHeaderMenuOpen } from "@/lib/findShortcut";
+import {
+  getFileRecordVersion,
+  subscribeFileRecords,
+} from "@/lib/fileRecordStatus";
 import { focusModeStore } from "@/lib/focusModeStore";
 import { isNativeShell } from "@/lib/nativeBridge";
 import { forgetReadingAnchor, restoreReadingAnchor } from "@/lib/readingAnchor";
@@ -31,7 +35,7 @@ import { useCurrentDrive } from "./CurrentDriveProvider";
 import { FileHeaderRowProvider } from "./FileHeaderRowProvider";
 import { FocusModeShortcuts } from "./FocusModeShortcuts";
 import { Header } from "./Header";
-import { PlayerLayerProvider } from "./player/layer";
+import { PlayerLayerProvider, rememberableRoute } from "./player/layer";
 import { Sidebar } from "./Sidebar";
 import { useFocusSidebarWhen, useSidebar } from "./SidebarProvider";
 import { ShortcutsProvider } from "./ShortcutsProvider";
@@ -132,14 +136,28 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
+  const query = searchParams.toString();
   const route = useMemo(
-    () => ({ pathname, query: searchParams.toString() }),
-    [pathname, searchParams],
+    () => ({ pathname, query }),
+    [pathname, query],
   );
   const navigate = useCallback(
     (href: string) => router.push(href),
     [router],
   );
+  // The page a swipe down goes back to: the latest committed route that is
+  // not a player page. A file page only counts once its record has answered
+  // with a kind that is not played.
+  const recordVersion = useSyncExternalStore(
+    subscribeFileRecords,
+    getFileRecordVersion,
+    getFileRecordVersion,
+  );
+  const [minimizeHref, setMinimizeHref] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (!rememberableRoute(route)) return;
+    setMinimizeHref(query ? `${pathname}?${query}` : pathname);
+  }, [route, pathname, query, recordVersion]);
 
   const focusState = useFocusState();
   const focusLayout = useFocusLayout();
@@ -391,7 +409,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       <QuickNoteProvider>
         <GlobalSearchProvider>
           <FileHeaderRowProvider>
-            <PlayerLayerProvider enabled={!nativeShell} route={route} navigate={navigate}>
+            <PlayerLayerProvider
+              enabled={!nativeShell}
+              route={route}
+              navigate={navigate}
+              minimizeHref={minimizeHref}
+            >
               <FocusModeShortcuts active={filePageUrl} />
               <div className="min-h-dvh">
                 <Sidebar hiddenKeys={hiddenEntries} />
