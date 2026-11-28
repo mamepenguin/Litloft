@@ -2,9 +2,75 @@
 
 decision:
 ran_in_app: yes
-at: 61f527103a666b4d6ae697d2fa7ab3fda851ba6e
+at: 9ed24b51e843e0846a81fb4a97ecfb26617d1207
 by: agent
 evidence: |
+  Scope: a re-run limited to the fix commit 9ed24b51e (Close / Restore in the box, invariant I11) and a
+  quick regression of box / Restore / Close. D1 and the rest of the earlier evidence (below) were not
+  re-run.
+  Environment: worktree video_share-mini-box at the sha above, own clone stack
+  (scripts/dev/r5_stack.py clone, port 3101, read-only drives; frontend image built 22:11 JST from this
+  tree, its bundle contains the new player-frame check), http://video-share-mini-box.localhost:3101 in
+  installed Google Chrome 158 (own profile), window resized over CDP so the viewport is 1280x800.
+  Driven only over CDP with Playwright (connectOverCDP): pointer = page.mouse
+  (Input.dispatchMouseEvent), keys = page.keyboard. No OS cursor move and no OS-level input. The
+  YouTube embed's own <video> time was read through its iframe debug target. Files: .loft
+  【日本橋 八重洲】… (folder YouTube), native 6635-ボタンとリボン (folder テスト). Each box was made by
+  playing on the file page with a real (CDP) click and leaving by the breadcrumb (client-side).
+  "Opacity" is the computed opacity of the Close / Restore container; "hit" means
+  elementFromPoint at each button's centre returns that button. Screenshots:
+  docs/process/reviews/feature-mini-player-box/r5/rerun-9ed2-*.png (gitignored).
+
+  .loft, YouTube UI mode (the page opened in that mode; iframe src controls=1, no Litloft controls in
+  the frame), boxed at x944 y604 320x180:
+  - Pointer away over the listing (500,420): opacity 1 (inline style opacity: 1), both buttons hit,
+    box not :hover (r1-ytui-p-away). Pointer over the box centre, bottom-middle and bottom-right (hit
+    IFRAME, box never :hover): opacity 1. Pointer back on the listing: opacity 1.
+  - Restore (CDP click straight from the listing): client-side navigation to ?file=jqdkGcXK972p, box
+    gone, same iframe element, 0 iframe load events, same document, embed 386.35 -> 388.76 -> 390.26
+    playing (r1-ytui-restored). Left again: boxed, opacity 1 with the pointer away, same iframe. Close:
+    box gone, no YouTube iframe target left, same document (r1-ytui-closed).
+
+  .loft, switched back on its page with "Back to the Litloft player" (iframe src without controls=1),
+  boxed again:
+  - Pointer away over the listing: opacity 0, no inline style, box not :hover; the frame holds the
+    Litloft controls (r2-loftlit-p-away). Pointer at the box centre (hit DIV), bottom-middle over the
+    Litloft controls (hit INPUT, the seek bar) and bottom-right: opacity 1, box :hover
+    (r2-loftlit-p-hover). Pointer back on the listing: opacity 0.
+  - Second run in the same mode (r4): the same readings; Shift+Tab from the document reached Restore
+    (focus in the box): opacity 1 (r4-loftlit-f-tabfocus); after blur with the pointer away: 0.
+  - Restore: same iframe, 0 loads, same document, embed 406.53 -> 408.95 -> 410.45 playing. Re-boxed:
+    opacity 0 with the pointer away. Close: box gone, no YouTube iframe target left.
+
+  Native video, Litloft controls mode, boxed at x944 y604 320x180:
+  - Pointer away: opacity 0, box not :hover (r3-native-p-away). Pointer at the centre, bottom-middle
+    (seek bar) and bottom-right: opacity 1, box :hover (r3-native-p-hover). Pointer back: 0.
+  - Shift+Tab from the document: the 29th press reached Restore in the box; opacity 1
+    (r3-native-f-tabfocus). After blur with the pointer away: 0.
+  - Restore: client-side navigation to the file URL, same <video>, 83.69 -> 86.20 -> 87.71 playing,
+    same document (r3-native-restored). Re-boxed: same <video>, 90.34 playing, opacity 0. Close: box
+    and <video> gone, same document (r3-native-closed).
+
+  No full document load after each script's first page.goto in any of the four runs.
+
+  Differences from the spec: none seen in this scope. YouTube UI mode now shows Close / Restore with
+  the pointer anywhere (I11); .loft Litloft mode and native video hide them with the pointer away and
+  show them on hover and on Tab focus.
+pending: |
+  - Carried from the earlier runs (not re-run here): hardware media keys next / previous while
+    boxed; whether the polite live region is spoken by a screen reader; leaving full screen with
+    Escape and closing Picture-in-Picture with its own button; audio and video as heard and seen
+    (agent_cannot_verify).
+  - The 61f527103 run's open item, a hardware pointer over the YouTube iframe in YouTube UI mode, is
+    no longer needed: in that mode the buttons are shown without a hover (read above with the
+    pointer away and over the iframe). Native browser-controls mode was not re-run at this sha.
+
+## Earlier R-5 at 61f527103 (history)
+
+earlier_r5_61f527103_ran_in_app: yes
+earlier_r5_61f527103_at: 61f527103a666b4d6ae697d2fa7ab3fda851ba6e
+earlier_r5_61f527103_by: agent
+earlier_r5_61f527103_evidence: |
   Scope: a re-run limited to D1, D2 and a regression pass of box / Restore / Close, after fix commit
   61f527103. D3 and D4 and the rest of the earlier evidence (below, at c369bb7d2) were not re-run.
   Environment: worktree video_share-mini-box at the sha above, own clone stack
@@ -76,7 +142,7 @@ evidence: |
     iframe, as far as this driver can observe; hover over the embed is not observable with the CDP
     pointer (see the attached-page control above), and the OS-cursor reading that agrees is not clean.
     Litloft mode and native video (both modes) reveal and hide as specified.
-pending: |
+earlier_r5_61f527103_pending: |
   - D2 with a hardware pointer over the YouTube iframe in YouTube UI mode: whether Close / Restore
     appear. The CDP pointer cannot make the page see hover over the embed, and the OS-cursor runs
     were contaminated by clicks not sent by the agent.
