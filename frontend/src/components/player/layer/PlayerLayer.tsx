@@ -15,7 +15,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslations } from "next-intl";
-import { CornerUpLeft, X } from "lucide-react";
+import { CornerUpLeft, Pause, Play, X } from "lucide-react";
 
 import { FindMarksProvider } from "@/components/FileDetail/find/FindContext";
 import type { FindMarksValue } from "@/components/FileDetail/find/types";
@@ -38,11 +38,16 @@ import {
   setMiniPlayerBoxElement,
   setPlayerKeysSuppressed,
 } from "@/lib/playerKeyGate";
+import { useMediaClock } from "@/lib/mediaClock";
 import { setMediaSessionNavigationSuppressed } from "@/lib/mediaSession";
+import { setPhoneMiniPlayerBox } from "@/lib/playerKeyGate";
 import { subscribeSessionRemovals } from "@/lib/playerSessionEvents";
 
 import { leaveAllFullscreen } from "../hooks/useFullscreen";
-import { MiniPlayerBoxContext } from "./MiniPlayerBoxContext";
+import {
+  MiniPlayerBoxContext,
+  PhoneMiniPlayerBoxContext,
+} from "./MiniPlayerBoxContext";
 import {
   PlayerLayerContext,
   PlayerLayerStore,
@@ -183,8 +188,14 @@ function PlayerLayerFrame({
     ? PHONE_MINI_PLAYER_HEIGHT_PX
     : MINI_PLAYER_HEIGHT_PX;
   const served = store.getServed();
+  const phoneBox = mobile && state === "detached";
+  // The phone box's progress line is the only consumer while it is up, and it
+  // shares the player's own clock rather than starting a second timer.
+  const controller = session?.api.controller ?? null;
+  const clock = useMediaClock(phoneBox ? controller : null);
   const frameRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const progressRef = useRef<HTMLDivElement>(null);
   const [pip, setPip] = useState(pictureInPictureOpen);
   const [providerOwnsPointer, setProviderOwnsPointer] = useState(false);
 
@@ -385,10 +396,11 @@ function PlayerLayerFrame({
 
   useLayoutEffect(() => {
     setPlayerKeysSuppressed(state === "pending" || state === "detached");
+    setPhoneMiniPlayerBox(phoneBox);
     setMediaSessionNavigationSuppressed(
       state === "pending" || state === "detached",
     );
-  }, [state]);
+  }, [state, phoneBox]);
 
   useLayoutEffect(() => {
     if (state === "detached") leaveAllFullscreen();
@@ -408,9 +420,37 @@ function PlayerLayerFrame({
     return () => setMiniPlayerBoxElement(null);
   }, [state, pip, sheetHidesBox]);
 
+  // The box's line advances with the picture, not the clock's heartbeat: a
+  // 250 ms step is a visible stutter at the box's width and would trail the
+  // frame the viewer sees. It writes one style, so nothing re-renders.
+  useLayoutEffect(() => {
+    if (!phoneBox || sheetHidesBox || !controller) return;
+    let frame = 0;
+    const paint = () => {
+      const line = progressRef.current;
+      if (line) {
+        let width = 0;
+        try {
+          const duration = controller.getDuration();
+          const time = controller.getCurrentTime();
+          if (Number.isFinite(duration) && duration > 0 && Number.isFinite(time)) {
+            width = Math.min(1, Math.max(0, time / duration)) * 100;
+          }
+        } catch {
+          // Between two backends the controller can throw for a moment.
+        }
+        line.style.width = `${width}%`;
+      }
+      frame = requestAnimationFrame(paint);
+    };
+    frame = requestAnimationFrame(paint);
+    return () => cancelAnimationFrame(frame);
+  }, [phoneBox, sheetHidesBox, controller]);
+
   useEffect(() => {
     return () => {
       setPlayerKeysSuppressed(false);
+      setPhoneMiniPlayerBox(false);
       setMediaSessionNavigationSuppressed(false);
       setMiniPlayerShown(false);
       setMiniPlayerBoxElement(null);
@@ -554,17 +594,68 @@ function PlayerLayerFrame({
       <QueuePageProvider value={attached ? served?.queuePage ?? null : null}>
         <FindMarksProvider value={attached ? served?.findMarks ?? NO_MARKS : NO_MARKS}>
           <MiniPlayerBoxContext value={detached}>
-            <PlayerShortcutsScope.Provider value={true}>
-              <div ref={contentRef} className="w-full">
-                <PlayerErrorBoundary key={session.key}>
-                  {player}
-                </PlayerErrorBoundary>
-              </div>
-            </PlayerShortcutsScope.Provider>
+            <PhoneMiniPlayerBoxContext value={phoneBox}>
+              <PlayerShortcutsScope.Provider value={true}>
+                <div ref={contentRef} className="w-full">
+                  <PlayerErrorBoundary key={session.key}>
+                    {player}
+                  </PlayerErrorBoundary>
+                </div>
+              </PlayerShortcutsScope.Provider>
+            </PhoneMiniPlayerBoxContext>
           </MiniPlayerBoxContext>
         </FindMarksProvider>
       </QueuePageProvider>
-      {detached && (
+      {phoneBox && (
+        <>
+          {/* The whole frame is the way back, so a tap anywhere but a button
+              restores — including over a provider's own iframe. */}
+          <button
+            type="button"
+            aria-label={t("miniPlayerRestore")}
+            onClick={() => {
+              const href = store.getRestoreHref();
+              if (href) navigate?.(href);
+            }}
+            className="absolute inset-0 z-10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+          />
+          <div className="absolute left-1 top-1 z-20 flex gap-0.5">
+            <button
+              type="button"
+              aria-label={t("miniPlayerClose")}
+              onClick={() => store.close()}
+              className="flex h-11 w-11 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+            >
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black/90">
+                <X size={16} />
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-label={t(clock.paused ? "play" : "pause")}
+              onClick={() => controller?.togglePlay()}
+              className="flex h-11 w-11 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+            >
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black/90">
+                {clock.paused ? (
+                  <Play size={16} className="ml-0.5" />
+                ) : (
+                  <Pause size={14} />
+                )}
+              </span>
+            </button>
+          </div>
+          {/* Driven by the player's existing clock; empty until the duration
+              is known. */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[3px] bg-white/25"
+          >
+            <div ref={progressRef} className="h-full w-0 bg-accent" />
+          </div>
+        </>
+      )}
+      {detached && !phoneBox && (
         <>
           {/* Both buttons top-left so they don't collide with the player's
               own overlays, which live at top-right. */}
@@ -592,10 +683,12 @@ function PlayerLayerFrame({
               <CornerUpLeft size={14} />
             </button>
           </div>
-          <span className="sr-only" role="status" aria-live="polite">
-            {t("miniPlayerAnnounced")}
-          </span>
         </>
+      )}
+      {detached && (
+        <span className="sr-only" role="status" aria-live="polite">
+          {t("miniPlayerAnnounced")}
+        </span>
       )}
     </div>
   );
