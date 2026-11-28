@@ -520,7 +520,8 @@ function PlayerLayerFrame({
   return (
     <div
       ref={frameRef}
-      data-player-layer={session.fileId ?? served?.id ?? "session"}
+      data-player-layer={attached ? (served?.id ?? "") : ""}
+      data-player-file={session.fileId ?? undefined}
       data-mini-player-box={detached ? "true" : undefined}
       className={
         detached
