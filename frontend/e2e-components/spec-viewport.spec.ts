@@ -112,6 +112,7 @@ const AT_THE_PHONE_WIDTH = [
   "mini-player-box-phone.spec.ts",
   "mini-player-controls-box-phone.spec.ts",
   "mini-player-menu-layer-phone.spec.ts",
+  "mini-player-resize-fullscreen-phone.spec.ts",
   "mini-player-swipe-phone.spec.ts",
 ] as const;
 

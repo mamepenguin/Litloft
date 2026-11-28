@@ -420,8 +420,8 @@ function PlayerLayerFrame({
   }, [state, phoneBox]);
 
   useLayoutEffect(() => {
-    if (state === "detached") leaveAllFullscreen();
-  }, [state, lastSessionKey]);
+    if (state === "detached" || phoneBox) leaveAllFullscreen();
+  }, [state, lastSessionKey, phoneBox]);
 
   useLayoutEffect(() => {
     setMiniPlayerShown(
