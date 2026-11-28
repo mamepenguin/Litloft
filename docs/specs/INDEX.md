@@ -395,6 +395,6 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-CORE-194 | implemented | docs/specs/player-layer.md | sha256:55ce580ac3587bdc1d4e5ea70fb4a772a9b1e1f5eb0e80c9a02b4c80df131dce |
 | SPEC-ADDON-193 | implemented | docs/specs/loft-media-any-provider.md | sha256:6a32b912d491ff1d61ca6e4b060b3536dc9f9045c3634d80ce50a9a8e0362864 |
 | SPEC-ADDON-194 | implemented | docs/specs/loft-media-any-provider.md | sha256:6a32b912d491ff1d61ca6e4b060b3536dc9f9045c3634d80ce50a9a8e0362864 |
-| SPEC-CORE-199 | draft | docs/specs/replace-file-content.md | |
-| SPEC-ADDON-195 | draft | docs/specs/replace-file-content.md | |
-| SPEC-ADDON-196 | draft | docs/specs/replace-file-content.md | |
+| SPEC-CORE-199 | approved | docs/specs/replace-file-content.md | sha256:9521866442ba22316f8aba5b86ede4935c61f5f959af3142b6811a9d8d4461a9 |
+| SPEC-ADDON-195 | approved | docs/specs/replace-file-content.md | sha256:9521866442ba22316f8aba5b86ede4935c61f5f959af3142b6811a9d8d4461a9 |
+| SPEC-ADDON-196 | approved | docs/specs/replace-file-content.md | sha256:9521866442ba22316f8aba5b86ede4935c61f5f959af3142b6811a9d8d4461a9 |
