@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "addons/media_import/frontend/players/YouTubeEmbed.tsx:566-586 renders <MediaControls> whenever `!youtubeUi && activeMc`, and nothing gates it on the phone box. useInPhoneMiniPlayerBox is called only at VideoPlayer.tsx:147, where it gates the browser controls at :259 and LitloftVideoControls at :295. No file under frontend/src/components/player/MediaControls/ reads either mini-player context; only a test does. MediaControlsContainer.tsx:377-410 always renders GestureOverlay and the Presenter. MediaControlsContainer.tsx is missing from r6/product-files.txt, and globals.css has no mini-player-box rule. PlayerLayer.tsx:630-638 puts a transparent tap layer at z-10 over the box, which blocks taps but does not hide the controls, so Litloft's controls are still drawn for a YouTube .loft in the phone box (I9)."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "VideoPlayer.tsx:151 holds pseudoFullscreen. Only the child effect at :97-99 sets it (it runs on change, never on unmount), and handleUseBrowserControls (:160-163) resets it. Once the phone box is shown, :295 unmounts LitloftVideoControls. useFullscreen.ts:473-481 cleans up only the root and frame datasets and the body lock, and PlayerLayer.tsx:422-424 depends only on [state, lastSessionKey]. So the classes at VideoPlayer.tsx:250-251 (`fixed inset-0 z-50`) stay on while the player sits in the phone box. Two conditions narrow how often this happens. useFullscreen.ts:278-283 takes the pseudo path only on a coarse pointer after native full screen is refused, and the state recovers when LitloftVideoControls mounts again on Restore."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F3",
+      "status": "confirmed",
+      "note": "docs/process/reviews/feature-mini-player-phone/r6/product-files.txt:21 lists frontend/src/lib/playerKeyGate.ts. setPhoneMiniPlayerBox is at playerKeyGate.ts:36-40 and the phone branch at :49. A Grep of docs/specs/mini-player-phone.md for 'playerKeyGate' finds nothing."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F4",
+      "status": "confirmed",
+      "note": "r6/product-files.txt:19 lists layer/index.ts. index.ts:1-13 exports litloftControlsTakeSwipe, PhoneMiniPlayerBoxContext, useInPhoneMiniPlayerBox and rememberableRoute. The spec's touch points do not name it."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F5",
+      "status": "confirmed",
+      "note": "r6/product-files.txt:1,3,10 list fixtures/app.tsx, fixtures/miniPlayerMenuLayer.tsx and stubs/next-navigation.ts. next-navigation.ts:22 and :68-83 add __fixtureRouterCalls and record push and replace separately. miniPlayerMenuLayer.tsx:93-94 is a separate fixture with ToolbarMenu in a `sticky top-0 z-20` bar, and app.tsx:130 imports it. The spec does not mention any of these files."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F6",
+      "status": "confirmed",
+      "note": "r6/test-files.txt:2 lists src/components/__tests__/VideoPlayer.test.tsx, and r6/product-files.txt:4 lists e2e-components/mini-player-box-desktop.spec.ts. Neither falls under the locations named in the touch points. I did not read the hunks' contents line by line."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 8,
+      "impact": 1,
+      "reason": "While the phone box is shown and the sheet is not raised, PlayerLayer.tsx:443-465 writes the line's width on every animation frame. The user sees only a smooth line and possibly a slight battery cost."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 3,
+      "impact": 2,
+      "reason": "PlayerLayer.tsx:305 puts the phone box at z-15, so any fixed or sticky page surface at z-20 or above, such as a toast or a sticky bar, paints over the box. Part of the box is briefly hidden."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 2,
+      "impact": 3,
+      "reason": "A desktop window narrowed below 768px gets the 192x108 tap-to-restore box with no hover controls, and keyboard shortcuts do nothing on it. A mouse user notices this and can widen the window."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 0,
+      "impact": 4,
+      "reason": "The mark is only left stuck when the swipe's push does not unmount the slot. The pushed URL is never the current player page, so this needs an unusual navigation failure."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 4,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "A swipe can lead back to a remembered route that has no file= parameter but hosts its own player. The user lands there with the box shown over it, which is a confusing destination at worst."
+    }
+  ],
+  "specification_compliance": [
+    "I9 is not met for a YouTube .loft in Litloft-controls mode: MediaControls is still drawn in the phone box (F1).",
+    "I7 / I1 drawing can break after a 320x180 box in pseudo full screen crosses to phone width, because pseudoFullscreen stays set (F2).",
+    "The touch points leave out playerKeyGate.ts, layer/index.ts, the e2e router stub, the menu-layer fixture and app.tsx, VideoPlayer.test.tsx and mini-player-box-desktop.spec.ts (F3-F6)."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The YouTube .loft phone box draws the touch controls or the progress hairline under the tap layer.",
+    "A stale pseudoFullscreen state in BrowserVideoPlayer when the width crosses 768px during pseudo full screen."
+  ],
+  "test_coverage": [
+    "I found no unit or e2e test that asserts Litloft's MediaControls are absent from a YouTube .loft phone box.",
+    "I found no test for crossing 768px while in pseudo full screen from the box."
+  ],
+  "not_verified": [
+    "I ran no tests and no browser, so the visual effect of F1 (whether the presenter's chrome is actually visible at 192x108) and of F2 (whether the fixed frame escapes the box's clipping) is inferred from the code.",
+    "I did not read the diff hunks of VideoPlayer.test.tsx and mini-player-box-desktop.spec.ts. Their being changed is established from r6/test-files.txt and r6/product-files.txt.",
+    "I did not check whether the addon's YouTubeEmbed reads any other phone-box signal through props."
+  ],
+  "confidence": 85
+}
