@@ -110,7 +110,7 @@ Also works for YouTube videos imported with the media_import addon.
 
 Media keys on your keyboard and the lock screen also control playback.
 
-These keys act while the player has the keyboard focus. When a playing video has been left in the mini player on another page, they do not act there; click the mini player first. See [viewers and players](viewers-and-players.md#video-player).
+These keys act while the player has the keyboard focus. When a playing video has been left in the mini player on another page, they do not act there; click the mini player first. In the [iOS app](ios-app.md)'s box they act nowhere, because the box takes no keyboard focus. See [viewers and players](viewers-and-players.md#video-player).
 
 ### Scenes timeline (intelligence addon)
 

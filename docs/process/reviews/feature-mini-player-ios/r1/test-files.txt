@@ -1,0 +1,11 @@
+frontend/src/components/__tests__/AppShell.shellLayer.test.tsx
+frontend/src/components/player/__tests__/ShellVideoPlayer.hostView.test.tsx
+frontend/src/components/player/__tests__/peakJump.shell.test.tsx
+frontend/src/components/player/layer/__tests__/MiniPlayerMinimize.test.ts
+frontend/src/components/player/layer/__tests__/OverlayHidesBox.test.tsx
+frontend/src/components/player/layer/__tests__/PlayerLayer.shell.test.tsx
+frontend/src/components/player/layer/__tests__/PlayerLayer.shellHost.test.tsx
+frontend/src/components/player/layer/__tests__/PlayerSession.shell.test.ts
+frontend/src/components/player/layer/__tests__/PlayerSession.test.ts
+frontend/src/lib/__tests__/fixtures/shell-contract.json
+frontend/src/lib/__tests__/shellContract.miniPlayer.test.ts

@@ -166,6 +166,9 @@ export function TwoPaneLayout({
   // is back the way that state left it when the layout ends.
   const focusLayout = useFocusLayout();
   const paneShown = treeOpen && !focusLayout;
+  // The same element is one column beside the page and the whole screen below
+  // `md`; only there does it need the modal marker.
+  const fullScreen = !besideViewport && paneShown && (!hasFile || queuePane);
 
   // The yield is a state of the file page, not of the setting: it ends with
   // the page, and a reopened pane starts from the setting on the next one.
@@ -244,6 +247,8 @@ export function TwoPaneLayout({
           ref={setPaneElement}
           aria-label={leftPaneAriaLabel ?? "Folder tree"}
           aria-hidden={!paneShown}
+          aria-modal={fullScreen ? true : undefined}
+          role={fullScreen ? "dialog" : undefined}
           // aria-hidden alone lets keyboard focus still land on the
           // (visually clipped) tree rows underneath.
           inert={!paneShown}

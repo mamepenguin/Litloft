@@ -13,6 +13,7 @@ import { ContextMenu, type MenuItem } from "@/components/ContextMenu";
 import { SmartFolderSaveDialog } from "@/components/SmartFolderSaveDialog";
 import { useSmartFolders } from "@/hooks/useSmartFolders";
 import { addCollectionItems } from "@/lib/api";
+import { bottomNoticeOffset, useBottomChrome } from "@/lib/bottomChrome";
 import { emitCollectionChanged } from "@/lib/collectionChanged";
 import { useImeKeyGuard } from "@/lib/ime";
 import { focusEnd } from "@/lib/nameInUse";
@@ -91,6 +92,7 @@ export function SidebarCollectionsSection({
 }: SidebarCollectionsSectionProps) {
   const t = useTranslations("sidebar");
   const tCommon = useTranslations("common");
+  const chrome = useBottomChrome();
   const cancelCreateEdit =
     cancelCreate ??
     (() => {
@@ -460,7 +462,10 @@ export function SidebarCollectionsSection({
       )}
 
       {smart.error && (
-        <div className="fixed bottom-4 right-4 z-50 rounded-2xl bg-danger px-4 py-2 text-sm text-white shadow-lg">
+        <div
+          className="fixed bottom-4 right-4 z-50 rounded-2xl bg-danger px-4 py-2 text-sm text-white shadow-lg"
+          style={{ bottom: bottomNoticeOffset(chrome) }}
+        >
           {smart.error}
         </div>
       )}

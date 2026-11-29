@@ -13,6 +13,7 @@ import {
 } from "react";
 import { CheckCircle2, Info, X, XCircle } from "lucide-react";
 
+import { bottomNoticeOffset, useBottomChrome } from "@/lib/bottomChrome";
 import { prefersReducedMotion } from "@/lib/reducedMotion";
 
 type ToastKind = "error" | "success" | "info";
@@ -198,11 +199,13 @@ function ToastViewport({
   toasts: Toast[];
   onDismiss: (id: number) => void;
 }) {
+  const chrome = useBottomChrome();
   if (toasts.length === 0) return null;
   return (
     <div
       ref={viewportRef}
       className="pointer-events-none fixed bottom-4 right-4 z-[100] flex flex-col items-end gap-2"
+      style={{ bottom: bottomNoticeOffset(chrome) }}
       role="region"
       aria-live="polite"
       aria-label="Notifications"

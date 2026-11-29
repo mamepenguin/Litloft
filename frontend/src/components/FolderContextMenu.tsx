@@ -14,6 +14,7 @@ import {
 import { useTranslations } from "next-intl";
 
 import { createFolder, deleteFolder, moveFolder, renameFolder } from "@/lib/api";
+import { bottomNoticeOffset, useBottomChrome } from "@/lib/bottomChrome";
 import type { Folder } from "@/types";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
@@ -52,6 +53,7 @@ export function FolderContextMenu({
 }: FolderContextMenuProps) {
   const t = useTranslations("folder");
   const tc = useTranslations("common");
+  const chrome = useBottomChrome();
   const [renameOpen, setRenameOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -215,7 +217,10 @@ export function FolderContextMenu({
         />
       )}
       {error && (
-        <div className="fixed bottom-4 right-4 z-50 rounded-2xl bg-danger px-4 py-2 text-sm text-white shadow-lg">
+        <div
+          className="fixed bottom-4 right-4 z-50 rounded-2xl bg-danger px-4 py-2 text-sm text-white shadow-lg"
+          style={{ bottom: bottomNoticeOffset(chrome) }}
+        >
           {error}
         </div>
       )}

@@ -46,6 +46,8 @@ final class MediaPlayer {
     private var pending: Task<Void, Never>?
 
     var onState: ((MediaState) -> Void)?
+    /// A press on the box the page has to answer.
+    var onBoxPress: ((MiniPlayerBoxPress) -> Void)?
 
     /// `cookieReadLimit`: WebKit answers from another process, and every later
     /// command — a pause pressed on the lock screen included — waits behind a
@@ -64,6 +66,7 @@ final class MediaPlayer {
         player.allowsExternalPlayback = true
 
         surface.onPictureInPictureChange = { [weak self] in self?.report() }
+        surface.onBoxPress = { [weak self] press in self?.boxPressed(press) }
         watchForForeground()
         watchForWaiting()
         nowPlaying.onPlay = { [weak self] in self?.applyFromRemote(.play) }
@@ -151,13 +154,17 @@ final class MediaPlayer {
             surface.place(geometry)
             return
         }
+        if case .box(let box) = command {
+            surface.setBox(box)
+            return
+        }
         run(command)
         report()
     }
 
     private func run(_ command: MediaCommand) {
         switch command {
-        case .load, .surface:
+        case .load, .surface, .box:
             return
         case .pip(let active):
             surface.setPictureInPicture(active)
@@ -176,6 +183,23 @@ final class MediaPlayer {
         case .unload:
             unload()
         }
+    }
+
+    /// The box's own buttons act on the player; its tap and close belong to the page.
+    private func boxPressed(_ press: VideoSurface.BoxPress) {
+        switch press {
+        case .tap:
+            sendBoxPress(.tap)
+        case .close:
+            sendBoxPress(.close)
+        case .playPause:
+            applyFromRemote(player.rate == 0 ? .play : .pause)
+        }
+    }
+
+    private func sendBoxPress(_ kind: MiniPlayerBoxPress.Kind) {
+        guard let loadId else { return }
+        onBoxPress?(MiniPlayerBoxPress(kind, loadId: loadId))
     }
 
     private func play() {

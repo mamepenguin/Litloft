@@ -14,6 +14,8 @@ export interface BottomChrome {
   miniPlayer: boolean;
   /** The box drawn now: 108 on a phone, 180 above it. */
   miniPlayerHeight: number;
+  /** The iOS app's native box, which the page does not draw itself. */
+  nativeBox: boolean;
   selectionBar: boolean;
   selectionBarHeight: number;
   sheet: InspectorSheetState;
@@ -28,6 +30,7 @@ export const MINI_PLAYER_GAP_PX = 16;
 const INITIAL_CHROME: BottomChrome = {
   miniPlayer: false,
   miniPlayerHeight: MINI_PLAYER_HEIGHT_PX,
+  nativeBox: false,
   selectionBar: false,
   selectionBarHeight: 0,
   sheet: "none",
@@ -40,6 +43,7 @@ function publish(next: BottomChrome) {
   if (
     next.miniPlayer === state.miniPlayer &&
     next.miniPlayerHeight === state.miniPlayerHeight &&
+    next.nativeBox === state.nativeBox &&
     next.selectionBar === state.selectionBar &&
     next.selectionBarHeight === state.selectionBarHeight &&
     next.sheet === state.sheet
@@ -55,6 +59,11 @@ export function setMiniPlayerShown(
   height: number = MINI_PLAYER_HEIGHT_PX,
 ) {
   publish({ ...state, miniPlayer: shown, miniPlayerHeight: height });
+}
+
+/** Set by a shell video's host while the app's box is drawn. */
+export function setNativeBoxShown(shown: boolean) {
+  publish({ ...state, nativeBox: shown });
 }
 
 export function setSelectionBarShown(shown: boolean) {
@@ -109,6 +118,24 @@ export function bottomChromeOffset(chrome: BottomChrome): string | undefined {
   }
   if (offsets.length === 0) return undefined;
   return offsets.length === 1 ? offsets[0] : `max(${offsets.join(", ")})`;
+}
+
+/**
+ * The bottom offset for toasts and the bottom-right notices: 16 above the
+ * native box's top edge. Undefined outside the shell, where they keep their
+ * own place.
+ */
+export function bottomNoticeOffset(chrome: BottomChrome): string | undefined {
+  if (!chrome.nativeBox) return undefined;
+  // One gap from the bottom edge to the box, one from the box's top to the notice.
+  const stack = chrome.miniPlayerHeight + MINI_PLAYER_GAP_PX * 2;
+  if (chrome.selectionBar) {
+    return `calc(${chrome.selectionBarHeight}px + ${stack}px)`;
+  }
+  if (chrome.sheet === "peek") {
+    return `calc(${SHEET_PEEK_PX}px + env(safe-area-inset-bottom, 0px) + ${stack}px)`;
+  }
+  return `calc(env(safe-area-inset-bottom, 0px) + ${stack}px)`;
 }
 
 /** The mini-player's own bottom edge: above the selection bar or the peek strip. */

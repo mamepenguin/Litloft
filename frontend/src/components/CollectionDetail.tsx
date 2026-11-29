@@ -640,6 +640,7 @@ export function CollectionDetail({ drive, collectionId }: CollectionDetailProps)
           >
             <div
               className="mx-4 w-full max-w-sm rounded-2xl border border-bg-border bg-bg-primary p-5"
+              aria-modal="true"
               onClick={(e) => e.stopPropagation()}
             >
               <h3 className="mb-2 text-base font-semibold text-text-primary">

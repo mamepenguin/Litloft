@@ -13,6 +13,7 @@ import {
 import { useFindMarks } from "@/components/FileDetail/find/FindContext";
 import { useQueuePage } from "@/components/queue/QueuePageContext";
 import type { MediaController } from "@/lib/mediaController";
+import { shellKeepsSession } from "@/lib/nativeBridge";
 import type { PlayerKind } from "@/lib/playerKind";
 
 import { usePlayerLayerStore } from "./PlayerLayerContext";
@@ -66,6 +67,12 @@ export function PlayerSlot({
   );
   const servedId = useSyncExternalStore(subscribe, getServedId, () => null);
   const served = store !== null && servedId === id;
+  // A shell video's media belongs to its host in the layer; the slot draws the
+  // view itself, and only while it is the served slot of that session.
+  const shellVideo =
+    store !== null &&
+    store.getSession()?.kind === "video" &&
+    shellKeepsSession();
 
   useLayoutEffect(() => {
     if (!store) return;
@@ -120,7 +127,7 @@ export function PlayerSlot({
       style={store && !served ? { aspectRatio: "16 / 9" } : undefined}
       className="w-full"
     >
-      {store ? null : children}
+      {store && !(served && shellVideo) ? null : children}
     </div>
   );
 }

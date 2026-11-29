@@ -16,13 +16,24 @@ final class PlayerLayerView: UIView {
 /// display frame.
 @MainActor
 final class VideoSurface: NSObject {
+    /// A press on the box; the page names its own file, so the surface does not.
+    enum BoxPress {
+        case tap
+        case close
+        case playPause
+    }
+
     private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Litloft", category: "surface")
     private let player: AVPlayer
     let view = PlayerLayerView()
+    let boxView = MiniPlayerBoxView()
     private weak var webView: WKWebView?
 
     private var showsVideo = false
     private var geometry: SurfaceGeometry?
+    /// The page's box, sent while the file is Detached. It wins over the
+    /// geometry, which is stored meanwhile for when the box is cleared.
+    private var box: MiniPlayerBox?
     private var pageColor: UIColor?
     private weak var scroller: UIScrollView?
     private var scrollerBox: CGRect?
@@ -39,6 +50,7 @@ final class VideoSurface: NSObject {
 
     /// Picture in picture started, stopped, or became possible or impossible.
     var onPictureInPictureChange: (() -> Void)?
+    var onBoxPress: ((BoxPress) -> Void)?
 
     init(
         player: AVPlayer,
@@ -52,6 +64,10 @@ final class VideoSurface: NSObject {
         view.isHidden = true
         view.playerLayer.player = player
         view.playerLayer.videoGravity = .resizeAspect
+        boxView.isHidden = true
+        boxView.addTarget(self, action: #selector(boxTapped), for: .touchUpInside)
+        boxView.closeButton.addTarget(self, action: #selector(boxClosed), for: .touchUpInside)
+        boxView.playPauseButton.addTarget(self, action: #selector(boxPlayPausePressed), for: .touchUpInside)
     }
 
     isolated deinit {
@@ -60,12 +76,14 @@ final class VideoSurface: NSObject {
             NotificationCenter.default.removeObserver(observer)
         }
         view.removeFromSuperview()
+        boxView.removeFromSuperview()
     }
 
     func attach(to webView: WKWebView) {
         self.webView = webView
         webView.isOpaque = false
         webView.insertSubview(view, at: 0)
+        webView.addSubview(boxView)
         preparePictureInPicture()
         watchLifecycle()
 
@@ -85,6 +103,7 @@ final class VideoSurface: NSObject {
         if isPictureInPictureActive { pip?.stop() }
         showsVideo = shows
         geometry = nil
+        box = nil
         scroller = nil
         scrollerBox = nil
         refresh()
@@ -106,6 +125,17 @@ final class VideoSurface: NSObject {
         refresh()
     }
 
+    func setBox(_ box: MiniPlayerBox?) {
+        let hadBox = self.box != nil
+        self.box = box
+        // Picture in picture and a box are not shown at once; an update of a
+        // box already stored keeps it.
+        if box != nil, !hadBox, isPictureInPictureActive {
+            pip?.stop()
+        }
+        refresh()
+    }
+
     func setPageColor(_ color: PageColor) {
         pageColor = UIColor(red: color.red, green: color.green, blue: color.blue, alpha: 1)
         clearBackgrounds()
@@ -113,16 +143,35 @@ final class VideoSurface: NSObject {
 
     // MARK: following the frame
 
-    private var visible: Bool { showsVideo && geometry != nil }
+    private var visible: Bool {
+        guard showsVideo else { return false }
+        if let box { return !box.hidden }
+        return geometry != nil
+    }
 
     private func refresh() {
         link?.isPaused = !visible
         if visible {
-            clearBackgrounds()
+            if box == nil { clearBackgrounds() }
             follow()
         } else {
-            view.isHidden = true
+            hidePicture()
         }
+    }
+
+    /// A picture that is not drawn is taken out of the view tree rather than
+    /// left hidden: a hidden `AVPlayerLayer` keeps its last frame and does not
+    /// pick the player up again when it is shown. Inserting the view again
+    /// when it is drawn attaches it to the player afresh, without loading the
+    /// item again.
+    private func hidePicture() {
+        view.isHidden = true
+        boxView.isHidden = true
+        view.removeFromSuperview()
+    }
+
+    private func attachPlayerIfNeeded() {
+        if view.playerLayer.player == nil { view.playerLayer.player = player }
     }
 
     /// WebKit builds a scrolling element's scroll view a frame or more after
@@ -135,7 +184,17 @@ final class VideoSurface: NSObject {
     }
 
     fileprivate func follow() {
-        guard visible, let geometry, let webView else { return }
+        guard let webView else { return }
+        if let box {
+            guard showsVideo, !box.hidden else {
+                hidePicture()
+                return
+            }
+            draw(box, in: webView)
+            return
+        }
+        guard showsVideo, let geometry else { return }
+        moveVideo(in: webView)
         if scrollerBox != nil, scroller?.window == nil {
             framesSinceSearch += 1
             if framesSinceSearch >= 10 { searchForScroller() }
@@ -151,7 +210,7 @@ final class VideoSurface: NSObject {
             }
         )
         guard let frame = SurfacePlacement.frame(for: geometry, offsets: offsets, swipe: swipe) else {
-            view.isHidden = true
+            hidePicture()
             return
         }
         if view.frame != frame {
@@ -160,7 +219,47 @@ final class VideoSurface: NSObject {
             view.frame = frame
             CATransaction.commit()
         }
+        attachPlayerIfNeeded()
         view.isHidden = false
+    }
+
+    /// The box is the page's phone box, drawn above the page: its place does
+    /// not change while the page scrolls, and the page's swipe does not move it.
+    private func draw(_ box: MiniPlayerBox, in webView: WKWebView) {
+        let frame = SurfacePlacement.boxFrame(
+            for: box,
+            in: webView.bounds,
+            bottomInset: webView.safeAreaInsets.bottom
+        )
+        if boxView.superview !== webView {
+            webView.addSubview(boxView)
+        }
+        if view.superview !== boxView {
+            boxView.insertSubview(view, at: 0)
+        }
+        if boxView.frame != frame {
+            boxView.frame = frame
+            boxView.setNeedsLayout()
+        }
+        if view.frame != boxView.bounds {
+            view.frame = boxView.bounds
+        }
+        let duration = (player.currentItem?.duration ?? .indefinite).finiteSeconds
+        let time = player.currentTime().finiteSeconds
+        boxView.progress = duration > 0 ? min(max(time / duration, 0), 1) : 0
+        boxView.isPlaying = player.rate != 0
+        attachPlayerIfNeeded()
+        view.isHidden = false
+        boxView.isHidden = false
+    }
+
+    /// Back beneath the page's own layers: above them the picture would cover
+    /// the page instead of showing through its frame.
+    private func moveVideo(in webView: WKWebView) {
+        if view.superview !== webView {
+            webView.insertSubview(view, at: 0)
+        }
+        if !boxView.isHidden { boxView.isHidden = true }
     }
 
     /// The web view and its scroll view are painted for overscroll (`WebView`),
@@ -248,6 +347,20 @@ final class VideoSurface: NSObject {
             swipe = 0
         }
         follow()
+    }
+
+    // MARK: the box's presses
+
+    @objc private func boxTapped() {
+        onBoxPress?(.tap)
+    }
+
+    @objc private func boxClosed() {
+        onBoxPress?(.close)
+    }
+
+    @objc private func boxPlayPausePressed() {
+        onBoxPress?(.playPause)
     }
 
     // MARK: background and picture in picture

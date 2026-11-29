@@ -106,6 +106,9 @@ struct WebView: UIViewRepresentable {
             player.onState = { [weak bridge] state in
                 bridge?.deliver(state)
             }
+            player.onBoxPress = { [weak bridge] press in
+                bridge?.deliver(press)
+            }
             player.surface.attach(to: webView)
             bridge.onPageBackground = { [weak player, weak model] color in
                 model?.setPageColor(color)

@@ -14,6 +14,7 @@ import {
   type MediaSource,
   type MediaState,
   type MediaStatus,
+  type MiniPlayerBox,
   type SurfaceGeometry,
 } from "./nativeBridge";
 
@@ -135,6 +136,17 @@ export class MediaChannel {
   setSurface(geometry: SurfaceGeometry | null): void {
     if (this.loadId === null) return;
     postToShell({ type: "media.surface", loadId: this.loadId, geometry });
+  }
+
+  /** Where the app draws the box while the file is Detached, or its removal. */
+  setBox(box: MiniPlayerBox | null, hidden: boolean): void {
+    if (this.loadId === null) return;
+    postToShell({ type: "media.box", loadId: this.loadId, box, hidden });
+  }
+
+  /** Null once unloaded; a box message with another id is ignored on both sides. */
+  getLoadId(): string | null {
+    return this.loadId;
   }
 
   /** The shadow waits for the shell: starting picture in picture can fail. */
