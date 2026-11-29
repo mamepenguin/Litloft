@@ -7,6 +7,7 @@
 
 import { test, expect, type Page } from "@playwright/test";
 
+import jaMessages from "../src/messages-core/ja.json";
 import { serveFixture } from "./fixtureOrigin";
 import {
   AUDIO,
@@ -85,6 +86,40 @@ async function expectRestoredTo(page: Page, callsBefore: number, label: string):
   });
   await expect.poll(() => readBox(page).then((b) => b.close), { message: `${label}: the box is gone` }).toBe(false);
   expect(await currentQuery(page)).toEqual({ path: "/drive/fixture", query: `file=${VIDEO}` });
+}
+
+/**
+ * `expectBoxWithMarkedVideo` finds the box by the English Close label; the
+ * ja run draws the ja one.
+ */
+async function expectJaBoxWithMarkedVideo(page: Page, label: string): Promise<void> {
+  const close = (jaMessages as unknown as { player: Record<string, string> }).player.miniPlayerClose;
+  await expect
+    .poll(
+      () =>
+        page.evaluate((closeLabel) => {
+          const video = document.querySelector("video") as
+            | (HTMLVideoElement & { __mark?: number; __reloads?: number })
+            | null;
+          const button = [...document.querySelectorAll("button")].find(
+            (b) => b.getAttribute("aria-label") === closeLabel,
+          );
+          let box: Element | null = null;
+          for (let p = button?.parentElement ?? null; p; p = p.parentElement) {
+            if (p.querySelector("video, iframe")) {
+              box = p;
+              break;
+            }
+          }
+          return {
+            holdsMarked: !!box && !!video && video.__mark === 198 && box.contains(video),
+            videos: document.querySelectorAll("video").length,
+            reloads: video?.__reloads ?? 0,
+          };
+        }, close),
+      { message: `${label}: the box holds the marked <video>` },
+    )
+    .toEqual({ holdsMarked: true, videos: 1, reloads: 0 });
 }
 
 test.describe("SPEC-CORE-201 I1: i minimizes the attached video", () => {
@@ -674,7 +709,7 @@ test.describe("SPEC-CORE-201 I5: the shortcut sheet", () => {
     expect({ section: attached.hasSection, rows: attached.rows }).toEqual({ section: true, rows: [MINIMIZE_ROW_JA] });
 
     await toListing(page);
-    await expectBoxWithMarkedVideo(page, "boxed (ja)");
+    await expectJaBoxWithMarkedVideo(page, "boxed (ja)");
     const boxed = await readSheet(page, { ...options, playerRow: "\u0000" });
     expect({ section: boxed.hasSection, rows: boxed.rows }).toEqual({ section: true, rows: [RETURN_ROW_JA] });
   });
