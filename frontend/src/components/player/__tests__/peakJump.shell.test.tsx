@@ -22,9 +22,35 @@ const shell = vi.hoisted(() => ({ mc: null as MediaController | null }));
 vi.mock("../hooks/useFullscreen", () => ({
   useFullscreen: () => ({ isFullscreen: false, isPseudo: false, toggle: () => {}, exit: () => {} }),
 }));
-vi.mock("@/hooks/useShellMedia", () => ({
-  useShellMedia: () => ({ mc: shell.mc, channel: null, failed: false, waiting: false }),
-}));
+vi.mock("@/lib/nativeMedia", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/nativeMedia")>();
+  return {
+    ...actual,
+    createMediaChannel: () => ({
+      load: vi.fn(),
+      unload: vi.fn(),
+      dispose: vi.fn(),
+      read: () => ({
+        status: "ready",
+        paused: false,
+        pip: false,
+        pipPossible: false,
+        videoWidth: 1920,
+        videoHeight: 1080,
+      }),
+      getLoadId: () => "load-1",
+      setBox: vi.fn(),
+      onEnded: null,
+      onReady: null,
+      onFailed: null,
+      onWaitingChange: null,
+    }),
+  };
+});
+vi.mock("@/lib/nativeMediaController", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/nativeMediaController")>();
+  return { ...actual, createNativeShellController: () => shell.mc };
+});
 vi.mock("@/hooks/useShellCaptions", () => ({
   useShellCaptions: () => ({
     tracks: [],
