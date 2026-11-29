@@ -1,0 +1,9 @@
+addons/media_import/backend/tests/test_spec_addon_142_ytdlp_node_runtime.py
+addons/media_import/backend/tests/test_spec_addon_197_x_provider.py
+addons/media_import/backend/tests/test_spec_addon_198_x_stream_access.py
+addons/media_import/backend/tests/test_spec_addon_198_x_stream_entries.py
+addons/media_import/backend/tests/test_spec_addon_198_x_stream_relay.py
+addons/media_import/backend/tests/x_stream_support.py
+addons/media_import/frontend/players/__tests__/XPlayer.ja.test.tsx
+addons/media_import/frontend/players/__tests__/XPlayer.test.tsx
+addons/media_import/frontend/players/__tests__/registerMediaImportPlayers.x.test.ts

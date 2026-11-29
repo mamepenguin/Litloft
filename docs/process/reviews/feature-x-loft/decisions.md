@@ -8,3 +8,7 @@ evidence: Core bce87e2ce with addons/media_import at e9bef38 (feature/x-loft), b
 pending: iPhone Safari playback, the iOS app, a long video played to its end over the real home LAN without a stall (agent_cannot_verify); picture and audio quality as seen and heard.
 author_resolutions:
 - r5:httpx-line accept: I10 and §8 cover the lines Media Import writes; httpx's own INFO request line is written for every backend httpx request today (core and other addons included), and silencing it would change the whole process's log. The media URL carries no credential.
+- claude-read:F1 fix: a filter on the httpx logger drops only records naming the media host (media_import 6745b26); this supersedes r5:httpx-line.
+- claude-read:F2 fix: the shared resolution is shielded from a waiter's timeout (6745b26).
+- claude-read:F3 fix: a 206 or 416 to a request without Range answers 502 (6745b26).
+- claude-read:F4 accept: the approved spec is not edited; the core helpers it reaches (auth, database, models, diskpath, logging level, loft types, slots.ts) are unchanged by this change.

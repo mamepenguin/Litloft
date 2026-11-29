@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "x_stream.py:284-289 sends every upstream request through a shared httpx.AsyncClient. httpx 0.28.1 (backend/requirements.txt:9) logs 'HTTP Request: GET <full url> ...' at INFO on the 'httpx' logger. The media_import router runs inside the core backend process: router.py:35-38 imports app.* directly, and router.py:337-343 mounts the stream route. backend/app/main.py:37-40 sets basicConfig(level=INFO). A grep finds no override of the httpx logger level in the backend or in media_import. The signed video.twimg.com URL, query included, therefore reaches the backend log on every stream request. The test helper x_stream_support.py:382-394 (own_records) filters out loggers named httpx*, so assert_no_url_logged cannot catch this. I10 says no stream-endpoint log line contains the media URL."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "I confirmed this by reading the code; I did not run it. x_stream.py:259 calls asyncio.wait_for(asyncio.wrap_future(future), remaining). On timeout, wait_for cancels the wrapper, and asyncio's _chain_future then calls source.cancel() on the concurrent future (its source loop is None). That cancel succeeds while the job is still waiting in the 4-worker queue (x_stream.py:76-78). The resolution then never runs and nothing is stored, which breaks I7 ('a 504 during a resolution leaves the resolution running, and its result is stored'). The other requests that joined through _start_or_join (x_stream.py:174-183) have the cancelled state copied into their own wrappers and receive CancelledError. CancelledError is a BaseException, so `except Exception` at :262 does not catch it, and those requests get no 502 or 504 response. To trigger this, more than 4 distinct files must be resolving at once, slowly enough that a queued job waits about 30 s, so it is rare in ordinary use."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F3",
+      "status": "confirmed",
+      "note": "x_stream.py:370-375 relays an upstream 206 as 206 without checking whether the browser sent Range. I4 lists 206 only for a request that carries Range, and its 'every other upstream answer' clause makes a 206 to a request without Range a 502. Part of the claim is wrong: I4 states 'an upstream 416 returns 416' without any condition, so relaying a 416 to a request without Range (x_stream.py:376-381) follows the spec. The 206 case does diverge, but video.twimg.com does not answer 206 to a request without Range in practice."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F4",
+      "status": "confirmed",
+      "note": "x_stream.py:22-26 imports app.auth.check_drive_access, app.database.SessionLocal, app.models.File and service._resolve_drive_file_path. service.py:367-373 calls app.services.diskpath.resolve_on_disk. router.py:37 uses get_unlocked_groups for the new route. XPlayer.tsx:8 imports @/components/loft/types. slots.ts:12 side-effect-imports registerMediaImportPlayers. backend/app/main.py:37-40 sets the root logging level that F1 depends on. None of these appear in the touch-point list."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "This only matters at backend shutdown, when the process exits with the shared client still open; the user sees nothing."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 10,
+      "impact": 2,
+      "reason": "Each stream range request, so every play and every seek, writes the signed media URL into the backend log at INFO; this adds log noise and breaks I10, but nothing visible in the player changes."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 2,
+      "impact": 2,
+      "reason": "When a post is deleted or yt-dlp breaks, every following request runs yt-dlp again, but XPlayer switches to its fallback link after the first onError, so the user sees a few seconds of delay and then the link."
+    }
+  ],
+  "specification_compliance": [
+    "I3: the order of checks in x_stream.py:209-242 matches the spec. A missing row, a trashed file and an unknown or locked drive give 404. A missing file gives 410, checked after drive access. A non-.loft file, a provider other than x, or a URL that PATTERN does not match gives 404. None of these run yt-dlp.",
+    "I4: the 200-to-range cut (x_stream.py:327-344) handles bytes=0-N and bytes=0- with clamping. A 206 to a request without Range is relayed instead of answered 502 (F3).",
+    "I6: entries expire after 3600 s, a failed resolution stores nothing, the retry happens once and only with at least 5 s left, and _drop_entry runs only while the entry still holds the refused URL. All of this is implemented.",
+    "I7: broken when the resolution is still queued behind four running ones (F2).",
+    "I10: broken through httpx's INFO request log (F1).",
+    "I8: XPlayer passes the props I8 requires and renders no pictureOverlay; I checked the code only, not its runtime behaviour."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "_post_url_for does a synchronous SessionLocal query and reads the .loft file inside the async relay handler, so this work blocks the event loop.",
+      "frequency": 10,
+      "impact": 1,
+      "reason": "Every stream request does a short blocking DB query and file read on the loop, which the user does not notice on a home LAN."
+    }
+  ],
+  "regression_risks": [
+    "The shared module-level ThreadPoolExecutor (4 workers) and the httpx client persist across tests and app lifetimes, so state can leak between tests.",
+    "CancelledError from a cancelled shared resolution can propagate into Starlette request handling (F2)."
+  ],
+  "test_coverage": [
+    "The log assertions skip httpx/httpcore records (x_stream_support.py:382-394), so they cannot detect F1.",
+    "No test makes the request deadline pass while the resolution is still queued in the executor (F2).",
+    "No test covers an upstream 206 to a request without Range (F3)."
+  ],
+  "not_verified": [
+    "I ran nothing (no tests, no repro script); F1 and F2 are confirmed by reading the code and the asyncio/httpx library behaviour.",
+    "I did not check whether a production uvicorn launch config elsewhere (Dockerfile, compose) raises the httpx logger level.",
+    "I did not verify the frontend tests or the registration behaviour of registerMediaImportPlayers (I9).",
+    "I did not verify detect_provider for the URL forms in I1 or the metadata fetch in I2."
+  ],
+  "confidence": 82
+}
