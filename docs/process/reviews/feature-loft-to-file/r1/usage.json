@@ -1,0 +1,27 @@
+{
+  "claude-read": {
+    "input_tokens": 52,
+    "output_tokens": 27253,
+    "cache_read_input_tokens": 4193683,
+    "cache_creation_input_tokens": 203361,
+    "cost_usd": 5.396143599999999,
+    "seconds": 511
+  },
+  "claude-deep": {
+    "input_tokens": 66,
+    "output_tokens": 28871,
+    "cache_read_input_tokens": 5597089,
+    "cache_creation_input_tokens": 262429,
+    "cost_usd": 6.054600800000001,
+    "seconds": 521
+  },
+  "claude-verify": {
+    "input_tokens": 38,
+    "output_tokens": 11403,
+    "cache_read_input_tokens": 839919,
+    "cache_creation_input_tokens": 58153,
+    "cost_usd": 1.8401508,
+    "seconds": 249
+  },
+  "diff_truncated": false
+}
