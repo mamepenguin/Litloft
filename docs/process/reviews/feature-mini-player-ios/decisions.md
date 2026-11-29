@@ -132,5 +132,5 @@ author_resolutions:
 - claude-read:F5 accept: AppShell's shell gate is a touch point (AppShell.tsx); its test sits beside it.
 - unspecified 2 (any role="menu" hides the box) accept: step 6 counts every menu as an overlay; the box returns when the menu closes.
 - unspecified 3 (a MutationObserver while a shell session exists) accept: one attribute query per mutation, only in the app during a session; R-5 saw no stutter.
-- unspecified 4 (the hidden inline picture is removed from the view tree) accept: in-app Picture-in-Picture is started only from the settings sheet while the frame is on screen, and the frame being off screen already ends it (the archived shell invariant #12).
+- unspecified 4 (the hidden inline picture is removed from the view tree) accept: scored 3 by both readers (in-app Picture-in-Picture started while the page reports no geometry may fail to start; scrolling the frame into view and starting it again works); not reproduced, checked on a device later.
 - unspecified 5 (selection bar inset) fix: same as claude-read:F1.
