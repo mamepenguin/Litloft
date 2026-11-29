@@ -2,7 +2,7 @@
 
 SPEC-ID: SPEC-CORE-201
 
-Approval:
+Approval: sha256:de4b9d6e944b0e39b7152d434a9d3b6393f91c76d797b4af36d391ab43808930 Yuichi Senga 2026-11-29
 
 ## Summary
 
