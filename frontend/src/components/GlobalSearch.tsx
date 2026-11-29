@@ -724,6 +724,7 @@ export function GlobalSearch() {
         createPortal(
           <div
             className="fixed inset-0 z-50 flex flex-col bg-bg-primary"
+            aria-modal="true"
             onDragEnter={imageEnabled ? handleDragEnter : undefined}
             onDragOver={imageEnabled ? handleDragOver : undefined}
             onDragLeave={imageEnabled ? handleDragLeave : undefined}

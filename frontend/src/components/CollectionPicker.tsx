@@ -104,6 +104,7 @@ export function CollectionPicker({ open, drive, fileIds, onClose }: CollectionPi
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 animate-fade-in" onClick={requestClose}>
       <div
         className="mx-4 w-full max-w-sm rounded-2xl border border-bg-border bg-bg-primary p-4 shadow-lg animate-fade-in-scale"
+        aria-modal="true"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between">
