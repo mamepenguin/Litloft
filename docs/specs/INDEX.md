@@ -400,6 +400,6 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-ADDON-195 | implemented | docs/specs/replace-file-content.md | sha256:9521866442ba22316f8aba5b86ede4935c61f5f959af3142b6811a9d8d4461a9 |
 | SPEC-ADDON-196 | implemented | docs/specs/replace-file-content.md | sha256:9521866442ba22316f8aba5b86ede4935c61f5f959af3142b6811a9d8d4461a9 |
 | SPEC-CORE-200 | implemented | docs/specs/mini-player-phone.md | sha256:98dd51d777e96e07f3cb25d9b1350bf207180308be905e693c30c50ee42edc0e |
-| SPEC-ADDON-197 | approved | docs/specs/x-loft.md | sha256:006e6cdfc48e300b8eecd6406bbe5704d547a6712eff1ebca520b7b0b7212608 |
-| SPEC-ADDON-198 | approved | docs/specs/x-loft.md | sha256:006e6cdfc48e300b8eecd6406bbe5704d547a6712eff1ebca520b7b0b7212608 |
-| SPEC-ADDON-199 | approved | docs/specs/x-loft.md | sha256:006e6cdfc48e300b8eecd6406bbe5704d547a6712eff1ebca520b7b0b7212608 |
+| SPEC-ADDON-197 | implemented | docs/specs/x-loft.md | sha256:006e6cdfc48e300b8eecd6406bbe5704d547a6712eff1ebca520b7b0b7212608 |
+| SPEC-ADDON-198 | implemented | docs/specs/x-loft.md | sha256:006e6cdfc48e300b8eecd6406bbe5704d547a6712eff1ebca520b7b0b7212608 |
+| SPEC-ADDON-199 | implemented | docs/specs/x-loft.md | sha256:006e6cdfc48e300b8eecd6406bbe5704d547a6712eff1ebca520b7b0b7212608 |

@@ -12,3 +12,5 @@ author_resolutions:
 - claude-read:F2 fix: the shared resolution is shielded from a waiter's timeout (6745b26).
 - claude-read:F3 fix: a 206 or 416 to a request without Range answers 502 (6745b26).
 - claude-read:F4 accept: the approved spec is not edited; the core helpers it reaches (auth, database, models, diskpath, logging level, loft types, slots.ts) are unchanged by this change.
+- r7 claude-read:F1 accept: an upstream 416 to a request that sent no Range is not a valid answer; 502 shows the same failure view, and no ordinary request reaches it.
+- r7 claude-read:F2 accept: only the X relay requests video.twimg.com in this backend; the filter drops nothing else.
