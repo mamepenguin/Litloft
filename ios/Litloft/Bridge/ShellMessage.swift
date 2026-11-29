@@ -125,6 +125,22 @@ struct PageColor: Equatable {
     let blue: Double
 }
 
+/// A press on the app's box, which the page answers with Restore or Close.
+struct MiniPlayerBoxPress: Encodable, Equatable {
+    enum Kind: String {
+        case tap = "box.tap"
+        case close = "box.close"
+    }
+
+    let type: String
+    let loadId: String
+
+    init(_ kind: Kind, loadId: String) {
+        type = kind.rawValue
+        self.loadId = loadId
+    }
+}
+
 enum MediaCommand: Equatable {
     case load(MediaSource)
     case play
@@ -137,6 +153,8 @@ enum MediaCommand: Equatable {
     case setVolume(Double)
     /// No geometry: the page shows no frame for the video.
     case surface(SurfaceGeometry?)
+    /// No box: the page restored the file or the session ended.
+    case box(MiniPlayerBox?)
     case pip(active: Bool)
 }
 
