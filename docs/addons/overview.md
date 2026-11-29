@@ -9,7 +9,7 @@ Addons are optional parts of Litloft. Each one is its own Git repository, checke
 | [intelligence](intelligence.md) | Its own container (port 8100) | drive | Semantic search, Ask, summaries, transcripts, image descriptions |
 | [knowledge](knowledge.md) | Its own container (port 8200) | drive | Markdown notes and editor, web clips, capture basket, connections graph |
 | [cloud-sync](cloud-sync.md) | Inside the backend | global | Scheduled rclone backups |
-| [media_import](media-import.md) | Inside the backend | drive | Video URLs as `.loft` files (YouTube, Vimeo), channel subscriptions |
+| [media_import](media-import.md) | Inside the backend | drive | Video URLs as `.loft` files (YouTube, Vimeo, X), channel subscriptions |
 
 ## Two kinds of addon
 

@@ -1,6 +1,6 @@
 # media_import addon
 
-The `media_import` addon turns a video URL into a small `.loft` file in your library. The video itself is not downloaded: a `.loft` plays through the provider's embedded player. The addon can also follow YouTube channels and playlists and import their new videos.
+The `media_import` addon turns a video URL into a small `.loft` file in your library. The video itself is not downloaded: a `.loft` plays through the provider's embedded player, or for X through Litloft's own player. The addon can also follow YouTube channels and playlists and import their new videos.
 
 It runs inside the backend, is scoped to a drive, and appears in the sidebar as **YouTube & Feeds**, under **Sources**.
 
@@ -10,7 +10,7 @@ It runs inside the backend, is scoped to a drive, and appears in the sidebar as 
 - yt-dlp fetches the title, channel, description, publication date, duration, thumbnail and chapters.
 - When the video has captions, one `.vtt` file in the video's language is saved next to the `.loft`. For a language with a region, such as `en-US`, captions listed under the base language (`en`) count too. A live stream's chat replay is not captions.
 - With the [intelligence addon](intelligence.md), a video without captions can be transcribed with speech-to-text.
-- YouTube and Vimeo play in embedded players inside Litloft. Other sites show a link card.
+- YouTube and Vimeo play in embedded players inside Litloft, and a video posted on X plays in Litloft's player. Other sites show a link card.
 - You can subscribe to a YouTube channel or playlist, and its new videos are imported on a schedule.
 
 ## Installation
@@ -66,7 +66,7 @@ A `.loft` file is JSON and holds only the provider and the URL:
 
 The fetched metadata is stored in Litloft's database, not in the file. The captions are a separate file with the same name and a `.vtt` extension, in the same folder.
 
-The provider is `youtube`, `vimeo` or `soundcloud` when the URL matches one of those sites, and `generic` otherwise.
+The provider is `youtube`, `vimeo` or `soundcloud` when the URL matches one of those sites, `x` for the URL of a post on X (`x.com` or `twitter.com`, `/<name>/status/<number>`, optionally followed by `/video/<n>`), and `generic` otherwise. A `.loft` made before X was supported keeps `generic`; import the post again to play it.
 
 ## Watching
 
@@ -74,11 +74,16 @@ The provider is `youtube`, `vimeo` or `soundcloud` when the URL matches one of t
 |---|---|
 | YouTube | Embedded YouTube player. **Player** switches between the **Litloft** and **YouTube** controls. |
 | Vimeo | Embedded Vimeo player. A Vimeo URL with no video number, such as a profile or showcase page, shows the link card. |
+| X | Litloft's player, streamed through the backend. Your position is saved and the video appears under **Continue**. |
 | SoundCloud and others | A link card that opens the original page. |
 
 When the YouTube player cannot load, a YouTube video also shows the link card.
 
 Your position in a YouTube video is saved like a local video's, so it appears under **Continue** on Home. The Vimeo player does not report its position.
+
+A post that X shows only to a signed-in account (sensitive media, a protected account) cannot be imported: Litloft does not sign in to X. A post with several videos plays its first video and has no duration or thumbnail; import `…/status/<number>/video/<n>` to play another one. When an X video cannot be played, the page says so and links to the post.
+
+The X stream is `GET /api/addons/media_import/files/{file_id}/stream`. It answers for a file on a drive you can open, whatever the drive's `media_import` policy, and resolves the video with yt-dlp when you play it.
 
 If the owner has disabled embedding, the page says **Embedded playback is disabled for this video** and offers **Watch on YouTube**.
 

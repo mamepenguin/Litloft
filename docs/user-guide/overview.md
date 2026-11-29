@@ -59,7 +59,7 @@ Some features need an addon installed by whoever runs Litloft:
 - **intelligence**: semantic search, Ask, summaries, transcripts, image descriptions.
 - **knowledge**: the Markdown editor with live preview, version history, Notes, web clipping.
 - **cloud-sync**: scheduled backups to cloud storage.
-- **media_import**: add YouTube or Vimeo videos by URL.
+- **media_import**: add YouTube, Vimeo or X videos by URL.
 
 See the [addon overview](../addons/overview.md).
 
