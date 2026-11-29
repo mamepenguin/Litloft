@@ -20,6 +20,15 @@ export interface MediaSource {
 
 export type MediaKind = "audio" | "video";
 
+/** Where the app draws a shell video while Detached, in web-view points. */
+export interface MiniPlayerBox {
+  width: number;
+  height: number;
+  right: number;
+  /** Above the web view's bottom edge; the app adds its own safe-area inset. */
+  bottom: number;
+}
+
 /**
  * Where the page draws the video, in terms that do not change while the page
  * scrolls; the shell follows scrolling itself, from its own scroll offsets.
@@ -64,7 +73,8 @@ export type MediaCommand =
   | { type: "media.setRate"; rate: number }
   | { type: "media.setVolume"; volume: number }
   | { type: "media.surface"; loadId: string; geometry: SurfaceGeometry | null }
-  | { type: "media.pip"; loadId: string; active: boolean };
+  | { type: "media.pip"; loadId: string; active: boolean }
+  | { type: "media.box"; loadId: string; box: MiniPlayerBox | null; hidden: boolean };
 
 export type OutboundMessage =
   | { type: "ping"; seq: number }
@@ -128,7 +138,25 @@ export interface EmbedSize {
   height: number;
 }
 
-export type InboundMessage = { type: "pong"; seq: number } | MediaState | ImmersiveApplied | EmbedSize;
+/** The app's box was tapped: the page restores the session. */
+export interface BoxTap {
+  type: "box.tap";
+  loadId: string;
+}
+
+/** The app's box was closed: the session ends. */
+export interface BoxClose {
+  type: "box.close";
+  loadId: string;
+}
+
+export type InboundMessage =
+  | { type: "pong"; seq: number }
+  | MediaState
+  | ImmersiveApplied
+  | EmbedSize
+  | BoxTap
+  | BoxClose;
 
 interface ShellMessageHandler {
   postMessage(body: unknown): void;
@@ -178,6 +206,16 @@ const IMMERSIVE_SHELL_VERSION = 4;
 /** Whether the shell answers `page.immersive` once it has widened the web view. */
 export function shellAnswersImmersive(): boolean {
   return handler() !== null && shellVersion() >= IMMERSIVE_SHELL_VERSION;
+}
+
+const MINI_PLAYER_SHELL_VERSION = 5;
+
+/**
+ * Whether the shell keeps a native video's session when its page is left.
+ * Below this the page's shell player unmounts on leaving, as it always has.
+ */
+export function shellKeepsSession(): boolean {
+  return handler() !== null && shellVersion() >= MINI_PLAYER_SHELL_VERSION;
 }
 
 export function requestEmbedFullscreen(videoId: string): void {

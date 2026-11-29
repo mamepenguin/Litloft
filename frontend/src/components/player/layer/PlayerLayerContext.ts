@@ -15,7 +15,7 @@ import { getFileRecord } from "@/lib/fileRecordStatus";
 import type { MediaController } from "@/lib/mediaController";
 import type { RemovedEvent } from "@/lib/playerSessionEvents";
 import { playerKind, type PlayerKind } from "@/lib/playerKind";
-import { isNativeShell } from "@/lib/nativeBridge";
+import { isNativeShell, shellKeepsSession } from "@/lib/nativeBridge";
 import { noteRouteCommit, takeRouteTraversal } from "@/lib/navigationKind";
 import { refreshMediaClock } from "@/lib/mediaClock";
 
@@ -517,7 +517,8 @@ export class PlayerLayerStore {
     if (session.fileId === null) return false;
     if (session.kind !== "video" && session.kind !== "loft") return false;
     if (typeof window === "undefined") return false;
-    if (isNativeShell()) return false;
+    // A shell below version 5 cannot keep the session; a version-5 one can.
+    if (isNativeShell() && !shellKeepsSession()) return false;
     return session.api.controller !== null;
   }
 
@@ -532,7 +533,7 @@ export class PlayerLayerStore {
     if (session.fileId === null) return false;
     if (session.kind !== "video" && session.kind !== "loft") return false;
     if (typeof window === "undefined") return false;
-    if (isNativeShell()) return false;
+    if (isNativeShell() && !shellKeepsSession()) return false;
     if (session.api.controller === null) return false;
     if (minimizing) return true;
     return isPlaying(session.api.controller);

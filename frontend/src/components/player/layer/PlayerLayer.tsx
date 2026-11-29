@@ -18,6 +18,12 @@ import { useTranslations } from "next-intl";
 import { CornerUpLeft, Pause, Play, X } from "lucide-react";
 
 import { FindMarksProvider } from "@/components/FileDetail/find/FindContext";
+import {
+  ShellMediaHost,
+  ShellMediaHostContext,
+  useShellMediaHostRegistry,
+} from "@/components/player/ShellMediaHost";
+import { shellKeepsSession } from "@/lib/nativeBridge";
 import type { FindMarksValue } from "@/components/FileDetail/find/types";
 import { QueuePageProvider } from "@/components/queue/QueuePageContext";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -208,7 +214,13 @@ function PlayerLayerFrame({
   const state = session?.state ?? "none";
   const sheetHidesBox = boxHiddenBySheet(chrome);
   const served = store.getServed();
-  const phoneBox = mobile && state === "detached" && !playerFullscreen;
+  // A shell video's media lives in its host; this frame draws nothing for it.
+  const shellVideo =
+    session !== null &&
+    session.kind === "video" &&
+    session.fileId !== null &&
+    shellKeepsSession();
+  const phoneBox = !shellVideo && mobile && state === "detached" && !playerFullscreen;
   const boxHeight = phoneBox
     ? PHONE_MINI_PLAYER_HEIGHT_PX
     : MINI_PLAYER_HEIGHT_PX;
@@ -296,12 +308,16 @@ function PlayerLayerFrame({
   useEffect(() => {
     setSwipeDownHandler(() => {
       if (store.getSession()?.state !== "attached") return;
-      // Where the frame's touch goes to Litloft's controls, not the embed's.
-      if (!litloftControlsTakeSwipe(contentRef.current)) return;
+      // A shell video's controls live in its slot; a web player's in the
+      // frame. Either way the touch must land on Litloft's controls.
+      const target = shellVideo
+        ? (store.getServed()?.slotEl ?? null)
+        : contentRef.current;
+      if (!litloftControlsTakeSwipe(target)) return;
       store.minimize(minimizeHref ?? null, navigate);
     });
     return () => setSwipeDownHandler(null);
-  }, [store, minimizeHref, navigate]);
+  }, [store, minimizeHref, navigate, shellVideo]);
 
   useEffect(() => {
     const sync = () => setPip(pictureInPictureOpen());
@@ -529,29 +545,32 @@ function PlayerLayerFrame({
 
   useLayoutEffect(() => {
     setPlayerKeysSuppressed(state === "pending" || state === "detached");
-    setPhoneMiniPlayerBox(phoneBox);
+    // A shell video's host owns its box signals, including the phone box.
+    if (!shellVideo) setPhoneMiniPlayerBox(phoneBox);
     setMediaSessionNavigationSuppressed(
       state === "pending" || state === "detached",
     );
-  }, [state, phoneBox]);
+  }, [state, phoneBox, shellVideo]);
 
   useLayoutEffect(() => {
     if (state === "detached") leaveAllFullscreen();
   }, [state, lastSessionKey]);
 
   useLayoutEffect(() => {
+    if (shellVideo) return;
     setMiniPlayerShown(
       state === "detached" && !pip && !sheetHidesBox,
       boxHeight,
     );
-  }, [state, pip, sheetHidesBox, boxHeight]);
+  }, [state, pip, sheetHidesBox, boxHeight, shellVideo]);
 
   useLayoutEffect(() => {
+    if (shellVideo) return;
     setMiniPlayerBoxElement(
       state === "detached" && !pip && !sheetHidesBox ? frameRef.current : null,
     );
     return () => setMiniPlayerBoxElement(null);
-  }, [state, pip, sheetHidesBox]);
+  }, [state, pip, sheetHidesBox, shellVideo]);
 
   // The box's line advances with the picture, not the clock's heartbeat: a
   // 250 ms step is a visible stutter at the box's width and would trail the
@@ -709,6 +728,41 @@ function PlayerLayerFrame({
 
   if (!session) return null;
 
+  if (shellVideo) {
+    const fileId = session.fileId;
+    if (fileId === null) return null;
+    const playerProps = isValidElement(session.player)
+      ? (session.player.props as Record<string, unknown>)
+      : null;
+    const title = typeof playerProps?.title === "string" ? playerProps.title : "";
+    const artist =
+      typeof playerProps?.subtitleText === "string" ? playerProps.subtitleText : "";
+    const initialTime =
+      typeof playerProps?.initialTime === "number"
+        ? playerProps.initialTime
+        : served?.initialTime;
+    return (
+      <ShellMediaHost
+        key={session.key}
+        fileId={fileId}
+        kind="video"
+        title={title}
+        artist={artist}
+        initialTime={initialTime}
+        autoPlay={served?.autoPlay}
+        onEnded={served?.onEnded}
+        onMediaController={session.api.onMediaController}
+        sessionState={session.state}
+        refreshClockOnReady
+        onBoxTap={() => {
+          const href = store.getRestoreHref();
+          if (href) navigate?.(href);
+        }}
+        onBoxClose={() => store.close()}
+      />
+    );
+  }
+
   const detached = session.state === "detached";
   const attached = session.state === "attached";
 
@@ -845,19 +899,22 @@ export function PlayerLayerProvider({
     () => (enabled ? new PlayerLayerStore() : null),
     [enabled],
   );
+  const shellHosts = useShellMediaHostRegistry();
   const activeRoute = route ?? EMPTY_ROUTE;
   if (store) store.setRoute(activeRoute);
   return (
     <PlayerLayerContext.Provider value={store}>
-      {children}
-      {store ? (
-        <PlayerLayerFrame
-          store={store}
-          route={activeRoute}
-          navigate={navigate}
-          minimizeHref={minimizeHref}
-        />
-      ) : null}
+      <ShellMediaHostContext.Provider value={shellHosts}>
+        {children}
+        {store ? (
+          <PlayerLayerFrame
+            store={store}
+            route={activeRoute}
+            navigate={navigate}
+            minimizeHref={minimizeHref}
+          />
+        ) : null}
+      </ShellMediaHostContext.Provider>
     </PlayerLayerContext.Provider>
   );
 }

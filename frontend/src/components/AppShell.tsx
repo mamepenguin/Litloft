@@ -27,7 +27,7 @@ import {
   subscribeFileRecords,
 } from "@/lib/fileRecordStatus";
 import { focusModeStore } from "@/lib/focusModeStore";
-import { isNativeShell } from "@/lib/nativeBridge";
+import { isNativeShell, shellKeepsSession } from "@/lib/nativeBridge";
 import { forgetReadingAnchor, restoreReadingAnchor } from "@/lib/readingAnchor";
 
 import { ChromeButtons } from "./ChromeButtons";
@@ -410,7 +410,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <GlobalSearchProvider>
           <FileHeaderRowProvider>
             <PlayerLayerProvider
-              enabled={!nativeShell}
+              enabled={!nativeShell || shellKeepsSession()}
               route={route}
               navigate={navigate}
               minimizeHref={minimizeHref}

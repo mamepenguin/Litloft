@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "commands": {
     "load": {
       "type": "media.load",
@@ -60,6 +60,18 @@
     },
     "surfaceGone": { "type": "media.surface", "loadId": "load-1", "geometry": null },
     "pip": { "type": "media.pip", "loadId": "load-1", "active": true },
+    "box": {
+      "type": "media.box",
+      "loadId": "load-1",
+      "hidden": false,
+      "box": { "width": 192, "height": 108, "right": 16, "bottom": 16 }
+    },
+    "boxCleared": {
+      "type": "media.box",
+      "loadId": "load-1",
+      "box": null,
+      "hidden": false
+    },
     "pageBackground": { "type": "page.background", "color": "#1a0e10" },
     "embedFullscreen": { "type": "embed.fullscreen", "videoId": "dQw4w9WgXcQ" },
     "immersiveOn": { "type": "page.immersive", "active": true },
@@ -68,7 +80,9 @@
   },
   "reports": {
     "immersiveApplied": { "type": "page.immersive.applied", "active": true, "width": 402, "height": 874 },
-    "embedSize": { "type": "embed.size", "videoId": "dQw4w9WgXcQ", "width": 1280, "height": 720 }
+    "embedSize": { "type": "embed.size", "videoId": "dQw4w9WgXcQ", "width": 1280, "height": 720 },
+    "boxTap": { "type": "box.tap", "loadId": "load-1" },
+    "boxClose": { "type": "box.close", "loadId": "load-1" }
   },
   "states": {
     "loading": {

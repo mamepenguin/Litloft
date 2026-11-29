@@ -26,6 +26,7 @@ import {
 
 vi.mock("@/lib/nativeBridge", () => ({
   isNativeShell: vi.fn(() => false),
+  shellKeepsSession: vi.fn(() => false),
 }));
 
 const EMPTY_MARKS = { term: null, currentRow: null, rows: [] };
