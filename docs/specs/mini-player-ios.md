@@ -12,10 +12,12 @@ The browser keeps a playing video in a mini player after its page is left (SPEC-
 transparent web view, and leaving the file page unmounts the page's `ShellVideoPlayer`,
 whose cleanup unloads the native player. This change brings the mini player to the app:
 
-- SPEC-CORE-202 (the page): in a version-5 app the player layer is enabled. A native video
-  still plays in its page slot exactly as today while its page is open; when the page is
-  left (or the swipe or `i` asks), the live connection to the native player (its `loadId`)
-  is handed to the layer's session instead of being unloaded, and handed back on Restore.
+- SPEC-CORE-202 (the page): in a version-5 app the player layer is enabled. A native
+  video's media (its connection to the native player, its controller, its progress and
+  played-range tracking and its load state) is owned by one session-level host in the layer
+  for the whole session; the file page's slot draws the frame, controls and captions as
+  today, bound to that host. Leaving the page (or the swipe or `i`) keeps the host, so the
+  native player is neither unloaded nor reloaded, and Restore binds a new slot to it.
   Web players (a YouTube `.loft`, a `src` video such as an X `.loft`) use the browser's
   web box.
 - SPEC-IOS-003 (the app): while a native video is boxed, the app draws it in a native box
@@ -34,9 +36,14 @@ Decisions the owner made on 2026-11-29:
 
 - The native video's box is a native view above the web view, looking and acting as the
   browser's phone box (rejected: iOS's Picture-in-Picture window as the box).
-- On its file page the native video stays in its slot as today; only the connection moves
-  to the box (rejected: moving the attached player into the layer, whose web controls would
-  trail the native picture while scrolling).
+- On its file page the native video's frame and controls stay in its slot as today
+  (rejected: moving the attached player into the layer, whose web controls would trail the
+  native picture while scrolling).
+- The media, controller and progress tracking live once per session, so detaching and
+  restoring rebuild nothing (rejected: rebuilding them at each hand-over, with a resume
+  read and a seek back each time).
+- A `t` link and a queue action act on the shell video as in the browser (SPEC-CORE-198 I7,
+  I8).
 - Leaving the app while the native box is visible and playing enters Picture-in-Picture,
   as from the file page; coming back closes it and shows the box. Leaving while the box is
   hidden under an overlay keeps only the sound playing.
@@ -68,17 +75,24 @@ Page (SPEC-CORE-202):
 1. In a shell with contract version 5 or later, the player layer is enabled from the first
    client render (the shell is known before the layer mounts, so no player mounts twice).
    Web players go through the layer as in the browser.
-2. A shell video is not moved into the layer. Its slot renders `ShellVideoPlayer` in place,
-   with today's surface geometry, hole and controls, and registers the session with the
-   store (file, kind, controller), so the session's states, gates, destination, swipe and
-   `i` apply.
-3. When the session would leave Attached by SPEC-CORE-198's leave, SPEC-CORE-200's swipe or
-   SPEC-CORE-201's `i` (the same gates, a paused file still stopping on a plain leave), the
-   slot's `ShellVideoPlayer` unmounts without `media.unload`: its channel is handed to the
-   session. While the session holds the channel (Pending and Detached), a headless holder
-   in the layer keeps saving progress and played ranges for the file from `media.state`, as
-   on its page, and keeps the media session. When the gates say the leave stops playback
-   (or the session closes), the holder sends `media.unload`.
+2. A shell video's media is owned by a **shell media host** that the layer mounts when the
+   session starts (the first slot of the file registers) and unmounts when the session
+   ends. The host is headless and holds, for the whole session: the `MediaChannel` and its
+   `loadId` (`media.load` once at its mount, `media.unload` once at its unmount), the
+   session's controller, one progress and played-range tracker (resume once at the first
+   load, the teardown write once at its unmount, before `media.unload`), the load state
+   (ready, waiting, failed, ended) and `onEnded`'s completion write. The queue's `onEnded`
+   and the page's `autoPlay` reach it through the slot's latest values, as the browser's
+   callbacks do (SPEC-CORE-198), and none while Detached.
+3. The slot renders `ShellVideoPlayer` in place, as today, bound to the host: the frame,
+   `MediaControls`, captions, the buffering and error text from the host's load state, the
+   surface geometry and the hole. Its unmount sends neither `media.unload` nor
+   `media.surface null` and writes no progress. Leaving, the swipe and `i` follow the
+   browser's rules (SPEC-CORE-198 step 3, 200 step 9, 201): when they say the leave stops
+   playback, the session ends and the host's unmount unloads; this also covers a session
+   that ends in the same commit as the leave (the host is unmounted, in React's order,
+   before the next file's host mounts, so the old `media.unload` precedes the new
+   `media.load`). The swipe's gate reads the slot's own Litloft controls in the shell.
 4. While a shell video is Detached, the layer draws nothing at the box's place (no frame,
    no buttons, nothing focusable) and sends no `media.surface`. It sends
    `media.box {loadId, box: {width, height, right, bottom}, hidden}`:
@@ -90,10 +104,11 @@ Page (SPEC-CORE-202):
    - once on detaching and again only when one of these values changes; and
      `media.box {loadId, box: null, hidden: false}` when the session closes or the channel
      is handed back.
-5. Restore, a queue action or a link that opens the session's file page mounts its slot;
-   the slot's `ShellVideoPlayer` adopts the session's channel (no new `media.load`), sends
-   `media.box null`, and sends its surface geometry as today. The time and play state are
-   the player's.
+5. Restore, a queue action or a link that opens the session's file page mounts a slot that
+   binds to the same host (no `media.load`, no resume read), and the page sends
+   `media.box null` and then the slot's surface geometry. As in the browser, a link with
+   `t` seeks, a same-file `t` change while attached seeks, and a queue action plays a native
+   video (SPEC-CORE-198 I7, I8); otherwise the time and play state are the player's.
 6. An overlay is open while any of these is: the overlay sidebar, a `DismissScrim` (every
    menu's scrim), a bottom menu, an `aria-modal="true"` element (the image gallery, the PDF
    and archive full-screen viewers included), the inspector sheet at half or full, EPUB
@@ -125,9 +140,11 @@ App (SPEC-IOS-003):
     `box.close {loadId}`; play / pause toggles the player and reports `media.state`.
 13. While the stored `hidden` is true, the native box is not drawn and takes no touches;
     playback continues.
-14. `media.box` with `null`, unload and a full navigation clear the stored box.
-15. A box arriving while Picture-in-Picture is open stops Picture-in-Picture first, then
-    draws the box.
+14. `media.box` with `null`, unload, a `media.load` with a new `loadId` and a full
+    navigation clear the stored box.
+15. When a box is stored where none was (Inline to Boxed) while Picture-in-Picture is open,
+    the app stops Picture-in-Picture first, then draws the box; a `media.box` that only
+    updates a stored box never stops Picture-in-Picture.
 16. Leaving the app while the native box is drawn and playing enters Picture-in-Picture
     automatically; coming back closes it and draws the native box. Leaving while it is
     hidden keeps only the sound playing (the layer is let go as today); coming back draws
@@ -186,8 +203,10 @@ Unchanged. Bridge messages are accepted as today (main frame, same origin).
   `canBox`) allow a version-5 shell.
 - The attached shell video is unchanged: its slot, geometry, hole, controls, captions and
   pseudo full screen stay as they are.
-- `useShellMedia` can hand its channel to the session instead of unloading, and adopt it
-  back on remount for the same file.
+- `ShellVideoPlayer` is split into the session's shell media host (the channel, the
+  controller, progress, load state) and the slot's view (frame, controls, captions,
+  surface); in a shell below version 5 and outside the layer the two are mounted together
+  in the slot, as today.
 - `bottomChrome` gives toasts and the bottom-right notices an offset above the native box
   in the shell only.
 - The app's `VideoSurface` gains the stored box and its precedence over the geometry;
@@ -229,7 +248,11 @@ app, `ios/Litloft/Localizable.xcstrings`, in en and ja (the project's `knownRegi
   `frontend/src/components/player/layer/PlayerLayerContext.ts`,
   `frontend/src/components/player/layer/PlayerSlot.tsx`,
   `frontend/src/components/player/ShellVideoPlayer.tsx`,
-  `frontend/src/hooks/useShellMedia.ts`, `frontend/src/lib/nativeBridge.ts`,
+  `frontend/src/hooks/useShellMedia.ts`, `frontend/src/lib/nativeMediaController.ts`,
+  `frontend/src/lib/playbackProgress.ts` (read: one tracker per session, used unchanged),
+  `frontend/src/components/player/layer/MiniPlayerBoxContext.tsx` (the swipe's gate),
+  `frontend/src/components/AudioPlayer.tsx` (read: still unloads on leaving),
+  `frontend/src/lib/nativeBridge.ts`,
   `frontend/src/lib/nativeMedia.ts`, `frontend/src/lib/bottomChrome.ts`,
   `frontend/src/components/ToastProvider.tsx`, `frontend/src/components/FolderContextMenu.tsx`,
   `frontend/src/components/SmartFolderSaveButton.tsx`,
@@ -271,14 +294,20 @@ at 192x108 (below 768pt of width) or 320x180 (at or above), 16pt from the right 
 above the safe area, with the time continuing and progress still saved for the file; the
 page draws nothing visible or focusable at the box's place.
 
-I2. While a shell video's page is open in a version-5 shell, the player, its surface
-geometry, hole, controls, captions and pseudo full screen are exactly as in a version-4
-shell (same DOM place, same messages).
+I2. While a shell video's page is open in a version-5 shell, the player's frame, surface
+geometry, hole, controls, captions, buffering and error text and pseudo full screen are as
+in a version-4 shell (same DOM place, same surface messages); the only added messages are a
+`t` link's or a queue action's `media.seek` / `media.play` (SPEC-CORE-198 I7, I8).
+Detaching and restoring send no `GET /progress`, no `media.load` and no progress or
+played-range request other than the periodic ones and Close's teardown; a failure or stall
+that began while Detached is shown on the page after Restore.
 
 I3. A tap on the native box outside its buttons restores to the last URL that showed the
 file without `t` and `find`, with the same `loadId` and item (no `media.load`), its time
 (within 0.5 s) and its play state, and the picture back in the page's frame; close removes
-the box and sends `media.unload`, and nothing more is sent for that file; play / pause
+the box, sends the teardown progress write and then `media.unload`, and nothing more is
+sent for that file afterwards; a file ending while boxed writes `position = currentTime`,
+`duration = duration`, selects nothing and changes no URL; play / pause
 toggles the player, the box stays, and the progress line follows the player's time.
 
 I4. While any overlay of step 6 is open over a page with a native box, the box is hidden
@@ -300,14 +329,19 @@ SPEC-CORE-200 I5 says.
 
 I8. The app applies the stored box over the stored geometry: a `media.surface` arriving
 while a box is stored does not move the video; clearing the box places it at the latest
-geometry. A box arriving while Picture-in-Picture is open stops it and draws the box.
+geometry; a `media.load` with a new `loadId` clears the box. A box stored where none was
+while Picture-in-Picture is open stops it and draws the box; an update of a stored box does
+not.
 Leaving the app while the native box is drawn and playing enters Picture-in-Picture with the
 same item, and coming back draws the box; leaving while it is hidden keeps only the sound.
 
 I9. A web player in a version-5 shell (a YouTube `.loft`, a `src` video) is boxed by the web
 layer exactly as in the browser, and no `media.box` is sent for it.
 
-I10. In a shell below version 5 every behaviour is as before this change. A `media.box`,
+I10. In a shell below version 5 every behaviour is as before this change. Shell audio still
+unloads on leaving its page in every version. Navigating from a playing shell video
+straight to another video's or a `.loft`'s page unloads the first before the second loads
+and stores no box. A `media.box`,
 `box.tap` or `box.close` with another `loadId` changes nothing on either side; a full
 navigation stops playback and removes any box; a system back swipe does not move the native
 box; the box's strings are present in en and ja.
@@ -338,6 +372,8 @@ SPEC-CORE-201 I4. `i` changes neither the URL nor the player, and is not consume
 - **Buffering, errors and captions in the native box.** Not shown (owner's choice).
 - **Background playback for web players.** Not possible from a web iframe or a WebKit
   `<video>` (as today).
+- **SPEC-CORE-198 I10 (no resume read, no reload on detach, attach and restore)** holds in a
+  version-5 shell because the host lives for the session (I2).
 - **The archived shell invariants** (gitignored
   `docs/superpowers/specs/2026-09-17-ios-native-video-invariants.md`) and the
   `docs/developer-guide/reviews/ios-*` records: kept, since the attached shell video is
