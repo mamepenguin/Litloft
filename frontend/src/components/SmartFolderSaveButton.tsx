@@ -21,6 +21,7 @@ import {
   setHomeShortcut,
 } from "@/lib/api";
 import { getSemanticAvailability } from "@/lib/addons";
+import { bottomNoticeOffset, useBottomChrome } from "@/lib/bottomChrome";
 import { checkInNamesForSave } from "@/lib/inNameResolution";
 import { isNameInUse } from "@/lib/nameInUse";
 import { parseSearchQuery } from "@/lib/searchQuery";
@@ -120,6 +121,7 @@ export function SmartFolderController({
   const tDrive = useTranslations("drive");
   const router = useRouter();
   const toast = useToast();
+  const chrome = useBottomChrome();
   const homeInFlight = useRef(false);
 
   const { smartFolders, create, update, remove, setOnHome } = useSmartFolders(drive);
@@ -461,7 +463,10 @@ export function SmartFolderController({
         onCancel={() => setDeleteConfirmOpen(false)}
       />
       {error && (
-        <div className="fixed bottom-4 right-4 z-50 rounded-2xl bg-danger px-4 py-2 text-sm text-white shadow-lg">
+        <div
+          className="fixed bottom-4 right-4 z-50 rounded-2xl bg-danger px-4 py-2 text-sm text-white shadow-lg"
+          style={{ bottom: bottomNoticeOffset(chrome) }}
+        >
           {error}
         </div>
       )}
@@ -469,6 +474,7 @@ export function SmartFolderController({
         <div
           role="status"
           className="fixed bottom-4 right-4 z-50 rounded-2xl border border-bg-border bg-bg-card px-4 py-2 text-sm text-text-primary shadow-lg"
+          style={{ bottom: bottomNoticeOffset(chrome) }}
         >
           {playNotice.message}
         </div>
