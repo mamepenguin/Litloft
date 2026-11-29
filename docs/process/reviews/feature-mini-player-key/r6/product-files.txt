@@ -1,0 +1,13 @@
+frontend/e2e-components/fixture-origin.spec.ts
+frontend/e2e-components/fixtures/miniPlayerBox.tsx
+frontend/e2e-components/mini-player-box-keys-desktop.spec.ts
+frontend/e2e-components/mini-player-box.measure.ts
+frontend/e2e-components/mini-player-key-desktop.spec.ts
+frontend/e2e-components/mini-player-key-phone.spec.ts
+frontend/e2e-components/mini-player-key.measure.ts
+frontend/e2e-components/projects.ts
+frontend/e2e-components/spec-viewport.spec.ts
+frontend/src/components/player/layer/PlayerLayer.tsx
+frontend/src/components/player/layer/PlayerLayerContext.ts
+frontend/src/messages-core/en.json
+frontend/src/messages-core/ja.json

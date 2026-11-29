@@ -122,6 +122,14 @@ On a video's page, the ruler in the **Scenes** panel is one tab stop; these keys
 | `Home` / `End` | Move the point to the first / last frame |
 | `Enter` | Play from the ruler point; with none set, nothing happens |
 
+## Mini player
+
+Works on a file page and on any page while the mini player is shown, with focus on the page rather than in a text field.
+
+| Key | Action |
+|---|---|
+| `I` | Send the video to the mini player, or return it to its page |
+
 ## File navigation
 
 | Key | Action |

@@ -32,11 +32,12 @@ export interface OpenOptions {
   path?: string;
   profile?: boolean;
   storage?: Record<string, string>;
+  locale?: "en" | "ja";
 }
 
 /** The first video's page in the real shell, its `<video>` served by the layer. */
 export async function openMiniBox(page: Page, options: OpenOptions = {}): Promise<void> {
-  const { width = 1280, height = 800, query = `file=${VIDEO}`, path, profile = true, storage = {} } = options;
+  const { width = 1280, height = 800, query = `file=${VIDEO}`, path, profile = true, storage = {}, locale } = options;
   if (profile) {
     await page.context().addCookies([{ name: "lit_viewer", value: "Tester", url: FIXTURE_URL }]);
   }
@@ -51,6 +52,7 @@ export async function openMiniBox(page: Page, options: OpenOptions = {}): Promis
   await page.setViewportSize({ width, height });
   const params = new URLSearchParams({ run: String(++run), query });
   if (path) params.set("path", path);
+  if (locale) params.set("locale", locale);
   await page.goto(`${FIXTURE_URL}?${params}#mini-box`);
   await expect(page.locator("body[data-ready='1']")).toHaveCount(1);
 }

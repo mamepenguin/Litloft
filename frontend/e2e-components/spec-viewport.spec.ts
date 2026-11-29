@@ -114,6 +114,7 @@ const AT_THE_PHONE_WIDTH = [
   "mini-player-menu-layer-phone.spec.ts",
   "mini-player-resize-fullscreen-phone.spec.ts",
   "mini-player-swipe-phone.spec.ts",
+  "mini-player-key-phone.spec.ts",
 ] as const;
 
 const AT_THE_DESKTOP_WIDTH = [
@@ -180,6 +181,7 @@ const AT_THE_DESKTOP_WIDTH = [
   "mini-player-box-requests-desktop.spec.ts",
   "mini-player-box-keys-desktop.spec.ts",
   "mini-player-chrome-desktop.spec.ts",
+  "mini-player-key-desktop.spec.ts",
 ] as const;
 
 test.describe("the component fixture lays out at the width it was given", () => {

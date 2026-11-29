@@ -1,0 +1,219 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "TP-1",
+      "origin": "reviewer",
+      "claim": "The diff edits frontend/e2e-components/fixture-origin.spec.ts, a cross-suite guard that the touch-point list does not name.",
+      "impact": "None for a user. It is a planning gap: the guard's allow-list of specs that cross documents now includes mini-player-key-desktop.spec.ts, and the touch points only name projects.ts and spec-viewport.spec.ts as registries.",
+      "evidence": "frontend/e2e-components/fixture-origin.spec.ts:26 adds \"mini-player-key-desktop.spec.ts\" to the expected crossing list. The touch points list fixtures/miniPlayerBox.tsx, projects.ts and spec-viewport.spec.ts only.",
+      "repro": "not_reproduced (read of the diff against the Touch points section)",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "An unlisted touch point that breaks no declared invariant. It follows from the new spec using the http fixture origin.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Add fixture-origin.spec.ts to the list of e2e registries in the touch points."
+    },
+    {
+      "id": "TP-2",
+      "origin": "reviewer",
+      "claim": "The diff changes an existing SPEC-CORE-198 I6 test in frontend/e2e-components/mini-player-box-keys-desktop.spec.ts, replacing a strict sheet-equality assertion with one that first removes the new Mini player text. The touch-point list does not name this file.",
+      "impact": "There is no runtime effect. The earlier spec's guard that the boxed sheet equals the no-session sheet is now weaker: it passes as long as the boxed sheet minus exactly 'Mini player Return the mini player I' equals the old text. A reader of the touch points would not know an earlier spec's test was edited.",
+      "evidence": "frontend/e2e-components/mini-player-box-keys-desktop.spec.ts:101-107. Before the change it was `expect(await sheetText(page)).toBe(withoutSession)`. Now it is `boxed.replace(miniPlayer, \"\")…toBe(withoutSession)` plus `toContain(miniPlayer)`. The touch points name only 'new desktop and phone cases'.",
+      "repro": "not_reproduced (read of the diff)",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "An unlisted edit to an earlier spec's test. The loosening is scoped to the exact new text, so it is consistent with I5's 'every other key the sheet lists is the same'.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Name mini-player-box-keys-desktop.spec.ts (SPEC-CORE-198 I6 sheet test) in the touch points as an adjusted existing test."
+    },
+    {
+      "id": "TP-3",
+      "origin": "reviewer",
+      "claim": "The diff changes the shared helper frontend/e2e-components/mini-player-box.measure.ts and adds a `locale` query switch to the shared mini-player fixture, both used by every earlier mini-player spec. The touch points do not list the helper.",
+      "impact": "None for a user. Every SPEC-CORE-198/200 e2e spec goes through openMiniBox, so a defect in the new locale plumbing would reach them. Today it defaults to en and is only set when `locale` is passed.",
+      "evidence": "mini-player-box.measure.ts:35,40,55 add `locale` to OpenOptions and set `params.set(\"locale\", locale)`. fixtures/miniPlayerBox.tsx:214-218 picks ja messages when `?locale=ja`.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "An unlisted shared test helper. No invariant is affected.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "List mini-player-box.measure.ts among the e2e touch points."
+    },
+    {
+      "id": "TP-4",
+      "origin": "reviewer",
+      "claim": "Inside a listed file, the change makes the session API's onMediaController publish a store version on every controller report for the current session in any state (attached, pending or detached). Before, it published nothing. The touch-point note scopes the file to 'the i binding, through minimize and getRestoreHref'.",
+      "impact": "Every arrival or loss of a controller now re-renders PlayerLayerFrame and its subscribers. This is needed for the sheet row to appear when a late controller arrives. Players call onMediaController from effects keyed on stable deps, so I found no render loop, but the effect reaches every session, not only the key.",
+      "evidence": "frontend/src/components/player/layer/PlayerLayerContext.ts:399-408: `if (currentSession() !== session) return; … this.publish();`. Call sites: VideoPlayer.tsx:167-176, LoftPlayer.tsx:56-62, AudioPlayer.tsx:63-66, ShellVideoPlayer.tsx:200-203. All are effect-scoped.",
+      "repro": "not_reproduced. Mutation: removing the publish should fail MiniPlayerKey.test.tsx 'an attached boxable player lists the section with the minimize row only', because nothing else re-renders the frame after the Controller effect.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "A behavior change beyond the stated binding, inside a listed file. It breaks no invariant.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "TC-1",
+      "origin": "reviewer",
+      "claim": "No automated test exercises `i` on a YouTube `.loft` session. I1 and I2 require native video and YouTube `.loft` alike, but every e2e case uses the native <video> fixture and every unit case uses the default kind 'video'.",
+      "impact": "A regression specific to `.loft` (for example the provider iframe not following into the box after the key, or the kind check in canMinimize/miniPlayerAction excluding 'loft') would pass CI and only be caught by the manual R-5 run.",
+      "evidence": "MiniPlayerKey.test.tsx declares `kind?: \"video\" | \"loft\" | \"audio\"` in tree(), but no case passes kind: 'loft'. mini-player-key-desktop.spec.ts and mini-player-key-phone.spec.ts only open VIDEO / OTHER_VIDEO / AUDIO / LATE_VIDEO / PENDING.",
+      "repro": "Mutation: in PlayerLayerContext.miniPlayerAction, return null when session.kind === 'loft'. I expect no test in this diff to fail. canMinimize is shared with the swipe, whose own tests may still cover it; not verified.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "A coverage gap for I1/I2. No defect was observed.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Add a unit case with kind: 'loft' asserting the minimize row and the navigate call, or an e2e case on a YouTube .loft stub."
+    }
+  ],
+  "specification_compliance": [
+    "I1: the handler calls store.minimize(minimizeHref ?? null, navigate), the same path as the swipe handler (PlayerLayer.tsx:266-271 vs 296-302), so the destination and the 1-second mark are shared. The box size is the pre-existing width-based choice.",
+    "I2: restore uses store.getRestoreHref(), which strips t and find (PlayerLayerContext.ts:360-369). The context is registered outside PlayerShortcutsScope (PlayerLayerFrame renders the Provider only around the player at PlayerLayer.tsx:731), so playerKeysHeld does not hold it back while Detached.",
+    "I3: the handler calls leaveAllFullscreen() when isFullscreenNow(frame) before minimizing. The layer also calls leaveAllFullscreen on detach (PlayerLayer.tsx:539).",
+    "I4: editing elements are excluded by ShortcutsProvider (editingOnly undefined). Primary modifier and Alt produce 'ctrl+i' / 'alt+i' via normalizeKey. Repeats are filtered by the capture-phase iHeld/iRepeated refs, with a reset on window blur. aria-modal (minus data-app-sidebar), header menus and [data-testid=settings-sheet] block. Pending, non-boxable, no-controller and native shell give miniPlayerAction null, and the native shell has no layer at all.",
+    "I5: the context id carries the action, so the label re-pushes when the action changes. It is enabled only while miniAction !== null. The en and ja keys exist in messages-core."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "On Windows/Linux, Meta(Win/Super)+I is normalized to a bare 'i' and minimizes or restores; the spec only names Shift and macOS Ctrl as ignored.",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "Only a user pressing Super+I with the page focused would see the box toggle; the OS usually takes that chord first."
+    },
+    {
+      "behavior": "After `i` starts a minimize whose push never unmounts the file page (a navigation that is cancelled or does not commit), minimizingSince stays set until the slot unregisters, so `i` (and the swipe) do nothing and the Mini player section disappears from the sheet on the next publish until the page is left.",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "It needs a push that never commits, which the stub router and normal use do not produce; the user would see `i` stop working on that page until they navigate."
+    },
+    {
+      "behavior": "Menus or popovers that are open outside the header and not aria-modal (for example a file row's context menu on the listing) do not block `i`, so `i` restores the box and navigates away while such a menu is open.",
+      "frequency": 2,
+      "impact": 2,
+      "reason": "Pressing `i` with a non-header menu open on a page while the box is shown navigates to the file page; the menu goes with the old page."
+    },
+    {
+      "behavior": "The Mini player section is pushed with priority 0 and a new id on each action change, so its position in the shortcut sheet relative to other sections moves (it lands last-pushed) whenever the session flips between attached and detached.",
+      "frequency": 5,
+      "impact": 1,
+      "reason": "Opening the sheet before and after boxing shows the Mini player section in a different place among the sections."
+    },
+    {
+      "behavior": "Any change to the session's controller (arrival or loss, in any state) now publishes the layer store and re-renders the frame and the shortcut stack.",
+      "frequency": 8,
+      "impact": 1,
+      "reason": "Every video load or source change triggers one extra layer render; nothing visible to the user."
+    }
+  ],
+  "regression_risks": [
+    "onMediaController now publishes for every session state; a future player that calls onMediaController from an effect without stable deps would loop through the layer's re-render.",
+    "surfaceBlocksMiniPlayerKey duplicates canTakeFocusModeShortcut minus the full-screen checks; if a new non-covering aria-modal surface is added, `i` will be blocked silently until it is exempted.",
+    "The capture-phase keydown/keyup listeners on document track every `i` key, including those typed in inputs; a lost keyup without a window blur would swallow the next single press."
+  ],
+  "test_coverage": [
+    "Unit (MiniPlayerKey.test.tsx): the sheet rows per state (attached, paused, audio, no controller, no session, detached); minimize and restore navigate targets; held-key repeats; editing elements; aria-modal, header menu, settings sheet and sidebar exemption; ctrl/alt/shift; Pending.",
+    "E2E desktop: fine pointer 320x180 and 767px 192x108; folder fallback; paused; browser-controls mode; 1 s mark both ways; system full screen; editors; iframe; modifiers; held key; six blocking surfaces; audio; late controller; Pending; iOS shell; restore from listing, /admin, Close/Restore buttons, frame; sheet en and ja.",
+    "E2E phone: coarse pointer 390 and 820 widths, overlay sidebar, phone-box restore with focus on page or buttons, under the inspector sheet, pseudo full screen.",
+    "Gap: no YouTube .loft case in either suite (TC-1); pseudo full screen is only tested on the phone project and system full screen only on desktop.",
+    "Surviving mutant (expected): dropping `store.miniPlayerAction() !== null` from `when` is likely not caught, since the context is popped on the same act() that makes the session Pending."
+  ],
+  "not_verified": [
+    "I did not run any test; whether the unit and e2e suites are green is unverified.",
+    "Whether the addon Vimeo .loft player emits a MediaController (which would make canMinimize/miniPlayerAction treat Vimeo as boxable) was not checked; the addon code is outside the frontend src I read.",
+    "rememberableRoute in AppShell.tsx (what counts as 'not a player page' for the destination) was not read; it is pre-existing SPEC-CORE-200 logic.",
+    "ShortcutCheatSheet rendering (section ordering, key-cap formatting) was not read.",
+    "Swipe tests that might already cover canMinimize for kind 'loft' were not checked."
+  ],
+  "coverage": [
+    {
+      "path": "frontend/e2e-components/fixture-origin.spec.ts",
+      "read": "partial",
+      "reason": "Read the changed hunk (lines 23-29) in the diff only."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/miniPlayerBox.tsx",
+      "read": "partial",
+      "reason": "Read lines 1-60 and both changed hunks (the ja import, LOCALE and Shell) from the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-keys-desktop.spec.ts",
+      "read": "partial",
+      "reason": "Read lines 1-115, including the changed SPEC-CORE-198 I6 sheet test and its sheetText helper."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box.measure.ts",
+      "read": "partial",
+      "reason": "Read the changed hunk and its enclosing openMiniBox function from the diff only."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-key-desktop.spec.ts",
+      "read": "full",
+      "reason": "New file; read the whole file in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-key-phone.spec.ts",
+      "read": "full",
+      "reason": "New file; read the whole file in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-key.measure.ts",
+      "read": "full",
+      "reason": "New file; read the whole file in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/projects.ts",
+      "read": "partial",
+      "reason": "Read the DESKTOP_ONLY hunk in the diff only."
+    },
+    {
+      "path": "frontend/e2e-components/spec-viewport.spec.ts",
+      "read": "partial",
+      "reason": "Read the two list hunks in the diff only."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayer.tsx",
+      "read": "full",
+      "reason": "Read lines 40-89 and 150-349 (imports, isFullscreenNow, surfaceBlocksMiniPlayerKey, the i binding) and 520-864 (render, the PlayerShortcutsScope placement, the provider); every changed hunk and its enclosing function."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayerContext.ts",
+      "read": "full",
+      "reason": "Read lines 150-609: the whole store class, including miniPlayerAction, minimize, getRestoreHref, createApi and canMinimize."
+    },
+    {
+      "path": "frontend/src/messages-core/en.json",
+      "read": "partial",
+      "reason": "Read the changed shortcuts hunk in the diff only."
+    },
+    {
+      "path": "frontend/src/messages-core/ja.json",
+      "read": "partial",
+      "reason": "Read the changed shortcuts hunk in the diff only."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/MiniPlayerKey.test.tsx",
+      "read": "full",
+      "reason": "New file; read the whole file in the diff."
+    }
+  ],
+  "confidence": 78
+}
