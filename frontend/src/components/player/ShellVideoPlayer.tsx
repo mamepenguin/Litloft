@@ -100,10 +100,8 @@ function Controls({
   onPseudoFullscreenChange: (active: boolean) => void;
 }) {
   const [boosting, setBoosting] = useState(false);
-  const { paused } = useMediaClock(mc);
   const fullscreen = useFullscreen({
     frameRef,
-    autoRotateEnabled: !paused,
     suppressSwipe: boosting,
     // The picture is a native layer over the page: it would trail the frame
     // and ignore its clip, over a page the shell has hidden.

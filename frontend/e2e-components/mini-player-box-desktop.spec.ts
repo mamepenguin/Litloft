@@ -207,22 +207,26 @@ test.describe("SPEC-CORE-198 I3: when no box is drawn", () => {
     await expectBoxWithMarkedVideo(page, "left while playing");
   });
 
-  test("SPEC-CORE-198 I3: at 767px wide no box is drawn; at 768px it is", async ({ page }) => {
+  test("SPEC-CORE-198 I3 as revised by SPEC-CORE-200: at 767px wide a playing video is boxed at 192x108; at 768px at 320x180", async ({
+    page,
+  }) => {
     await openMiniBox(page, { width: 767, height: 800 });
     await playVideo(page);
+    await markVideo(page);
     await toListing(page);
     await expect(listing(page)).toBeVisible();
-    await expect.poll(() => readBox(page).then((b) => ({ close: b.close, videos: b.videos }))).toEqual({
-      close: false,
-      videos: 0,
-    });
+    const narrow = await expectBoxWithMarkedVideo(page, "at 767px");
+    expect([Math.round(narrow.rect!.width), Math.round(narrow.rect!.height)]).toEqual([192, 108]);
+    await toFile(page, VIDEO);
+    await expect.poll(() => readBox(page).then((b) => b.close)).toBe(false);
 
     await page.setViewportSize({ width: 768, height: 800 });
     await toFile(page, VIDEO);
     await playVideo(page);
     await markVideo(page);
     await toListing(page);
-    await expectBoxWithMarkedVideo(page, "at 768px");
+    const wide = await expectBoxWithMarkedVideo(page, "at 768px");
+    expect([Math.round(wide.rect!.width), Math.round(wide.rect!.height)]).toEqual([320, 180]);
   });
 
   test("SPEC-CORE-198 I3: leaving a playing audio page leaves no box and no media element; a playing video boxes", async ({

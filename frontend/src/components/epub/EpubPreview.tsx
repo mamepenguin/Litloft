@@ -73,7 +73,6 @@ export function EpubPreview({
   // reflows to every intermediate size, which reads as the frame sliding off.
   const fullscreen = useFullscreen({
     frameRef: frameBoxRef,
-    autoRotateEnabled: false,
     animate: false,
   });
   const [scrubbing, setScrubbing] = useState(false);

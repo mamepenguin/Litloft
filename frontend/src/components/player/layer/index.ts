@@ -1,4 +1,13 @@
-export { MiniPlayerBoxContext, useInMiniPlayerBox } from "./MiniPlayerBoxContext";
+export {
+  litloftControlsTakeSwipe,
+  MiniPlayerBoxContext,
+  PhoneMiniPlayerBoxContext,
+  useInMiniPlayerBox,
+  useInPhoneMiniPlayerBox,
+} from "./MiniPlayerBoxContext";
 export { PlayerLayerProvider } from "./PlayerLayer";
-export { usePlayerSessionBlocks } from "./PlayerLayerContext";
+export {
+  rememberableRoute,
+  usePlayerSessionBlocks,
+} from "./PlayerLayerContext";
 export { PlayerSlot } from "./PlayerSlot";

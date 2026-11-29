@@ -109,6 +109,11 @@ const AT_THE_PHONE_WIDTH = [
   "backdrop-motion.spec.ts",
   "toast-motion.spec.ts",
   "queue-page-phone.spec.ts",
+  "mini-player-box-phone.spec.ts",
+  "mini-player-controls-box-phone.spec.ts",
+  "mini-player-menu-layer-phone.spec.ts",
+  "mini-player-resize-fullscreen-phone.spec.ts",
+  "mini-player-swipe-phone.spec.ts",
 ] as const;
 
 const AT_THE_DESKTOP_WIDTH = [

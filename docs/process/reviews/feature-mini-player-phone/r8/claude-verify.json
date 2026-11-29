@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "isFullscreenNow (PlayerLayer.tsx:71-76) returns true for any document.fullscreenElement or data-player-fullscreen on <html>. So if a viewer such as the EPUB preview enters full screen while a phone box plays on that page, phoneBox (line 195) becomes false. The box then turns into the 320x180 box at z-40 with Litloft's controls until that full screen ends. This needs an unusual mix of a boxed video and a full screen reader on the same page."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 3,
+      "impact": 1,
+      "reason": "Leaving full screen at phone width keeps the full screen mark set through the closing transition. For those few frames the frame is drawn at the 320x180 size, then it snaps to the 192x108 phone box. The user sees only a brief size jump."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "phoneBox is gated on !playerFullscreen (PlayerLayer.tsx:195). If the user turns the phone upright while still in full screen entered from the 320x180 box, it stays 320x180 below 768px until full screen ends. That only happens after resizing across 768px into full screen, which is rare on a phone."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 8,
+      "impact": 1,
+      "reason": "While the phone box is shown and not hidden by the sheet, PlayerLayer.tsx:474-496 runs a requestAnimationFrame loop that writes one style per frame, even while paused. The user sees a smooth line, and the only cost is a little extra CPU and battery during each phone box session."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 4,
+      "frequency": 3,
+      "impact": 2,
+      "reason": "The phone box is set to z-index 15 (PlayerLayer.tsx:336), so every fixed or sticky surface at z-20 or above paints over it. This includes the sticky phone toolbar and toasts, as well as the named menus, so the box can be partly covered when such a surface overlaps the bottom-right corner."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 5,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "phoneBox depends only on useIsMobile width (PlayerLayer.tsx:189,195). A desktop window narrowed below 768px therefore gets the 192x108 tap-only box, where the player's keys do nothing. The user loses the keyboard control the 320x180 box gives, and can get it back by widening the window."
+    }
+  ],
+  "specification_compliance": [
+    "No findings were provided to verify. All six unspecified behaviors were checked against PlayerLayer.tsx at the reviewed commit: isFullscreenNow at lines 71-76, the phoneBox gate at line 195, z-index 15/40 at line 336, and the rAF progress loop at lines 474-496."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The phone box state depends on any document-wide full screen mark (PlayerLayer.tsx:71-76), so other components that set data-player-fullscreen also affect the box's size and z-index."
+  ],
+  "test_coverage": [
+    "Test files under layer/__tests__ and e2e-components were not inspected in this verification pass."
+  ],
+  "not_verified": [
+    "I did not run any unit or e2e test.",
+    "I did not check the EPUB preview's use of useFullscreen and whether it sets data-player-fullscreen on <html>.",
+    "I did not inspect the useIsMobile implementation for pointer conditions.",
+    "I did not check which other surfaces in the app use z-index 20 or above near the bottom-right corner."
+  ],
+  "confidence": 78
+}

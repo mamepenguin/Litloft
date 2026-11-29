@@ -127,6 +127,8 @@ import { CONTEXT_MENU_EDGE_ARRANGEMENTS } from "./contextMenuEdge";
 import { BATCH_PROGRESS_ARRANGEMENTS } from "./batchProgress";
 import { FOCUS_MODE_ARRANGEMENTS } from "./focusMode";
 import { MINI_PLAYER_BOX_ARRANGEMENTS } from "./miniPlayerBox";
+import { MINI_PLAYER_CONTROLS_BOX_ARRANGEMENTS } from "./miniPlayerControlsBox";
+import { MINI_PLAYER_MENU_LAYER_ARRANGEMENTS } from "./miniPlayerMenuLayer";
 import { MINI_PLAYER_CHROME_ARRANGEMENTS } from "./miniPlayerChrome";
 import { TRANSCRIPT_TOUCH_ARRANGEMENTS } from "./transcriptTouch";
 import { APP_CARD_MENU_ARRANGEMENTS } from "./appCardMenu";
@@ -2946,6 +2948,8 @@ const ARRANGEMENTS: Record<string, () => ReactElement> = {
   ...BATCH_PROGRESS_ARRANGEMENTS,
   ...FOCUS_MODE_ARRANGEMENTS,
   ...MINI_PLAYER_BOX_ARRANGEMENTS,
+  ...MINI_PLAYER_CONTROLS_BOX_ARRANGEMENTS,
+  ...MINI_PLAYER_MENU_LAYER_ARRANGEMENTS,
   ...MINI_PLAYER_CHROME_ARRANGEMENTS,
   ...TRANSCRIPT_TOUCH_ARRANGEMENTS,
   ...APP_CARD_MENU_ARRANGEMENTS,

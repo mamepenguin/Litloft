@@ -32,7 +32,10 @@ import {
 } from "./player/hooks/useCaptionTrackSelection";
 import { useReassertCaptions } from "./player/hooks/useReassertCaptions";
 import { useVideoShortcuts } from "./player/hooks/useVideoShortcuts";
-import { useInMiniPlayerBox } from "./player/layer/MiniPlayerBoxContext";
+import {
+  useInMiniPlayerBox,
+  useInPhoneMiniPlayerBox,
+} from "./player/layer/MiniPlayerBoxContext";
 import { ShellVideoPlayer } from "./player/ShellVideoPlayer";
 import { isNativeShell } from "@/lib/nativeBridge";
 import { useQueuePage } from "./queue/QueuePageContext";
@@ -61,7 +64,6 @@ interface LitloftVideoControlsProps {
   frameRef: RefObject<HTMLDivElement | null>;
   video: HTMLVideoElement | null;
   duration?: number | null;
-  playing: boolean;
   fullscreenToggleRef: MutableRefObject<(() => void) | null>;
   onPseudoFullscreenChange: (active: boolean) => void;
   onUseBrowserControls: () => void;
@@ -72,7 +74,6 @@ function LitloftVideoControls({
   frameRef,
   video,
   duration,
-  playing,
   fullscreenToggleRef,
   onPseudoFullscreenChange,
   onUseBrowserControls,
@@ -81,7 +82,6 @@ function LitloftVideoControls({
   useReassertCaptions(video, mc);
   const fullscreen = useFullscreen({
     frameRef,
-    autoRotateEnabled: playing,
     suppressSwipe: boosting,
   });
 
@@ -144,10 +144,10 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
   const t = useTranslations("player");
   const queuePage = useQueuePage();
   const inMiniBox = useInMiniPlayerBox();
+  const inPhoneBox = useInPhoneMiniPlayerBox();
   const frameRef = useRef<HTMLDivElement>(null);
   const fullscreenToggleRef = useRef<(() => void) | null>(null);
   const [playerUi, setPlayerUi] = useNativePlayerUiPreference();
-  const [playing, setPlaying] = useState(false);
   const [pseudoFullscreen, setPseudoFullscreen] = useState(false);
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
   // One controller for the life of this element, held in state so the
@@ -196,7 +196,6 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
   // history row. The row is what makes "completed" distinguishable from
   // "never started".
   const handleEnded = useCallback(() => {
-    setPlaying(false);
     notifyEnded();
     onEnded?.();
   }, [notifyEnded, onEnded]);
@@ -257,18 +256,13 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
           ref={setVideoElement}
           src={src || getStreamUrl(videoId)}
           poster={posterUrl}
-          controls={playerUi === "browser"}
+          controls={playerUi === "browser" && !inPhoneBox}
           playsInline
           preload="metadata"
           className="h-full w-full object-contain"
           onLoadedMetadata={handleLoadedMetadata}
           onEnded={handleEnded}
           onError={onError}
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onWaiting={(event) =>
-            setPlaying(!event.currentTarget.paused && !event.currentTarget.ended)
-          }
         >
           {subtitles.map((sub) => {
             const key = sub.filename ?? String(sub.index);
@@ -298,13 +292,12 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
 
         <FindOutlineLayer video={videoElement} controller={mc} />
 
-        {playerUi === "litloft" && (
+        {playerUi === "litloft" && !inPhoneBox && (
           <LitloftVideoControls
             mc={mc}
             frameRef={frameRef}
             video={videoElement}
             duration={duration}
-            playing={playing}
             fullscreenToggleRef={fullscreenToggleRef}
             onPseudoFullscreenChange={setPseudoFullscreen}
             onUseBrowserControls={handleUseBrowserControls}

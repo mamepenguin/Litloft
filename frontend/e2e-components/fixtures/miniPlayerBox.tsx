@@ -23,7 +23,9 @@ import { SelectionBar } from "@/components/SelectionBar";
 import { ShortcutsProvider } from "@/components/ShortcutsProvider";
 import { SidebarProvider } from "@/components/SidebarProvider";
 import { ToastProvider } from "@/components/ToastProvider";
+import { UploadProgress } from "@/components/UploadProgress";
 import { TwoPaneLayout } from "@/components/folder/TwoPaneLayout";
+import { useUpload } from "@/hooks/useUpload";
 import { seedFiles } from "@/lib/fileSeed";
 import type { FileItem } from "@/types";
 import enMessages from "@/messages-core/en.json";
@@ -48,6 +50,8 @@ declare global {
     __releaseLate?: () => void;
     /** How the next trash call answers: `ok`, `refused` (A in `errors`) or `fail` (HTTP 500). */
     __trashAnswer?: "ok" | "refused" | "fail";
+    /** Starts one upload into the drive's root; the case decides whether its request ever answers. */
+    __startUpload?: () => void;
   }
 }
 
@@ -199,6 +203,13 @@ function install(): void {
   };
 }
 
+function UploadStarter(): null {
+  const { addFiles } = useUpload();
+  window.__startUpload = () =>
+    addFiles(DRIVE, "", [new File([new Uint8Array(64 * 1024)], "upload.bin")]);
+  return null;
+}
+
 function Shell({ children }: { children: ReactNode }): ReactElement {
   return (
     <NextIntlClientProvider locale="en" messages={enMessages}>
@@ -210,6 +221,8 @@ function Shell({ children }: { children: ReactNode }): ReactElement {
                 <SidebarProvider>
                   <ShortcutsProvider>
                     <AppShell>{children}</AppShell>
+                    <UploadProgress />
+                    <UploadStarter />
                   </ShortcutsProvider>
                 </SidebarProvider>
               </ClipboardProvider>

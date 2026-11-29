@@ -12,18 +12,22 @@ export type InspectorSheetState = "none" | "peek" | "half" | "full";
 
 export interface BottomChrome {
   miniPlayer: boolean;
+  /** The box drawn now: 108 on a phone, 180 above it. */
+  miniPlayerHeight: number;
   selectionBar: boolean;
   selectionBarHeight: number;
   sheet: InspectorSheetState;
 }
 
-/** Must stay in step with the mini-player's `h-[180px]` class. */
+/** Must stay in step with the box's own sizes in `PlayerLayer`. */
 export const MINI_PLAYER_HEIGHT_PX = 180;
-/** The gap the mini-player keeps above the viewport's bottom edge. */
+export const PHONE_MINI_PLAYER_HEIGHT_PX = 108;
+/** The gap the mini-player keeps above whatever owns the bottom edge. */
 export const MINI_PLAYER_GAP_PX = 16;
 
 const INITIAL_CHROME: BottomChrome = {
   miniPlayer: false,
+  miniPlayerHeight: MINI_PLAYER_HEIGHT_PX,
   selectionBar: false,
   selectionBarHeight: 0,
   sheet: "none",
@@ -35,6 +39,7 @@ const listeners = new Set<() => void>();
 function publish(next: BottomChrome) {
   if (
     next.miniPlayer === state.miniPlayer &&
+    next.miniPlayerHeight === state.miniPlayerHeight &&
     next.selectionBar === state.selectionBar &&
     next.selectionBarHeight === state.selectionBarHeight &&
     next.sheet === state.sheet
@@ -45,8 +50,11 @@ function publish(next: BottomChrome) {
   for (const listener of listeners) listener();
 }
 
-export function setMiniPlayerShown(shown: boolean) {
-  publish({ ...state, miniPlayer: shown });
+export function setMiniPlayerShown(
+  shown: boolean,
+  height: number = MINI_PLAYER_HEIGHT_PX,
+) {
+  publish({ ...state, miniPlayer: shown, miniPlayerHeight: height });
 }
 
 export function setSelectionBarShown(shown: boolean) {
@@ -76,30 +84,48 @@ export function getBottomChrome(): BottomChrome {
 
 const PEEK_OFFSET = `calc(${SHEET_PEEK_PX}px + env(safe-area-inset-bottom, 0px))`;
 
+/** A raised inspector sheet covers the box; at peek the box sits above it. */
+export function boxHiddenBySheet(chrome: Pick<BottomChrome, "sheet">): boolean {
+  return chrome.sheet === "half" || chrome.sheet === "full";
+}
+
 /** The drawer's bottom offset, above whichever of the two is higher. */
 export function bottomChromeOffset(chrome: BottomChrome): string | undefined {
   const offsets: string[] = [];
-  if (chrome.sheet === "peek") offsets.push(PEEK_OFFSET);
+  if (chrome.sheet === "peek" && !chrome.miniPlayer) offsets.push(PEEK_OFFSET);
   if (chrome.miniPlayer) {
-    const base = `env(safe-area-inset-bottom, 0px) + ${
-      MINI_PLAYER_HEIGHT_PX + MINI_PLAYER_GAP_PX
-    }px`;
-    offsets.push(
-      chrome.selectionBar
-        ? `calc(${chrome.selectionBarHeight}px + ${base})`
-        : `calc(${base})`,
-    );
+    // The drawer's bottom edge lands on the box's top edge: the box's own
+    // gap from the bottom edge, then the whole box.
+    const stack = chrome.miniPlayerHeight + MINI_PLAYER_GAP_PX;
+    if (chrome.selectionBar) {
+      offsets.push(`calc(${chrome.selectionBarHeight}px + ${stack}px)`);
+    } else if (chrome.sheet === "peek") {
+      offsets.push(
+        `calc(${SHEET_PEEK_PX}px + env(safe-area-inset-bottom, 0px) + ${stack}px)`,
+      );
+    } else {
+      offsets.push(`calc(env(safe-area-inset-bottom, 0px) + ${stack}px)`);
+    }
   }
   if (offsets.length === 0) return undefined;
   return offsets.length === 1 ? offsets[0] : `max(${offsets.join(", ")})`;
 }
 
-/** The mini-player's own bottom edge: above the selection bar when shown. */
+/** The mini-player's own bottom edge: above the selection bar or the peek strip. */
 export function miniPlayerBottom(chrome: BottomChrome): string {
+  const offsets: string[] = [];
   if (chrome.selectionBar) {
-    return `calc(${chrome.selectionBarHeight}px + ${MINI_PLAYER_GAP_PX}px)`;
+    offsets.push(`calc(${chrome.selectionBarHeight}px + ${MINI_PLAYER_GAP_PX}px)`);
   }
-  return `calc(env(safe-area-inset-bottom, 0px) + ${MINI_PLAYER_GAP_PX}px)`;
+  if (chrome.sheet === "peek") {
+    offsets.push(
+      `calc(${SHEET_PEEK_PX}px + env(safe-area-inset-bottom, 0px) + ${MINI_PLAYER_GAP_PX}px)`,
+    );
+  }
+  if (offsets.length === 0) {
+    return `calc(env(safe-area-inset-bottom, 0px) + ${MINI_PLAYER_GAP_PX}px)`;
+  }
+  return offsets.length === 1 ? offsets[0] : `max(${offsets.join(", ")})`;
 }
 
 export function useBottomChrome(): BottomChrome {

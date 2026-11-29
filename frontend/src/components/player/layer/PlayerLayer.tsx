@@ -15,12 +15,20 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslations } from "next-intl";
-import { CornerUpLeft, X } from "lucide-react";
+import { CornerUpLeft, Pause, Play, X } from "lucide-react";
 
 import { FindMarksProvider } from "@/components/FileDetail/find/FindContext";
 import type { FindMarksValue } from "@/components/FileDetail/find/types";
 import { QueuePageProvider } from "@/components/queue/QueuePageContext";
-import { miniPlayerBottom, setMiniPlayerShown, useBottomChrome } from "@/lib/bottomChrome";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import {
+  boxHiddenBySheet,
+  MINI_PLAYER_HEIGHT_PX,
+  miniPlayerBottom,
+  PHONE_MINI_PLAYER_HEIGHT_PX,
+  setMiniPlayerShown,
+  useBottomChrome,
+} from "@/lib/bottomChrome";
 import {
   getFileRecordVersion,
   subscribeFileRecords,
@@ -30,11 +38,20 @@ import {
   setMiniPlayerBoxElement,
   setPlayerKeysSuppressed,
 } from "@/lib/playerKeyGate";
+import { useMediaClock } from "@/lib/mediaClock";
 import { setMediaSessionNavigationSuppressed } from "@/lib/mediaSession";
+import { setPhoneMiniPlayerBox } from "@/lib/playerKeyGate";
 import { subscribeSessionRemovals } from "@/lib/playerSessionEvents";
 
-import { leaveAllFullscreen } from "../hooks/useFullscreen";
-import { MiniPlayerBoxContext } from "./MiniPlayerBoxContext";
+import {
+  leaveAllFullscreen,
+  setSwipeDownHandler,
+} from "../hooks/useFullscreen";
+import {
+  litloftControlsTakeSwipe,
+  MiniPlayerBoxContext,
+  PhoneMiniPlayerBoxContext,
+} from "./MiniPlayerBoxContext";
 import {
   PlayerLayerContext,
   PlayerLayerStore,
@@ -159,23 +176,47 @@ function PlayerLayerFrame({
   store,
   route,
   navigate,
+  minimizeHref,
 }: {
   store: PlayerLayerStore;
   route: PlayerRoute;
   navigate?: (href: string) => void;
+  minimizeHref?: string | null;
 }) {
   useSyncExternalStore(store.subscribe, store.getVersion, store.getVersion);
   const t = useTranslations("player");
   const chrome = useBottomChrome();
+  const mobile = useIsMobile();
+  const [playerFullscreen, setPlayerFullscreen] = useState(false);
   const session = store.getSession();
   const state = session?.state ?? "none";
+  const sheetHidesBox = boxHiddenBySheet(chrome);
   const served = store.getServed();
+  const phoneBox = mobile && state === "detached" && !playerFullscreen;
+  const boxHeight = phoneBox
+    ? PHONE_MINI_PLAYER_HEIGHT_PX
+    : MINI_PLAYER_HEIGHT_PX;
+  // The phone box's progress line is the only consumer while it is up, and it
+  // shares the player's own clock rather than starting a second timer.
+  const controller = session?.api.controller ?? null;
+  const clock = useMediaClock(phoneBox ? controller : null);
   const frameRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const progressRef = useRef<HTMLDivElement>(null);
   const [pip, setPip] = useState(pictureInPictureOpen);
   const [providerOwnsPointer, setProviderOwnsPointer] = useState(false);
 
   useEffect(() => subscribeSessionRemovals(store.noteRemoval), [store]);
+
+  useEffect(() => {
+    setSwipeDownHandler(() => {
+      if (store.getSession()?.state !== "attached") return;
+      // Where the frame's touch goes to Litloft's controls, not the embed's.
+      if (!litloftControlsTakeSwipe(contentRef.current)) return;
+      store.minimize(minimizeHref ?? null, navigate);
+    });
+    return () => setSwipeDownHandler(null);
+  }, [store, minimizeHref, navigate]);
 
   useEffect(() => {
     const sync = () => setPip(pictureInPictureOpen());
@@ -184,6 +225,34 @@ function PlayerLayerFrame({
     return () => {
       document.removeEventListener("enterpictureinpicture", sync);
       document.removeEventListener("leavepictureinpicture", sync);
+    };
+  }, []);
+
+  // The box a player in full screen belongs to does not shrink under it: the
+  // phone box waits until that full screen ends. Native full screen and the
+  // pseudo frame each publish a mark of their own.
+  useLayoutEffect(() => {
+    const sync = () => setPlayerFullscreen(isFullscreenNow(frameRef.current));
+    sync();
+    document.addEventListener("fullscreenchange", sync);
+    window.addEventListener("resize", sync);
+    const observer =
+      typeof MutationObserver === "undefined"
+        ? null
+        : new MutationObserver(sync);
+    observer?.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-player-fullscreen"],
+    });
+    observer?.observe(document.body, {
+      attributes: true,
+      attributeFilter: ["data-pseudo-fullscreen"],
+      subtree: true,
+    });
+    return () => {
+      document.removeEventListener("fullscreenchange", sync);
+      window.removeEventListener("resize", sync);
+      observer?.disconnect();
     };
   }, []);
 
@@ -247,22 +316,29 @@ function PlayerLayerFrame({
     const frame = frameRef.current;
     if (!frame) return;
     if (state === "detached") {
-      frame.style.display = "";
+      // A raised sheet is a surface over the picture, not a smaller place to
+      // draw it: the box leaves the page while the player keeps playing.
+      frame.style.display = sheetHidesBox ? "none" : "";
       frame.style.visibility = pip ? "hidden" : "";
-      frame.style.pointerEvents = pip ? "none" : "";
+      frame.style.pointerEvents = pip || sheetHidesBox ? "none" : "";
       frame.style.top = "";
       frame.style.left = "";
       frame.style.right = "16px";
       frame.style.bottom = miniPlayerBottom(chrome);
-      frame.style.width = "min(320px, calc(100vw - 2rem))";
-      frame.style.height = "180px";
+      frame.style.width = phoneBox
+        ? "192px"
+        : "min(320px, calc(100vw - 2rem))";
+      frame.style.height = phoneBox ? "108px" : "180px";
       frame.style.clipPath = "none";
-      frame.style.zIndex = "40";
+      // Below every surface the box must yield to. The phone toolbar is
+      // `sticky z-20`, so a menu inside it (`fixed z-30` / `z-40`) is capped
+      // at 20; only a box below that is painted under the menu.
+      frame.style.zIndex = phoneBox ? "15" : "40";
       // `clip`, not `hidden`: a focused descendant must not be able to
       // scroll the frame programmatically inside the 16:9 box.
       frame.style.overflow = "clip";
       if (contentRef.current) contentRef.current.style.overflow = "clip";
-      frame.inert = Boolean(pip);
+      frame.inert = Boolean(pip) || sheetHidesBox;
       return;
     }
     if (state === "pending") {
@@ -278,7 +354,7 @@ function PlayerLayerFrame({
     frame.inert = false;
     frame.style.overflow = "";
     if (contentRef.current) contentRef.current.style.overflow = "";
-  }, [state, chrome, pip]);
+  }, [state, chrome, pip, mobile, phoneBox, sheetHidesBox]);
 
   // The box shows the 16:9 frame and nothing the player drew below it: those
   // controls are out of the frame's picture, so a keyboard must not reach them.
@@ -368,27 +444,61 @@ function PlayerLayerFrame({
 
   useLayoutEffect(() => {
     setPlayerKeysSuppressed(state === "pending" || state === "detached");
+    setPhoneMiniPlayerBox(phoneBox);
     setMediaSessionNavigationSuppressed(
       state === "pending" || state === "detached",
     );
-  }, [state]);
+  }, [state, phoneBox]);
 
   useLayoutEffect(() => {
     if (state === "detached") leaveAllFullscreen();
   }, [state, lastSessionKey]);
 
   useLayoutEffect(() => {
-    setMiniPlayerShown(state === "detached" && !pip);
-  }, [state, pip]);
+    setMiniPlayerShown(
+      state === "detached" && !pip && !sheetHidesBox,
+      boxHeight,
+    );
+  }, [state, pip, sheetHidesBox, boxHeight]);
 
   useLayoutEffect(() => {
-    setMiniPlayerBoxElement(state === "detached" && !pip ? frameRef.current : null);
+    setMiniPlayerBoxElement(
+      state === "detached" && !pip && !sheetHidesBox ? frameRef.current : null,
+    );
     return () => setMiniPlayerBoxElement(null);
-  }, [state, pip]);
+  }, [state, pip, sheetHidesBox]);
+
+  // The box's line advances with the picture, not the clock's heartbeat: a
+  // 250 ms step is a visible stutter at the box's width and would trail the
+  // frame the viewer sees. It writes one style, so nothing re-renders.
+  useLayoutEffect(() => {
+    if (!phoneBox || sheetHidesBox || !controller) return;
+    let frame = 0;
+    const paint = () => {
+      const line = progressRef.current;
+      if (line) {
+        let width = 0;
+        try {
+          const duration = controller.getDuration();
+          const time = controller.getCurrentTime();
+          if (Number.isFinite(duration) && duration > 0 && Number.isFinite(time)) {
+            width = Math.min(1, Math.max(0, time / duration)) * 100;
+          }
+        } catch {
+          // Between two backends the controller can throw for a moment.
+        }
+        line.style.width = `${width}%`;
+      }
+      frame = requestAnimationFrame(paint);
+    };
+    frame = requestAnimationFrame(paint);
+    return () => cancelAnimationFrame(frame);
+  }, [phoneBox, sheetHidesBox, controller]);
 
   useEffect(() => {
     return () => {
       setPlayerKeysSuppressed(false);
+      setPhoneMiniPlayerBox(false);
       setMediaSessionNavigationSuppressed(false);
       setMiniPlayerShown(false);
       setMiniPlayerBoxElement(null);
@@ -532,17 +642,68 @@ function PlayerLayerFrame({
       <QueuePageProvider value={attached ? served?.queuePage ?? null : null}>
         <FindMarksProvider value={attached ? served?.findMarks ?? NO_MARKS : NO_MARKS}>
           <MiniPlayerBoxContext value={detached}>
-            <PlayerShortcutsScope.Provider value={true}>
-              <div ref={contentRef} className="w-full">
-                <PlayerErrorBoundary key={session.key}>
-                  {player}
-                </PlayerErrorBoundary>
-              </div>
-            </PlayerShortcutsScope.Provider>
+            <PhoneMiniPlayerBoxContext value={phoneBox}>
+              <PlayerShortcutsScope.Provider value={true}>
+                <div ref={contentRef} className="w-full">
+                  <PlayerErrorBoundary key={session.key}>
+                    {player}
+                  </PlayerErrorBoundary>
+                </div>
+              </PlayerShortcutsScope.Provider>
+            </PhoneMiniPlayerBoxContext>
           </MiniPlayerBoxContext>
         </FindMarksProvider>
       </QueuePageProvider>
-      {detached && (
+      {phoneBox && (
+        <>
+          {/* The whole frame is the way back, so a tap anywhere but a button
+              restores — including over a provider's own iframe. */}
+          <button
+            type="button"
+            aria-label={t("miniPlayerRestore")}
+            onClick={() => {
+              const href = store.getRestoreHref();
+              if (href) navigate?.(href);
+            }}
+            className="absolute inset-0 z-10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+          />
+          <div className="absolute left-1 top-1 z-20 flex gap-0.5">
+            <button
+              type="button"
+              aria-label={t("miniPlayerClose")}
+              onClick={() => store.close()}
+              className="flex h-11 w-11 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+            >
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black/90">
+                <X size={16} />
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-label={t(clock.paused ? "play" : "pause")}
+              onClick={() => controller?.togglePlay()}
+              className="flex h-11 w-11 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+            >
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black/90">
+                {clock.paused ? (
+                  <Play size={16} className="ml-0.5" />
+                ) : (
+                  <Pause size={14} />
+                )}
+              </span>
+            </button>
+          </div>
+          {/* Driven by the player's existing clock; empty until the duration
+              is known. */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[3px] bg-white/25"
+          >
+            <div ref={progressRef} className="h-full w-0 bg-accent" />
+          </div>
+        </>
+      )}
+      {detached && !phoneBox && (
         <>
           {/* Both buttons top-left so they don't collide with the player's
               own overlays, which live at top-right. */}
@@ -570,10 +731,12 @@ function PlayerLayerFrame({
               <CornerUpLeft size={14} />
             </button>
           </div>
-          <span className="sr-only" role="status" aria-live="polite">
-            {t("miniPlayerAnnounced")}
-          </span>
         </>
+      )}
+      {detached && (
+        <span className="sr-only" role="status" aria-live="polite">
+          {t("miniPlayerAnnounced")}
+        </span>
       )}
     </div>
   );
@@ -583,11 +746,14 @@ export function PlayerLayerProvider({
   enabled = true,
   route,
   navigate,
+  minimizeHref = null,
   children,
 }: {
   enabled?: boolean;
   route?: PlayerRoute;
   navigate?: (href: string) => void;
+  /** The last non-player page this tab showed; the swipe's destination. */
+  minimizeHref?: string | null;
   children: ReactNode;
 }) {
   const store = useMemo(
@@ -604,6 +770,7 @@ export function PlayerLayerProvider({
           store={store}
           route={activeRoute}
           navigate={navigate}
+          minimizeHref={minimizeHref}
         />
       ) : null}
     </PlayerLayerContext.Provider>

@@ -1,0 +1,233 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [],
+  "specification_compliance": [
+    "r7 F1 (I10: turning upright in full screen entered from the 320x180 box ended that full screen) is closed by reading. PlayerLayer.tsx:195 is now `phoneBox = mobile && state === \"detached\" && !playerFullscreen`. playerFullscreen comes from isFullscreenNow (PlayerLayer.tsx:71-76), which is set up by the layout effect at 234-257 (fullscreenchange, resize, a MutationObserver on data-player-fullscreen and data-pseudo-fullscreen). The `|| phoneBox` branch was removed from the leaveAllFullscreen effect (PlayerLayer.tsx:453-455), so crossing 768px no longer ends full screen. The reset of pseudoFullscreen in VideoPlayer was removed as well.",
+    "r6 F2 (stale pseudoFullscreen when LitloftVideoControls unmounts during pseudo full screen) stays closed by another route. useFullscreen.ts:447-482 keeps root.dataset.playerFullscreen set for as long as the phase is on or closing, so phoneBox stays false and LitloftVideoControls (VideoPlayer.tsx:295) stays mounted until the phase settles off. Its passive effect (VideoPlayer.tsx:97-99) then reports isPseudo false before React renders the re-render the MutationObserver causes. React flushes pending passive effects first.",
+    "The new e2e mini-player-resize-fullscreen-phone.spec.ts would fail without `&& !playerFullscreen`. In that case the controls unmount, the hook's layout cleanup deletes data-player-fullscreen, and the 'still full screen' assertion fails. The mutation is killed.",
+    "I7 and I10 are reconciled this way: while full screen entered from the 320x180 box lasts, the box keeps its 320x180 styles below 768px (PlayerLayer.tsx:328-336). It becomes 192x108 once that full screen ends. I read I7's 'while the box is shown' as not covering the time the player is pinned full screen.",
+    "r6 F1 (Litloft controls in the phone box for a YouTube .loft) stays closed. MediaControlsContainer returns null when useInPhoneMiniPlayerBox() is true, as the diff hunk shows.",
+    "I9 keys: setPhoneMiniPlayerBox(phoneBox) (PlayerLayer.tsx:447) now follows the gated phoneBox. While the 320x180 box is held in full screen at a phone width, the key gate is the 320x180 box's (focus inside acts), which matches the box being drawn."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Whether the box is the phone box now depends on any full screen in the document, not only the session's player: isFullscreenNow (PlayerLayer.tsx:71-76) is true for any document.fullscreenElement or any useFullscreen instance's data-player-fullscreen. So an EPUB entering pseudo or native full screen while a phone box is shown turns that box into the 320x180 z-40 box with Litloft's controls remounted, until the EPUB leaves full screen.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Reading an EPUB in full screen with a video boxed at a phone width swaps the box's size and controls under the EPUB's z-50 pinned frame, where the viewer does not see it; the phone box is back when the EPUB leaves full screen."
+    },
+    {
+      "behavior": "When full screen held from the 320x180 box ends at a phone width, or when a page is left from full screen at a phone width, the frame is carried back to, and drawn at, the 320x180 box for the length of the closing transition (the phase 'closing' keeps data-player-fullscreen set). Only then does it snap to the 192x108 phone box at z-15.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "After a viewer leaves full screen on a phone, the shrink animation lands in a 320x180 box that then jumps to 192x108, a brief visual pop."
+    },
+    {
+      "behavior": "Turning upright while in full screen entered from the 320x180 box keeps the full screen, and the box stays 320x180 below 768px until it ends, so I7's 192x108 below 768px is deferred in that case.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "This is the intended answer to r7 F1, but I7's wording does not mention it, so a person may want I7 to say so."
+    },
+    {
+      "behavior": "The phone box's progress line is driven by a per-frame requestAnimationFrame loop (PlayerLayer.tsx:474+) and not only by the media clock.",
+      "frequency": 8,
+      "impact": 1,
+      "reason": "Whenever the phone box is shown, a style write runs every frame. The user sees a smooth line, at a small battery cost."
+    },
+    {
+      "behavior": "The phone box sits at z-index 15, so any fixed or sticky surface at z-20 or above paints over it, not only the surfaces named in step 8.",
+      "frequency": 3,
+      "impact": 2,
+      "reason": "A toast or another raised surface near the bottom right briefly covers part of the box while it keeps playing."
+    },
+    {
+      "behavior": "Whether the box is the phone box depends only on width (useIsMobile), so a desktop window narrower than 768px with a mouse gets the tap-only 192x108 box, where the player keys act nowhere.",
+      "frequency": 2,
+      "impact": 3,
+      "reason": "Narrowing a desktop window turns the keyboard-usable 320x180 box into the tap-only box. A click still restores, and widening the window brings the 320x180 box back."
+    }
+  ],
+  "regression_risks": [
+    "Full screen is now tracked in four places: useFullscreen's nativeActive and phase, VideoPlayer's pseudoFullscreen, follow()'s isFullscreenNow, and the new playerFullscreen state. The phone-box gate relies on the hook's DOM marks staying set until the phase is off. A future change that clears data-player-fullscreen earlier, for example at 'closing', would reopen r6 F2: the controls unmount while VideoPlayer's frame is still `fixed inset-0 z-50`, because the VideoPlayer reset was removed in this round.",
+    "isFullscreenNow does not see iOS Safari's video-element fullscreen (webkitEnterFullscreen, from the browser's controls), because it sets no document.fullscreenElement. On an iPhone, a box in browser-controls mode that is in native video full screen and turned upright flips to the phone box and sets controls=false on the video. I did not check whether that leaves the native full screen as it was.",
+    "The MutationObserver watches attribute changes on document.body with subtree:true, filtered to data-pseudo-fullscreen. That is cheap, but it runs for the life of the layer.",
+    "Litloft's controls are still gated in two places for native video (VideoPlayer.tsx:295 and MediaControlsContainer), so the two gates can drift apart."
+  ],
+  "test_coverage": [
+    "mini-player-resize-fullscreen-phone.spec.ts now asserts I10 across the turn (still pseudo full screen at 390x844, frame 390x844) and the phone box after a swipe ends full screen. It kills the removal of `!playerFullscreen`. It covers pseudo full screen only, not native (Android) full screen or iOS video-element full screen.",
+    "No unit test covers PlayerLayer's playerFullscreen gate or isFullscreenNow. Only the e2e case does.",
+    "No test covers leaving a file page while in full screen at a phone width (the SPEC-CORE-198 I2 path at a phone width), where the box is now 320x180 during the closing transition.",
+    "No test covers a non-player full screen (EPUB) while a phone box is shown.",
+    "Gaps carried from r6 remain: no hooks-level unit test of the setSwipeDownHandler hand-off, and the drawer is not tested with the selection bar and the peek strip at the same time."
+  ],
+  "not_verified": [
+    "I ran no tests and no browser. Everything here comes from reading the code.",
+    "I did not check on a real iPhone what happens to a browser-controls video in iOS native video full screen when the turn flips the box to the phone box and controls are set to false.",
+    "I did not read useFrameTransition, so I did not confirm the exact frames during which the closing transition draws the 320x180 box at a phone width.",
+    "I did not read the full YouTubeEmbed.tsx, so I did not check whether its own useFullscreen marks behave the same as the hook's in the phone box.",
+    "I read PlayerLayerContext.ts, AppShell.tsx, bottomChrome.ts, playerKeyGate.ts and the fixtures only through the diff this round."
+  ],
+  "coverage": [
+    {
+      "path": "frontend/e2e-components/fixtures/app.tsx",
+      "read": "partial",
+      "reason": "Only the two diff hunks: the imports and the ARRANGEMENTS spread."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/miniPlayerBox.tsx",
+      "read": "partial",
+      "reason": "Only the diff hunks: UploadProgress, useUpload, __startUpload, UploadStarter and Shell."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/miniPlayerControlsBox.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/miniPlayerMenuLayer.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-desktop.spec.ts",
+      "read": "partial",
+      "reason": "Only the single diff hunk, the 767/768px case."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-phone.spec.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-controls-box-phone.spec.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-menu-layer-phone.spec.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-phone.measure.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-resize-fullscreen-phone.spec.ts",
+      "read": "full",
+      "reason": "New file, read whole in the branch diff and in the f0aa08a fix diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-swipe-phone.spec.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/spec-viewport.spec.ts",
+      "read": "partial",
+      "reason": "Only the AT_THE_PHONE_WIDTH hunk."
+    },
+    {
+      "path": "frontend/e2e-components/stubs/next-navigation.ts",
+      "read": "partial",
+      "reason": "Only the diff hunks: the global declaration and useRouter."
+    },
+    {
+      "path": "frontend/src/components/AppShell.tsx",
+      "read": "partial",
+      "reason": "Only the diff hunks: the imports, the minimizeHref memory and the PlayerLayerProvider props."
+    },
+    {
+      "path": "frontend/src/components/VideoPlayer.tsx",
+      "read": "partial",
+      "reason": "Lines 76-305 from disk (LitloftVideoControls and BrowserVideoPlayer, covering every changed hunk), plus the import hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/epub/EpubPreview.tsx",
+      "read": "partial",
+      "reason": "The changed useFullscreen hunk in the diff, plus a Grep of its pseudo full screen classes (lines 266-406)."
+    },
+    {
+      "path": "frontend/src/components/player/MediaControls/MediaControlsContainer.tsx",
+      "read": "partial",
+      "reason": "Only the diff hunks: the import, the inPhoneBox hook and the early return."
+    },
+    {
+      "path": "frontend/src/components/player/ShellVideoPlayer.tsx",
+      "read": "partial",
+      "reason": "The changed hunk in Controls, plus a Grep for pseudoFullscreen."
+    },
+    {
+      "path": "frontend/src/components/player/hooks/useFullscreen.ts",
+      "read": "partial",
+      "reason": "Lines 30-280 and 440-499 from disk, plus every diff hunk."
+    },
+    {
+      "path": "frontend/src/components/player/layer/MiniPlayerBoxContext.tsx",
+      "read": "full",
+      "reason": "Small file that the diff shows in full."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayer.tsx",
+      "read": "partial",
+      "reason": "Lines 60-479 from disk, plus every diff hunk: the box buttons, the tap layer, the progress loop and the provider props."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayerContext.ts",
+      "read": "partial",
+      "reason": "Only the diff hunks: rememberableRoute, driveFolderHref, minimize, canMinimize, takeMinimizeMark and canBox."
+    },
+    {
+      "path": "frontend/src/components/player/layer/index.ts",
+      "read": "full",
+      "reason": "The whole file is shown in the diff."
+    },
+    {
+      "path": "frontend/src/lib/bottomChrome.ts",
+      "read": "partial",
+      "reason": "Only the diff hunks."
+    },
+    {
+      "path": "frontend/src/lib/playerKeyGate.ts",
+      "read": "partial",
+      "reason": "Only the diff hunks: the phoneBox flag, setPhoneMiniPlayerBox and playerKeysHeld."
+    },
+    {
+      "path": "frontend/src/__tests__/uploadDrawerPlacement.test.tsx",
+      "read": "partial",
+      "reason": "Only the diff hunks."
+    },
+    {
+      "path": "frontend/src/components/__tests__/VideoPlayer.test.tsx",
+      "read": "partial",
+      "reason": "The new I10 case, read in the diff."
+    },
+    {
+      "path": "frontend/src/components/player/hooks/__tests__/useFullscreen.test.tsx",
+      "read": "partial",
+      "reason": "Only the diff hunks."
+    },
+    {
+      "path": "frontend/src/components/player/hooks/__tests__/useFullscreenImmersive.test.tsx",
+      "read": "partial",
+      "reason": "Only the diff hunks."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/MiniPlayerMinimize.test.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/PlayerSession.test.ts",
+      "read": "partial",
+      "reason": "Only the single diff hunk."
+    }
+  ],
+  "confidence": 78,
+  "trajectory": "The last round removed what the round before it had added, and added a new state in their place. f635d57 (r7's fix) had added a layout effect in VideoPlayer that reset pseudoFullscreen on inPhoneBox, and a `|| phoneBox` branch plus dependency on PlayerLayer's leaveAllFullscreen effect. f0aa08a deletes both and instead adds a new state, playerFullscreen, to PlayerLayer. It is fed by four listeners: fullscreenchange, resize and two MutationObservers. It also adds a third predicate to the phone-box condition (`&& !playerFullscreen`). b47fc5a and 6c9f8ec only record reviews. So no branch is stacked on the previous round's branch, but the design is still being patched around the same seam: the phone-box condition, which unmounts the player's controls. Full screen is now tracked in four places (useFullscreen's phase and nativeActive, VideoPlayer's pseudoFullscreen, follow()'s isFullscreenNow, PlayerLayer's playerFullscreen). The double gate on Litloft's controls from a333cbe (VideoPlayer and MediaControlsContainer) also remains."
+}

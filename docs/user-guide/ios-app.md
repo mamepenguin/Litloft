@@ -34,7 +34,7 @@ Resume, history and autoplay work as in a browser. See [Viewers and players](vie
 
 ## Watching video
 
-The controls, gestures and chapters are the same as in a browser.
+The controls, gestures and chapters are the same as in a browser, except that a swipe down outside full screen does nothing: there is no mini player to minimize into.
 
 - Leaving the app moves the video into a picture-in-picture window, where it keeps playing. Coming back puts it back in the page.
 - **Picture-in-Picture** in the settings sheet opens that window without leaving the app.

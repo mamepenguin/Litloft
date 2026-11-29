@@ -1,0 +1,305 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "In the phone box, a YouTube `.loft` (Litloft-controls mode) still mounts and draws Litloft's MediaControls (touch controls when visible, otherwise the progress hairline), because only BrowserVideoPlayer reads the new phone-box context.",
+      "impact": "With a YouTube `.loft` in the 192x108 box, Litloft's play button / bar or its 2px hairline is painted inside the box, under the transparent tap layer and over the box's own progress line. Taps still restore, but the box does not look as specified, and the controls come back only after Restore.",
+      "evidence": "addons/media_import/frontend/players/YouTubeEmbed.tsx:566 renders `<MediaControls>` whenever `!youtubeUi && activeMc`, with no phone-box gate. A Grep for MiniPlayer/inMini/useContext in frontend/src/components/player/MediaControls/ finds nothing. useInPhoneMiniPlayerBox is used only at VideoPlayer.tsx:147/259/295. MediaControlsContainer.tsx is named in the touch points for exactly this purpose but is not edited. TouchControlsPresenter.tsx:66-113 paints the chrome while `visible` (paused), and ProgressHairline.tsx:18-33 is otherwise always painted. A Grep finds no `[data-mini-player-box]` CSS that hides them.",
+      "repro": "not_reproduced. By reading: box a playing YouTube `.loft` at 390x844 with Litloft controls, pause it with the box's play/pause button, and Litloft's touch chrome is drawn inside the box. The e2e I9 case (mini-player-box-phone.spec.ts 'Litloft's controls are not drawn in the box') runs on native video only. The iframe case checks only elementFromPoint hits, so it would pass with the controls painted.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "invariant_ref": "I9",
+        "reason": "I9: 'In the phone box, Litloft's controls and the browser's native controls are not drawn', for every boxable file including YouTube `.loft`."
+      },
+      "severity": "MEDIUM",
+      "proposed_fix": "Read useInPhoneMiniPlayerBox in MediaControlsContainer (the touch point already named for it) and render nothing there, and add a YouTube `.loft` phone-box case that checks no `[data-player-chrome]` is visible inside the box."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "When the box crosses from 320x180 to the phone width while the player is in pseudo full screen, LitloftVideoControls unmounts and nothing resets VideoPlayer's `pseudoFullscreen` state, so the frame keeps `fixed inset-0 z-50` inside the phone box.",
+      "impact": "Reaching this takes a phone turned to landscape (>=768px), full screen entered from the 320x180 box, and then a turn back upright. The picture is left pinned over the viewport inside the box's stacking context with no Litloft controls and no way out except Restore or Close. In native full screen (Android), the controls also vanish while the browser keeps the element full screen.",
+      "evidence": "VideoPlayer.tsx:151 `pseudoFullscreen` is set only through `onPseudoFullscreenChange` from LitloftVideoControls (VideoPlayer.tsx:97-99) or reset by handleUseBrowserControls (160-163). VideoPlayer.tsx:295 unmounts LitloftVideoControls when `inPhoneBox` flips. The unmount cleanup in useFullscreen.ts:473-481 clears only the root dataset and the body lock, with no callback to the parent. PlayerLayer.tsx:422-424 calls leaveAllFullscreen only when `state`/`lastSessionKey` change, not when `mobile` flips.",
+      "repro": "not_reproduced. By reading: at 844x390 on a coarse pointer, box a playing video (320x180), enter full screen from the box's controls (pseudo on iOS Safari), then resize to 390x844 while still detached.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "I7 checks the box size and the element across 768px, but not full screen entered inside the box. The path is rare and breaks no declared invariant outright."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Call leaveAllFullscreen when phoneBox turns true, or reset pseudoFullscreen in VideoPlayer when inPhoneBox becomes true."
+    },
+    {
+      "id": "F3",
+      "origin": "reviewer",
+      "claim": "frontend/src/lib/playerKeyGate.ts is edited (new setPhoneMiniPlayerBox and a phone branch in playerKeysHeld), but the touch-point list does not name it.",
+      "impact": "playerKeysHeld is read by ShortcutsProvider (ShortcutsProvider.tsx:114,141), so the change alters app-wide shortcut dispatch while a phone box is shown. A reader of the touch points would not look there.",
+      "evidence": "playerKeyGate.ts:13-15, 36-40 and 49 (`if (phoneBox) return true;`). This is absent from the Touch points section of docs/specs/mini-player-phone.md. An earlier review of SPEC-CORE-198 (docs/process/reviews/feature-mini-player-box/r6/claude-verify.json:24) flagged the same module as unnamed.",
+      "repro": "Compare the diff's file list with the Touch points list.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "This is a place outside the touch-point list. It implements I9's key rule correctly as far as read."
+      },
+      "severity": "LOW"
+    },
+    {
+      "id": "F4",
+      "origin": "reviewer",
+      "claim": "frontend/src/components/player/layer/index.ts (the layer barrel) is edited to export rememberableRoute, litloftControlsTakeSwipe and the phone-box context, but the touch points do not name it.",
+      "impact": "rememberableRoute is now public API that AppShell imports from the layer, a new coupling not in the plan. There is no user-visible effect.",
+      "evidence": "layer/index.ts:1-13. AppShell.tsx:38 imports rememberableRoute from './player/layer'.",
+      "repro": "Compare the diff's file list with the Touch points list.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "Unplanned place, mechanical change."
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "F5",
+      "origin": "reviewer",
+      "claim": "The e2e infrastructure goes beyond the planned 'SPEC-CORE-198 fixture or a phone variant of it'. It adds the stub router change e2e-components/stubs/next-navigation.ts (a new __fixtureRouterCalls log and split push/replace), a separate new fixture fixtures/miniPlayerMenuLayer.tsx (ToolbarMenu in a sticky z-20 bar, not a variant of miniPlayerBox), and its registration in fixtures/app.tsx.",
+      "impact": "Shared test infrastructure used by other specs changed: every useRouter consumer in the component fixtures now records into a second global. There is no product effect.",
+      "evidence": "stubs/next-navigation.ts:21-22 and 68-83. fixtures/miniPlayerMenuLayer.tsx (new). fixtures/app.tsx:130 and 2950. None of these is in the Touch points list.",
+      "repro": "Compare the diff's file list with the Touch points list.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "Unplanned test-infrastructure places."
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "F6",
+      "origin": "reviewer",
+      "claim": "Test files outside the planned locations are changed: frontend/src/components/__tests__/VideoPlayer.test.tsx (a new I10 case) and e2e-components/mini-player-box-desktop.spec.ts (an existing SPEC-CORE-198 I3 case rewritten to box at 767px). The touch points name only the layer's __tests__, uploadDrawerPlacement, the hooks __tests__ and new phone e2e cases.",
+      "impact": "An existing desktop assertion ('at 767px no box') was inverted, so the SPEC-CORE-198 regression suite changed meaning in a file the plan did not list.",
+      "evidence": "mini-player-box-desktop.spec.ts:210-230 (diff hunk). VideoPlayer.test.tsx:184-220 (diff hunk).",
+      "repro": "Compare the diff's file list with the Touch points list.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "Unplanned test places. The inversion follows the SPEC-CORE-198 I3/I2 revisions."
+      },
+      "severity": "INFO"
+    }
+  ],
+  "specification_compliance": [
+    "Answer to the review question: places reached outside the touch-point list are frontend/src/lib/playerKeyGate.ts (F3), frontend/src/components/player/layer/index.ts (F4), e2e-components/stubs/next-navigation.ts, e2e-components/fixtures/miniPlayerMenuLayer.tsx and e2e-components/fixtures/app.tsx (F5), and the test files frontend/src/components/__tests__/VideoPlayer.test.tsx and e2e-components/mini-player-box-desktop.spec.ts (F6). The new mini-player-phone.measure.ts helper falls under 'real-browser tests: new phone cases' and is not raised.",
+    "Touch points listed but not edited: MediaControlsContainer.tsx (which leads to F1), UploadProgress.tsx and globals.css. UploadProgress picks up the new height through bottomChromeOffset, so its absence is harmless.",
+    "Step 9 gate: the swipe acts only when outside full screen (useFullscreen.ts:420-425), the session is attached, the gesture overlay takes pointer events (MiniPlayerBoxContext.tsx:27-32), and the file is boxable with a controller and not in the native shell (PlayerLayerContext.ts:496-502). The 1-second mark is consumed once at unregister (504-509).",
+    "I2: when the sheet is at half or full, the box frame gets display:none, pointer-events:none and inert (PlayerLayer.tsx:292-310), and the key gate box element is cleared (433-438).",
+    "I4: play/pause label follows clock.paused; the progress line is written per animation frame from controller time/duration (PlayerLayer.tsx:443-465).",
+    "I10: the orientation listener and the autoRotateEnabled option are removed from useFullscreen. The option stays as an ignored optional field for the YouTubeEmbed caller.",
+    "I9 keys: playerKeysHeld returns true whenever the phone box is up (playerKeyGate.ts:49).",
+    "I9 for YouTube `.loft`: not met (F1)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "The phone box's progress line is driven by a requestAnimationFrame loop that runs every frame while the box is shown, alongside the media clock.",
+      "frequency": 8,
+      "impact": 1,
+      "reason": "Whenever a phone box is up, a per-frame loop runs. Spec §10 says the line updates from the existing media clock with no extra timer; the user sees nothing but battery use."
+    },
+    {
+      "behavior": "The phone box uses z-index 15 instead of 40, so any page surface at z-15 or above (sticky bars, toasts, other fixed overlays) paints over it, not only the surfaces named in step 8.",
+      "frequency": 3,
+      "impact": 2,
+      "reason": "Other bottom-anchored surfaces at z>=15 that overlap the bottom-right corner hide part of the box while it keeps playing."
+    },
+    {
+      "behavior": "Whether the box is the phone box depends only on width (<768px via useIsMobile), so a narrow desktop window with a fine pointer gets the 192x108 box with no hover controls and inert player keys even with focus in it.",
+      "frequency": 2,
+      "impact": 2,
+      "reason": "Shrinking a desktop browser below 768px turns the 320x180 box with keyboard-controllable focus into the tap-only phone box."
+    },
+    {
+      "behavior": "The minimize mark is held on the store, not the session, and is cleared only by a slot unregister, so if a swipe's push does not unmount the slot, every later swipe is ignored until some leave happens.",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "This would need a push that keeps the same slot mounted. None was found in ordinary use."
+    },
+    {
+      "behavior": "Any committed route without a `file=` query parameter is remembered as the swipe destination, including pages that host their own player under another URL shape, if any exist.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "rememberableRoute only reads `file=`. /files/[id] redirects, so the only exposure would be an unread queue/player URL shape."
+    }
+  ],
+  "regression_risks": [
+    "The turn-to-landscape full screen is removed for all useFullscreen callers, including the iOS shell's ShellVideoPlayer (intended).",
+    "The SPEC-CORE-198 desktop box now also rises above the inspector peek strip and hides when the sheet is raised (miniPlayerBottom / boxHiddenBySheet apply at every width).",
+    "bottomChromeOffset no longer takes the max of peek and box. It stacks them, and when the selection bar is shown it ignores the peek strip entirely.",
+    "LitloftVideoControls unmounts and remounts across the phone box, so MediaControlsContainer's mount and unmount side effects (caption reassert, peak-jump publish) run on every box/restore cycle.",
+    "The swipe-down handler is a module-level singleton fired by every useFullscreen instance (EPUB, YouTube embed, shell)."
+  ],
+  "test_coverage": [
+    "No test covers YouTube `.loft` controls being hidden in the phone box. The iframe e2e case only checks hit targets (F1).",
+    "useFullscreen.test.tsx 'SPEC-CORE-200 I10 (native API absent)': `expect(requestFullscreen ?? vi.fn()).not.toHaveBeenCalled()` is vacuous when requestFullscreen is undefined. 'stays put when playback is not running' now passes an ignored option and tests nothing distinct.",
+    "The hooks __tests__ contain no unit test of the setSwipeDownHandler hand-off (that a downward swipe outside full screen calls the handler, and in native full screen only exits), although the touch points name that directory for it. The e2e swipe spec covers pseudo full screen only.",
+    "No test crosses 768px while the box is in full screen (F2).",
+    "The drawer is tested with the selection bar and the peek strip separately, never both at once.",
+    "MiniPlayerMinimize.test.ts covers the gates, the destination, the one-second mark and rememberableRoute well."
+  ],
+  "not_verified": [
+    "Did not run any test or browser. F1 and F2 are by reading only.",
+    "Did not read MediaControlsContainer.tsx in full, nor whether TouchControlsPresenter is the layout chosen inside a 192x108 frame.",
+    "Did not check whether the selection bar and the inspector peek sheet can be shown at the same time.",
+    "Did not enumerate all fixed surfaces at z>=15 that could overlap the phone box.",
+    "Did not read PlayerLayerContext.ts beyond line 529 (detach/closeSession), or the full fixtures/app.tsx and miniPlayerBox.tsx.",
+    "Did not verify queue-page URL shapes against rememberableRoute.",
+    "Read only .claude/rules/process.md's index, not the full process documents."
+  ],
+  "coverage": [
+    {
+      "path": "frontend/e2e-components/fixtures/app.tsx",
+      "read": "partial",
+      "reason": "Only the two diff hunks (import at line 130, ARRANGEMENTS spread at line 2950)."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/miniPlayerBox.tsx",
+      "read": "partial",
+      "reason": "Diff hunks only: the UploadProgress/useUpload imports, the __startUpload global, UploadStarter and the Shell additions."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/miniPlayerMenuLayer.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-desktop.spec.ts",
+      "read": "partial",
+      "reason": "The single diff hunk (the 767/768px test)."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-phone.spec.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-menu-layer-phone.spec.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-phone.measure.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-swipe-phone.spec.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/spec-viewport.spec.ts",
+      "read": "partial",
+      "reason": "The AT_THE_PHONE_WIDTH hunk only."
+    },
+    {
+      "path": "frontend/e2e-components/stubs/next-navigation.ts",
+      "read": "full",
+      "reason": "Every diff hunk with its enclosing useRouter function and the global declaration."
+    },
+    {
+      "path": "frontend/src/components/AppShell.tsx",
+      "read": "full",
+      "reason": "Lines 1-170 (imports and the minimizeHref hunk) read from the file. The PlayerLayerProvider hunk was read in the diff."
+    },
+    {
+      "path": "frontend/src/components/VideoPlayer.tsx",
+      "read": "full",
+      "reason": "Lines 60-319 read, which cover every changed hunk and its enclosing components. The imports were read in the diff."
+    },
+    {
+      "path": "frontend/src/components/epub/EpubPreview.tsx",
+      "read": "full",
+      "reason": "The single changed hunk (the useFullscreen call), read in the diff."
+    },
+    {
+      "path": "frontend/src/components/player/ShellVideoPlayer.tsx",
+      "read": "full",
+      "reason": "The changed hunk in the Controls function was read in the diff, plus a Grep confirming useMediaClock is still used at line 65."
+    },
+    {
+      "path": "frontend/src/components/player/hooks/useFullscreen.ts",
+      "read": "full",
+      "reason": "Lines 140-513 read from the file. The top-of-file hunks (swipeDownHandler, options) were read in the diff."
+    },
+    {
+      "path": "frontend/src/components/player/layer/MiniPlayerBoxContext.tsx",
+      "read": "full",
+      "reason": "Small file; the diff shows the whole of it."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayer.tsx",
+      "read": "full",
+      "reason": "Read the whole file (1-747)."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayerContext.ts",
+      "read": "partial",
+      "reason": "Lines 27-36 and 90-529 read from the file, plus every diff hunk. The rest of the file (detach, closeSession) was not read."
+    },
+    {
+      "path": "frontend/src/components/player/layer/index.ts",
+      "read": "full",
+      "reason": "Whole file shown in the diff."
+    },
+    {
+      "path": "frontend/src/lib/bottomChrome.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/lib/playerKeyGate.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/__tests__/uploadDrawerPlacement.test.tsx",
+      "read": "partial",
+      "reason": "Diff hunks only."
+    },
+    {
+      "path": "frontend/src/components/__tests__/VideoPlayer.test.tsx",
+      "read": "partial",
+      "reason": "The new I10 case, read in the diff."
+    },
+    {
+      "path": "frontend/src/components/player/hooks/__tests__/useFullscreen.test.tsx",
+      "read": "partial",
+      "reason": "Diff hunks only (the orientation cases and the removed carry case)."
+    },
+    {
+      "path": "frontend/src/components/player/hooks/__tests__/useFullscreenImmersive.test.tsx",
+      "read": "partial",
+      "reason": "Diff hunks only."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/MiniPlayerMinimize.test.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/PlayerSession.test.ts",
+      "read": "partial",
+      "reason": "The single diff hunk (the below-768px case)."
+    }
+  ],
+  "confidence": 78
+}

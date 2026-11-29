@@ -18,6 +18,8 @@ declare global {
     __fixturePathname?: string;
     __fixtureNavigate?: (pathname: string, query?: string) => void;
     __fixturePushes?: string[];
+    /** Every push and replace in order, with which of the two it was. */
+    __fixtureRouterCalls?: { kind: "push" | "replace"; href: string }[];
     __fixtureFollowPushes?: boolean;
   }
 }
@@ -64,12 +66,19 @@ export function useParams(): Record<string, string> {
 
 /** Pushes and replaces are recorded, and followed only with `__fixtureFollowPushes`. */
 export function useRouter() {
-  const record = (href: string) => {
+  const record = (kind: "push" | "replace", href: string) => {
     if (typeof window === "undefined") return;
     (window.__fixturePushes ??= []).push(href);
+    (window.__fixtureRouterCalls ??= []).push({ kind, href });
     if (!window.__fixtureFollowPushes || !window.__fixtureNavigate) return;
     const url = new URL(href, "http://fixture.invalid");
     window.__fixtureNavigate(url.pathname, url.search.replace(/^\?/, ""));
   };
-  return { push: record, replace: record, back: () => {}, refresh: () => {}, prefetch: () => {} };
+  return {
+    push: (href: string) => record("push", href),
+    replace: (href: string) => record("replace", href),
+    back: () => {},
+    refresh: () => {},
+    prefetch: () => {},
+  };
 }

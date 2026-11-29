@@ -181,6 +181,44 @@ describe("VideoPlayer", () => {
     expect(frame).not.toHaveClass("fixed");
   });
 
+  it("SPEC-CORE-200 I10: turning a coarse-pointer viewport to landscape while the video plays enters no full screen", async () => {
+    const landscapeListeners = new Set<(event: MediaQueryListEvent) => void>();
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === "(pointer: coarse)",
+      media: query,
+      addEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) => {
+        if (query === "(orientation: landscape)") {
+          landscapeListeners.add(listener);
+        }
+      },
+      removeEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) => {
+        landscapeListeners.delete(listener);
+      },
+    }));
+    window.scrollTo = vi.fn();
+    const { container } = render(
+      <ShortcutsProvider>
+        <VideoPlayer videoId="vid-1" />
+      </ShortcutsProvider>,
+    );
+    const video = container.querySelector("video")!;
+    const frame = container.querySelector<HTMLElement>("[data-testid='player-frame']")!;
+    Object.defineProperty(video, "paused", { configurable: true, value: false });
+    Object.defineProperty(video, "ended", { configurable: true, value: false });
+
+    fireEvent.play(video);
+    fireEvent.playing(video);
+    await act(async () => {
+      for (const listener of landscapeListeners) {
+        listener({ matches: true } as MediaQueryListEvent);
+      }
+      await Promise.resolve();
+    });
+
+    expect(frame).not.toHaveClass("fixed");
+    expect(document.documentElement.dataset.playerFullscreen).toBeUndefined();
+  });
+
   it("unwinds pseudo-fullscreen history before switching to browser controls", async () => {
     window.matchMedia = vi.fn().mockImplementation((query: string) => ({
       matches: query.includes("pointer: coarse"),
