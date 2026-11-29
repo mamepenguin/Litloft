@@ -29,6 +29,7 @@ import { createMediaChannel, type MediaChannel } from "@/lib/nativeMedia";
 import { createNativeShellController } from "@/lib/nativeMediaController";
 import { refreshMediaClock } from "@/lib/mediaClock";
 import { usePlaybackProgress } from "@/lib/playbackProgress";
+import { readSafeAreaBottom } from "@/lib/safeArea";
 import { SHEET_PEEK_PX } from "@/lib/sheetSnap";
 import { watchedRangesStore } from "@/lib/watchedRangesStore";
 
@@ -301,8 +302,13 @@ export function ShellMediaHost({
   const hidden = overlay || chrome.sheet === "half" || chrome.sheet === "full";
   const boxHeight = width < 768 ? 108 : 180;
   const boxWidth = width < 768 ? 192 : 320;
+  // The bar's height is measured from the viewport's bottom, safe area
+  // included; the app adds its own inset below whatever it is sent.
+  const selectionBarExtra = chrome.selectionBar
+    ? Math.max(0, chrome.selectionBarHeight - readSafeAreaBottom())
+    : 0;
   const bottomExtra = Math.max(
-    chrome.selectionBar ? chrome.selectionBarHeight : 0,
+    selectionBarExtra,
     chrome.sheet === "peek" ? SHEET_PEEK_PX : 0,
   );
   const boxBottom = 16 + bottomExtra;

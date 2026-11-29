@@ -344,6 +344,42 @@ describe("SPEC-CORE-202 step 4: the box's values", () => {
     expect(boxes().at(-1)).toMatchObject({ box: { bottom: 16 + 48 } });
   });
 
+  it("SPEC-CORE-202 step 4 / I5: the box's bottom is above the safe area, which the app adds back once", async () => {
+    const INSET = 34;
+    const BAR = 80;
+    // The inset probe is the fixed, hidden box the page appends to measure
+    // `env(safe-area-inset-bottom)`; jsdom resolves neither the env() height
+    // nor the rect, so the test stands in for the browser here.
+    const rect = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Element) {
+        const el = this as HTMLElement;
+        const probe =
+          el.parentElement === document.body &&
+          el.style.position === "fixed" &&
+          el.style.visibility === "hidden";
+        return new DOMRect(0, 0, 0, probe ? INSET : 0);
+      });
+
+    try {
+      const utils = setup();
+      report();
+      await flush();
+      act(() => {
+        setSelectionBarShown(true);
+        setSelectionBarHeight(BAR);
+      });
+
+      await leave(utils);
+
+      // The bar's measured height includes the inset; the box must measure
+      // from above it, so the app's own inset only lands once.
+      expect(boxes().at(-1)).toMatchObject({ box: { bottom: 16 + BAR - INSET } });
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
   it("SPEC-CORE-202 step 4: the box sits above the inspector sheet's peek strip", async () => {
     const utils = setup();
     report();
