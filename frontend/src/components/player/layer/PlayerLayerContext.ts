@@ -368,6 +368,22 @@ export class PlayerLayerStore {
     return `${session.lastUrl.pathname}${search ? `?${search}` : ""}`;
   };
 
+  /**
+   * What the mini player's key would do now: the box's way in, its way out, or
+   * nothing between.
+   */
+  miniPlayerAction(): "minimize" | "restore" | null {
+    const session = this.session;
+    if (!session) return null;
+    if (session.state === "attached") {
+      if (this.minimizingSince !== null) return null;
+      return this.canMinimize(session) ? "minimize" : null;
+    }
+    return session.state === "detached" && session.lastUrl !== null
+      ? "restore"
+      : null;
+  }
+
   private findSlotFor(fileId: string): PlayerSlotRegistration | null {
     for (const registration of this.slots.values()) {
       if (registration.fileId === fileId) return registration;
@@ -382,9 +398,13 @@ export class PlayerLayerStore {
       videoEl: null,
       onMediaController: (mc) => {
         api.controller = mc;
-        if (currentSession() === session && session.state === "attached") {
+        if (currentSession() !== session) return;
+        if (session.state === "attached") {
           session.registration?.onMediaController?.(mc);
         }
+        // A controller is what the box's way in needs, and the sheet lists
+        // keys from a render: a late one must reach both.
+        this.publish();
       },
       onEnded: () => {
         if (currentSession() === session && session.state === "attached") {

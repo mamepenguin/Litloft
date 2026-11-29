@@ -21,6 +21,7 @@ import { FindMarksProvider } from "@/components/FileDetail/find/FindContext";
 import type { FindMarksValue } from "@/components/FileDetail/find/types";
 import { QueuePageProvider } from "@/components/queue/QueuePageContext";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { useShortcuts } from "@/hooks/useShortcuts";
 import {
   boxHiddenBySheet,
   MINI_PLAYER_HEIGHT_PX,
@@ -33,6 +34,7 @@ import {
   getFileRecordVersion,
   subscribeFileRecords,
 } from "@/lib/fileRecordStatus";
+import { isHeaderMenuOpen } from "@/lib/findShortcut";
 import {
   PlayerShortcutsScope,
   setMiniPlayerBoxElement,
@@ -172,6 +174,20 @@ function pictureInPictureOpen(): boolean {
   );
 }
 
+/**
+ * Whether something covers the page that the mini player's key must not act
+ * under. The sidebar is the one `aria-modal` surface left out: it dims the
+ * page rather than covering it, and full screen is left by the key itself.
+ */
+function surfaceBlocksMiniPlayerKey(): boolean {
+  if (isHeaderMenuOpen()) return true;
+  if (typeof document === "undefined") return false;
+  for (const modal of document.querySelectorAll('[aria-modal="true"]')) {
+    if (!modal.hasAttribute("data-app-sidebar")) return true;
+  }
+  return document.querySelector('[data-testid="settings-sheet"]') !== null;
+}
+
 function PlayerLayerFrame({
   store,
   route,
@@ -205,6 +221,75 @@ function PlayerLayerFrame({
   const progressRef = useRef<HTMLDivElement>(null);
   const [pip, setPip] = useState(pictureInPictureOpen);
   const [providerOwnsPointer, setProviderOwnsPointer] = useState(false);
+  const tShortcuts = useTranslations("shortcuts");
+  const miniAction = store.miniPlayerAction();
+  const iHeld = useRef(false);
+  const iRepeated = useRef(false);
+
+  // The matcher sees no event, so a held key's repeats are recognized from its
+  // own keydown and keyup: the first press acts, the rest are left unconsumed.
+  useEffect(() => {
+    const isI = (event: KeyboardEvent) => event.key.toLowerCase() === "i";
+    const onDown = (event: KeyboardEvent) => {
+      if (!isI(event)) return;
+      iRepeated.current = event.repeat || iHeld.current;
+      iHeld.current = true;
+    };
+    const onUp = (event: KeyboardEvent) => {
+      if (!isI(event)) return;
+      iHeld.current = false;
+      iRepeated.current = false;
+    };
+    // A window that loses the keyboard never reports the keyup.
+    const onBlur = () => {
+      iHeld.current = false;
+      iRepeated.current = false;
+    };
+    document.addEventListener("keydown", onDown, true);
+    document.addEventListener("keyup", onUp, true);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      document.removeEventListener("keydown", onDown, true);
+      document.removeEventListener("keyup", onUp, true);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, []);
+
+  const miniPlayerShortcuts = useMemo(
+    () => [
+      {
+        key: "i",
+        label:
+          miniAction === "restore"
+            ? tShortcuts("miniPlayerReturn")
+            : tShortcuts("miniPlayerMinimize"),
+        handler: () => {
+          const action = store.miniPlayerAction();
+          if (action === "minimize") {
+            if (isFullscreenNow(frameRef.current)) leaveAllFullscreen();
+            store.minimize(minimizeHref ?? null, navigate);
+            return;
+          }
+          if (action !== "restore") return;
+          const href = store.getRestoreHref();
+          if (href) navigate?.(href);
+        },
+        when: () =>
+          !iRepeated.current &&
+          !surfaceBlocksMiniPlayerKey() &&
+          store.miniPlayerAction() !== null,
+      },
+    ],
+    [store, navigate, minimizeHref, miniAction, tShortcuts],
+  );
+  useShortcuts(
+    // The row's label is captured when the context is pushed, so the id
+    // follows it: a row that changes from one action to the other re-pushes.
+    `mini-player-${miniAction ?? "none"}`,
+    tShortcuts("miniPlayerSection"),
+    miniPlayerShortcuts,
+    miniAction !== null,
+  );
 
   useEffect(() => subscribeSessionRemovals(store.noteRemoval), [store]);
 
