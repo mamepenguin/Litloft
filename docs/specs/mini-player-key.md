@@ -37,10 +37,19 @@ that is not a player page, else the file's folder).
 
 Minimize:
 
-1. On a file page in a browser, with the session Attached, the viewer presses `i` (no
-   Ctrl, Alt or Meta; Shift ignored) while focus is not in an editing element (an input, a
-   textarea, a content-editable element) and no dialog, menu or other overlay that takes
-   keys is open.
+1. On a file page in a browser, with the session Attached, the viewer presses `i` while:
+   - the key is a bare `i` as the shortcut matcher reads it (`normalizeKey`): the
+     platform's primary modifier (Cmd on macOS, Ctrl elsewhere) or Alt makes it another
+     key; Shift is ignored; this is how `T`, `M` and `F` match today;
+   - it is not a repeat of a held key: a held `i` acts once, and its repeats do nothing and
+     are not consumed;
+   - focus is not in an editing element (an input, a textarea, a select, a content-editable
+     element) and not inside an iframe (the provider's, the EPUB reader's, a preview's),
+     which takes the key itself;
+   - no blocking surface is open: a dialog or sheet with `aria-modal="true"` (the search
+     palette, the quick note, the shortcut sheet, confirm dialogs), a menu opened from the
+     header (`isHeaderMenuOpen`), or the player's settings panel. The overlay sidebar does
+     not block (as for focus mode's `T`), and pseudo and system full screen do not block.
 2. The key does what the swipe of SPEC-CORE-200 step 9 does, through the same path:
    - checked first: the file is boxable and its controller is present; otherwise the key
      does nothing and is not consumed;
@@ -56,18 +65,23 @@ Minimize:
 
 Restore:
 
-5. While the session is Detached (a box is shown, or hidden under a raised inspector sheet),
-   `i` on any page, with focus not in an editing element and no key-taking overlay open,
+5. While the session is Detached (a box is shown, hidden under a raised inspector sheet, or
+   in Picture-in-Picture), `i` on any page, under the same conditions as step 1 (a bare,
+   unrepeated `i`, focus outside editing elements and iframes, no blocking surface),
    does what Restore does (SPEC-CORE-198 step 5): it navigates client-side to the last URL
    that showed the file, without `t` and `find`, and the player attaches there with its
-   time and play state. This holds in both box sizes and with focus anywhere outside an
-   editing element, the box included.
+   time and play state. This holds in both box sizes, with focus on the page or on the
+   box's own buttons or frame (not inside its provider iframe).
 6. While Pending (the destination not yet known), `i` does nothing.
 
 Listing:
 
-7. The shortcut sheet lists `I` with "Mini player" while a player is attached on the page,
-   and with "Return the mini player" while a box is shown. Neither is listed otherwise.
+7. The shortcut sheet lists the key in its own section, "Mini player"
+   (`shortcuts.miniPlayerSection`), separate from the player's section: as "Send to the
+   mini player" (`shortcuts.miniPlayerMinimize`) while `i` would minimize (the session is
+   Attached on a boxable file with a controller), and as "Return the mini player"
+   (`shortcuts.miniPlayerReturn`) while the session is Detached. Neither row, and not the
+   section, is listed otherwise.
 
 ### 2. Failure cases
 
@@ -117,8 +131,8 @@ No message. A key that does nothing is not consumed.
   page the viewer came from.
 - With the mini player shown, `I` returns it to its page.
 - The shortcut sheet lists the key.
-- User docs: `docs/user-guide/keyboard-shortcuts.md` (the `I` row in the player keys, and
-  that it also returns the mini player), `docs/user-guide/viewers-and-players.md` (the Mini
+- User docs: `docs/user-guide/keyboard-shortcuts.md` (an `I` row of its own, "Mini player":
+  sends the video to the mini player, and returns it), `docs/user-guide/viewers-and-players.md` (the Mini
   player bullet: `I` minimizes and returns it).
 
 ### 10. Non-functional
@@ -132,11 +146,14 @@ No request, no timer. One more shortcut context while a session exists.
   `minimize` and `getRestoreHref`)
 - `frontend/src/hooks/useShortcuts.ts`, `frontend/src/components/ShortcutsProvider.tsx`,
   `frontend/src/lib/shortcuts.ts`, `frontend/src/lib/playerKeyGate.ts` (read: the key is
-  not one of the held-back player contexts)
+  registered outside `PlayerShortcutsScope`, so it is not one of the held-back player
+  contexts; the matcher and the provider are not changed)
+- `frontend/src/lib/findShortcut.ts` (read: `isHeaderMenuOpen` and the `aria-modal` check
+  that focus mode's `T` uses)
 - `frontend/src/components/player/hooks/useFullscreen.ts` (read: `leaveAllFullscreen` before
   minimizing from full screen)
 - `frontend/src/messages-core/en.json`, `frontend/src/messages-core/ja.json`
-  (`shortcuts.miniPlayer`, `shortcuts.miniPlayerReturn`)
+  (`shortcuts.miniPlayerSection`, `shortcuts.miniPlayerMinimize`, `shortcuts.miniPlayerReturn`)
 - Unit tests beside the layer (`frontend/src/components/player/layer/__tests__/`) and the
   shortcut provider's tests.
 - Real-browser tests: new desktop and phone cases in `frontend/e2e-components/` using the
@@ -160,8 +177,8 @@ else the file's folder), and afterwards the box the viewport's width picks (192x
 its time (within 0.5 s) and its play state, playing or paused, for native video and YouTube
 `.loft` alike, on a fine and a coarse pointer alike.
 
-I2. With the session Detached, pressing `i` with focus anywhere outside an editing element,
-the box included, on any page and in either box size, navigates to the last URL that
+I2. With the session Detached, pressing `i` with focus on the page or on the box's own
+buttons or frame, on any page and in either box size, navigates to the last URL that
 showed the file without `t` and `find`, and the player there keeps its element, its
 `currentTime` (within 0.5 s) and its play state.
 
@@ -170,14 +187,23 @@ I3. Pressing `i` in pseudo or system full screen on a file page ends with
 same element.
 
 I4. `i` changes neither the URL nor the player, and is not consumed, when focus is in an
-input, a textarea or a content-editable element; when Ctrl, Alt or Meta is held; while a
-dialog or a menu is open; on the page of an audio, Vimeo, link-card or restricted-card
-file; while the session is Pending; and in the iOS shell.
+input, a textarea, a select or a content-editable element; with the platform's primary
+modifier or Alt held; for a repeated keydown of a held `i` (a held `i` acts exactly once);
+while an `aria-modal` dialog or sheet, a header menu or the player's settings panel is
+open; on the page of an audio, Vimeo, link-card or restricted-card file, or before its
+controller exists; while the session is Pending; and in the iOS shell. With the overlay
+sidebar open, and in pseudo or system full screen, it acts.
 
-I5. The shortcut sheet lists `I` as "Mini player" while a player is attached on the page and
-as "Return the mini player" while a box is shown, in ja and en, and lists no `I` otherwise.
+I5. The shortcut sheet shows a "Mini player" section, apart from the player's section, with
+`I` as "Send to the mini player" exactly while `i` would minimize and as "Return the mini
+player" exactly while the session is Detached, in ja and en, and shows no such section
+otherwise.
 Every other key the sheet lists and every other key's effect is the same as before this
 change.
+
+## Revises
+
+SPEC-CORE-198 I3. A navigation away from a boxable file's page while it is paused (other than by the swipe of SPEC-CORE-200 or the `i` key of SPEC-CORE-201), or in the iOS shell, and any navigation away from an audio, Vimeo, link-card or restricted-card page, leaves no box and no mounted `<video>` or provider iframe for that file.
 
 ## Checked, no action
 
@@ -185,7 +211,11 @@ change.
   the explicit ways in.
 - **`i` while focus is inside a YouTube iframe.** The iframe takes the key, as it takes
   every key today (SPEC-CORE-198 I6's YouTube note).
-- **Shift+I.** Treated as `i`, as the player's other letter keys are (`M`, `F`, `P`).
+- **Shift+I, and Ctrl+I on macOS.** Treated as `i`, as the matcher does for `T`, `M` and
+  `F` today; making the matcher stricter would change every letter key.
+- **`i` with focus inside an iframe** (the box in YouTube UI mode after a click on it, the
+  EPUB reader, HTML and Office previews). The frame takes the key; forwarding it as the EPUB
+  frame forwards the find key is not added.
 - **The iOS app.** Its own spec next; there is no layer in the shell yet.
 - **Earlier invariants.** SPEC-CORE-198 I6 and SPEC-CORE-200 I9 name the player's keys
   (space, the arrows, `m`, `f`, `p`); `i` is not among them, so both hold as written.
