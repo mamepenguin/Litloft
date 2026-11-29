@@ -1,0 +1,408 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "With the selection bar shown, the native box's `bottom` already includes the bottom safe-area inset, and the app then adds the inset again, so toasts and the upload drawer land on the box.",
+      "impact": "On an iPhone with a home indicator (inset about 34pt), select files while a video is boxed. The native box is drawn about 34pt higher than the browser box (about 50pt above the bar, not 16). A toast's bottom then sits about 18pt below the box's top, so it covers the box. The upload drawer's bottom sits about 34pt inside the box. Both break I5.",
+      "evidence": "SelectionBar.tsx:165 measures the bar with getBoundingClientRect().height, and SelectionBar.tsx:522 gives the bar paddingBottom env(safe-area-inset-bottom). bottomChrome.ts:73 documents the height as 'safe area included'. ShellMediaHost.tsx sends boxBottom = 16 + chrome.selectionBarHeight. SurfacePlacement.boxFrame then subtracts webView.safeAreaInsets.bottom again. bottomNoticeOffset (bottomChrome.ts:132-134) returns selectionBarHeight + h + 32, and bottomChromeOffset (bottomChrome.ts:109-110) returns selectionBarHeight + h + 16. Neither includes the extra inset the app adds. The peek and no-chrome branches add env(safe-area-inset-bottom) to match the app, so only the selection-bar branch is off. Spec step 4 says 'the selection bar's ... height above the safe area'.",
+      "repro": "not_reproduced. Worked through by arithmetic with inset S: box top from the viewport bottom = S + selBar + 16 + h. Toast bottom = selBar + h + 32, so the gap is 16 - S, which is negative for S = 34. Drawer bottom = selBar + h + 16, so the overlap is S. The e2e case at mini-player-shell-desktop.spec.ts asserts bottom == innerHeight - barTop + 16, which includes the safe area. It runs in Chromium, where the inset is 0, so it cannot tell the two apart.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "reason": "Breaks I5: toasts must sit at least 16pt above the box's top, and the upload drawer must overlap the box in no position.",
+        "invariant_ref": "I5"
+      },
+      "severity": "HIGH",
+      "proposed_fix": "Send the bar's height without the safe-area padding, or have the notice and drawer offsets add env(safe-area-inset-bottom) in the shell's selection-bar branch. Add a test that has a non-zero inset."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "The diff reaches seven dialog and panel components that are not in the touch-point list, adding aria-modal=\"true\" to each.",
+      "impact": "aria-modal is also read by canTakeFindShortcut, canTakeFocusModeShortcut (findShortcut.ts:12,25) and the browser mini player's `i` gate (PlayerLayer.tsx:191). In the browser too, the find and focus-mode shortcuts and `i` now yield while these surfaces are open. The spec does not plan this.",
+      "evidence": "BatchRenameDialog.tsx, CollectionDetail.tsx, CollectionPicker.tsx, GlobalSearch.tsx (full-screen panel), MoveDialog.tsx, NameInputDialog.tsx and SmartFolderSaveDialog.tsx each gain aria-modal=\"true\". None of them is in the spec's touch points; the overlay signal named there is DismissScrim and MobileInspectorSheet.",
+      "repro": "Read the diff hunks, then grep for '[aria-modal' consumers in frontend/src.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "An unplanned touch point with a browser-visible side effect. No declared invariant is broken, and SPEC-CORE-201 I4 already expects `i` to yield under aria-modal dialogs.",
+        "invariant_ref": null
+      },
+      "severity": "LOW"
+    },
+    {
+      "id": "F3",
+      "origin": "reviewer",
+      "claim": "The new module frontend/src/components/player/ShellMediaHost.tsx is not named in the touch-point list.",
+      "impact": "Reviewers who go by the list would miss the file that holds the session's channel, controller, progress tracker, overlay detection and media.box logic.",
+      "evidence": "The spec names ShellVideoPlayer.tsx, useShellMedia.ts and nativeMediaController.ts for the split. The host is a new file at frontend/src/components/player/ShellMediaHost.tsx, and useShellMedia.ts is not changed (only AudioPlayer still uses it).",
+      "repro": "Compare the diff's file list with the touch points.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "An unplanned touch point. The behaviour matches spec step 2.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "F4",
+      "origin": "reviewer",
+      "claim": "ios/Litloft/Web/WebView.swift is listed as 'read' only, but the diff edits it.",
+      "impact": "The plan understates the app-side wiring: box presses are now delivered to the page through the coordinator.",
+      "evidence": "WebView.swift adds player.onBoxPress = { bridge?.deliver(press) }.",
+      "repro": "Read the diff hunk.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "An unplanned edit to a file the plan lists as read-only.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "F5",
+      "origin": "reviewer",
+      "claim": "The test file frontend/src/components/__tests__/AppShell.shellLayer.test.tsx is outside the planned test locations.",
+      "impact": "Minor. The plan names the lib, layer, slot and shell player tests, not AppShell's.",
+      "evidence": "A new file under frontend/src/components/__tests__/.",
+      "repro": "Compare the diff with the Tests touch point.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "An unplanned touch point. It is a test only.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "F6",
+      "origin": "reviewer",
+      "claim": "A real tap on the box body may not fire MiniPlayerBoxView's touchUpInside, because the full-size PlayerLayerView is inserted as an interactive subview and takes the hit test. No test performs a real hit-tested tap.",
+      "impact": "If UIKit does not pass the forwarded touch to the UIControl's tracking, tapping the box would not restore the page. That breaks I3's restore on a tap.",
+      "evidence": "VideoSurface.draw inserts `view` (a PlayerLayerView, isUserInteractionEnabled true by default) into boxView at index 0, with frame equal to boxView.bounds. MiniPlayerBoxView explicitly disables interaction only on progressTrack and progressFill. MiniPlayerBoxBridgeTests calls boxView.sendActions(for: .touchUpInside), which skips hit-testing. reachesTheBox accepts any descendant of boxView as a hit.",
+      "repro": "not_reproduced (no simulator access). The way to check: tap the box with idb, or set view.isUserInteractionEnabled = false while it is boxed and compare.",
+      "introduced": "unverified",
+      "bucket_proposal": {
+        "bucket": "A",
+        "reason": "If confirmed, a tap on the native box does not restore the page.",
+        "invariant_ref": "I3"
+      },
+      "severity": "MEDIUM",
+      "proposed_fix": "Disable user interaction on the PlayerLayerView while it is inside the box, and add a test that taps through hitTest."
+    }
+  ],
+  "specification_compliance": [
+    "Step 1: AppShell enables the layer when shellKeepsSession(), and canMinimize/canBox allow a version-5 shell.",
+    "Step 2: ShellMediaHost owns the channel, controller, progress tracker and played-range subscription per session, keyed by session.key. Its unload effect is declared after usePlaybackProgress, so the teardown write precedes media.unload. dispose() keeps loadId and the shadow.",
+    "Step 3: PlayerSlot renders children only when it is served and the session is a shell video. The layer frame renders only the headless host for shell videos.",
+    "Step 4: media.box is sent once on detach and then only on a key change. The removal is sent only after a box was sent. The selection-bar offset does not match the spec's 'above the safe area' (F1).",
+    "Step 7: the notice offsets apply only while nativeBox is set (in the browser the offset is undefined).",
+    "Steps 10-16: VideoSurface stores the box over the geometry. A box stored where none was stops PiP, and an update does not. showsVideo/unload clear the box.",
+    "Version 5 in ShellBridge and the shared contract fixture; xcstrings in en and ja; knownRegions gains ja."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Adding aria-modal to seven dialogs and to the global search panel makes the find shortcut, the focus-mode shortcut and the mini player's `i` key yield while those surfaces are open, in the browser as well as the app.",
+      "frequency": 2,
+      "impact": 2,
+      "reason": "Pressing Cmd/Ctrl+F or `i` while a Move or Rename dialog or the search panel is open now does nothing in Litloft, where before it might have acted."
+    },
+    {
+      "behavior": "The native box hides whenever any element with role=\"menu\" is in the document, including menus that are not drawn over the box's position.",
+      "frequency": 3,
+      "impact": 2,
+      "reason": "Opening a toolbar sort or filter menu at the top of the screen makes the box at the bottom right vanish until the menu closes."
+    },
+    {
+      "behavior": "While a shell-video session exists, a MutationObserver over the whole document subtree runs querySelectorAll('[role]') on every DOM mutation, including while attached.",
+      "frequency": 5,
+      "impact": 2,
+      "reason": "On large file grids with frequent DOM updates this adds work on every mutation, which could make scrolling or loading stutter on a phone."
+    },
+    {
+      "behavior": "An inline picture that is not drawn now has its PlayerLayerView removed from the view tree (hidePicture) rather than hidden. The plan does not describe what this does to Picture-in-Picture opened from the settings sheet when the page reports no geometry.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "With in-app PiP open, a page state that removes the frame could take the PiP source layer out of the window and may end PiP unexpectedly."
+    }
+  ],
+  "regression_risks": [
+    "The existing ShellVideoPlayer.test.tsx still mocks @/hooks/useShellMedia, which ShellVideoPlayer no longer uses, so that test now runs the real host with no shell and may be testing less than it claims.",
+    "In a version-4 shell, StandaloneShellVideoPlayer changing videoId without a remount: the channel effect re-runs (a new media.load) before the [owned]-keyed unload cleanup. usePlaybackProgress briefly sees the new fileId with the old controller. Whether FilePreview remounts on a file change was not verified.",
+    "VideoSurface.hidePicture removes the player view from its superview where it used to only hide it. This applies inline too (SurfacePlacement.frame returning nil), so the inline PiP and background paths could change.",
+    "The overlay list is closed. Any future overlay without a scrim, aria-modal or role=menu leaves the box drawn over it."
+  ],
+  "test_coverage": [
+    "The frontend unit tests cover detach, box values, I6 re-sends, overlays (synthetic markers plus GlobalSearch and CollectionPicker), Restore with no reload or resume read, box.tap/box.close, stale loadId, the teardown order (version 5 Close and version 4 unmount), file end while boxed, and web players sending no media.box.",
+    "The e2e tests run in Chromium with a zero safe-area inset, so the selection-bar case asserts the inset-inclusive value and cannot catch F1.",
+    "The iOS tests cover placement with the inset, precedence over the geometry, hidden, the PiP stop rule, clearing by unload, a new file and navigation, back swipe and progress. Button presses use sendActions, which skips real hit-testing (F6).",
+    "No test covers the toast or drawer offset with the selection bar shown and a non-zero inset."
+  ],
+  "not_verified": [
+    "Whether WKWebView's env(safe-area-inset-bottom) equals webView.safeAreaInsets.bottom in this app's configuration (assumed for F1).",
+    "Whether UIControl tracking fires touchUpInside for touches forwarded from an interactive PlayerLayerView subview (F6).",
+    "VideoSurface watchLifecycle and the PiP automatic-start code paths, which were not read in full.",
+    "Whether FilePreview or its parents remount VideoPlayer on a file change in a version-4 shell.",
+    "Nothing was run: no tests, build or simulator."
+  ],
+  "coverage": [
+    {
+      "path": "frontend/e2e-components/fixtures/miniPlayerBox.tsx",
+      "read": "partial",
+      "reason": "Changed hunks only, from the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-shell-desktop.spec.ts",
+      "read": "full",
+      "reason": "New file, read in full in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-shell.measure.ts",
+      "read": "full",
+      "reason": "New file, read in full in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/projects.ts",
+      "read": "full",
+      "reason": "The one-line hunk and its list."
+    },
+    {
+      "path": "frontend/e2e-components/spec-viewport.spec.ts",
+      "read": "full",
+      "reason": "The one-line hunk and its list."
+    },
+    {
+      "path": "frontend/src/components/AppShell.tsx",
+      "read": "full",
+      "reason": "Every changed hunk (import and enabled prop)."
+    },
+    {
+      "path": "frontend/src/components/BatchRenameDialog.tsx",
+      "read": "full",
+      "reason": "The single aria-modal hunk."
+    },
+    {
+      "path": "frontend/src/components/CollectionDetail.tsx",
+      "read": "full",
+      "reason": "The single aria-modal hunk."
+    },
+    {
+      "path": "frontend/src/components/CollectionPicker.tsx",
+      "read": "full",
+      "reason": "The single aria-modal hunk."
+    },
+    {
+      "path": "frontend/src/components/FolderContextMenu.tsx",
+      "read": "full",
+      "reason": "Every changed hunk."
+    },
+    {
+      "path": "frontend/src/components/GlobalSearch.tsx",
+      "read": "full",
+      "reason": "The single aria-modal hunk."
+    },
+    {
+      "path": "frontend/src/components/MoveDialog.tsx",
+      "read": "full",
+      "reason": "The single aria-modal hunk."
+    },
+    {
+      "path": "frontend/src/components/NameInputDialog.tsx",
+      "read": "full",
+      "reason": "The single aria-modal hunk."
+    },
+    {
+      "path": "frontend/src/components/SmartFolderSaveButton.tsx",
+      "read": "full",
+      "reason": "Every changed hunk."
+    },
+    {
+      "path": "frontend/src/components/SmartFolderSaveDialog.tsx",
+      "read": "full",
+      "reason": "The single aria-modal hunk."
+    },
+    {
+      "path": "frontend/src/components/ToastProvider.tsx",
+      "read": "full",
+      "reason": "Every changed hunk, including the ToastViewport function."
+    },
+    {
+      "path": "frontend/src/components/player/ShellMediaHost.tsx",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "frontend/src/components/player/ShellVideoPlayer.tsx",
+      "read": "full",
+      "reason": "Every changed hunk with its enclosing component."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayer.tsx",
+      "read": "partial",
+      "reason": "Changed hunks plus lines 175-214. The whole PlayerLayerFrame function was not read."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayerContext.ts",
+      "read": "partial",
+      "reason": "The changed hunks in canMinimize/canBox only."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerSlot.tsx",
+      "read": "partial",
+      "reason": "Changed hunks only."
+    },
+    {
+      "path": "frontend/src/components/sidebar/SidebarCollectionsSection.tsx",
+      "read": "full",
+      "reason": "Every changed hunk."
+    },
+    {
+      "path": "frontend/src/lib/bottomChrome.ts",
+      "read": "full",
+      "reason": "Whole file read."
+    },
+    {
+      "path": "frontend/src/lib/nativeBridge.ts",
+      "read": "full",
+      "reason": "Every changed hunk."
+    },
+    {
+      "path": "frontend/src/lib/nativeMedia.ts",
+      "read": "partial",
+      "reason": "Lines 95-194 plus the diff."
+    },
+    {
+      "path": "ios/Litloft.xcodeproj/project.pbxproj",
+      "read": "full",
+      "reason": "The knownRegions hunk."
+    },
+    {
+      "path": "ios/Litloft/Bridge/ShellBridge.swift",
+      "read": "full",
+      "reason": "Every changed hunk with its enclosing function."
+    },
+    {
+      "path": "ios/Litloft/Bridge/ShellMessage.swift",
+      "read": "full",
+      "reason": "Every changed hunk."
+    },
+    {
+      "path": "ios/Litloft/Localizable.xcstrings",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "ios/Litloft/Media/MediaPlayer.swift",
+      "read": "full",
+      "reason": "Every changed hunk with its enclosing function."
+    },
+    {
+      "path": "ios/Litloft/Media/MiniPlayerBoxView.swift",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "ios/Litloft/Media/SurfacePlacement.swift",
+      "read": "full",
+      "reason": "The added function."
+    },
+    {
+      "path": "ios/Litloft/Media/VideoSurface.swift",
+      "read": "partial",
+      "reason": "Changed hunks from the diff. watchLifecycle and the PiP code were not read."
+    },
+    {
+      "path": "ios/Litloft/Web/WebView.swift",
+      "read": "full",
+      "reason": "The changed hunk."
+    },
+    {
+      "path": "ios/LitloftTests/ContractTests.swift",
+      "read": "full",
+      "reason": "The changed hunks."
+    },
+    {
+      "path": "ios/LitloftTests/MiniPlayerBoxBridgeTests.swift",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "ios/LitloftTests/MiniPlayerBoxTests.swift",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "ios/LitloftTests/MiniPlayerShellContractTests.swift",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "ios/LitloftTests/VideoSurfaceBoxVisibilityTests.swift",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "frontend/src/components/__tests__/AppShell.shellLayer.test.tsx",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "frontend/src/components/player/__tests__/ShellVideoPlayer.hostView.test.tsx",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "frontend/src/components/player/__tests__/peakJump.shell.test.tsx",
+      "read": "partial",
+      "reason": "The changed mock hunk only."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/MiniPlayerMinimize.test.ts",
+      "read": "partial",
+      "reason": "The one-line mock hunk only."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/OverlayHidesBox.test.tsx",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/PlayerLayer.shell.test.tsx",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/PlayerLayer.shellHost.test.tsx",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/PlayerSession.shell.test.ts",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/PlayerSession.test.ts",
+      "read": "partial",
+      "reason": "The one-line mock hunk only."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/fixtures/shell-contract.json",
+      "read": "partial",
+      "reason": "Changed hunks only."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/shellContract.miniPlayer.test.ts",
+      "read": "full",
+      "reason": "New file, read in full."
+    }
+  ],
+  "confidence": 75
+}

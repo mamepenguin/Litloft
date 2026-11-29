@@ -120,3 +120,17 @@ pending: |
   bottom inset; a toast on the iPad; the raised inspector sheet on an iPad (no sheet at 1024 pt in
   run 2); on the iPhone, a detach that leaves an overlay open (the sidebar closes on a pick and the
   iPhone has no `i`; run 2 step C).
+
+human_resolutions:
+- r1 claude-read:F6 (a real tap on the box body may not reach MiniPlayerBoxView): accepted by the owner on 2026-11-29 ("このまま受け入れでよい"). Evidence: in R-5 runs 1 and 2, idb taps (UIKit hit-tested touches) on the box away from its buttons restored the file page on the iPhone 17 and the iPad Air.
+
+author_resolutions:
+- claude-read:F1 fix: bae945213 sends the selection bar's height above the safe area; a unit test with a 34px inset covers it.
+- claude-read:F2 accept: the seven dialogs are modal, so marking them aria-modal is what step 6 needs; the find, focus-mode and `i` keys yielding while a modal dialog is open is the existing rule for modal surfaces.
+- claude-read:F3 accept: ShellMediaHost.tsx is the "shell media host" the spec names in step 2; the touch points name the files it was split from.
+- claude-read:F4 accept: WebView.swift gains one line that forwards box presses to the bridge, the wiring step 12 requires.
+- claude-read:F5 accept: AppShell's shell gate is a touch point (AppShell.tsx); its test sits beside it.
+- unspecified 2 (any role="menu" hides the box) accept: step 6 counts every menu as an overlay; the box returns when the menu closes.
+- unspecified 3 (a MutationObserver while a shell session exists) accept: one attribute query per mutation, only in the app during a session; R-5 saw no stutter.
+- unspecified 4 (the hidden inline picture is removed from the view tree) accept: in-app Picture-in-Picture is started only from the settings sheet while the frame is on screen, and the frame being off screen already ends it (the archived shell invariant #12).
+- unspecified 5 (selection bar inset) fix: same as claude-read:F1.

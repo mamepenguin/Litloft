@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "Reproduced by reading the code. In SelectionBar.tsx:165 the bar's height is measured with getBoundingClientRect().height, on the element at :519-522 that has paddingBottom env(safe-area-inset-bottom). layout.tsx:46 sets viewportFit cover, so env() is non-zero in the app. bottomChrome.ts:73 documents the height as 'safe area included'. ShellMediaHost.tsx:304-308 sends bottom = 16 + selectionBarHeight. VideoSurface.swift:229-233 passes webView.safeAreaInsets.bottom to SurfacePlacement.boxFrame, and SurfacePlacement.swift:60 subtracts that inset again, so the box sits one inset higher than spec step 4 and step 11 describe. bottomNoticeOffset (bottomChrome.ts:132-133) and bottomChromeOffset (:109-110) add no inset in the selection-bar branch. On an iPhone with a 34pt inset, the gap between a notice and the box's top is 16 - 34 = -18pt, so notices overlap the box. The drawer's bottom edge also lands 34pt below the box's top. The peek and default branches add env(safe-area-inset-bottom), which matches the app."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "BatchRenameDialog.tsx:134, CollectionDetail.tsx:643, CollectionPicker.tsx:107, GlobalSearch.tsx:727 and :822, MoveDialog.tsx:106, NameInputDialog.tsx:66 and SmartFolderSaveDialog.tsx:107 all carry aria-modal=\"true\". None of these files is in the touch-point list. I could not run git diff to see the added lines. That these were added by this change is inferred from decisions.md run 1 step 6: header search and Add to collection did not hide the box, and run 2 passes after the fixes."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F3",
+      "status": "confirmed",
+      "note": "frontend/src/components/player/ShellMediaHost.tsx exists and is imported by ShellVideoPlayer.tsx:27-33 and PlayerLayer.tsx:22-25. It is not named in the touch points. useShellMedia is now imported only by AudioPlayer.tsx:18 and mocked in ShellVideoPlayer.test.tsx:17."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F4",
+      "status": "confirmed",
+      "note": "ios/Litloft/Web/WebView.swift:109 assigns player.onBoxPress = { [weak bridge] press in ... }, an edit to a file the touch-point list marks as read-only."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F5",
+      "status": "confirmed",
+      "note": "frontend/src/components/__tests__/AppShell.shellLayer.test.tsx exists. The planned test locations are frontend/src/lib/__tests__/, the layer's, slot's and shell player's unit tests, ios/LitloftTests/ and e2e-components."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F6",
+      "status": "rejected_with_evidence",
+      "note": "VideoSurface.swift:62 sets view.isUserInteractionEnabled = false in init on the PlayerLayerView, and nothing in ios/Litloft sets it back to true. The only other isUserInteractionEnabled assignments are MiniPlayerBoxView.swift:62-63 and :99, all false. When draw() inserts the view into boxView (VideoSurface.swift:237-239), hit-testing skips it, so a tap on the box body outside the two 44pt buttons lands on MiniPlayerBoxView (a UIControl), and touchUpInside fires boxTapped (VideoSurface.swift:68). It is true that the tests use sendActions and not a hit-tested tap, but the claimed defect does not exist."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 3,
+      "impact": 1,
+      "reason": "When a rename, move, collection or search dialog is open, find, focus-mode and `i` keystrokes go to the dialog. That is what a user expects, and nothing visibly breaks."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 4,
+      "impact": 2,
+      "reason": "Opening any menu (overflow, context or header) hides the native box even when the menu sits away from it. The box reappears when the menu closes, and spec step 6 already treats every menu scrim as an overlay."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 8,
+      "impact": 1,
+      "reason": "While a shell video session exists, every DOM mutation runs one querySelectorAll over [role] elements. That is a small CPU cost a user is unlikely to notice on a phone."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "If Picture-in-Picture is started from the settings sheet while the page reports no geometry, the player layer may be out of the window, and PiP may fail to start. The user can scroll the frame into view and try again."
+    }
+  ],
+  "specification_compliance": [
+    "Spec step 4 says bottom is the selection bar's height above the safe area, but ShellMediaHost.tsx:305 sends the bar's height with the inset included, and the app adds the inset again (F1).",
+    "Spec steps 10-11 (stored box wins over geometry, PiP stopped only when a box is newly stored) match VideoSurface.swift:128-137 and :146-160.",
+    "The overlay signal in ShellMediaHost.tsx:97-107 covers data-dismiss-scrim, aria-modal, role=menu and player full screen, as spec step 6 lists."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "While the selection bar is shown, the native box itself sits one bottom safe-area inset (about 34pt on a notched iPhone) higher above the bar than the 16pt gap spec step 11 describes.",
+      "frequency": 2,
+      "impact": 2,
+      "reason": "Entering selection mode with a boxed video raises the box an extra inset above the bar. The decisions.md R-5 run only noted that the box moved up."
+    }
+  ],
+  "regression_risks": [
+    "Notices, toasts and the upload drawer can overlap the native box while the selection bar is shown on devices with a bottom safe-area inset (F1).",
+    "The aria-modal additions change keyboard-shortcut gating in the browser too, for dialogs outside the touch points."
+  ],
+  "test_coverage": [
+    "MiniPlayerBoxBridgeTests drives the box with sendActions, so no test covers hit-testing. The code path is still correct because the PlayerLayerView is non-interactive.",
+    "No test I found combines the selection bar with the inset in the native box's placement or in bottomNoticeOffset."
+  ],
+  "not_verified": [
+    "The commit's actual diff (git diff not available). Whether the aria-modal attributes and the WebView.swift edit were added by this commit is inferred from the working tree and decisions.md.",
+    "Runtime behavior on a simulator or device, including the real overlap size in F1.",
+    "Whether useShellMedia.ts is unchanged by this commit.",
+    "PiP behavior when hidePicture removes the player layer from the window."
+  ],
+  "confidence": 82
+}
