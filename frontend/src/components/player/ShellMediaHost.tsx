@@ -311,8 +311,6 @@ export function ShellMediaHost({
   const sentBox = useRef(false);
   const lastBoxKey = useRef<string | null>(null);
 
-  // One box on detaching, then only when one of its values changes. A session
-  // that never detached sends none.
   useEffect(() => {
     if (!owned) return;
     const channel = owned.channel;
