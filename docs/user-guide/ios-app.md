@@ -34,13 +34,14 @@ Resume, history and autoplay work as in a browser. See [Viewers and players](vie
 
 ## Watching video
 
-The controls, gestures and chapters are the same as in a browser, except that a swipe down outside full screen does nothing: there is no mini player to minimize into.
+The controls, gestures and chapters are the same as in a browser, including the swipe down and `I` to minimize into the mini player.
 
-- Leaving the app moves the video into a picture-in-picture window, where it keeps playing. Coming back puts it back in the page.
+- Leaving a playing video's page, swiping it down or pressing `I` keeps it playing in a small box at the bottom right. Tap the box to return to the file's page; its Close button stops it, and its play / pause button toggles playback without leaving the page.
+- Leaving the app while the box is shown continues the video in a picture-in-picture window. With the sidebar or a menu over the box, only the sound continues.
 - **Picture-in-Picture** in the settings sheet opens that window without leaving the app.
 - **Full screen** on a landscape video turns the app sideways even when the phone's rotation lock is on, and keeps it sideways until you close full screen. Portrait videos and YouTube Shorts stay upright. A YouTube video (`.loft`) turns sideways only after it has started playing, because the app learns its shape from the picture.
 - Locking the screen keeps the sound but stops the picture.
-- The mini player is not used in the app; picture in picture takes its place.
+- The box hides while the sidebar, a menu, a dialog, a raised inspector sheet or a full-screen viewer is open, and keeps playing; notices at the bottom right move above it.
 
 ### Messages under the controls
 
@@ -49,7 +50,7 @@ The controls, gestures and chapters are the same as in a browser, except that a 
 
 ### When playback stops
 
-Leaving the file's page, or pressing **Lock** in the sidebar, stops playback. If iOS closes the page while the app is in the background, the audio keeps playing, but it stops when you return and the page reloads.
+Leaving an audio file's page, or pressing **Lock** in the sidebar, stops playback. A video in the mini player keeps playing while you move around the app; its Close button, or opening another video, `.loft` or audio file, stops it. If iOS closes the page while the app is in the background, the audio keeps playing, but it stops when you return and the page reloads.
 
 ## Links and downloads
 
