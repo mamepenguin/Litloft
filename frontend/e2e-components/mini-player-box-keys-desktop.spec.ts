@@ -7,6 +7,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 import { FIXTURE_URL, serveFixture } from "./fixtureOrigin";
+import { MINI_SECTION_EN, RETURN_ROW_EN } from "./mini-player-key.measure";
 import {
   blur,
   expectBoxWithMarkedVideo,
@@ -97,7 +98,13 @@ test("SPEC-CORE-198 I6: the shortcut sheet lists none of the player's keys while
   await markVideo(page);
   await toListing(page);
   await expectBoxWithMarkedVideo(page, "boxed");
-  expect(await sheetText(page)).toBe(withoutSession);
+  const miniPlayer = `${MINI_SECTION_EN} ${RETURN_ROW_EN} I`;
+  const boxed = await sheetText(page);
+  expect(
+    boxed.replace(miniPlayer, "").replace(/\s+/g, " ").trim(),
+    "the box adds the Mini player section and nothing else",
+  ).toBe(withoutSession);
+  expect(boxed, "the box lists the Mini player return row").toContain(miniPlayer);
 });
 
 test("SPEC-CORE-198 I6: with focus on the box's frame, space toggles play and the arrow keys seek", async ({ page }) => {

@@ -29,6 +29,7 @@ import { useUpload } from "@/hooks/useUpload";
 import { seedFiles } from "@/lib/fileSeed";
 import type { FileItem } from "@/types";
 import enMessages from "@/messages-core/en.json";
+import jaMessages from "@/messages-core/ja.json";
 
 import { installFetch, installMedia, VIDEO_ID } from "./inspectorResponsive";
 
@@ -210,9 +211,11 @@ function UploadStarter(): null {
   return null;
 }
 
+const LOCALE = new URLSearchParams(location.search).get("locale") === "ja" ? "ja" : "en";
+
 function Shell({ children }: { children: ReactNode }): ReactElement {
   return (
-    <NextIntlClientProvider locale="en" messages={enMessages}>
+    <NextIntlClientProvider locale={LOCALE} messages={LOCALE === "ja" ? jaMessages : enMessages}>
       <ToastProvider>
         <ProfileProvider>
           <CurrentDriveProvider>
