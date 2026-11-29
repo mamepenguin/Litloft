@@ -50,4 +50,16 @@ enum SurfacePlacement {
 
         return CGRect(x: geometry.left + swipe, y: top, width: geometry.width, height: geometry.height)
     }
+
+    /// Where the app's box goes in the web view: the page's box is measured
+    /// from its right and bottom edges, and the page cannot see the safe area
+    /// the app adds beneath it.
+    static func boxFrame(for box: MiniPlayerBox, in bounds: CGRect, bottomInset: CGFloat) -> CGRect {
+        CGRect(
+            x: bounds.width - CGFloat(box.right) - CGFloat(box.width),
+            y: bounds.height - bottomInset - CGFloat(box.bottom) - CGFloat(box.height),
+            width: CGFloat(box.width),
+            height: CGFloat(box.height)
+        )
+    }
 }
