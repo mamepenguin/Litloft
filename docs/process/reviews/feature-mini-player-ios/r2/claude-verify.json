@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 5,
+      "impact": 2,
+      "reason": "overlayIsOpen in frontend/src/components/player/ShellMediaHost.tsx:104-106 returns true whenever any element with role=\"menu\" is in the document, so opening any toolbar, sort or overflow menu while the native box is shown hides the box until the menu closes; playback continues and the box comes back on its own."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 3,
+      "impact": 2,
+      "reason": "When a dialog or the global search panel that now has aria-modal=\"true\" is open, the find shortcut, the focus-mode shortcut and the mini player's `i` key do nothing (frontend/src/lib/findShortcut.ts:12, PlayerLayer.tsx:191), which matches what a modal is expected to do and is barely noticeable."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "hidePicture in ios/Litloft/Media/VideoSurface.swift:167-171 now removes the inline PlayerLayerView from the view tree when the picture is not drawn, so starting Picture-in-Picture from the settings sheet while the page reports no geometry could fail to start or show a stale picture; this is a rare path and the user can retry from the page."
+    }
+  ],
+  "specification_compliance": [
+    "No findings were listed to verify. The overlay signal in ShellMediaHost.tsx:98-108 covers dismiss scrims, aria-modal dialogs, role=menu panels and pseudo full screen, which matches I4's intent of hiding the box under overlays.",
+    "VideoSurface.follow (VideoSurface.swift:186-195) draws the stored box over the geometry and hides it when box.hidden is set, which is consistent with I8 and I4."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "Removing the inline player view from its superview when it is not drawn (VideoSurface.swift:170) changes which layer AVPictureInPictureController sees; PiP start and stop paths depend on that layer staying in a window.",
+    "The MutationObserver on the whole document subtree in useOverlayOpen (ShellMediaHost.tsx:115-130) re-runs a querySelectorAll over every [role] element on each DOM mutation while a shell session exists."
+  ],
+  "test_coverage": [
+    "Did not check whether unit tests cover overlayIsOpen with a role=menu element away from the box, or Picture-in-Picture after hidePicture removes the view."
+  ],
+  "not_verified": [
+    "Whether Picture-in-Picture from the settings sheet still starts after hidePicture removes the inline view (ios/Litloft/Media/PictureInPicture.swift not read).",
+    "Behavior on a real device or the simulator; nothing was run.",
+    "Which seven dialogs got aria-modal in this commit, and how each shortcut handler reacts to them beyond findShortcut.ts and PlayerLayer.tsx."
+  ],
+  "confidence": 75
+}

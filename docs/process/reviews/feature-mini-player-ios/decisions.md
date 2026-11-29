@@ -134,3 +134,6 @@ author_resolutions:
 - unspecified 3 (a MutationObserver while a shell session exists) accept: one attribute query per mutation, only in the app during a session; R-5 saw no stutter.
 - unspecified 4 (the hidden inline picture is removed from the view tree) accept: scored 3 by both readers (in-app Picture-in-Picture started while the page reports no geometry may fail to start; scrolling the frame into view and starting it again works); not reproduced, checked on a device later.
 - unspecified 5 (selection bar inset) fix: same as claude-read:F1.
+- r2 unspecified 1 (any role="menu" hides the box) accept: as r1 unspecified 2.
+- r2 unspecified 2 (aria-modal on the seven dialogs) accept: as r1 claude-read:F2.
+- r2 unspecified 3 (the hidden inline picture removed from the view tree) accept: as r1 unspecified 4.
