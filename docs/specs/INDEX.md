@@ -404,3 +404,5 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-ADDON-197 | implemented | docs/specs/x-loft.md | sha256:006e6cdfc48e300b8eecd6406bbe5704d547a6712eff1ebca520b7b0b7212608 |
 | SPEC-ADDON-198 | implemented | docs/specs/x-loft.md | sha256:006e6cdfc48e300b8eecd6406bbe5704d547a6712eff1ebca520b7b0b7212608 |
 | SPEC-ADDON-199 | implemented | docs/specs/x-loft.md | sha256:006e6cdfc48e300b8eecd6406bbe5704d547a6712eff1ebca520b7b0b7212608 |
+| SPEC-CORE-202 | draft | docs/specs/mini-player-ios.md | |
+| SPEC-IOS-003 | draft | docs/specs/mini-player-ios.md | |
