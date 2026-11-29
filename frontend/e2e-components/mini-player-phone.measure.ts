@@ -99,6 +99,7 @@ export async function tapBox(page: Page): Promise<void> {
   const box = await readPhoneBox(page);
   expect(box, "a box to tap").not.toBeNull();
   const { x, y } = tapPoint(box!);
+  await settleAfterSwipe(page);
   await page.touchscreen.tap(x, y);
 }
 
@@ -189,6 +190,22 @@ export async function swipe(
   }
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await cdp.detach();
+  swipeEnds.set(page, Date.now());
+}
+
+/**
+ * CI's Chromium turns no tap into a click within a few hundred ms of a
+ * swipe's end (measured: none at 0 ms, a click at 800 ms), so a tap waits
+ * out what is left of that time.
+ */
+const TAP_AFTER_SWIPE_MS = 800;
+const swipeEnds = new WeakMap<Page, number>();
+
+async function settleAfterSwipe(page: Page): Promise<void> {
+  const ended = swipeEnds.get(page);
+  if (ended === undefined) return;
+  const left = TAP_AFTER_SWIPE_MS - (Date.now() - ended);
+  if (left > 0) await page.waitForTimeout(left);
 }
 
 /** A swipe down by `dy` (and sideways by `dx`) starting on the frame's upper left, clear of its buttons. */
