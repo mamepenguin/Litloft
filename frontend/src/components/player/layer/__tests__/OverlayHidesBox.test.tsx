@@ -14,6 +14,10 @@ import { PlayerLayerProvider, PlayerSlot } from "..";
 import { usePlayerLayerStore, type PlayerLayerStore } from "../PlayerLayerContext";
 import { CollectionPicker } from "@/components/CollectionPicker";
 import { GlobalSearch } from "@/components/GlobalSearch";
+import { TwoPaneLayout } from "@/components/folder/TwoPaneLayout";
+import { TreeToggle } from "@/components/TreeToggle";
+import { treeEnabledStore } from "@/lib/treeEnabledStore";
+import { treeNarrowOpenStore } from "@/lib/treeNarrowOpenStore";
 
 const FILE = "shellvid0001";
 const ROUTE = { pathname: "/drive/fixture", query: `file=${FILE}` };
@@ -42,6 +46,11 @@ vi.mock("@/components/ProfileProvider", () => ({
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   usePathname: () => "/drive/fixture",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+vi.mock("@/components/folder/FolderTreePane", () => ({
+  FolderTreePane: () => <div data-testid="folder-tree" />,
 }));
 
 type ShellWindow = Window & { __litloft?: { receive(payload: unknown): void } };
@@ -128,9 +137,41 @@ async function boxed(): Promise<void> {
   });
 }
 
+/** The tree's header toggle and the panel it opens, as the page mounts them. */
+function treePanel(): ReactNode {
+  return (
+    <>
+      <TreeToggle drive="fixture" />
+      <TwoPaneLayout drive="fixture" folderPath="">
+        <div data-testid="page" />
+      </TwoPaneLayout>
+    </>
+  );
+}
+
+/** `md` and wider, where the tree is an inline column. */
+function wideViewport(): void {
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes("min-width: 768px"),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  });
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
+  treeEnabledStore.reset();
+  treeNarrowOpenStore.reset();
+  localStorage.removeItem("tree:enabled:fixture");
   Object.defineProperty(window, "matchMedia", {
     writable: true,
     value: vi.fn().mockImplementation((query: string) => ({
@@ -172,5 +213,32 @@ describe("SPEC-CORE-202 I4: an overlay hides the native box", () => {
     await act(async () => {});
 
     expect(boxes().at(-1)).toMatchObject({ hidden: true });
+  });
+
+  it("SPEC-CORE-202 I4: the phone's full-screen tree panel hides the box", async () => {
+    await boxed();
+    render(treePanel());
+
+    fireEvent.click(screen.getByRole("button", { name: "Show tree" }));
+    await act(async () => {});
+
+    const aside = document.querySelector("aside");
+    expect(aside, "the tree pane took the phone's screen").not.toBeNull();
+    expect(aside!.className).toContain("w-[100vw]");
+    expect(boxes().at(-1)).toMatchObject({ hidden: true });
+  });
+
+  it("SPEC-CORE-202 I4: the wide layout's inline tree pane leaves the box drawn", async () => {
+    wideViewport();
+    treeEnabledStore.set("fixture", true);
+    await boxed();
+    render(treePanel());
+    await act(async () => {});
+
+    const aside = document.querySelector("aside");
+    expect(aside, "the tree pane is beside the page").not.toBeNull();
+    expect(aside!.className).toContain("md:w-[280px]");
+    expect(aside).not.toHaveAttribute("aria-modal");
+    expect(boxes().at(-1)).toMatchObject({ hidden: false });
   });
 });
