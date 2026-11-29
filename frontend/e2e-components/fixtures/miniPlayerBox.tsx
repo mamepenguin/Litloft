@@ -11,6 +11,7 @@
  */
 
 import type { ReactElement, ReactNode } from "react";
+import { useEffect } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { usePathname, useSearchParams } from "next/navigation";
 
@@ -18,11 +19,12 @@ import { AddonSlotsProvider } from "@/components/AddonSlotsProvider";
 import { AppShell } from "@/components/AppShell";
 import { ClipboardProvider } from "@/components/ClipboardProvider";
 import { CurrentDriveProvider } from "@/components/CurrentDriveProvider";
+import { DismissScrim } from "@/components/DismissScrim";
 import { ProfileProvider } from "@/components/ProfileProvider";
 import { SelectionBar } from "@/components/SelectionBar";
 import { ShortcutsProvider } from "@/components/ShortcutsProvider";
 import { SidebarProvider } from "@/components/SidebarProvider";
-import { ToastProvider } from "@/components/ToastProvider";
+import { ToastProvider, useToast } from "@/components/ToastProvider";
 import { UploadProgress } from "@/components/UploadProgress";
 import { TwoPaneLayout } from "@/components/folder/TwoPaneLayout";
 import { useUpload } from "@/hooks/useUpload";
@@ -53,7 +55,64 @@ declare global {
     __trashAnswer?: "ok" | "refused" | "fail";
     /** Starts one upload into the drive's root; the case decides whether its request ever answers. */
     __startUpload?: () => void;
+    /** What the page posted to the stub shell, in order. */
+    __shellPosted?: Record<string, unknown>[];
+    /** Delivers a message as the shell would. */
+    __shellSend?: (message: Record<string, unknown>) => void;
+    /** Taps on the fixture's dismiss-scrim popup. */
+    __overlayTaps?: number;
+    __scrimDismissed?: number;
+    __litloftShell?: { version?: number };
+    webkit?: unknown;
+    __toast?: ReturnType<typeof useToast>;
   }
+}
+
+/**
+ * The page half of a version-5 shell. The native side is not here: this
+ * answers a load with a playing file and records what the page sends.
+ */
+type Receiver = Window & { __litloft?: { receive(payload: unknown): void } };
+const receiver = () => window as Receiver;
+
+function installShell(version: number): void {
+  if (window.__litloftShell) return;
+  window.__litloftShell = { version };
+  const posted: Record<string, unknown>[] = [];
+  window.__shellPosted = posted;
+  window.__shellSend = (message) => receiver().__litloft?.receive(message);
+  window.webkit = {
+    messageHandlers: {
+      litloft: {
+        postMessage(body: unknown) {
+          const message = body as Record<string, unknown>;
+          posted.push(message);
+          if (message.type !== "media.load") return;
+          const loadId = message.loadId;
+          window.setTimeout(() => {
+            receiver().__litloft?.receive({
+              type: "media.state",
+              loadId,
+              status: "ready",
+              seekId: null,
+              time: 1,
+              duration: 3,
+              paused: false,
+              rate: 1,
+              volume: 1,
+              buffered: 3,
+              ended: false,
+              waiting: false,
+              pip: false,
+              pipPossible: true,
+              videoWidth: 1920,
+              videoHeight: 1080,
+            });
+          }, 0);
+        },
+      },
+    },
+  };
 }
 
 function fileJson(overrides: Partial<FileItem> & { id: string }): FileItem {
@@ -211,12 +270,21 @@ function UploadStarter(): null {
   return null;
 }
 
+function ExposeToast(): null {
+  const toast = useToast();
+  useEffect(() => {
+    window.__toast = toast;
+  }, [toast]);
+  return null;
+}
+
 const LOCALE = new URLSearchParams(location.search).get("locale") === "ja" ? "ja" : "en";
 
 function Shell({ children }: { children: ReactNode }): ReactElement {
   return (
     <NextIntlClientProvider locale={LOCALE} messages={LOCALE === "ja" ? jaMessages : enMessages}>
       <ToastProvider>
+        <ExposeToast />
         <ProfileProvider>
           <CurrentDriveProvider>
             <AddonSlotsProvider>
@@ -254,12 +322,33 @@ function Listing(): ReactElement {
           onComplete={() => {}}
         />
       )}
+      {query.get("scrim") === "1" && (
+        <DismissScrim
+          data-testid="shell-scrim"
+          onDismiss={() => {
+            window.__scrimDismissed = (window.__scrimDismissed ?? 0) + 1;
+          }}
+        >
+          {/* Where the native box sits: a tap there must reach the overlay. */}
+          <div
+            data-testid="shell-overlay-popup"
+            onClick={() => {
+              window.__overlayTaps = (window.__overlayTaps ?? 0) + 1;
+            }}
+            className="fixed bottom-4 right-4 h-[180px] w-[320px] bg-black/40 text-white"
+          >
+            A menu
+          </div>
+        </DismissScrim>
+      )}
     </div>
   );
 }
 
 function Route(): ReactElement {
   install();
+  const shell = new URLSearchParams(location.search).get("shell");
+  if (shell) installShell(Number(shell));
   const pathname = usePathname();
   if (!pathname.startsWith(`/drive/${DRIVE}`)) {
     return (
