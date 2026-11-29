@@ -102,8 +102,8 @@ Page (SPEC-CORE-202):
      px are the web view's points; the app adds its own bottom safe-area inset;
    - `hidden`: whether an overlay is open (step 6);
    - once on detaching and again only when one of these values changes; and
-     `media.box {loadId, box: null, hidden: false}` when the session closes or the channel
-     is handed back.
+     `media.box {loadId, box: null, hidden: false}` when the session closes or a slot binds
+     to the host again.
 5. Restore, a queue action or a link that opens the session's file page mounts a slot that
    binds to the same host (no `media.load`, no resume read), and the page sends
    `media.box null` and then the slot's surface geometry. As in the browser, a link with
@@ -120,7 +120,7 @@ Page (SPEC-CORE-202):
 8. A web player in the shell is boxed by the web layer as in the browser (the phone box
    with its web buttons, or the 320x180 box); no `media.box` is sent for it.
 9. On `box.tap {loadId}` the page does Restore (SPEC-CORE-198 step 5); on
-   `box.close {loadId}` it does Close (the session ends; the holder sends `media.box null`
+   `box.close {loadId}` it does Close (the session ends; the page sends `media.box null`
    and `media.unload`). Play / pause from the native box is the app's own and reaches the
    page through `media.state`.
 
@@ -183,8 +183,8 @@ items.
 ### 4. Data read and written
 
 No server request is added. Progress and played ranges keep going through the page from
-`media.state` for the session's file (the slot's player while Attached, the layer's holder
-while Pending and Detached). Bridge messages added: page → app
+`media.state` for the session's file (the session's shell media host, the same one while
+Attached, Pending and Detached). Bridge messages added: page → app
 `media.box {loadId, box: {width, height, right, bottom} | null, hidden}`; app → page
 `box.tap {loadId}`, `box.close {loadId}`. The shell contract version becomes 5, with the
 messages in `frontend/src/lib/__tests__/fixtures/shell-contract.json`. No storage key.
