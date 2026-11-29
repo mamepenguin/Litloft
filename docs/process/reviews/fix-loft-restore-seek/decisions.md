@@ -12,3 +12,6 @@ evidence: |
   player's postMessage infoDelivery showed no state change after the restore, where develop
   showed playerState 3 (buffering) for about 0.6 s on every restore.
 pending: none
+
+author_resolutions:
+- r1 unspecified 1 (a same-file t link under 0.5 s from the playhead does not seek) accept: the difference is under half a second and playback continues from that point.
