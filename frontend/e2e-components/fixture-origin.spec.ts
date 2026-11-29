@@ -23,6 +23,7 @@ test("every spec that crosses documents serves the fixture over http", () => {
 
   expect(crossing.map(({ name }) => name).sort()).toEqual([
     "focus-mode-desktop.spec.ts",
+    "mini-player-key-desktop.spec.ts",
     "player-workbench-desktop.spec.ts",
     "workbench-split-desktop.spec.ts",
   ]);
