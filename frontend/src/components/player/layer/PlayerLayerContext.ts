@@ -97,6 +97,9 @@ const PENDING_DEADLINE_MS = 1000;
  * Unread and failed records are not known, so they are not remembered.
  */
 export function rememberableRoute(route: PlayerRoute): boolean {
+  // `/files/{id}` commits on the client before its server redirect lands on
+  // the file page, and pushing it again would only reopen that page.
+  if (route.pathname.startsWith("/files/")) return false;
   const fileId = routeFileId(route);
   if (fileId === null) return true;
   const record = getFileRecord(fileId);

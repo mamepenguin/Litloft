@@ -241,6 +241,15 @@ describe("SPEC-CORE-200 step 9: the destination", () => {
     },
   );
 
+  it.each(["/files/played", "/files/played/"])(
+    "SPEC-CORE-200 I5: %s, which only redirects to a file page, is not remembered",
+    (pathname) => {
+      noteFileRecord(file("note", "note"));
+      expect(rememberableRoute({ pathname, query: "" })).toBe(false);
+      expect(rememberableRoute({ pathname, query: "t=12" })).toBe(false);
+    },
+  );
+
   it("SPEC-CORE-200 step 9: an unresolved or failed file record is not remembered", () => {
     expect(
       rememberableRoute({ pathname: "/drive/drive", query: "file=pending" }),
