@@ -98,9 +98,9 @@ test("SPEC-CORE-202 I6: the box is sent once on detaching and again only when it
 
   await toListing(page, "select=1");
   await expect.poll(async () => (await boxesOf(page)).length).toBe(4);
-  const barTop = await page.evaluate(() => {
+  const barTopNow = () => page.evaluate(() => {
     const deselect = [...document.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Deselect",
+      (button) => button.getAttribute("aria-label") === "Deselect",
     );
     let top = NaN;
     for (let p: Element | null = deselect ?? null; p; p = p.parentElement) {
@@ -111,9 +111,12 @@ test("SPEC-CORE-202 I6: the box is sent once on detaching and again only when it
     return NaN;
   });
   const size = await viewport(page);
-  expect((await boxesOf(page)).at(-1)?.box).toMatchObject({
-    bottom: Math.round(size.height - barTop + 16),
-  });
+  await expect
+    .poll(async () => {
+      const barTop = await barTopNow();
+      return (await boxesOf(page)).at(-1)?.box?.bottom === Math.round(size.height - barTop + 16) && barTop < size.height;
+    }, { message: "the box sits 16 above the selection bar once the bar is in place" })
+    .toBe(true);
 
   await toListing(page);
   await expect.poll(async () => (await boxesOf(page)).length).toBe(5);

@@ -540,7 +540,8 @@ describe("SPEC-CORE-202 step 5 / I2: Restore", () => {
     );
     await flush();
 
-    expect(controller?.seek).toHaveBeenCalledWith(9);
+    expect(controller).toBeTruthy();
+    expect(posted.filter((m) => m.type === "media.seek").at(-1)).toMatchObject({ time: 9 });
   });
 });
 
