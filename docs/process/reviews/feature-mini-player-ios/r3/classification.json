@@ -1,0 +1,244 @@
+{
+  "risk": "HIGH",
+  "score": 7,
+  "base": 3,
+  "zone_max": "MEDIUM",
+  "modifiers": [],
+  "promotions": [],
+  "zones_touched": [
+    {
+      "path": "docs/specs/INDEX.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/specs/mini-player-ios.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/user-guide/ios-app.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/user-guide/keyboard-shortcuts.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/user-guide/viewers-and-players.md",
+      "level": "LOW"
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/miniPlayerBox.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-shell-desktop.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-shell.measure.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/projects.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/spec-viewport.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/AppShell.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/BatchRenameDialog.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/CollectionDetail.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/CollectionPicker.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/FolderContextMenu.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/GlobalSearch.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/MoveDialog.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/NameInputDialog.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/SmartFolderSaveButton.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/SmartFolderSaveDialog.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/ToastProvider.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/__tests__/AppShell.shellLayer.test.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/folder/TwoPaneLayout.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/ShellMediaHost.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/ShellVideoPlayer.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/__tests__/ShellVideoPlayer.hostView.test.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/__tests__/peakJump.shell.test.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayer.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayerContext.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerSlot.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/MiniPlayerMinimize.test.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/OverlayHidesBox.test.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/PlayerLayer.shell.test.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/PlayerLayer.shellHost.test.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/PlayerSession.shell.test.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/PlayerSession.test.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/sidebar/SidebarCollectionsSection.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/lib/__tests__/fixtures/shell-contract.json",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/lib/__tests__/shellContract.miniPlayer.test.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/lib/bottomChrome.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/lib/nativeBridge.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/lib/nativeMedia.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/lib/safeArea.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/Litloft.xcodeproj/project.pbxproj",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/Litloft/Bridge/ShellBridge.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/Litloft/Bridge/ShellMessage.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/Litloft/Localizable.xcstrings",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/Litloft/Media/MediaPlayer.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/Litloft/Media/MiniPlayerBoxView.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/Litloft/Media/SurfacePlacement.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/Litloft/Media/VideoSurface.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/Litloft/Web/WebView.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/LitloftTests/ContractTests.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/LitloftTests/MiniPlayerBoxBridgeTests.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/LitloftTests/MiniPlayerBoxTests.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/LitloftTests/MiniPlayerShellContractTests.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/LitloftTests/VideoSurfaceBoxVisibilityTests.swift",
+      "level": "MEDIUM"
+    }
+  ],
+  "human_zones_touched": [],
+  "protected_paths_touched": [],
+  "docs_only": false,
+  "reasons": [
+    "highest zone MEDIUM (4 points)"
+  ]
+}

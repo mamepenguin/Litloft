@@ -1,0 +1,322 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [],
+  "specification_compliance": [
+    "Fix 21f8b8e (TwoPaneLayout.tsx:169-171, 250-251) marks the folder tree aside as aria-modal=\"true\" with role=\"dialog\" only when it takes the whole narrow screen: !besideViewport && paneShown && (!hasFile || queuePane). This matches the width rule at :216-221, where the aside is w-[100vw] below md exactly when treeOpen && !focusLayout && (!hasFile || queuePane). The wide column (md:w-[280px]) and the w-0 case on a file page without a queue carry no marker.",
+    "useTreeBeside (hooks/useTreeBeside.ts:11-32) uses useSyncExternalStore, so the client reads besideViewport synchronously on the first client render. A wide screen therefore does not briefly get the modal marker and send an extra hidden media.box, which keeps I6 (no box message while nothing changes).",
+    "ShellMediaHost.overlayIsOpen (ShellMediaHost.tsx:98-108) treats any [aria-modal=\"true\"] as an overlay, and the MutationObserver (:119-130) watches the aria-modal and role attributes over the subtree. Toggling the attribute on the aside therefore re-evaluates `hidden` and sends one media.box, as I4 and I6 require.",
+    "When the narrow tree is full screen, the section is hidden on mobile (TwoPaneLayout.tsx:224, 286), so the modal semantics match what is visible: nothing else in the page body is reachable behind the pane.",
+    "The earlier parts of the change (the host owning channel, controller and progress; the teardown write before media.unload; the box sent once and then on change; the app's stored box winning over the geometry) are as r2 described. This round's diff does not touch them."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Below md, the folder tree pane or the queue pane opened full screen is now an aria-modal dialog. In the browser too, the find shortcut, the focus-mode shortcut and the mini player's `i` key yield while it is open, including on a file page with the queue pane over it.",
+      "frequency": 2,
+      "impact": 2,
+      "reason": "On a phone or a narrow window with the queue pane open over a playing video's page, pressing `i` or the find shortcut does nothing until the pane is closed."
+    },
+    {
+      "behavior": "The native box hides whenever any element with role=\"menu\" exists anywhere in the document, including menus drawn far from the box.",
+      "frequency": 5,
+      "impact": 2,
+      "reason": "Opening a sort or overflow menu at the top of the screen makes the box at the bottom right vanish until the menu closes. Playback continues."
+    },
+    {
+      "behavior": "While a shell video session exists, a whole-document MutationObserver runs querySelectorAll('[role]') on every DOM mutation, attached or detached.",
+      "frequency": 5,
+      "impact": 1,
+      "reason": "On large file grids with frequent DOM updates this adds work on every mutation. The user is unlikely to notice it."
+    },
+    {
+      "behavior": "An inline picture that is not drawn now has its PlayerLayerView removed from the view tree rather than hidden, which can affect Picture-in-Picture started from the settings sheet while the page reports no geometry.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Picture-in-Picture started in the app while the frame is unreported may fail to start, and the user has to scroll back and retry."
+    }
+  ],
+  "regression_risks": [
+    "The overlay list is still closed and kept up by hand. Each surface that covers the box needs its own marker, so a future full-screen panel without aria-modal, a scrim or role=menu will open under the native box. This round fixed one such surface, the narrow tree pane.",
+    "role=\"dialog\" plus aria-modal on the narrow tree pane changes how VoiceOver reads the page while the pane is open: content outside the pane, including the header's tree toggle, is treated as inert. The pane has its own close button (TwoPaneLayout.tsx:258-267), so the user can still leave it.",
+    "Any other code that reads [aria-modal=\"true\"] (findShortcut.ts and the browser `i` gate) now also yields while the narrow tree or queue pane is open, in the browser as well as the app."
+  ],
+  "test_coverage": [
+    "OverlayHidesBox.test.tsx adds two cases. One mounts the real TreeToggle and TwoPaneLayout over a detached session on a phone viewport and checks that the last media.box is hidden. The other uses a wide viewport and checks that the aside has no aria-modal and the box stays shown. Removing the conditional, or setting it unconditionally, would fail one of them.",
+    "No case covers the narrow file page with the queue pane open (hasFile && queuePane), the other branch of fullScreen. No case covers the narrow file page with the tree enabled but the pane at w-0 (hasFile && !queuePane), which must leave the box shown.",
+    "No test checks the side effect of the new marker on the find, focus-mode and `i` shortcuts in the browser."
+  ],
+  "not_verified": [
+    "The diffs of fix commits 0ca66978, 998e57bf and 69f50276 are not in the record; only 21f8b8e's diff was shown, so the other fixes were not judged on their own.",
+    "Nothing was run: no unit tests, e2e, build or simulator.",
+    "How VoiceOver behaves with the new dialog role on the tree pane.",
+    "The full PlayerLayer.tsx, PlayerLayerContext.ts, PlayerSlot.tsx and nativeMedia.ts beyond their diff hunks.",
+    "Whether every other full-screen narrow surface (for example addon panels) carries an overlay marker."
+  ],
+  "coverage": [
+    {
+      "path": "frontend/e2e-components/fixtures/miniPlayerBox.tsx",
+      "read": "partial",
+      "reason": "Changed hunks only, from the diff in the brief."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-shell-desktop.spec.ts",
+      "read": "full",
+      "reason": "New file, read in full in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-shell.measure.ts",
+      "read": "full",
+      "reason": "New file, read in full in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/projects.ts",
+      "read": "full",
+      "reason": "The one-line hunk in its list."
+    },
+    {
+      "path": "frontend/e2e-components/spec-viewport.spec.ts",
+      "read": "full",
+      "reason": "The one-line hunk in its list."
+    },
+    {
+      "path": "frontend/src/components/AppShell.tsx",
+      "read": "full",
+      "reason": "Every changed hunk (import and enabled prop) from the diff."
+    },
+    {
+      "path": "frontend/src/components/BatchRenameDialog.tsx",
+      "read": "full",
+      "reason": "The single aria-modal hunk."
+    },
+    {
+      "path": "frontend/src/components/CollectionDetail.tsx",
+      "read": "full",
+      "reason": "The single aria-modal hunk."
+    },
+    {
+      "path": "frontend/src/components/CollectionPicker.tsx",
+      "read": "full",
+      "reason": "The single aria-modal hunk."
+    },
+    {
+      "path": "frontend/src/components/FolderContextMenu.tsx",
+      "read": "full",
+      "reason": "Every changed hunk."
+    },
+    {
+      "path": "frontend/src/components/GlobalSearch.tsx",
+      "read": "full",
+      "reason": "The single aria-modal hunk."
+    },
+    {
+      "path": "frontend/src/components/MoveDialog.tsx",
+      "read": "full",
+      "reason": "The single aria-modal hunk."
+    },
+    {
+      "path": "frontend/src/components/NameInputDialog.tsx",
+      "read": "full",
+      "reason": "The single aria-modal hunk."
+    },
+    {
+      "path": "frontend/src/components/SmartFolderSaveButton.tsx",
+      "read": "full",
+      "reason": "Every changed hunk."
+    },
+    {
+      "path": "frontend/src/components/SmartFolderSaveDialog.tsx",
+      "read": "full",
+      "reason": "The single aria-modal hunk."
+    },
+    {
+      "path": "frontend/src/components/ToastProvider.tsx",
+      "read": "full",
+      "reason": "Every changed hunk, including ToastViewport."
+    },
+    {
+      "path": "frontend/src/components/folder/TwoPaneLayout.tsx",
+      "read": "partial",
+      "reason": "Lines 100-299 from the tree, which hold both changed hunks and the width and visibility logic they depend on, plus useTreeBeside.ts."
+    },
+    {
+      "path": "frontend/src/components/player/ShellMediaHost.tsx",
+      "read": "full",
+      "reason": "New file, read in full in the diff; lines 95-134 re-read from the tree."
+    },
+    {
+      "path": "frontend/src/components/player/ShellVideoPlayer.tsx",
+      "read": "full",
+      "reason": "Every changed hunk with its enclosing component, from the diff."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayer.tsx",
+      "read": "partial",
+      "reason": "Changed hunks from the diff only."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayerContext.ts",
+      "read": "partial",
+      "reason": "The changed hunks in canMinimize and canBox only."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerSlot.tsx",
+      "read": "partial",
+      "reason": "Changed hunks only."
+    },
+    {
+      "path": "frontend/src/components/sidebar/SidebarCollectionsSection.tsx",
+      "read": "full",
+      "reason": "Every changed hunk."
+    },
+    {
+      "path": "frontend/src/lib/bottomChrome.ts",
+      "read": "partial",
+      "reason": "Changed hunks from the diff only."
+    },
+    {
+      "path": "frontend/src/lib/nativeBridge.ts",
+      "read": "full",
+      "reason": "Every changed hunk."
+    },
+    {
+      "path": "frontend/src/lib/nativeMedia.ts",
+      "read": "partial",
+      "reason": "The diff hunks only (setBox, getLoadId)."
+    },
+    {
+      "path": "frontend/src/lib/safeArea.ts",
+      "read": "full",
+      "reason": "The added function, with the existing one it mirrors."
+    },
+    {
+      "path": "ios/Litloft.xcodeproj/project.pbxproj",
+      "read": "full",
+      "reason": "The knownRegions hunk."
+    },
+    {
+      "path": "ios/Litloft/Bridge/ShellBridge.swift",
+      "read": "full",
+      "reason": "Every changed hunk with its enclosing function."
+    },
+    {
+      "path": "ios/Litloft/Bridge/ShellMessage.swift",
+      "read": "full",
+      "reason": "Every changed hunk."
+    },
+    {
+      "path": "ios/Litloft/Localizable.xcstrings",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "ios/Litloft/Media/MediaPlayer.swift",
+      "read": "full",
+      "reason": "Every changed hunk with its enclosing function."
+    },
+    {
+      "path": "ios/Litloft/Media/MiniPlayerBoxView.swift",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "ios/Litloft/Media/SurfacePlacement.swift",
+      "read": "full",
+      "reason": "The added function."
+    },
+    {
+      "path": "ios/Litloft/Media/VideoSurface.swift",
+      "read": "partial",
+      "reason": "Changed hunks from the diff only; watchLifecycle and the PiP code were not re-read."
+    },
+    {
+      "path": "ios/Litloft/Web/WebView.swift",
+      "read": "full",
+      "reason": "The changed hunk."
+    },
+    {
+      "path": "ios/LitloftTests/ContractTests.swift",
+      "read": "full",
+      "reason": "The changed hunks."
+    },
+    {
+      "path": "ios/LitloftTests/MiniPlayerBoxBridgeTests.swift",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "ios/LitloftTests/MiniPlayerBoxTests.swift",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "ios/LitloftTests/MiniPlayerShellContractTests.swift",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "ios/LitloftTests/VideoSurfaceBoxVisibilityTests.swift",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "frontend/src/components/__tests__/AppShell.shellLayer.test.tsx",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "frontend/src/components/player/__tests__/ShellVideoPlayer.hostView.test.tsx",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "frontend/src/components/player/__tests__/peakJump.shell.test.tsx",
+      "read": "partial",
+      "reason": "The changed mock hunk only."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/MiniPlayerMinimize.test.ts",
+      "read": "partial",
+      "reason": "The one-line mock hunk only."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/OverlayHidesBox.test.tsx",
+      "read": "full",
+      "reason": "New file, read in full, including the two tree-pane cases added by 21f8b8e."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/PlayerLayer.shell.test.tsx",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/PlayerLayer.shellHost.test.tsx",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/PlayerSession.shell.test.ts",
+      "read": "full",
+      "reason": "New file, read in full."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/PlayerSession.test.ts",
+      "read": "partial",
+      "reason": "The one-line mock hunk only."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/fixtures/shell-contract.json",
+      "read": "partial",
+      "reason": "Changed hunks only."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/shellContract.miniPlayer.test.ts",
+      "read": "full",
+      "reason": "New file, read in full."
+    }
+  ],
+  "confidence": 78,
+  "trajectory": "Only 21f8b8e's diff was shown. It adds an overlay marker (a conditional aria-modal and dialog role) to one more surface, the narrow full-screen tree pane. An earlier round did the same kind of thing: per r1 F2, aria-modal was added to seven dialogs and to the search panel so that they would hide the native box. So the same kind of prediction, 'this surface is an overlay', is being added one surface at a time, and the overlay detection is being patched instead of fixed as a design. Each addition is small and correct, but the closed list of markers keeps growing. This round removes nothing. The diffs of 0ca66978, 998e57bf and 69f50276 were not in the record, so I cannot say whether they follow the same pattern."
+}

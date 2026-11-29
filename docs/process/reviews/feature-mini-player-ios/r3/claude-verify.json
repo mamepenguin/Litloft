@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 3,
+      "impact": 2,
+      "reason": "Below md, opening the folder tree or queue pane full screen marks it aria-modal (frontend/src/components/folder/TwoPaneLayout.tsx:250), so the find, focus-mode and mini-player `i` shortcuts do nothing while it is open; this is consistent with the other modal sheets and is cleared by closing the pane."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 4,
+      "impact": 2,
+      "reason": "overlayIsOpen (frontend/src/components/player/ShellMediaHost.tsx:104-106) returns true for any role=\"menu\" in the document, so opening any context or header menu, even one far from the box, briefly hides the native box while playback continues; it comes back when the menu closes."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 10,
+      "impact": 1,
+      "reason": "useOverlayOpen observes document.documentElement with subtree and childList (ShellMediaHost.tsx:115-130), so every DOM change during a shell video session runs a querySelectorAll('[role]') scan; the cost is small and batched per microtask, and the user does not see it in normal use."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "When the inline picture has no frame to draw, hidePicture (ios/Litloft/Media/VideoSurface.swift:167-171) removes the AVPlayerLayer view from the window, so Picture-in-Picture started from that same layer (VideoSurface.swift:424) is likely to fail to start in that rare state; the user sees PiP not opening and can scroll the player back into view to retry."
+    }
+  ],
+  "specification_compliance": [
+    "No findings were submitted for verification; the four unspecified behaviors were checked against ShellMediaHost.tsx, TwoPaneLayout.tsx and VideoSurface.swift at the working tree."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "Overlay detection by role=\"menu\" anywhere in the document can hide the native box for menus unrelated to its position.",
+    "Removing the inline player view from the window while undrawn may interact with Picture-in-Picture availability."
+  ],
+  "test_coverage": [
+    "frontend/src/components/player/layer/__tests__/OverlayHidesBox.test.tsx and PlayerLayer.shell.test.tsx exercise aria-modal and overlay hiding; MiniPlayerKey.test.tsx covers `i` yielding to aria-modal surfaces."
+  ],
+  "not_verified": [
+    "Did not run any tests or the iOS Simulator; PiP behavior with a removed AVPlayerLayer was inferred from code, not observed.",
+    "Did not confirm the files read match commit 69f50276e5682baa2c7d4916f577796089e7d107 exactly (read the working tree).",
+    "Did not do a full independent pass over every touch point for new defects."
+  ],
+  "confidence": 75
+}

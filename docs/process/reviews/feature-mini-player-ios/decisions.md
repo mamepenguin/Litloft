@@ -201,3 +201,7 @@ author_resolutions:
 - r2 unspecified 2 (aria-modal on the seven dialogs) accept: as r1 claude-read:F2.
 - r2 unspecified 3 (the hidden inline picture removed from the view tree) accept: as r1 unspecified 4.
 - R-5 run 4 T4 (the tree panel does not close after a folder is picked) accept: the expectation came from the author's brief, not the spec; the panel stays open after a pick on develop as well, and 21f8b8e9f only adds the modal marker. While it stays open the box stays hidden, as step 6 says.
+- r3 unspecified 1 (the narrow full-screen tree or queue pane is aria-modal, so find, focus mode and `i` yield while it is open) accept: the pane covers the page, as the other modal panels do; closing it brings the keys back.
+- r3 unspecified 2 (any role="menu" hides the box) accept: as r1 unspecified 2.
+- r3 unspecified 3 (the MutationObserver during a shell session) accept: as r1 unspecified 3.
+- r3 unspecified 4 (the hidden inline picture removed from the view tree) accept: as r1 unspecified 4.
