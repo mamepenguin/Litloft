@@ -155,9 +155,23 @@ final class VideoSurface: NSObject {
             if box == nil { clearBackgrounds() }
             follow()
         } else {
-            view.isHidden = true
-            boxView.isHidden = true
+            hidePicture()
         }
+    }
+
+    /// A picture that is not drawn is taken out of the view tree rather than
+    /// left hidden: a hidden `AVPlayerLayer` keeps its last frame and does not
+    /// pick the player up again when it is shown. Inserting the view again
+    /// when it is drawn attaches it to the player afresh, without loading the
+    /// item again.
+    private func hidePicture() {
+        view.isHidden = true
+        boxView.isHidden = true
+        view.removeFromSuperview()
+    }
+
+    private func attachPlayerIfNeeded() {
+        if view.playerLayer.player == nil { view.playerLayer.player = player }
     }
 
     /// WebKit builds a scrolling element's scroll view a frame or more after
@@ -173,8 +187,7 @@ final class VideoSurface: NSObject {
         guard let webView else { return }
         if let box {
             guard showsVideo, !box.hidden else {
-                view.isHidden = true
-                boxView.isHidden = true
+                hidePicture()
                 return
             }
             draw(box, in: webView)
@@ -197,7 +210,7 @@ final class VideoSurface: NSObject {
             }
         )
         guard let frame = SurfacePlacement.frame(for: geometry, offsets: offsets, swipe: swipe) else {
-            view.isHidden = true
+            hidePicture()
             return
         }
         if view.frame != frame {
@@ -206,6 +219,7 @@ final class VideoSurface: NSObject {
             view.frame = frame
             CATransaction.commit()
         }
+        attachPlayerIfNeeded()
         view.isHidden = false
     }
 
@@ -234,6 +248,7 @@ final class VideoSurface: NSObject {
         let time = player.currentTime().finiteSeconds
         boxView.progress = duration > 0 ? min(max(time / duration, 0), 1) : 0
         boxView.isPlaying = player.rate != 0
+        attachPlayerIfNeeded()
         view.isHidden = false
         boxView.isHidden = false
     }
