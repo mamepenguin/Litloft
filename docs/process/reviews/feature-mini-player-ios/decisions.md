@@ -2,9 +2,41 @@
 
 decision:
 ran_in_app: yes
-at: 8523a4b527b174285f019aea56098674f13f2ab6
+at: 0ca66978a7c3aa0c74261de36121b888320fb00e
 by: agent
 evidence: |
+  Run 3, at 0ca66978a7c3aa0c74261de36121b888320fb00e, after bae945213 (the box's offset above the
+  selection bar). Narrow run on the iPhone 17 only. Stack on :3994 rebuilt from this tree; app
+  unchanged from run 2, launched with .r5/sim.sh. Input only with idb ui tap. Screenshots in
+  shots/r5c/, shrunk to 800 px after measuring; edges were read from the full-resolution
+  screenshots (1206x2622 px, 3 px per pt), box frames also from idb ui describe-all (the box's
+  buttons). The screenshots lagged the screen by several seconds in this run, so each was retaken
+  until it matched describe-all. The page's DOM was not read: the app's web view was not listed by
+  ios_webkit_debug_proxy, so the bar's own rect comes from pixels only.
+  S1 Box after leaving a playing video. PASS. 7417 played from アニメ (Library -> アニメ -> card ->
+    play), Back to アニメ: box at y 716-824 pt (close button frame y 716), bottom edge 50 pt above
+    the screen bottom (S1-box).
+  S2 Selection bar. PASS, with a 1 pt difference to note. Folder "..." -> Selection mode -> tap the
+    7988 card: "1 selected" bar at the bottom; the box moved up to y 595-703 pt (describe-all: close
+    button y 595; last box pixel row 702.67, white from 703.0). The bar's top edge is a 1 pt grey
+    line (RGB 231) at y 718.0-719.0 pt, white above it from 703 to 717.67 (a faint 253-254 fade on
+    the last px rows). Box bottom to the bar's top line: 15 pt to the line's outer edge, 16 pt to its
+    inner edge; the spec value is 16 pt. Same numbers on the second entry (S4-selected-again).
+    Before the fix the gap was about 50 pt (run 1 phone-21-select). (S2-selected)
+  S3 Toast above the box with the bar shown. NOT DONE. The selection bar offers Tag, Move and "...";
+    "..." opens Rename, Add to collection, Copy, Cut, Move to Trash (S3-selection-menu, box hidden
+    while the menu was open). Only Copy changes no data; it ended selection mode and showed the
+    "Copy 1 files / Paste here" banner at the top, no toast (S3-after-copy-1..3; -1 is a lagged frame
+    still showing the menu). The box went back to y 716 when the bar went away. The banner was
+    dismissed with its x. The other actions change data or open a dialog, so no toast was shown with
+    the bar and the box together.
+  S4 Clear the selection. PASS. Selection mode again, 7988 selected (box y 595, S4-selected-again),
+    then the bar's x: the bar went away and the box returned to y 716-824 pt, bottom edge 50 pt above
+    the screen bottom, as in S1 (S4-cleared).
+  Also seen: a tap on the folder header's "Show tree" switch opened the folder tree panel over the
+    page; the box stayed drawn over that panel (note-tree-panel-open). Closing the panel left the box
+    in place.
+
   Run 2, at 8523a4b527b174285f019aea56098674f13f2ab6, after the fixes for run 1's step 6 failures.
   Same setup as run 1 (stack on :3994, app rebuilt from this tree, input only with idb ui
   tap/swipe/key). Screenshots in shots/r5b/ (phone-*, pad-*), shrunk to 800 px. "Picture moves"
@@ -120,6 +152,10 @@ pending: |
   bottom inset; a toast on the iPad; the raised inspector sheet on an iPad (no sheet at 1024 pt in
   run 2); on the iPhone, a detach that leaves an overlay open (the sidebar closes on a pick and the
   iPhone has no `i`; run 2 step C).
+  Run 3: a toast shown while both the selection bar and the box are up (no action in the selection
+  bar shows one without changing data; S3); which of the bar's top line edges is the element's edge
+  (15 or 16 pt gap; the DOM could not be read); the selection-bar offset on the iPad (run 3 was
+  iPhone only).
 
 human_resolutions:
 - r1 claude-read:F6 (a real tap on the box body may not reach MiniPlayerBoxView): accepted by the owner on 2026-11-29 ("このまま受け入れでよい"). Evidence: in R-5 runs 1 and 2, idb taps (UIKit hit-tested touches) on the box away from its buttons restored the file page on the iPhone 17 and the iPad Air.
