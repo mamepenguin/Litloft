@@ -1,0 +1,199 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "Each upstream request the stream endpoint sends produces an httpx INFO log line containing the full video.twimg.com media URL, and the backend root logger is configured at INFO, so stream-endpoint log lines contain the media URL.",
+      "impact": "Every played X video (every range request of a viewing) writes the media URL to the backend log, contrary to I10 and §10's privacy statement; the test suite cannot detect it because it filters httpx loggers out.",
+      "evidence": "addons/media_import/backend/x_stream.py:285-289 sends through a shared httpx.AsyncClient; httpx logs 'HTTP Request: GET <url> \"HTTP/1.1 206 ...\"' at INFO on its 'httpx' logger; backend/app/main.py:37-40 logging.basicConfig(level=logging.INFO) with no httpx level override (no match for getLogger('httpx') under backend/app). Test helper addons/media_import/backend/tests/x_stream_support.py own_records() excludes records whose name starts with 'httpx'/'httpcore', so assert_no_url_logged never sees them.",
+      "repro": "not_reproduced; reasoning: play any x .loft on the running backend and read the backend log for 'HTTP Request: GET https://video.twimg.com/'. Mutation view: the existing tests pass whether or not httpx logs the URL, because of the own_records filter.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "invariant_ref": "I10",
+        "reason": "I10 says no stream-endpoint log line contains the media URL; the httpx line is emitted while serving the stream endpoint and contains it."
+      },
+      "severity": "MEDIUM",
+      "proposed_fix": "Set the 'httpx' (and 'httpcore') logger to WARNING for this client or globally, or pass a client with event hooks that do not log URLs; drop the httpx/httpcore exclusion from own_records so the test checks it."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "When a request's deadline passes while its resolution is still queued behind four running ones, asyncio.wait_for cancels the wrap_future wrapper, which cancels the pending concurrent future, so the resolution never runs and other requests joined to it receive CancelledError instead of a result.",
+      "impact": "In the rare case of five or more different X files resolving at once with slow yt-dlp, a 504 cancels the queued resolution instead of leaving it running and storing its entry; joined requests fail without a clean status.",
+      "evidence": "addons/media_import/backend/x_stream.py:259 `asyncio.wait_for(asyncio.wrap_future(future), remaining)`; asyncio's _chain_future cancels the source concurrent future when the destination is cancelled, which succeeds while the future is still pending in _executor (max_workers=4, x_stream.py:76). `except Exception` at :262 does not catch CancelledError. The 504 test (test_spec_addon_198_x_stream_entries.py, resolution past the deadline) only covers a running resolution, where cancel() returns False.",
+      "repro": "not_reproduced; reasoning: hold four resolutions on the gate, start a fifth with a short REQUEST_DEADLINE_SECONDS, release the gate after the 504, observe ydl.extracts for the fifth file stays 0 and no entry is stored.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "invariant_ref": "I7",
+        "reason": "I7: a 504 during a resolution leaves the resolution running and its result is stored."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Wrap with asyncio.shield(asyncio.wrap_future(future)) so the timeout does not cancel the shared future."
+    },
+    {
+      "id": "F3",
+      "origin": "reviewer",
+      "claim": "An upstream 206 (or 416) answered to a request that carried no Range is relayed as-is rather than answered 502.",
+      "impact": "Not reachable with video.twimg.com in normal use; only a deviation from the answer table.",
+      "evidence": "addons/media_import/backend/x_stream.py:370-381 relays 206 and 416 without checking that the browser sent Range; I4 lists 206 only for a request with Range and says every other upstream answer returns 502.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "Requires an upstream behaviour outside ordinary use; letter of I4 only."
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "F4",
+      "origin": "reviewer",
+      "claim": "The diff reaches places not in the touch-point list: backend/app/auth.py (check_drive_access, get_unlocked_groups), backend/app/database.py (SessionLocal), backend/app/models (File), backend/app/services/diskpath.py (resolve_on_disk via service._resolve_drive_file_path), backend/app/main.py (root logging level, which decides F1), frontend/src/components/loft/types.ts (LoftEmbedProps), and addons/media_import/frontend/slots.ts (the import path I9 is stated against).",
+      "impact": "A reviewer following the touch-point list would not check the logging configuration that breaks I10, nor the auth helpers that I3's 404/410 order relies on.",
+      "evidence": "x_stream.py:22-26 imports app.auth, app.database, app.models and service helpers; router.py:37 get_unlocked_groups; service.py:367-373 resolve_on_disk; XPlayer.tsx imports @/components/loft/types; slots.ts:12 imports registerMediaImportPlayers.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "Touch-point list completeness; no invariant broken by the omission itself."
+      },
+      "severity": "INFO"
+    }
+  ],
+  "specification_compliance": [
+    "I1: PATTERN (x_stream.py:39-44) is anchored, case-insensitive, covers prefixes, /i/web/status, /video|/photo, trailing slash, query/fragment; detect_provider uses search but the ^ anchor holds.",
+    "I3: order row→trashed→drive access→missing(410)→mime→path→JSON→provider→PATTERN matches; all before yt-dlp or HTTP.",
+    "I4: answer table implemented except F3 letter deviation.",
+    "I5: format filter and key (height, tbr, index) match; cookie/referer/origin dropped; follow_redirects default False in httpx.",
+    "I6: single-flight via _resolutions, drop-only-if-same-URL, retry margin check present.",
+    "I7: deadline enforced; F2 violates the 'resolution keeps running' clause when queued.",
+    "I10: violated through httpx INFO logging (F1).",
+    "I11: options dict matches the revised row plus JS_RUNTIME_OPTIONS."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "The shared httpx.AsyncClient is created lazily and never closed on shutdown.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "Only matters at process exit; the user sees nothing."
+    },
+    {
+      "behavior": "httpx logs every upstream media request with its URL at INFO in the backend log.",
+      "frequency": 10,
+      "impact": 3,
+      "reason": "Every X playback writes media URLs to the log; the user sees it only when reading logs."
+    },
+    {
+      "behavior": "A failed resolution is not cached, so each range request after a yt-dlp failure runs yt-dlp again.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "A post that cannot be resolved triggers a new yt-dlp run on each retry; the player shows the failure view after the first error anyway."
+    }
+  ],
+  "regression_risks": [
+    "Provider registration order: x is registered after youtube/vimeo/soundcloud with search semantics; a post URL whose query contains 'youtube.com' resolves to youtube (pre-existing search semantics).",
+    "Module-level executor and entry cache persist across tests; tests rely on fresh module state they do not visibly reset."
+  ],
+  "test_coverage": [
+    "Log assertions exclude httpx/httpcore records, so the I10 violation in F1 passes the tests.",
+    "No test for a queued (not running) resolution timing out (F2).",
+    "No test for an upstream 206 to a request without Range (F3).",
+    "Access, answer table, format choice, refusal retry, deadline and disconnect paths are well covered."
+  ],
+  "not_verified": [
+    "Did not run any test or the backend; the httpx INFO log line is from knowledge of httpx behaviour, not observed here.",
+    "Did not read core VideoPlayer.tsx to confirm onError/pictureOverlay semantics.",
+    "Did not check frontend/server-routes.js routing of the stream path."
+  ],
+  "coverage": [
+    {
+      "path": "addons/media_import/backend/provider_registration.py",
+      "read": "full",
+      "reason": "Read whole file."
+    },
+    {
+      "path": "addons/media_import/backend/router.py",
+      "read": "partial",
+      "reason": "Lines 1-100 read; the stream route hunk read in the diff."
+    },
+    {
+      "path": "addons/media_import/backend/x_stream.py",
+      "read": "full",
+      "reason": "Read whole file."
+    },
+    {
+      "path": "addons/media_import/frontend/messages/en.json",
+      "read": "full",
+      "reason": "Changed hunk read in the diff."
+    },
+    {
+      "path": "addons/media_import/frontend/messages/ja.json",
+      "read": "full",
+      "reason": "Changed hunk read in the diff."
+    },
+    {
+      "path": "addons/media_import/frontend/players/XPlayer.tsx",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "addons/media_import/frontend/players/registerMediaImportPlayers.ts",
+      "read": "full",
+      "reason": "Read whole file."
+    },
+    {
+      "path": "addons/media_import/backend/tests/test_spec_addon_142_ytdlp_node_runtime.py",
+      "read": "partial",
+      "reason": "Changed hunks only, from the diff."
+    },
+    {
+      "path": "addons/media_import/backend/tests/test_spec_addon_197_x_provider.py",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "addons/media_import/backend/tests/test_spec_addon_198_x_stream_access.py",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "addons/media_import/backend/tests/test_spec_addon_198_x_stream_entries.py",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "addons/media_import/backend/tests/test_spec_addon_198_x_stream_relay.py",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "addons/media_import/backend/tests/x_stream_support.py",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "addons/media_import/frontend/players/__tests__/XPlayer.ja.test.tsx",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "addons/media_import/frontend/players/__tests__/XPlayer.test.tsx",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "addons/media_import/frontend/players/__tests__/registerMediaImportPlayers.x.test.ts",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    }
+  ],
+  "confidence": 75
+}

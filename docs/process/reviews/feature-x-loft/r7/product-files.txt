@@ -1,0 +1,7 @@
+addons/media_import/backend/provider_registration.py
+addons/media_import/backend/router.py
+addons/media_import/backend/x_stream.py
+addons/media_import/frontend/messages/en.json
+addons/media_import/frontend/messages/ja.json
+addons/media_import/frontend/players/XPlayer.tsx
+addons/media_import/frontend/players/registerMediaImportPlayers.ts

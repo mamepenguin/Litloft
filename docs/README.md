@@ -54,7 +54,7 @@ Optional capability modules. Each addon is a separate Git repository under `addo
 - [intelligence](addons/intelligence.md): AI search, Ask (RAG), summaries, transcripts, vision.
 - [knowledge](addons/knowledge.md): Vaults, web clips, frontmatter notes.
 - [cloud-sync](addons/cloud-sync.md): scheduled rclone backups.
-- [media_import](addons/media-import.md): turns a URL into a `.loft` reference file (YouTube/Vimeo).
+- [media_import](addons/media-import.md): turns a URL into a `.loft` reference file (YouTube/Vimeo/X).
 
 ### Integrations
 
