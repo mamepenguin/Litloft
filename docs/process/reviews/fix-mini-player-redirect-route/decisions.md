@@ -63,3 +63,7 @@ pending: >-
   video and of the .loft's YouTube iframe, which loaded but stayed paused at 0:00;
   playback on the real home LAN and on other household devices; the iOS app on a real
   device (not walked here).
+
+author_resolutions:
+- r1 unspecified 1 (a /files/{id} route is never remembered, even for a note) accept: the redirect target is remembered once its record answers, so the destination is the same page.
+- r1 unspecified 2 (a /files link to a missing file leaves the earlier page as the destination) accept: the earlier list page is the right place to go back to.
