@@ -2,9 +2,33 @@
 
 decision:
 ran_in_app: yes
-at: 0ca66978a7c3aa0c74261de36121b888320fb00e
+at: 21f8b8e9feb5668b9c80d018985d9b7d475cce48
 by: agent
 evidence: |
+  Run 4, at 21f8b8e9feb5668b9c80d018985d9b7d475cce48, after 21f8b8e9f (the phone's full-screen
+  folder tree panel counts as an overlay). Narrow run on the iPhone 17 only. Stack on :3994 rebuilt
+  from this tree; app unchanged, launched with .r5/sim.sh. Input only with idb ui tap. Screenshots
+  in shots/r5d/. "Picture moves" is a pixel diff of the box area (x 194-386, y 716-824 pt) between
+  full-resolution screenshots about 2 s apart; the box's presence was also read from idb ui
+  describe-all (its close and Pause buttons at y 716). The progress line length was read from
+  the full-resolution screenshots (row y 822 pt). The page's DOM was not read.
+  T1 Box after leaving a playing video. PASS. Home -> Library -> アニメ -> 7417 card -> play, then
+    Back (アニメ): box drawn at x 194, y 716 pt, picture moved (91% between T1-box-1 and T1-box-2).
+  T2 Tree panel hides the box. PASS. The header's "Show tree" toggle opened the folder tree panel
+    over the whole page below the header; no box was drawn and describe-all listed no box buttons,
+    on two screenshots about 3 s apart (T2-tree-open-1, -2). Time continued: the box's progress line
+    was 125 pt before the panel opened and 138 pt right after it closed (about 27 s at this video's
+    length, roughly the time the panel was open).
+  T3 Close the panel with its x. PASS. The box was drawn again at y 716 (describe-all) and its
+    picture moved: T3-closed-1..6 diffs 0.6%, 1.2%, 88.2%, 88.0%, 0.7% (held cartoon frames between
+    the large changes); the picture also showed a different scene from the one before the panel.
+  T4 Open the tree again and pick a folder. FAIL. The panel opened and the box was hidden
+    (T4-tree-open). A tap on 写真 in the tree highlighted 写真 but the panel stayed open, still after
+    about 11 s (T4-picked-4, -5); a tap on 旅行 did the same (T4-picked2-1). No box was drawn while
+    the panel stayed open (describe-all). After the panel's x: the page behind was 旅行 (the pick
+    had opened the folder), the box was drawn at y 716 and its picture moved (T4-after-close-1..6
+    diffs 1.9%, 0.1%, 76.3%, 83.5%, 89.2%).
+
   Run 3, at 0ca66978a7c3aa0c74261de36121b888320fb00e, after bae945213 (the box's offset above the
   selection bar). Narrow run on the iPhone 17 only. Stack on :3994 rebuilt from this tree; app
   unchanged from run 2, launched with .r5/sim.sh. Input only with idb ui tap. Screenshots in
@@ -156,6 +180,9 @@ pending: |
   bar shows one without changing data; S3); which of the bar's top line edges is the element's edge
   (15 or 16 pt gap; the DOM could not be read); the selection-bar offset on the iPad (run 3 was
   iPhone only).
+  Run 4: Picture-in-Picture, leaving the app, background sound and the rest of agent_cannot_verify
+  were not attempted; sound while the tree panel is open was not heard (only the progress line
+  was read); the tree panel on the iPad (run 4 was iPhone only).
 
 human_resolutions:
 - r1 claude-read:F6 (a real tap on the box body may not reach MiniPlayerBoxView): accepted by the owner on 2026-11-29 ("このまま受け入れでよい"). Evidence: in R-5 runs 1 and 2, idb taps (UIKit hit-tested touches) on the box away from its buttons restored the file page on the iPhone 17 and the iPad Air.
@@ -173,3 +200,4 @@ author_resolutions:
 - r2 unspecified 1 (any role="menu" hides the box) accept: as r1 unspecified 2.
 - r2 unspecified 2 (aria-modal on the seven dialogs) accept: as r1 claude-read:F2.
 - r2 unspecified 3 (the hidden inline picture removed from the view tree) accept: as r1 unspecified 4.
+- R-5 run 4 T4 (the tree panel does not close after a folder is picked) accept: the expectation came from the author's brief, not the spec; the panel stays open after a pick on develop as well, and 21f8b8e9f only adds the modal marker. While it stays open the box stays hidden, as step 6 says.
