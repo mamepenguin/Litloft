@@ -3,7 +3,7 @@
 SPEC-ID: SPEC-CORE-202
 SPEC-ID: SPEC-IOS-003
 
-Approval:
+Approval: sha256:7a92e16b719c609883aa55447024a77d0168961ccbb5dbc2972891ad5a673337 Yuichi Senga 2026-11-29
 
 ## Summary
 
