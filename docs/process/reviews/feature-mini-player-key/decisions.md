@@ -122,3 +122,12 @@ pending: |
   - From PROJECT.md agent_cannot_verify: audio and video as seen and heard, playback on the real
     home LAN and other household devices, the iOS app (no layer in the shell).
   - A real keyboard on a physical phone-width device (the 390 run was device emulation in Chrome).
+author_resolutions:
+- claude-read:TC-1 accept: R-5 drove `i` on a YouTube `.loft` in Litloft controls and YouTube UI mode (boxed, restored, no iframe reload); the boxable check is shared with the swipe.
+- claude-read:TP-1..TP-4 accept: e2e registries, the shared fixture's locale switch, the SPEC-CORE-198 I6 sheet test now comparing the sheet without the new Mini player section (I6 protects that none of the player's keys are listed, which still holds), and the store publishing a controller change so a late controller lists the row; none changes behaviour beyond the spec.
+- unspecified 1 accept: Super+I reaching the page on Linux toggles the box; the OS usually takes the chord.
+- unspecified 2 accept: needs a push that never commits, which ordinary client-side navigation does not produce.
+- unspecified 3 accept: a non-modal menu outside the header does not block `i` (spec step 1); the viewer can go back.
+- unspecified 4 accept: the Mini player section changing its place in the sheet between attached and detached is visual only.
+- unspecified 5 accept: one extra layer render per controller change, nothing visible.
+- R-5 notes accept: with focus on Chrome's own media controls (browser-controls mode) no key reaches the page, as for every shortcut today; the inspector's File actions menu does not block `i`, as the spec says.
