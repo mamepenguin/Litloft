@@ -293,43 +293,48 @@ function PlayerLayerFrame({
   const oneFilePage = showsOneFile(route);
   const boxKeys = boxShown && controller !== null;
   const pointerFocused = useRef<WeakSet<Element>>(new WeakSet());
-  const pointerPending = useRef<Element | null>(null);
+  const lastInput = useRef<"keyboard" | "pointer" | null>(null);
 
   // A press leaves a link or a button focused without a keyboard's focus
   // ring. Chromium then flips `:focus-visible` on as soon as a key arrives,
-  // so the origin of the focus has to be remembered separately.
+  // so the origin of the focus has to be remembered separately. A script
+  // that returns focus to a menu's trigger after a click is still the
+  // pointer's focus.
   useEffect(() => {
     const onPointerDown = (event: Event) => {
-      pointerPending.current =
-        event.target instanceof Element ? event.target : null;
+      lastInput.current = "pointer";
+      const active = document.activeElement;
+      const target = event.target instanceof Element ? event.target : null;
+      if (
+        active &&
+        active !== document.body &&
+        active !== document.documentElement &&
+        target &&
+        (active === target ||
+          active.contains(target) ||
+          target.contains(active))
+      ) {
+        pointerFocused.current.add(active);
+      }
     };
-    const onPointerUp = () => {
-      pointerPending.current = null;
+    const onKeyDown = () => {
+      lastInput.current = "keyboard";
     };
     const onFocusIn = (event: FocusEvent) => {
       const active = event.target instanceof Element ? event.target : null;
       if (!active) return;
-      const pending = pointerPending.current;
-      pointerPending.current = null;
-      if (
-        pending &&
-        (active === pending ||
-          pending.contains(active) ||
-          active.contains(pending))
-      ) {
-        pointerFocused.current.add(active);
-      } else {
+      if (lastInput.current === "keyboard") {
         pointerFocused.current.delete(active);
+      } else if (lastInput.current === "pointer") {
+        pointerFocused.current.add(active);
       }
     };
     document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("pointerup", onPointerUp, true);
-    document.addEventListener("pointercancel", onPointerUp, true);
+    document.addEventListener("keydown", onKeyDown, true);
     document.addEventListener("focusin", onFocusIn, true);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("pointerup", onPointerUp, true);
-      document.removeEventListener("pointercancel", onPointerUp, true);
+      document.removeEventListener("keydown", onKeyDown, true);
       document.removeEventListener("focusin", onFocusIn, true);
     };
   }, []);
@@ -454,8 +459,7 @@ function PlayerLayerFrame({
           when: (event) =>
             bareKey(event) &&
             !surfaceOpen() &&
-            (document.activeElement === seekBarRef.current ||
-              (!hasKeyboardFocus() && !oneFilePage)),
+            (document.activeElement === seekBarRef.current || !oneFilePage),
           handler: () => seekBy(delta),
         });
       }
