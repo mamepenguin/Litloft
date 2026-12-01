@@ -22,7 +22,12 @@ import {
   toFile,
   toListing,
 } from "./mini-player-box.measure";
-import { keyboardFocus, lastKey, recordKeys } from "./mini-player-controls.measure";
+import {
+  keyboardFocus,
+  lastKey,
+  readControls,
+  recordKeys,
+} from "./mini-player-controls.measure";
 import { ARCHIVE } from "./mini-player-phone.measure";
 
 test.beforeEach(async ({ context, page }) => {
@@ -38,6 +43,40 @@ async function boxFromListing(page: Page): Promise<void> {
   await expect(page.getByTestId("fixture-listing")).toBeVisible();
   await expectBoxWithMarkedVideo(page, "after leaving for the listing");
 }
+
+async function addPageButton(
+  page: Page,
+  testId: string,
+  left = 300,
+): Promise<void> {
+  await page.evaluate(
+    ({ id, x }) => {
+      const button = document.createElement("button");
+      button.setAttribute("data-testid", id);
+      button.textContent = "Press me";
+      button.style.cssText = `position:fixed;top:60px;left:${x}px;z-index:100;background:white`;
+      const log = window as unknown as { __pageButtonClicks?: number };
+      log.__pageButtonClicks = log.__pageButtonClicks ?? 0;
+      button.addEventListener("click", () => {
+        log.__pageButtonClicks = (log.__pageButtonClicks ?? 0) + 1;
+      });
+      document.body.append(button);
+    },
+    { id: testId, x: left },
+  );
+}
+
+const pageButtonClicks = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as unknown as { __pageButtonClicks?: number })
+        .__pageButtonClicks ?? 0,
+  );
+
+const resetPageButtonClicks = (page: Page) =>
+  page.evaluate(() => {
+    (window as unknown as { __pageButtonClicks?: number }).__pageButtonClicks = 0;
+  });
 
 const playerKeys = (page: Page) =>
   page.evaluate(() => {
@@ -238,6 +277,79 @@ test("SPEC-CORE-203 I6: a button focused by Tab and then pressed with the mouse 
     await page.evaluate(() => (window as unknown as { __buttonClicks: number }).__buttonClicks),
     "the button was not pressed again",
   ).toBe(0);
+});
+
+test("SPEC-CORE-203 I6: a lone Meta keydown while returning to the window leaves a mouse-pressed button pointer-focused", async ({
+  page,
+}) => {
+  await boxFromListing(page);
+  await addPageButton(page, "modifier-button");
+  await page.getByTestId("modifier-button").click();
+  await resetPageButtonClicks(page);
+
+  await page.keyboard.down("Meta");
+  await page.evaluate(() => {
+    const active = document.activeElement as HTMLElement | null;
+    active?.blur();
+    active?.focus();
+  });
+  await page.keyboard.up("Meta");
+
+  const before = await playerKeys(page);
+  await page.keyboard.press("Space");
+  await expect.poll(() => playerKeys(page).then((s) => s.paused), { message: "Space toggled the box" }).toBe(!before.paused);
+  expect(await pageButtonClicks(page), "the button was not pressed").toBe(0);
+});
+
+test("SPEC-CORE-203 I6: a mouse press on the box's play / pause leaves Space toggling the box while a page button has keyboard focus", async ({
+  page,
+}) => {
+  await boxFromListing(page);
+  await addPageButton(page, "box-press-button");
+  await keyboardFocus(
+    page,
+    `() => document.querySelector('[data-testid="box-press-button"]')`,
+    "the page button",
+  );
+  await resetPageButtonClicks(page);
+
+  const reading = (await readControls(page))!;
+  const playPause = reading.playPause!;
+  const before = await playerKeys(page);
+  await page.mouse.click(
+    playPause.rect.left + playPause.rect.width / 2,
+    playPause.rect.top + playPause.rect.height / 2,
+  );
+  await expect.poll(() => playerKeys(page).then((s) => s.paused), { message: "the press toggled play" }).toBe(!before.paused);
+
+  const afterPress = await playerKeys(page);
+  await page.keyboard.press("Space");
+  await expect.poll(() => playerKeys(page).then((s) => s.paused), { message: "Space toggled the box" }).toBe(!afterPress.paused);
+  expect(await pageButtonClicks(page), "the page button was not pressed").toBe(0);
+});
+
+test("SPEC-CORE-203 I6: keyboard focus returning to a mouse-focused button presses it, not the box", async ({
+  page,
+}) => {
+  await boxFromListing(page);
+  await addPageButton(page, "return-button-a");
+  await addPageButton(page, "return-button-b", 460);
+  await page.getByTestId("return-button-a").click();
+  await resetPageButtonClicks(page);
+
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  expect(
+    await page.evaluate(
+      () => document.activeElement?.getAttribute("data-testid") ?? null,
+    ),
+    "focus is back on the first button",
+  ).toBe("return-button-a");
+
+  const before = await playerKeys(page);
+  await page.keyboard.press("Space");
+  await expect.poll(() => pageButtonClicks(page), { message: "the button was pressed" }).toBe(1);
+  expect(await playerKeys(page).then((s) => s.paused), "the box was left alone").toBe(before.paused);
 });
 
 test("SPEC-CORE-198 I6 / I9: on a queue page the media session's next and previous are unset while the player is in the box, and back once it is attached", async ({
