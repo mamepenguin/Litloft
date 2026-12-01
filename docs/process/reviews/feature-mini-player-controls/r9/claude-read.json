@@ -1,0 +1,269 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "In mini-player-controls-desktop.spec.ts the beforeEach call `emulatePointer(page, context, \"fine\")` runs its `the page sees a fine pointer` poll on the initial about:blank page. The installPointerChange init script has not run on that page, so the poll reads the browser's real matchMedia and checks the runner's default pointer, not the wrapped answer the commit introduces.",
+      "impact": "No user impact. The guard stops checking what it claims to check. On a runner whose real default is not `(pointer: fine)` (the no-mouse Linux situation the commit message cites), every case in the spec fails in beforeEach before the wrapper ever takes effect. On a runner that does default to fine, the check passes trivially.",
+      "evidence": "mini-player-controls.measure.ts:264-303: installPointerChange only calls page.addInitScript, which does not apply to the already-loaded initial about:blank. :315-322: the wrapped branch sets window.__pointerAnswer through addInitScript and page.evaluate. :331-341: the poll then evaluates matchMedia on the current document. mini-player-controls-desktop.spec.ts:56-61: the beforeEach runs recordKeys, installPointerChange and emulatePointer before any page.goto (openMiniBox/openControls navigate later).",
+      "repro": "not_reproduced. By reading: on a Chromium whose real `(pointer: fine)` is false, the beforeEach poll gets {coarse:false, fine:false} against an expected {coarse:false, fine:true} and times out.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "Test-infrastructure validity. No product invariant is broken."
+      },
+      "severity": "LOW",
+      "proposed_fix": "In the wrapped branch, skip the poll until the first navigation, or move the initial emulatePointer after the fixture page has loaded."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "The new wrapper answers only the JS `(pointer: coarse|fine)` queries. The fine-pointer box's hover reveals (`group-hover/mini:opacity-100`, `group-hover/mini:h-[5px]`, `group-hover/mini:block`) are Tailwind v4 hover variants that compile under the real CSS `@media (hover: hover)`, and the spec never emulates that query. The I4/I5 hover cases therefore still depend on the runner's real hover capability, which is the dependency the commit set out to remove.",
+      "impact": "No user impact. On a runner without a hover-capable primary pointer, the cases 'drawn while the pointer is over the box', '5px track with a knob while hovered' and 'after a mouse press on play / pause, Space toggles play' (which polls opacity 1) fail, even though the JS pointer mode now reads fine. Unlike mini-player-chrome-desktop.spec.ts and mini-player-key.measure.ts, which emulate `hover: hover` through Emulation.setEmulatedMedia, this spec has no such emulation.",
+      "evidence": "frontend/package.json:59 tailwindcss ^4. globals.css defines no hover override, only `@custom-variant mouse`. PlayerLayer.tsx render hunk: the buttons use `opacity-0 group-hover/mini:opacity-100`, the track `group-hover/mini:h-[5px]`, the knob `group-hover/mini:block`. mini-player-chrome-desktop.spec.ts:52-58 and mini-player-key.measure.ts:124-130 emulate `{ name: \"hover\", value: \"hover\" }`. mini-player-controls.measure.ts emulatePointer does not.",
+      "repro": "not_reproduced. Requires a Chromium runner whose real `(hover: hover)` is false.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "Test-environment dependence. The product behaviour on a real mouse is unaffected."
+      },
+      "severity": "INFO",
+      "proposed_fix": "Also call Emulation.setEmulatedMedia with `hover: hover` (and `pointer: fine` for the CSS side) in the wrapped fine branch, as the chrome and key specs do."
+    }
+  ],
+  "specification_compliance": [
+    "This round changes no product code. 1dfd1873f touches only frontend/e2e-components/mini-player-controls.measure.ts. The other commits since r8 are a develop merge (SPEC-ADDON-200 in the intelligence submodule and docs) and a ledger update.",
+    "I4 / I10: usePointerMode.ts reads matchMedia('(pointer: coarse)') and then '(pointer: fine)', and re-reads on `change` through addEventListener. The wrapper's MediaQueryList exposes a live `matches` getter and addEventListener, and __firePointerChange calls those listeners, so the wrapped e2e cases drive the product's real code path for the fine/coarse switch.",
+    "I4 (unknown pointer): emulateNoPointerAnswer wraps over installPointerChange. It answers the pointer queries with real('not all'), so neither matches and the touch layout is drawn. The two wrappers compose correctly.",
+    "r8 state carried forward: the focused enabled seek bar's native listener is the single owner of Space and ← / →, and useShellOverlayOpen is gated on shellVideo. Nothing in this round changes either."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "If the seek bar keeps keyboard focus after it becomes disabled (the duration stops being known while the controller stays non-null), Space neither toggles play nor is consumed, and on a one-file page ← / → go to the page's own context.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "A backend loses its duration mid-session while a keyboard user is on the bar; Space then does nothing to the box until focus moves."
+    },
+    {
+      "behavior": "The capture pointerdown handler marks the focused element as pointer-focused whenever the pressed target contains it, so a press that moves no focus (for example on a scrollbar around a keyboard-focused card) makes Space toggle the box instead of activating that card.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "A keyboard user drags a list's scrollbar and then presses Space on the card that still shows its focus ring; the box toggles instead."
+    },
+    {
+      "behavior": "A mouse press on the box marks the page element that has keyboard focus as pointer-focused, so that element keeps its focus ring while Space goes to the box.",
+      "frequency": 2,
+      "impact": 2,
+      "reason": "After tabbing to a page button and then clicking the box's play / pause, the button still looks focused but Space toggles the box."
+    },
+    {
+      "behavior": "On a device whose JS pointer mode is fine but whose CSS `(hover: hover)` is false, the box's buttons, raised track and knob never appear on hover, because they are revealed only through Tailwind's hover-gated group-hover.",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "Ordinary hardware with a fine primary pointer also reports hover, so this needs an unusual device; there the user would see the buttons only with keyboard focus or during a drag."
+    }
+  ],
+  "regression_risks": [
+    "The desktop controls spec now steers the pointer mode only through the JS wrapper. A product change that read the pointer mode from CSS (for example the `pointer-coarse:` or `mouse` variants) would not see the wrapped answer, so those e2e cases would measure a mode that differs from what the product draws.",
+    "The wrapper replaces the browser's own MediaQueryList change events, so a regression in how usePointerMode subscribes to real `change` events (for example dropping the listener) is caught only if the wrapper's addEventListener path is the one removed.",
+    "emulatePointer appends a new init script on every call. Later full navigations replay all of them in order, so the last one wins. A test that relied on an earlier answer after a reload would be surprised."
+  ],
+  "test_coverage": [
+    "Mutation by reading: if usePointerMode stopped listening for `change`, the desktop I10 'fine → coarse → fine' case and the 'drag ended by a change of pointer mode' case would fail, because only __firePointerChange moves the mode.",
+    "Mutation by reading: if touchLayout were computed as `pointerMode === \"coarse\"` (so that unknown became mouse), the 'pointer query with no answer' case would fail on box size 320x180.",
+    "The hover-reveal cases rely on the runner's real CSS hover (F2). The beforeEach pointer check relies on the runner's real default pointer (F1).",
+    "The phone controls spec still uses touch emulation, which is enabled and never toggled off, so the reported Linux failure mode does not apply to it."
+  ],
+  "not_verified": [
+    "I did not run any test or browser, so it is unconfirmed what Playwright's headless Chromium on the CI runner reports for `(pointer: fine)` and `(hover: hover)` by default.",
+    "I did not confirm that Playwright never applies addInitScript to a page's initial about:blank in the version this repo pins.",
+    "I did not re-read the product files beyond their diff hunks this round, since this commit does not touch them.",
+    "I did not review the SPEC-ADDON-200 submodule changes merged from develop; they are not part of this change's product list."
+  ],
+  "coverage": [
+    {
+      "path": "frontend/e2e-components/fixtures/app.tsx",
+      "read": "partial",
+      "reason": "Only the diff hunks: the import, the ARRANGEMENTS spread and the document-root mount."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/miniPlayerBox.tsx",
+      "read": "partial",
+      "reason": "Only the diff hunks: the untitled seed, STREAMED and the /neighbors branch."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/miniPlayerControls.tsx",
+      "read": "full",
+      "reason": "A new file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-desktop.spec.ts",
+      "read": "partial",
+      "reason": "Only the changed hunks in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-keys-desktop.spec.ts",
+      "read": "partial",
+      "reason": "The changed hunks in the diff, including every new test."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-phone.spec.ts",
+      "read": "partial",
+      "reason": "Only the changed test in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-chrome-desktop.spec.ts",
+      "read": "partial",
+      "reason": "The changed hunks in the diff, plus emulateFinePointer at lines 52-58 found by Grep."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-controls-desktop.spec.ts",
+      "read": "full",
+      "reason": "A new file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-controls-phone.spec.ts",
+      "read": "full",
+      "reason": "A new file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-controls.measure.ts",
+      "read": "full",
+      "reason": "A new file, read whole in the diff, together with this commit's hunks to installPointerChange and emulatePointer."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-key-desktop.spec.ts",
+      "read": "partial",
+      "reason": "Only the changed hunks in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-resize-fullscreen-phone.spec.ts",
+      "read": "partial",
+      "reason": "The changed hunks in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-shell-desktop.spec.ts",
+      "read": "partial",
+      "reason": "The added scrim test and its import, in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/projects.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/e2e-components/spec-viewport.spec.ts",
+      "read": "partial",
+      "reason": "The two changed list hunks."
+    },
+    {
+      "path": "frontend/src/components/FilePreview.tsx",
+      "read": "partial",
+      "reason": "The two diff hunks that pass the title."
+    },
+    {
+      "path": "frontend/src/components/ShortcutsProvider.tsx",
+      "read": "partial",
+      "reason": "The one-line `s.when(e)` hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/VideoPlayer.tsx",
+      "read": "partial",
+      "reason": "The diff hunks: the import, the removed double-click handler, `controls` and the LitloftVideoControls condition."
+    },
+    {
+      "path": "frontend/src/components/player/MediaControls/MediaControlsContainer.tsx",
+      "read": "partial",
+      "reason": "The diff hunks: the import, the hook and the early return."
+    },
+    {
+      "path": "frontend/src/components/player/ShellMediaHost.tsx",
+      "read": "partial",
+      "reason": "The diff hunks: shellOverlayIsOpen, useShellOverlayOpen and the layout effect."
+    },
+    {
+      "path": "frontend/src/components/player/layer/MiniPlayerBoxContext.tsx",
+      "read": "partial",
+      "reason": "The removal hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayer.tsx",
+      "read": "partial",
+      "reason": "Every diff hunk in the prompt (helpers, the frame body, the keys, the drag, the render); the file itself was not reopened this round."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayerContext.ts",
+      "read": "partial",
+      "reason": "The three diff hunks."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerSlot.tsx",
+      "read": "partial",
+      "reason": "The four diff hunks."
+    },
+    {
+      "path": "frontend/src/components/player/layer/index.ts",
+      "read": "partial",
+      "reason": "The export hunk in the diff."
+    },
+    {
+      "path": "frontend/src/lib/bottomChrome.ts",
+      "read": "partial",
+      "reason": "The constants and comment hunks in the diff."
+    },
+    {
+      "path": "frontend/src/lib/playerKeyGate.ts",
+      "read": "partial",
+      "reason": "The diff hunks covering playerKeysHeld and the removed setters."
+    },
+    {
+      "path": "frontend/src/lib/shortcuts.ts",
+      "read": "partial",
+      "reason": "The `when` signature hunk in the diff."
+    },
+    {
+      "path": "ios/Litloft/Media/MiniPlayerBoxView.swift",
+      "read": "partial",
+      "reason": "The layoutSubviews hunk in the diff."
+    },
+    {
+      "path": "ios/LitloftTests/MiniPlayerBoxTests.swift",
+      "read": "partial",
+      "reason": "The added cornerButtons test in the diff."
+    },
+    {
+      "path": "frontend/src/__tests__/popup-dismissal.test.ts",
+      "read": "partial",
+      "reason": "The GLOBAL_POINTER_EXCEPTIONS hunk in the diff."
+    },
+    {
+      "path": "frontend/src/__tests__/row-action-reveal.test.ts",
+      "read": "partial",
+      "reason": "The count hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/ShortcutsProvider.player.test.tsx",
+      "read": "partial",
+      "reason": "The diff hunks only."
+    },
+    {
+      "path": "frontend/src/components/player/MediaControls/__tests__/MediaControlsContainer.test.tsx",
+      "read": "partial",
+      "reason": "The replaced describe block in the diff."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/PlayerLayer.test.tsx",
+      "read": "partial",
+      "reason": "The added harness and test in the diff."
+    }
+  ],
+  "confidence": 75,
+  "trajectory": "Since r8 no product code changed. 010fd96, e84e67f, 85d9282, 7846767, 301e20e and 8df5a58 are an unrelated SPEC-ADDON-200 change (the intelligence submodule and its spec) arriving through a develop merge. acac23f only flips the ledger rows to implemented. The one commit in scope, 1dfd187, adds a branch and a state to the test helper rather than removing one: a `wrappedPages` WeakSet and a `__pointerAnswer` global choose between a new in-page answer path and the old touch-emulation path, which it keeps. It repeats the pattern of the earlier rounds (r6 to r7): each added a prediction layer, there for keys and here for the pointer. This one moves the test's control of the pointer mode from the browser into a JS stand-in. It does not cover the CSS media the box also depends on (hover, F2), and its first check runs before the stand-in exists (F1). The design itself is not being patched this round; the test rig is."
+}

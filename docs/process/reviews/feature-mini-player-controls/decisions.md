@@ -13,6 +13,8 @@ author_resolutions:
 - unspecified 2 (r8) accept: a press that keeps focus (a scrollbar drag) counts as a mouse press, which I6 gives to the box; Tab restores keyboard focus.
 - unspecified 3 (r8) accept: the stale focus ring after a press on the box is what I6 asks for (Space toggles play after a press on the box).
 - unspecified 4 (r8) accept: reportSkip only feeds the hidden controls' skip window, and the full-size bar's drag does not report either; nothing visible differs.
+- claude-read:F1 (r9) accept: the CI image's Chromium starts with (pointer: fine) (measured in mcr.microsoft.com/playwright:v1.58.2-noble: {coarse:false, fine:true} before any emulation), so the beforeEach check holds where the suite runs; only turning touch emulation off loses it.
+- claude-read:F2 (r9) accept: the same measurement covers hover; the hover cases ran green on CI before this change except where the pointer query had been switched off, and the next CI run on this commit shows them.
 
 ## Design differences
 
