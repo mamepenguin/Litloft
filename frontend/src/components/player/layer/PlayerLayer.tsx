@@ -199,6 +199,22 @@ function surfaceBlocksMiniPlayerKey(): boolean {
 
 const SURFACE_ROLES = ["dialog", "alertdialog", "menu", "menuitem"];
 
+/** A key that only modifies the next one leaves the input modality alone. */
+const MODIFIER_KEYS = new Set([
+  "Meta",
+  "Control",
+  "Alt",
+  "Shift",
+  "CapsLock",
+  "AltGraph",
+  "OS",
+  "Fn",
+  "Hyper",
+  "Super",
+  "Symbol",
+  "SymbolLock",
+]);
+
 function isRendered(element: Element): boolean {
   if (element.hasAttribute("hidden")) return false;
   return getComputedStyle(element).display !== "none";
@@ -305,19 +321,26 @@ function PlayerLayerFrame({
       lastInput.current = "pointer";
       const active = document.activeElement;
       const target = event.target instanceof Element ? event.target : null;
+      const box = frameRef.current;
+      const pressedBox =
+        box?.dataset.miniPlayerBox === "true" &&
+        target !== null &&
+        box.contains(target);
       if (
         active &&
         active !== document.body &&
         active !== document.documentElement &&
-        target &&
-        (active === target ||
-          active.contains(target) ||
-          target.contains(active))
+        (pressedBox ||
+          (target !== null &&
+            (active === target ||
+              active.contains(target) ||
+              target.contains(active))))
       ) {
         pointerFocused.current.add(active);
       }
     };
-    const onKeyDown = () => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (MODIFIER_KEYS.has(event.key)) return;
       lastInput.current = "keyboard";
     };
     const onFocusIn = (event: FocusEvent) => {
