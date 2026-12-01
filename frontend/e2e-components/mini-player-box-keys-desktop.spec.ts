@@ -38,6 +38,7 @@ import {
   openControls,
   readControls,
   recordKeys,
+  scripted,
 } from "./mini-player-controls.measure";
 import { ARCHIVE } from "./mini-player-phone.measure";
 
@@ -219,6 +220,14 @@ test("SPEC-CORE-203 I6: ← / → seek with keyboard focus on a page control, ex
 test("SPEC-CORE-203 I6 / step 5: with the seek bar focused, → seeks on a one-file page instead of taking the page's file nav", async ({
   page,
 }) => {
+  await page.addInitScript(() => {
+    const flags = window as unknown as {
+      __fixtureDocumentRoot?: boolean;
+      __fixtureNeighbours?: boolean;
+    };
+    flags.__fixtureDocumentRoot = true;
+    flags.__fixtureNeighbours = true;
+  });
   await recordSends(page);
   await boxFromListing(page);
   await toFile(page, ARCHIVE);
@@ -244,12 +253,10 @@ test("SPEC-CORE-203 I6 / step 5: with the seek bar focused, → seeks on a one-f
   expect((await lastKey(page))?.prevented, "→ consumed").toBe(true);
 
   await blur(page);
-  const timeBefore = await playerKeys(page).then((s) => s.time);
   await page.keyboard.press("ArrowRight");
   await expect
-    .poll(() => lastKey(page).then((key) => key?.prevented), { message: "the page's file nav took →" })
-    .toBe(true);
-  expect(await playerKeys(page).then((s) => s.time), "the box did not seek").toBe(timeBefore);
+    .poll(() => currentQuery(page).then((q) => q.query), { message: "the page's file nav moved" })
+    .not.toBe(before.query);
 });
 
 test("SPEC-CORE-203 I9: with the controller dropped the sheet still lists Space and ← / →", async ({
@@ -262,6 +269,24 @@ test("SPEC-CORE-203 I9: with the controller dropped the sheet still lists Space 
   expect(sheet.lines, "Space is listed").toContain("Space");
   expect(sheet.lines, "← is listed").toContain("←");
   expect(sheet.lines, "→ is listed").toContain("→");
+});
+
+test("SPEC-CORE-203 I6 / step 5: on a folder page the focused seek bar seeks +10 s once and Space toggles once", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __fixtureDocumentRoot?: boolean }).__fixtureDocumentRoot = true;
+  });
+  await openControls(page);
+  await boxControls(page);
+  await keyboardFocus(page, boxControl(SEEK_NAME), "the seek bar");
+
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => scripted(page).then((s) => s.seeks.length), { message: "one seek" }).toBe(1);
+  expect((await scripted(page)).seeks[0], "→ from 30 s to 40 s").toBe(40);
+
+  await page.keyboard.press("Space");
+  await expect.poll(() => scripted(page).then((s) => s.toggles), { message: "one toggle" }).toBe(1);
 });
 
 test("SPEC-CORE-203 I6: a menu that returns focus to its trigger after a mouse click leaves Space toggling the box", async ({

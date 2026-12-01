@@ -2978,16 +2978,50 @@ function App(): ReactElement {
   return <Arrangement />;
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
 /**
  * An arrangement whose content is only ready once an asynchronous viewer has
  * painted (the PDF text layer) sets the attribute itself.
  */
 const DEFERRED_ARRANGEMENTS = new Set(["persistent-highlights"]);
+const fixtureParams = new URLSearchParams(location.search);
 const arrangement =
-  new URLSearchParams(location.search).get("arrangement") ??
-  (location.hash.slice(1) || "plain");
-if (!DEFERRED_ARRANGEMENTS.has(arrangement)) {
-  document.body.dataset.arrangement = arrangement;
+  fixtureParams.get("arrangement") ?? (location.hash.slice(1) || "plain");
+const documentRoot =
+  fixtureParams.get("root") === "document" ||
+  (window as unknown as { __fixtureDocumentRoot?: boolean })
+    .__fixtureDocumentRoot === true;
+
+/**
+ * Next.js hydrates React with the document as its container, so its delegated
+ * key listener and the app's own document listeners share one node. A case
+ * that depends on `stopPropagation` between them has to run the same way.
+ */
+function DocumentRoot(): ReactElement {
+  useEffect(() => {
+    if (DEFERRED_ARRANGEMENTS.has(arrangement)) return;
+    document.body.dataset.arrangement = arrangement;
+    document.body.dataset.ready = "1";
+  }, []);
+  return (
+    <html lang="en">
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>component fixture</title>
+      </head>
+      <body>
+        <App />
+      </body>
+    </html>
+  );
 }
-document.body.dataset.ready = "1";
+
+if (documentRoot) {
+  createRoot(document as unknown as Element).render(<DocumentRoot />);
+} else {
+  createRoot(document.getElementById("root")!).render(<App />);
+  if (!DEFERRED_ARRANGEMENTS.has(arrangement)) {
+    document.body.dataset.arrangement = arrangement;
+  }
+  document.body.dataset.ready = "1";
+}
