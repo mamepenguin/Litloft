@@ -1,0 +1,2 @@
+addons/intelligence/app/pickup/retrieval.py
+addons/intelligence/app/workers/pickup.py

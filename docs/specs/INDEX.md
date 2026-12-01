@@ -408,3 +408,4 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-IOS-003 | implemented | docs/specs/mini-player-ios.md | sha256:7a92e16b719c609883aa55447024a77d0168961ccbb5dbc2972891ad5a673337 |
 | SPEC-CORE-203 | implemented | docs/specs/mini-player-controls.md | sha256:2d5f74ad1f6cf04338acfd1130ced1dbdcd64dd9deef8f436152bb1dac6aa167 |
 | SPEC-IOS-004 | implemented | docs/specs/mini-player-controls.md | sha256:2d5f74ad1f6cf04338acfd1130ced1dbdcd64dd9deef8f436152bb1dac6aa167 |
+| SPEC-ADDON-200 | implemented | docs/specs/pickup-bounded-memory.md | sha256:b5c046392207116a1fba040c8492c06abf7765d4b809e5e25041df0f4cb268c6 |

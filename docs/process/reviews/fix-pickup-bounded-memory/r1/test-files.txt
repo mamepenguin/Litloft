@@ -1,0 +1,3 @@
+addons/intelligence/tests/test_z_pickup_bounded_memory.py
+addons/intelligence/tests/test_z_pickup_recency_worker.py
+addons/intelligence/tests/test_z_pickup_worker.py
