@@ -63,15 +63,20 @@ async function emulateFinePointer(page: Page, context: BrowserContext): Promise<
 const closeButton = (page: Page) =>
   page.getByRole("button", { name: CLOSE_LABEL, exact: true });
 
-const closeOpacity = (page: Page) =>
-  page.evaluate((label) => {
-    const close = [...document.querySelectorAll("button")].find(
-      (button) => button.getAttribute("aria-label") === label,
+const buttonOpacity = (page: Page, label: string) =>
+  page.evaluate((name) => {
+    const button = [...document.querySelectorAll("button")].find(
+      (candidate) => candidate.getAttribute("aria-label") === name,
     );
-    return close?.parentElement
-      ? getComputedStyle(close.parentElement).opacity
-      : null;
-  }, CLOSE_LABEL);
+    if (!button) return null;
+    let opacity = 1;
+    for (let el: Element | null = button; el; el = el.parentElement) {
+      opacity *= Number(getComputedStyle(el).opacity);
+    }
+    return opacity;
+  }, label);
+
+const closeOpacity = (page: Page) => buttonOpacity(page, CLOSE_LABEL);
 
 test.describe("SPEC-CORE-198: what the box shows", () => {
   test("SPEC-CORE-198: Shift+Tab from Close never reaches the control below the frame and the box never scrolls", async ({
@@ -93,29 +98,20 @@ test.describe("SPEC-CORE-198: what the box shows", () => {
     expect(reading.playerScroll).toBe(0);
   });
 
-  test("SPEC-CORE-198: hovering the box over its iframe reveals Close and Restore", async ({
+  test("SPEC-CORE-203 I4: hovering the box over its iframe reveals play / pause and Close", async ({
     page,
     context,
   }) => {
     await emulateFinePointer(page, context);
     await openBox(page, { iframe: true });
+    await page.mouse.move(1, 1);
     // The reveal must come from hovering the box, whose `:hover` reaches an
     // iframe child, rather than from pointer events the embed swallows.
-    const classes = await page.evaluate((label) => {
-      const close = [...document.querySelectorAll("button")].find(
-        (button) => button.getAttribute("aria-label") === label,
-      );
-      return {
-        box: document.querySelector("[data-mini-player-box]")?.className ?? "",
-        buttons: close?.parentElement?.className ?? "",
-      };
-    }, CLOSE_LABEL);
-    expect(classes.box).toContain("group/mini");
-    expect(classes.buttons).toContain("group-hover/mini:opacity-100");
-    expect(classes.buttons).toContain("focus-within:opacity-100");
-    expect(classes.buttons).toContain("pointer-coarse:opacity-100");
+    await expect
+      .poll(() => closeOpacity(page))
+      .toBe(0);
+    expect(await buttonOpacity(page, "Pause")).toBe(0);
 
-    await page.mouse.move(1, 1);
     const iframe = await page.getByTestId("player-iframe").boundingBox();
     expect(iframe).not.toBeNull();
     await page.mouse.move(
@@ -125,26 +121,27 @@ test.describe("SPEC-CORE-198: what the box shows", () => {
 
     await expect
       .poll(() => closeOpacity(page))
-      .toBe("1");
+      .toBe(1);
+    expect(await buttonOpacity(page, "Pause")).toBe(1);
   });
 
-  test("SPEC-CORE-198 I11: a provider iframe with no Litloft controls over it shows Close with the pointer away", async ({
+  test("SPEC-CORE-203 I4: a provider iframe with no Litloft controls over it keeps the buttons hidden with the pointer away", async ({
     page,
     context,
   }) => {
     await emulateFinePointer(page, context);
     await openBox(page, { iframe: true });
     await page.mouse.move(1, 1);
-    await expect.poll(() => closeOpacity(page)).toBe("1");
+    await expect.poll(() => closeOpacity(page)).toBe(0);
   });
 
-  test("SPEC-CORE-198 I11: Litloft controls over the media keep Close hidden with the pointer away", async ({
+  test("SPEC-CORE-203 I4: Litloft controls over the media keep Close hidden with the pointer away", async ({
     page,
     context,
   }) => {
     await emulateFinePointer(page, context);
     await openBox(page, { iframe: true, controls: true });
     await page.mouse.move(1, 1);
-    await expect.poll(() => closeOpacity(page)).toBe("0");
+    await expect.poll(() => closeOpacity(page)).toBe(0);
   });
 });

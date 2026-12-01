@@ -461,7 +461,7 @@ test.describe("SPEC-CORE-200 I9: the player's own controls and keys in the phone
       };
     });
 
-  test("SPEC-CORE-200 I9 / SPEC-CORE-198 I6 / SPEC-CORE-140 I6: space, arrows, m, f and p change nothing on the boxed player with focus outside the box or on a box button", async ({
+  test("SPEC-CORE-203 I6 / I8: space toggles play and ← / → seek with focus outside the box; ↑ ↓ m f p change nothing there, and every arrow leaves the player while a box button has focus", async ({
     page,
   }) => {
     await boxFromListing(page);
@@ -473,18 +473,32 @@ test.describe("SPEC-CORE-200 I9: the player's own controls and keys in the phone
     const before = await playerState(page);
 
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
-    for (const key of [" ", "ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "m", "f", "p"]) {
-      await page.keyboard.press(key === " " ? "Space" : key);
+    for (const key of ["ArrowUp", "ArrowDown", "m", "f", "p"]) {
+      await page.keyboard.press(key);
       await page.waitForTimeout(100);
       expect(await playerState(page), `"${key}" with focus outside the box`).toEqual(before);
     }
 
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+    await page.keyboard.press("Space");
+    await expect.poll(() => playerState(page).then((s) => s.paused), { message: "Space toggled play" }).toBe(false);
+
+    await pauseAt(page, 2.5);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+    await page.keyboard.press("ArrowLeft");
+    await expect.poll(() => playerState(page).then((s) => s.time), { message: "← seeked back" }).toBeLessThan(1);
+
+    await pauseAt(page, 0.5);
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => playerState(page).then((s) => s.time), { message: "→ seeked forward" }).toBeGreaterThan(2.5);
+
+    const focused = await playerState(page);
     for (const name of [CLOSE_LABEL, PLAY_LABEL]) {
       await focusBoxButton(page, name);
       for (const key of ["ArrowRight", "ArrowLeft", "m", "f", "p"]) {
         await page.keyboard.press(key);
         await page.waitForTimeout(100);
-        expect(await playerState(page), `"${key}" with focus on ${name}`).toEqual(before);
+        expect(await playerState(page), `"${key}" with focus on ${name}`).toEqual(focused);
       }
     }
   });

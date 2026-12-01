@@ -513,18 +513,13 @@ describe("MediaControlsContainer", () => {
   });
 });
 
-describe("SPEC-CORE-198: the mini box keeps the device's pointer mode", () => {
-  it("SPEC-CORE-198: a coarse pointer draws the touch layout in the box", () => {
-    stubPointer("coarse");
-    const { container } = renderInMiniBox(makeMc());
-    expect(container.querySelector('[data-testid="touch-controls-root"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="compact-controls-root"]')).toBeNull();
-  });
-
-  it("SPEC-CORE-198: a fine pointer draws the compact layout in the box", () => {
-    stubPointer("fine");
-    const { container } = renderInMiniBox(makeMc());
-    expect(container.querySelector('[data-testid="compact-controls-root"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="touch-controls-root"]')).toBeNull();
-  });
+describe("SPEC-CORE-203 I1: no Litloft controls are drawn in any box", () => {
+  it.each(["coarse", "fine"] as const)(
+    "SPEC-CORE-203 I1: a %s pointer draws nothing in the box",
+    (mode) => {
+      stubPointer(mode);
+      const { container } = renderInMiniBox(makeMc());
+      expect(container.firstElementChild).toBeNull();
+    },
+  );
 });

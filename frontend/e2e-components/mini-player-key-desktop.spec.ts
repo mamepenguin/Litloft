@@ -32,6 +32,7 @@ import {
   toListing,
 } from "./mini-player-box.measure";
 import { expectBoxSize, focusBoxButton, setFollowPushes } from "./mini-player-phone.measure";
+import { SEEK_NAME, boxControl, keyboardFocus } from "./mini-player-controls.measure";
 import {
   MINIMIZE_ROW_EN,
   MINIMIZE_ROW_JA,
@@ -123,7 +124,7 @@ async function expectJaBoxWithMarkedVideo(page: Page, label: string): Promise<vo
 }
 
 test.describe("SPEC-CORE-201 I1: i minimizes the attached video", () => {
-  test("SPEC-CORE-201 I1: list -> audio -> video, i on the video pushes the list's URL and boxes the same element still playing at 320x180 on a fine pointer", async ({
+  test("SPEC-CORE-201 I1: list -> audio -> video, i on the video pushes the list's URL and boxes the same element still playing at 320x216 on a fine pointer", async ({
     page,
     context,
   }) => {
@@ -146,7 +147,7 @@ test.describe("SPEC-CORE-201 I1: i minimizes the attached video", () => {
     await expect(listing(page)).toBeVisible();
     expect(boxed.playing, "still playing").toBe(true);
     expect(Math.abs(boxed.time - before.time), "currentTime within 0.5 s").toBeLessThanOrEqual(0.5);
-    await expectBoxSize(page, 320, 180, "fine pointer at 1280px");
+    await expectBoxSize(page, 320, 216, "fine pointer at 1280px");
   });
 
   test("SPEC-CORE-201 I1: with no earlier non-player page in this tab, i pushes the file's folder", async ({ page }) => {
@@ -171,7 +172,7 @@ test.describe("SPEC-CORE-201 I1: i minimizes the attached video", () => {
     expect(Math.abs(boxed.time - 1.25)).toBeLessThanOrEqual(0.05);
   });
 
-  test("SPEC-CORE-201 I1: at 767px wide on a fine pointer i boxes the video at 192x108", async ({ page, context }) => {
+  test("SPEC-CORE-201 I1: at 767px wide on a fine pointer i boxes the video at 192x144", async ({ page, context }) => {
     await emulateFinePointer(page, context);
     await openMiniBox(page, { width: 767, height: 800 });
     await expectPointer(page, "fine");
@@ -179,7 +180,7 @@ test.describe("SPEC-CORE-201 I1: i minimizes the attached video", () => {
     const callsBefore = await callCount(page);
     await pressI(page);
     await expectMinimizedBy(page, callsBefore, "767px");
-    await expectBoxSize(page, 192, 108, "767px fine pointer");
+    await expectBoxSize(page, 192, 144, "767px fine pointer");
   });
 
   test("SPEC-CORE-201 I4: Shift+I minimizes as i does", async ({ page }) => {
@@ -261,7 +262,7 @@ test.describe("SPEC-CORE-201 I3: i in full screen", () => {
     await pressI(page);
     await expectMinimizedBy(page, callsBefore, "from system full screen");
     await expectOutOfFullScreen(page, "after i in system full screen");
-    await expectBoxSize(page, 320, 180, "from system full screen");
+    await expectBoxSize(page, 320, 216, "from system full screen");
   });
 });
 
@@ -595,18 +596,14 @@ test.describe("SPEC-CORE-201 I2: i returns the shown box", () => {
     });
   }
 
-  test("SPEC-CORE-201 I2: with focus on the box's frame, i returns the box to its page keeping its play state", async ({ page }) => {
+  test("SPEC-CORE-201 I2: with keyboard focus on the box's seek bar, i returns the box to its page keeping its play state", async ({ page }) => {
     await boxFromListing(page);
-    const box = (await readBox(page)).rect!;
-    await page.mouse.click(box.left + box.width / 2, box.top + box.height * 0.6);
-    await page.waitForTimeout(300);
-    const clicked = await readBox(page);
-    expect(clicked.close, "the click kept the box").toBe(true);
     const callsBefore = await callCount(page);
+    await keyboardFocus(page, boxControl(SEEK_NAME), "the seek bar");
     await page.keyboard.press("i");
-    await expectRestoredTo(page, callsBefore, "focus on the frame");
+    await expectRestoredTo(page, callsBefore, "focus on the seek bar");
     const after = await readBox(page);
-    expect(after).toMatchObject({ videos: 1, marked: true, reloads: 0, playing: clicked.playing });
+    expect(after).toMatchObject({ videos: 1, marked: true, reloads: 0, playing: true });
   });
 
   test("SPEC-CORE-201 I4: on the listing with the box shown, i in an input does nothing; on the page it returns the box", async ({
@@ -668,12 +665,20 @@ test.describe("SPEC-CORE-201 I5: the shortcut sheet", () => {
       expect(at, `boxed keeps "${line}"`).toBeGreaterThanOrEqual(0);
       added.splice(at, 1);
     }
+    const boxRows = ["Play / Pause", "Space", "−10 sec", "←", "+10 sec", "→"];
     expect(
-      added.filter((l) => l !== MINI_SECTION_EN && l !== RETURN_ROW_EN && l.toUpperCase() !== "I"),
+      added.filter(
+        (l) =>
+          l !== MINI_SECTION_EN &&
+          l !== RETURN_ROW_EN &&
+          l.toUpperCase() !== "I" &&
+          !boxRows.includes(l),
+      ),
       "boxed adds only the Mini player section",
     ).toEqual([]);
-    expect(added).toContain(MINI_SECTION_EN);
-    expect(added).toContain(RETURN_ROW_EN);
+    for (const line of [MINI_SECTION_EN, RETURN_ROW_EN, ...boxRows]) {
+      expect(added, `boxed lists "${line}"`).toContain(line);
+    }
   });
 
   test("SPEC-CORE-201 I5: on an audio page and with the box closed, the sheet has no Mini player section", async ({ page }) => {

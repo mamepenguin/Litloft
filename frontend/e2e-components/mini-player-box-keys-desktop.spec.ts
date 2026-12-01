@@ -56,7 +56,7 @@ const sheetText = async (page: Page): Promise<string> => {
   return text;
 };
 
-test("SPEC-CORE-198 I6: with focus outside the box, space, the arrow keys, m, f and p change nothing on the boxed player; once attached again space acts", async ({
+test("SPEC-CORE-203 I6 / I8: with focus outside the box, space toggles play and ← / → seek; ↑ ↓ m f p change nothing on the boxed player; once attached again space acts", async ({
   page,
 }) => {
   await openMiniBox(page);
@@ -71,13 +71,26 @@ test("SPEC-CORE-198 I6: with focus outside the box, space, the arrow keys, m, f 
   await pauseAt(page, 1);
   const before = await playerKeys(page);
   expect(before).toMatchObject({ paused: true, time: 1, muted: true, fullscreen: false });
-  for (const key of ["Space", "ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "m", "f", "p"]) {
+  for (const key of ["ArrowUp", "ArrowDown", "m", "f", "p"]) {
     await blur(page);
     await page.keyboard.press(key);
     await page.waitForTimeout(150);
     expect(await playerKeys(page), `after ${key}`).toEqual(before);
   }
   await expectBoxWithMarkedVideo(page, "after the keys");
+
+  await blur(page);
+  await page.keyboard.press("Space");
+  await expect.poll(() => playerKeys(page).then((s) => s.paused), { message: "space toggled the box" }).toBe(false);
+
+  await pauseAt(page, 2.5);
+  await blur(page);
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(() => playerKeys(page).then((s) => s.time), { message: "← seeked back" }).toBeLessThan(1);
+
+  await pauseAt(page, 0.5);
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => playerKeys(page).then((s) => s.time), { message: "→ seeked forward" }).toBeGreaterThan(2.5);
 
   await navigate(page, "/drive/fixture", "file=video0000001");
   await expect.poll(() => readBox(page).then((b) => b.close)).toBe(false);
@@ -86,7 +99,9 @@ test("SPEC-CORE-198 I6: with focus outside the box, space, the arrow keys, m, f 
   await expect.poll(() => playerKeys(page).then((s) => s.paused), { message: "space acts once attached" }).toBe(false);
 });
 
-test("SPEC-CORE-198 I6: the shortcut sheet lists none of the player's keys while it is in the box", async ({ page }) => {
+test("SPEC-CORE-203 I9: the shortcut sheet lists Space and ← / → beside I in the Mini player section, and not the player's own section", async ({
+  page,
+}) => {
   await openMiniBox(page, { query: "" });
   await expect(page.getByTestId("fixture-listing")).toBeVisible();
   const withoutSession = await sheetText(page);
@@ -98,31 +113,25 @@ test("SPEC-CORE-198 I6: the shortcut sheet lists none of the player's keys while
   await markVideo(page);
   await toListing(page);
   await expectBoxWithMarkedVideo(page, "boxed");
-  const miniPlayer = `${MINI_SECTION_EN} ${RETURN_ROW_EN} I`;
+  const miniPlayer = `${MINI_SECTION_EN} ${RETURN_ROW_EN} I Play / Pause Space −10 sec ← +10 sec →`;
   const boxed = await sheetText(page);
+  expect(boxed, "the player's own section is not listed in the box").not.toContain("Video Player");
   expect(
     boxed.replace(miniPlayer, "").replace(/\s+/g, " ").trim(),
     "the box adds the Mini player section and nothing else",
   ).toBe(withoutSession);
-  expect(boxed, "the box lists the Mini player return row").toContain(miniPlayer);
+  expect(boxed, "the box lists the Mini player keys").toContain(miniPlayer);
 });
 
-test("SPEC-CORE-198 I6: with focus on the box's frame, space toggles play and the arrow keys seek", async ({ page }) => {
+test("SPEC-CORE-203 I2 / I6: a press on the box restores its page instead of focusing the frame", async ({ page }) => {
   await boxFromListing(page);
   const box = (await readBox(page)).rect!;
+  const before = await playerKeys(page);
   await page.mouse.click(box.left + box.width / 2, box.top + box.height * 0.6);
-  await page.waitForTimeout(300);
-  const afterClick = await playerKeys(page);
-  await page.keyboard.press("Space");
-  await expect.poll(() => playerKeys(page).then((s) => s.paused)).toBe(!afterClick.paused);
-
-  await pauseAt(page, 2.5);
-  await page.mouse.click(box.left + box.width / 2, box.top + box.height * 0.6);
-  await page.waitForTimeout(300);
-  await pauseAt(page, 2.5);
-  await page.keyboard.press("ArrowLeft");
-  await expect.poll(() => playerKeys(page).then((s) => s.time)).toBeLessThan(1);
-  await expectBoxWithMarkedVideo(page, "after the keys in the box");
+  await expect.poll(() => readBox(page).then((b) => b.close), { message: "the press restored" }).toBe(false);
+  const after = await playerKeys(page);
+  expect(after).toMatchObject({ paused: before.paused });
+  expect((await readBox(page)).marked, "the same element on its page").toBe(true);
 });
 
 test("SPEC-CORE-198 I6 / I9: on a queue page the media session's next and previous are unset while the player is in the box, and back once it is attached", async ({
