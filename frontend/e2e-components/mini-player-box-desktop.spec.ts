@@ -182,6 +182,38 @@ test.describe("SPEC-CORE-198 I2: the box after a client-side navigation", () => 
   });
 });
 
+const captionModes = (page: Page) =>
+  page
+    .locator("video")
+    .evaluate((video) =>
+      Array.from((video as HTMLVideoElement).textTracks).map((track) => track.mode),
+    );
+
+test.describe("SPEC-CORE-203 I1: captions in the box", () => {
+  test("the caption track the viewer turned on keeps its mode while boxed and after Restore", async ({ page }) => {
+    await openMiniBox(page, { storage: { "video-share-captions": "true" } });
+    await playVideo(page);
+    await expect
+      .poll(() =>
+        page
+          .locator("video")
+          .evaluate((video) => (video as HTMLVideoElement).textTracks[0]?.mode),
+      )
+      .toBe("showing");
+    const before = await captionModes(page);
+    await markVideo(page);
+    await toListing(page);
+    await expect(listing(page)).toBeVisible();
+    await expectBoxWithMarkedVideo(page, "boxed with captions");
+    await page.waitForTimeout(300);
+    expect(await captionModes(page), "the box kept the track").toEqual(before);
+
+    await toFile(page, VIDEO);
+    await expect.poll(() => readBox(page).then((b) => b.close)).toBe(false);
+    expect(await captionModes(page), "Restore kept the track").toEqual(before);
+  });
+});
+
 test.describe("SPEC-CORE-198 I3: when no box is drawn", () => {
   test("SPEC-CORE-198 I3: leaving a paused video leaves no box and no <video>; leaving it while playing boxes it", async ({
     page,
