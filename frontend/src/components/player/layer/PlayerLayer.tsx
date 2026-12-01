@@ -11,7 +11,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
   type ReactNode,
@@ -428,6 +427,41 @@ function PlayerLayerFrame({
       // A key that acts is consumed; a throwing backend changes nothing.
     }
   }, []);
+
+  /**
+   * While the bar has keyboard focus it owns these keys outright, so a
+   * page's file-nav or viewer arrows cannot take them. A native listener on
+   * the bar, not React's delegated one: Next.js mounts React on the document,
+   * where `stopPropagation` cannot stop another listener on the same node.
+   */
+  useEffect(() => {
+    const bar = seekBarRef.current;
+    if (!bar) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== " " &&
+        event.key !== "ArrowLeft" &&
+        event.key !== "ArrowRight"
+      ) {
+        return;
+      }
+      if (!seekEnabled || controllerRef.current === null) return;
+      if (!bareKey(event) || surfaceOpen()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === " ") {
+        try {
+          controllerRef.current.togglePlay();
+        } catch {
+          // A consumed key changes nothing when the backend throws.
+        }
+        return;
+      }
+      seekBy(event.key === "ArrowLeft" ? -10 : 10);
+    };
+    bar.addEventListener("keydown", onKeyDown);
+    return () => bar.removeEventListener("keydown", onKeyDown);
+  }, [webInBox, touchLayout, seekEnabled, seekBy]);
 
   const miniPlayerShortcuts = useMemo<ShortcutDef[]>(() => {
     const list: ShortcutDef[] = [
@@ -955,33 +989,6 @@ function PlayerLayerFrame({
     );
   };
 
-  /**
-   * While the bar has keyboard focus it owns these keys outright, so a
-   * page's file-nav or viewer arrows cannot take them.
-   */
-  const onSeekKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (
-      event.key !== " " &&
-      event.key !== "ArrowLeft" &&
-      event.key !== "ArrowRight"
-    ) {
-      return;
-    }
-    if (!seekEnabled || controllerRef.current === null) return;
-    if (!bareKey(event.nativeEvent) || surfaceOpen()) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.key === " ") {
-      try {
-        controllerRef.current.togglePlay();
-      } catch {
-        // A consumed key changes nothing when the backend throws.
-      }
-      return;
-    }
-    seekBy(event.key === "ArrowLeft" ? -10 : 10);
-  };
-
   const onSeekPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!seekEnabled) return;
     event.preventDefault();
@@ -1122,7 +1129,6 @@ function PlayerLayerFrame({
               aria-valuenow={clock.currentTime}
               aria-disabled={seekEnabled ? undefined : true}
               tabIndex={seekEnabled ? 0 : -1}
-              onKeyDown={onSeekKeyDown}
               onMouseDown={(event) => event.preventDefault()}
               onPointerDown={onSeekPointerDown}
               onPointerMove={onSeekPointerMove}
