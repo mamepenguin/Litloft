@@ -11,11 +11,12 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type PointerEvent as ReactPointerEvent,
   type ReactElement,
   type ReactNode,
 } from "react";
 import { useTranslations } from "next-intl";
-import { CornerUpLeft, Pause, Play, X } from "lucide-react";
+import { Pause, Play, X } from "lucide-react";
 
 import { FindMarksProvider } from "@/components/FileDetail/find/FindContext";
 import {
@@ -31,6 +32,7 @@ import { useShortcuts } from "@/hooks/useShortcuts";
 import {
   boxHiddenBySheet,
   MINI_PLAYER_HEIGHT_PX,
+  MINI_PLAYER_TITLE_STRIP_PX,
   miniPlayerBottom,
   PHONE_MINI_PLAYER_HEIGHT_PX,
   setMiniPlayerShown,
@@ -43,13 +45,14 @@ import {
 import { isHeaderMenuOpen } from "@/lib/findShortcut";
 import {
   PlayerShortcutsScope,
-  setMiniPlayerBoxElement,
   setPlayerKeysSuppressed,
 } from "@/lib/playerKeyGate";
 import { useMediaClock } from "@/lib/mediaClock";
 import { setMediaSessionNavigationSuppressed } from "@/lib/mediaSession";
-import { setPhoneMiniPlayerBox } from "@/lib/playerKeyGate";
 import { subscribeSessionRemovals } from "@/lib/playerSessionEvents";
+import { usePointerMode } from "../hooks/usePointerMode";
+import type { ShortcutDef } from "@/lib/shortcuts";
+import { watchedRangesStore } from "@/lib/watchedRangesStore";
 
 import {
   leaveAllFullscreen,
@@ -58,11 +61,11 @@ import {
 import {
   litloftControlsTakeSwipe,
   MiniPlayerBoxContext,
-  PhoneMiniPlayerBoxContext,
 } from "./MiniPlayerBoxContext";
 import {
   PlayerLayerContext,
   PlayerLayerStore,
+  routeFileId,
   type PlayerRoute,
 } from "./PlayerLayerContext";
 
@@ -194,6 +197,43 @@ function surfaceBlocksMiniPlayerKey(): boolean {
   return document.querySelector('[data-testid="settings-sheet"]') !== null;
 }
 
+const SURFACE_ROLES = ["dialog", "alertdialog", "menu", "menuitem"];
+
+function isRendered(element: Element): boolean {
+  if (element.hasAttribute("hidden")) return false;
+  return getComputedStyle(element).display !== "none";
+}
+
+/**
+ * A surface that takes both box keys. Not the `i` key's check: the overlay
+ * sidebar is open here too.
+ */
+function surfaceOpen(): boolean {
+  if (typeof document === "undefined") return false;
+  for (const element of document.querySelectorAll('[aria-modal="true"], [role]')) {
+    if (element.closest('[aria-hidden="true"]')) continue;
+    const role = element.getAttribute("role");
+    if (element.getAttribute("aria-modal") !== "true") {
+      if (!role || !SURFACE_ROLES.includes(role)) continue;
+    }
+    if (isRendered(element)) return true;
+  }
+  return false;
+}
+
+function bareKey(event?: KeyboardEvent): boolean {
+  if (!event) return true;
+  return !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+}
+
+function showsOneFile(route: PlayerRoute): boolean {
+  return route.pathname.startsWith("/files/") || routeFileId(route) !== null;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
 function PlayerLayerFrame({
   store,
   route,
@@ -220,23 +260,97 @@ function PlayerLayerFrame({
     session.kind === "video" &&
     session.fileId !== null &&
     shellKeepsSession();
-  const phoneBox = !shellVideo && mobile && state === "detached" && !playerFullscreen;
-  const boxHeight = phoneBox
+  const webInBox = !shellVideo && state === "detached" && !playerFullscreen;
+  const narrowBox = !shellVideo && mobile && state === "detached" && !playerFullscreen;
+  const pointerMode = usePointerMode();
+  const touchLayout = pointerMode !== "fine";
+  const pictureHeight = mobile
     ? PHONE_MINI_PLAYER_HEIGHT_PX
     : MINI_PLAYER_HEIGHT_PX;
-  // The phone box's progress line is the only consumer while it is up, and it
-  // shares the player's own clock rather than starting a second timer.
+  const boxHeight = pictureHeight + (touchLayout ? 0 : MINI_PLAYER_TITLE_STRIP_PX);
   const controller = session?.api.controller ?? null;
-  const clock = useMediaClock(phoneBox ? controller : null);
+  // The shortcuts read the live controller through a ref: it can be replaced
+  // between two backends without the context being pushed again.
+  const controllerRef = useRef(controller);
+  controllerRef.current = controller;
   const frameRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const progressRef = useRef<HTMLDivElement>(null);
+  const progressTrackRef = useRef<HTMLDivElement>(null);
+  const seekBarRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ pointerId: number; fraction: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [pip, setPip] = useState(pictureInPictureOpen);
-  const [providerOwnsPointer, setProviderOwnsPointer] = useState(false);
   const tShortcuts = useTranslations("shortcuts");
   const miniAction = store.miniPlayerAction();
   const iHeld = useRef(false);
   const iRepeated = useRef(false);
+  // Both the line and the seek bar read the player's own clock rather than
+  // starting a second timer.
+  const boxShown = state === "detached" && !pip && !sheetHidesBox && !playerFullscreen;
+  const clock = useMediaClock(boxShown ? controller : null);
+  const durationKnown = clock.duration > 0;
+  const seekEnabled = webInBox && !touchLayout && controller !== null && durationKnown;
+  const oneFilePage = showsOneFile(route);
+  const boxKeys = boxShown && controller !== null;
+  const pointerFocused = useRef<WeakSet<Element>>(new WeakSet());
+  const pointerPending = useRef<Element | null>(null);
+
+  // A press leaves a link or a button focused without a keyboard's focus
+  // ring. Chromium then flips `:focus-visible` on as soon as a key arrives,
+  // so the origin of the focus has to be remembered separately.
+  useEffect(() => {
+    const onPointerDown = (event: Event) => {
+      pointerPending.current =
+        event.target instanceof Element ? event.target : null;
+    };
+    const onPointerUp = () => {
+      pointerPending.current = null;
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      const active = event.target instanceof Element ? event.target : null;
+      if (!active) return;
+      const pending = pointerPending.current;
+      pointerPending.current = null;
+      if (
+        pending &&
+        (active === pending ||
+          pending.contains(active) ||
+          active.contains(pending))
+      ) {
+        pointerFocused.current.add(active);
+      } else {
+        pointerFocused.current.delete(active);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("pointerup", onPointerUp, true);
+    document.addEventListener("pointercancel", onPointerUp, true);
+    document.addEventListener("focusin", onFocusIn, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("pointerup", onPointerUp, true);
+      document.removeEventListener("pointercancel", onPointerUp, true);
+      document.removeEventListener("focusin", onFocusIn, true);
+    };
+  }, []);
+
+  const hasKeyboardFocus = useCallback((): boolean => {
+    if (typeof document === "undefined") return false;
+    const active = document.activeElement;
+    if (
+      !active ||
+      active === document.body ||
+      active === document.documentElement
+    ) {
+      return false;
+    }
+    if (pointerFocused.current.has(active)) return false;
+    try {
+      return active.matches(":focus-visible");
+    } catch {
+      return false;
+    }
+  }, []);
 
   // The matcher sees no event, so a held key's repeats are recognized from its
   // own keydown and keyup: the first press acts, the rest are left unconsumed.
@@ -267,8 +381,8 @@ function PlayerLayerFrame({
     };
   }, []);
 
-  const miniPlayerShortcuts = useMemo(
-    () => [
+  const miniPlayerShortcuts = useMemo<ShortcutDef[]>(() => {
+    const list: ShortcutDef[] = [
       {
         key: "i",
         label:
@@ -291,16 +405,80 @@ function PlayerLayerFrame({
           !surfaceBlocksMiniPlayerKey() &&
           store.miniPlayerAction() !== null,
       },
-    ],
-    [store, navigate, minimizeHref, miniAction, tShortcuts],
-  );
+    ];
+    if (boxKeys) {
+      list.push({
+        key: "space",
+        label: tShortcuts("play"),
+        when: (event) =>
+          bareKey(event) &&
+          !surfaceOpen() &&
+          (document.activeElement === seekBarRef.current ||
+            !hasKeyboardFocus()),
+        handler: () => {
+          const mc = controllerRef.current;
+          if (!mc) return;
+          try {
+            mc.togglePlay();
+          } catch {
+            // A key that acts is consumed; a throwing backend changes nothing.
+          }
+        },
+      });
+    }
+    if (boxKeys) {
+      const seekBy = (delta: number) => {
+        const mc = controllerRef.current;
+        if (!mc) return;
+        try {
+          const upper =
+            Number.isFinite(mc.getDuration()) && mc.getDuration() > 0
+              ? mc.getDuration()
+              : Infinity;
+          mc.seek(clamp(mc.getCurrentTime() + delta, 0, upper));
+          watchedRangesStore.reportSkip(mc);
+        } catch {
+          // Same as Space.
+        }
+      };
+      for (const [key, label, delta] of [
+        ["arrowleft", tShortcuts("seekBack10"), -10],
+        ["arrowright", tShortcuts("seekForward10"), 10],
+      ] as const) {
+        list.push({
+          key,
+          label,
+          // Listed only where the page leaves the arrows to the box; the
+          // focused seek bar keeps them on every page.
+          hidden: oneFilePage,
+          when: (event) =>
+            bareKey(event) &&
+            !surfaceOpen() &&
+            (document.activeElement === seekBarRef.current ||
+              (!hasKeyboardFocus() && !oneFilePage)),
+          handler: () => seekBy(delta),
+        });
+      }
+    }
+    return list;
+  }, [
+    store,
+    navigate,
+    minimizeHref,
+    miniAction,
+    tShortcuts,
+    boxKeys,
+    oneFilePage,
+    hasKeyboardFocus,
+  ]);
+  const keyRows = !boxKeys ? "none" : oneFilePage ? "space" : "space-arrows";
   useShortcuts(
-    // The row's label is captured when the context is pushed, so the id
-    // follows it: a row that changes from one action to the other re-pushes.
-    `mini-player-${miniAction ?? "none"}`,
+    // The rows the sheet lists are captured when the context is pushed, so
+    // the id follows them.
+    `mini-player-${miniAction ?? "none"}-${keyRows}`,
     tShortcuts("miniPlayerSection"),
     miniPlayerShortcuts,
-    miniAction !== null,
+    miniAction !== null || boxKeys,
   );
 
   useEffect(() => subscribeSessionRemovals(store.noteRemoval), [store]);
@@ -426,19 +604,22 @@ function PlayerLayerFrame({
       frame.style.left = "";
       frame.style.right = "16px";
       frame.style.bottom = miniPlayerBottom(chrome);
-      frame.style.width = phoneBox
+      frame.style.width = narrowBox
         ? "192px"
         : "min(320px, calc(100vw - 2rem))";
-      frame.style.height = phoneBox ? "108px" : "180px";
+      frame.style.height = `${boxHeight}px`;
       frame.style.clipPath = "none";
       // Below every surface the box must yield to. The phone toolbar is
       // `sticky z-20`, so a menu inside it (`fixed z-30` / `z-40`) is capped
       // at 20; only a box below that is painted under the menu.
-      frame.style.zIndex = phoneBox ? "15" : "40";
+      frame.style.zIndex = narrowBox ? "15" : "40";
       // `clip`, not `hidden`: a focused descendant must not be able to
       // scroll the frame programmatically inside the 16:9 box.
       frame.style.overflow = "clip";
-      if (contentRef.current) contentRef.current.style.overflow = "clip";
+      if (contentRef.current) {
+        contentRef.current.style.overflow = "clip";
+        contentRef.current.inert = true;
+      }
       frame.inert = Boolean(pip) || sheetHidesBox;
       return;
     }
@@ -447,6 +628,7 @@ function PlayerLayerFrame({
       frame.style.visibility = "";
       frame.style.pointerEvents = "";
       frame.inert = true;
+      if (contentRef.current) contentRef.current.inert = true;
       return;
     }
     frame.style.display = "";
@@ -454,72 +636,11 @@ function PlayerLayerFrame({
     frame.style.pointerEvents = "";
     frame.inert = false;
     frame.style.overflow = "";
-    if (contentRef.current) contentRef.current.style.overflow = "";
-  }, [state, chrome, pip, mobile, phoneBox, sheetHidesBox]);
-
-  // The box shows the 16:9 frame and nothing the player drew below it: those
-  // controls are out of the frame's picture, so a keyboard must not reach them.
-  useLayoutEffect(() => {
-    if (state !== "detached") return;
-    const content = contentRef.current;
-    if (!content) return;
-    const marked = new Set<HTMLElement>();
-    const inertBelowFrame = () => {
-      const frame = content.querySelector('[data-testid="player-frame"]');
-      if (!frame) return;
-      for (let el: Element | null = frame; el && el !== content; el = el.parentElement) {
-        for (let sibling = el.nextElementSibling; sibling; sibling = sibling.nextElementSibling) {
-          if (sibling instanceof HTMLElement && !marked.has(sibling)) {
-            sibling.inert = true;
-            marked.add(sibling);
-          }
-        }
-      }
-    };
-    inertBelowFrame();
-    const observer =
-      typeof MutationObserver === "undefined" ? null : new MutationObserver(inertBelowFrame);
-    observer?.observe(content, { childList: true, subtree: true });
-    return () => {
-      observer?.disconnect();
-      for (const el of marked) el.inert = false;
-      marked.clear();
-    };
-  }, [state]);
-
-  // A provider's own UI takes the pointer inside its iframe, so hovering the
-  // box never reaches the page. With no Litloft controls over that media the
-  // box's own buttons stand visible instead of waiting for a hover.
-  useLayoutEffect(() => {
-    if (state !== "detached") {
-      setProviderOwnsPointer(false);
-      return;
+    if (contentRef.current) {
+      contentRef.current.style.overflow = "";
+      contentRef.current.inert = false;
     }
-    const content = contentRef.current;
-    if (!content) return;
-    let owned = false;
-    const read = () => {
-      let next = false;
-      for (const frame of content.querySelectorAll('[data-testid="player-frame"]')) {
-        if (
-          frame.querySelector("iframe") &&
-          !frame.querySelector("[data-player-gestures], [data-player-chrome]")
-        ) {
-          next = true;
-          break;
-        }
-      }
-      if (next !== owned) {
-        owned = next;
-        setProviderOwnsPointer(next);
-      }
-    };
-    read();
-    const observer =
-      typeof MutationObserver === "undefined" ? null : new MutationObserver(read);
-    observer?.observe(content, { childList: true, subtree: true });
-    return () => observer?.disconnect();
-  }, [state, session?.key]);
+  }, [state, chrome, pip, mobile, narrowBox, boxHeight, sheetHidesBox]);
 
   const lastSessionKey = session?.key ?? 0;
   const lastSessionState = session?.state ?? "none";
@@ -545,12 +666,10 @@ function PlayerLayerFrame({
 
   useLayoutEffect(() => {
     setPlayerKeysSuppressed(state === "pending" || state === "detached");
-    // A shell video's host owns its box signals, including the phone box.
-    if (!shellVideo) setPhoneMiniPlayerBox(phoneBox);
     setMediaSessionNavigationSuppressed(
       state === "pending" || state === "detached",
     );
-  }, [state, phoneBox, shellVideo]);
+  }, [state]);
 
   useLayoutEffect(() => {
     if (state === "detached") leaveAllFullscreen();
@@ -558,54 +677,73 @@ function PlayerLayerFrame({
 
   useLayoutEffect(() => {
     if (shellVideo) return;
-    setMiniPlayerShown(
-      state === "detached" && !pip && !sheetHidesBox,
-      boxHeight,
-    );
-  }, [state, pip, sheetHidesBox, boxHeight, shellVideo]);
+    setMiniPlayerShown(boxShown, boxHeight);
+  }, [boxShown, boxHeight, shellVideo]);
 
-  useLayoutEffect(() => {
-    if (shellVideo) return;
-    setMiniPlayerBoxElement(
-      state === "detached" && !pip && !sheetHidesBox ? frameRef.current : null,
-    );
-    return () => setMiniPlayerBoxElement(null);
-  }, [state, pip, sheetHidesBox, shellVideo]);
+  const endDrag = useCallback(() => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    setDragging(false);
+  }, [setDragging]);
 
-  // The box's line advances with the picture, not the clock's heartbeat: a
-  // 250 ms step is a visible stutter at the box's width and would trail the
-  // frame the viewer sees. It writes one style, so nothing re-renders.
+  // A drag that the box outlives — hidden, resized, switched, detached, or
+  // without a known length — seeks nothing.
   useLayoutEffect(() => {
-    if (!phoneBox || sheetHidesBox || !controller) return;
+    endDrag();
+  }, [
+    state,
+    pip,
+    sheetHidesBox,
+    playerFullscreen,
+    pointerMode,
+    mobile,
+    controller,
+    durationKnown,
+    endDrag,
+  ]);
+
+  // The line and the fill advance with the picture, not the clock's
+  // heartbeat: a 250 ms step is a visible stutter at the box's width and
+  // would trail the frame the viewer sees. One custom property, so nothing
+  // re-renders per frame.
+  useLayoutEffect(() => {
+    if (!webInBox || sheetHidesBox || pip) return;
     let frame = 0;
     const paint = () => {
-      const line = progressRef.current;
-      if (line) {
-        let width = 0;
-        try {
-          const duration = controller.getDuration();
-          const time = controller.getCurrentTime();
-          if (Number.isFinite(duration) && duration > 0 && Number.isFinite(time)) {
-            width = Math.min(1, Math.max(0, time / duration)) * 100;
+      const track = progressTrackRef.current;
+      if (track) {
+        let fraction = dragRef.current?.fraction;
+        if (fraction === undefined) {
+          fraction = 0;
+          if (controller) {
+            try {
+              const duration = controller.getDuration();
+              const time = controller.getCurrentTime();
+              if (
+                Number.isFinite(duration) &&
+                duration > 0 &&
+                Number.isFinite(time)
+              ) {
+                fraction = clamp(time / duration, 0, 1);
+              }
+            } catch {
+              // Between two backends the controller can throw for a moment.
+            }
           }
-        } catch {
-          // Between two backends the controller can throw for a moment.
         }
-        line.style.width = `${width}%`;
+        track.style.setProperty("--mini-progress", `${fraction * 100}%`);
       }
       frame = requestAnimationFrame(paint);
     };
     frame = requestAnimationFrame(paint);
     return () => cancelAnimationFrame(frame);
-  }, [phoneBox, sheetHidesBox, controller]);
+  }, [webInBox, touchLayout, sheetHidesBox, pip, controller]);
 
   useEffect(() => {
     return () => {
       setPlayerKeysSuppressed(false);
-      setPhoneMiniPlayerBox(false);
       setMediaSessionNavigationSuppressed(false);
       setMiniPlayerShown(false);
-      setMiniPlayerBoxElement(null);
     };
   }, []);
 
@@ -766,6 +904,55 @@ function PlayerLayerFrame({
   const detached = session.state === "detached";
   const attached = session.state === "attached";
 
+  const barFraction = (clientX: number): number => {
+    const bar = seekBarRef.current;
+    if (!bar) return 0;
+    const rect = bar.getBoundingClientRect();
+    return rect.width > 0 ? clamp((clientX - rect.left) / rect.width, 0, 1) : 0;
+  };
+
+  const showFraction = (fraction: number) => {
+    progressTrackRef.current?.style.setProperty(
+      "--mini-progress",
+      `${fraction * 100}%`,
+    );
+  };
+
+  const onSeekPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!seekEnabled) return;
+    event.preventDefault();
+    const fraction = barFraction(event.clientX);
+    dragRef.current = { pointerId: event.pointerId, fraction };
+    setDragging(true);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    showFraction(fraction);
+  };
+
+  const onSeekPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const fraction = barFraction(event.clientX);
+    drag.fraction = fraction;
+    showFraction(fraction);
+  };
+
+  const onSeekPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const fraction = barFraction(event.clientX);
+    dragRef.current = null;
+    setDragging(false);
+    if (!controller) return;
+    try {
+      const duration = controller.getDuration();
+      if (Number.isFinite(duration) && duration > 0) {
+        controller.seek(fraction * duration);
+      }
+    } catch {
+      // A seek the backend refuses changes nothing.
+    }
+  };
+
   return (
     <div
       ref={frameRef}
@@ -774,106 +961,153 @@ function PlayerLayerFrame({
       data-mini-player-box={detached ? "true" : undefined}
       className={
         detached
-          ? "group/mini overflow-hidden rounded-xl bg-black shadow-card ring-1 ring-bg-border"
+          ? "group/mini overflow-hidden rounded-xl bg-bg-card shadow-card ring-1 ring-bg-border"
           : undefined
       }
     >
       <QueuePageProvider value={attached ? served?.queuePage ?? null : null}>
         <FindMarksProvider value={attached ? served?.findMarks ?? NO_MARKS : NO_MARKS}>
           <MiniPlayerBoxContext value={detached}>
-            <PhoneMiniPlayerBoxContext value={phoneBox}>
-              <PlayerShortcutsScope.Provider value={true}>
-                <div ref={contentRef} className="w-full">
-                  <PlayerErrorBoundary key={session.key}>
-                    {player}
-                  </PlayerErrorBoundary>
-                </div>
-              </PlayerShortcutsScope.Provider>
-            </PhoneMiniPlayerBoxContext>
+            <PlayerShortcutsScope.Provider value={true}>
+              <div ref={contentRef} className="w-full">
+                <PlayerErrorBoundary key={session.key}>
+                  {player}
+                </PlayerErrorBoundary>
+              </div>
+            </PlayerShortcutsScope.Provider>
           </MiniPlayerBoxContext>
         </FindMarksProvider>
       </QueuePageProvider>
-      {phoneBox && (
+      {webInBox && (
         <>
-          {/* The whole frame is the way back, so a tap anywhere but a button
+          {/* The whole box is the way back, so a press anywhere but a control
               restores — including over a provider's own iframe. */}
           <button
             type="button"
             aria-label={t("miniPlayerRestore")}
+            onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
               const href = store.getRestoreHref();
               if (href) navigate?.(href);
             }}
             className="absolute inset-0 z-10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
           />
-          <div className="absolute left-1 top-1 z-20 flex gap-0.5">
-            <button
-              type="button"
-              aria-label={t("miniPlayerClose")}
-              onClick={() => store.close()}
-              className="flex h-11 w-11 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-            >
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black/90">
-                <X size={16} />
-              </span>
-            </button>
-            <button
-              type="button"
-              aria-label={t(clock.paused ? "play" : "pause")}
-              onClick={() => controller?.togglePlay()}
-              className="flex h-11 w-11 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-            >
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black/90">
-                {clock.paused ? (
-                  <Play size={16} className="ml-0.5" />
-                ) : (
-                  <Pause size={14} />
-                )}
-              </span>
-            </button>
-          </div>
-          {/* Driven by the player's existing clock; empty until the duration
-              is known. */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[3px] bg-white/25"
+          <button
+            type="button"
+            aria-label={t(clock.paused ? "play" : "pause")}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              try {
+                controller?.togglePlay();
+              } catch {
+                // A player between backends changes nothing.
+              }
+            }}
+            className={[
+              "absolute left-0 top-0 z-20 flex h-11 w-11 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
+              touchLayout
+                ? "opacity-100"
+                : "opacity-0 group-hover/mini:opacity-100 group-focus-within/mini:opacity-100 pointer-coarse:opacity-100",
+            ].join(" ")}
+            style={dragging ? { opacity: 1 } : undefined}
           >
-            <div ref={progressRef} className="h-full w-0 bg-accent" />
-          </div>
-        </>
-      )}
-      {detached && !phoneBox && (
-        <>
-          {/* Both buttons top-left so they don't collide with the player's
-              own overlays, which live at top-right. */}
-          <div
-            className="absolute left-2 top-2 z-20 flex gap-1.5 opacity-0 transition-opacity duration-150 group-hover/mini:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100"
-            style={providerOwnsPointer ? { opacity: 1 } : undefined}
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black/90">
+              {clock.paused ? (
+                <Play size={16} className="ml-0.5" />
+              ) : (
+                <Pause size={14} />
+              )}
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-label={t("miniPlayerClose")}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => store.close()}
+            className={[
+              "absolute right-0 top-0 z-20 flex h-11 w-11 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
+              touchLayout
+                ? "opacity-100"
+                : "opacity-0 group-hover/mini:opacity-100 group-focus-within/mini:opacity-100 pointer-coarse:opacity-100",
+            ].join(" ")}
+            style={dragging ? { opacity: 1 } : undefined}
           >
-            <button
-              type="button"
-              aria-label={t("miniPlayerClose")}
-              onClick={() => store.close()}
-              className="rounded-full bg-black/70 p-1.5 text-white hover:bg-black/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black/90">
+              <X size={16} />
+            </span>
+          </button>
+          {touchLayout ? (
+            /* Display only: a tap reaches the restore target. */
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[3px] bg-white/25"
             >
-              <X size={14} />
-            </button>
-            <button
-              type="button"
-              aria-label={t("miniPlayerRestore")}
-              onClick={() => {
-                const href = store.getRestoreHref();
-                if (href) navigate?.(href);
-              }}
-              className="rounded-full bg-black/70 p-1.5 text-white hover:bg-black/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+              <div
+                ref={progressTrackRef}
+                className="h-full w-0 bg-accent"
+                style={{ width: "var(--mini-progress, 0%)" }}
+              />
+            </div>
+          ) : (
+            <div
+              ref={seekBarRef}
+              role="slider"
+              aria-label={t("seek")}
+              aria-valuemin={0}
+              aria-valuemax={durationKnown ? clock.duration : 0}
+              aria-valuenow={clock.currentTime}
+              aria-disabled={seekEnabled ? undefined : true}
+              tabIndex={seekEnabled ? 0 : -1}
+              onMouseDown={(event) => event.preventDefault()}
+              onPointerDown={onSeekPointerDown}
+              onPointerMove={onSeekPointerMove}
+              onPointerUp={onSeekPointerUp}
+              onPointerCancel={endDrag}
+              onLostPointerCapture={endDrag}
+              className={[
+                "group/seek absolute inset-x-0 bottom-9 z-20 flex h-3 items-end",
+                seekEnabled ? "cursor-pointer" : "pointer-events-none",
+                "focus-visible:outline-none",
+              ].join(" ")}
             >
-              <CornerUpLeft size={14} />
-            </button>
-          </div>
+              <div
+                ref={progressTrackRef}
+                className={[
+                  "relative h-[3px] w-full bg-white/25",
+                  "group-hover/mini:h-[5px] group-focus-visible/seek:h-[5px]",
+                ].join(" ")}
+                style={dragging ? { height: 5 } : undefined}
+              >
+                <div
+                  className="h-full w-0 bg-accent"
+                  style={{ width: "var(--mini-progress, 0%)" }}
+                />
+                <div
+                  className="absolute -top-1 hidden h-3 w-3 rounded-full bg-accent group-hover/mini:block group-focus-visible/seek:block"
+                  style={{
+                    left: "clamp(0px, calc(var(--mini-progress, 0%) - 6px), calc(100% - 12px))",
+                    ...(dragging ? { display: "block" } : {}),
+                  }}
+                />
+              </div>
+            </div>
+          )}
+          {!touchLayout && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex h-9 items-center bg-bg-card px-3">
+              <span className="truncate text-sm text-text-primary">
+                {session.title}
+              </span>
+            </div>
+          )}
         </>
       )}
       {detached && (
-        <span className="sr-only" role="status" aria-live="polite">
+        <span
+          className="sr-only"
+          style={{ left: 0, top: 0 }}
+          role="status"
+          aria-live="polite"
+        >
           {t("miniPlayerAnnounced")}
         </span>
       )}

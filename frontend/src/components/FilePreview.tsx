@@ -123,6 +123,7 @@ export function FilePreview({
           initialTime={initialTime}
           drive={file.drive}
           folderPath={file.folder_path}
+          title={file.title || file.filename}
           onMediaController={relayMc}
           onEnded={onEnded}
         >
@@ -154,6 +155,7 @@ export function FilePreview({
           autoPlay={autoPlay}
           drive={file.drive}
           folderPath={file.folder_path}
+          title={file.title || file.filename}
           onMediaController={relayMc}
           onEnded={onEnded}
           videoRef={videoRef}

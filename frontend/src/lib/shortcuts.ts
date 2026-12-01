@@ -14,7 +14,7 @@ export interface ShortcutDef {
    * answer lets the browser have it, which a handler alone cannot do once
    * `preventDefault` has run.
    */
-  when?: () => boolean
+  when?: (event?: KeyboardEvent) => boolean
 }
 
 export interface ShortcutContextDef {

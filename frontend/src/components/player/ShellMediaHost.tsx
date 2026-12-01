@@ -18,10 +18,6 @@ import {
   setNativeBoxShown,
   useBottomChrome,
 } from "@/lib/bottomChrome";
-import {
-  setMiniPlayerBoxElement,
-  setPhoneMiniPlayerBox,
-} from "@/lib/playerKeyGate";
 import type { CaptionsState, MediaController } from "@/lib/mediaController";
 import type { MediaKind } from "@/lib/nativeBridge";
 import { subscribeToShell } from "@/lib/nativeBridge";
@@ -339,12 +335,9 @@ export function ShellMediaHost({
 
   useLayoutEffect(() => {
     setMiniPlayerShown(boxShown, boxHeight);
-    setPhoneMiniPlayerBox(boxShown);
     setNativeBoxShown(boxShown);
-    setMiniPlayerBoxElement(null);
     return () => {
       setMiniPlayerShown(false);
-      setPhoneMiniPlayerBox(false);
       setNativeBoxShown(false);
     };
   }, [boxShown, boxHeight]);

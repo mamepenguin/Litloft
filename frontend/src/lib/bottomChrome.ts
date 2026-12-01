@@ -12,7 +12,7 @@ export type InspectorSheetState = "none" | "peek" | "half" | "full";
 
 export interface BottomChrome {
   miniPlayer: boolean;
-  /** The box drawn now: 108 on a phone, 180 above it. */
+  /** The box drawn now: 108 or 180 on touch, 144 or 216 on a mouse. */
   miniPlayerHeight: number;
   /** The iOS app's native box, which the page does not draw itself. */
   nativeBox: boolean;
@@ -21,9 +21,10 @@ export interface BottomChrome {
   sheet: InspectorSheetState;
 }
 
-/** Must stay in step with the box's own sizes in `PlayerLayer`. */
+/** The picture-only heights; a mouse adds `MINI_PLAYER_TITLE_STRIP_PX`. */
 export const MINI_PLAYER_HEIGHT_PX = 180;
 export const PHONE_MINI_PLAYER_HEIGHT_PX = 108;
+export const MINI_PLAYER_TITLE_STRIP_PX = 36;
 /** The gap the mini-player keeps above whatever owns the bottom edge. */
 export const MINI_PLAYER_GAP_PX = 16;
 
