@@ -270,7 +270,6 @@ function PlayerLayerFrame({
   const session = store.getSession();
   const state = session?.state ?? "none";
   const sheetHidesBox = boxHiddenBySheet(chrome);
-  const shellOverlay = useShellOverlayOpen();
   const served = store.getServed();
   // A shell video's media lives in its host; this frame draws nothing for it.
   const shellVideo =
@@ -278,6 +277,7 @@ function PlayerLayerFrame({
     session.kind === "video" &&
     session.fileId !== null &&
     shellKeepsSession();
+  const shellOverlay = useShellOverlayOpen(shellVideo);
   const webInBox = !shellVideo && state === "detached" && !playerFullscreen;
   const narrowBox = !shellVideo && mobile && state === "detached" && !playerFullscreen;
   const pointerMode = usePointerMode();
@@ -497,8 +497,7 @@ function PlayerLayerFrame({
           controllerRef.current !== null &&
           bareKey(event) &&
           !surfaceOpen() &&
-          (document.activeElement === seekBarRef.current ||
-            !hasKeyboardFocus()),
+          !hasKeyboardFocus(),
         handler: () => {
           const mc = controllerRef.current;
           if (!mc) return;
@@ -517,14 +516,14 @@ function PlayerLayerFrame({
           key,
           label,
           // Listed only where the page leaves the arrows to the box; the
-          // focused seek bar keeps them on every page.
+          // focused seek bar's own listener keeps them on every page.
           hidden: oneFilePage,
           when: (event) =>
             keysShown &&
             controllerRef.current !== null &&
             bareKey(event) &&
             !surfaceOpen() &&
-            (document.activeElement === seekBarRef.current || !oneFilePage),
+            !oneFilePage,
           handler: () => seekBy(delta),
         });
       }

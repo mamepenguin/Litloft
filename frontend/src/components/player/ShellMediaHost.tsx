@@ -104,9 +104,10 @@ export function shellOverlayIsOpen(): boolean {
   return false;
 }
 
-export function useShellOverlayOpen(): boolean {
+export function useShellOverlayOpen(enabled = true): boolean {
   const [open, setOpen] = useState(shellOverlayIsOpen);
   useEffect(() => {
+    if (!enabled) return undefined;
     const update = () => setOpen(shellOverlayIsOpen());
     update();
     const observer =
@@ -126,8 +127,8 @@ export function useShellOverlayOpen(): boolean {
       subtree: true,
     });
     return () => observer?.disconnect();
-  }, []);
-  return open;
+  }, [enabled]);
+  return enabled && open;
 }
 
 function useWindowWidth(): number {
