@@ -7,9 +7,14 @@
 import { test, expect, type Page } from "@playwright/test";
 
 import { FIXTURE_URL, serveFixture } from "./fixtureOrigin";
-import { MINI_SECTION_EN, RETURN_ROW_EN } from "./mini-player-key.measure";
+import {
+  MINI_SECTION_EN,
+  RETURN_ROW_EN,
+  readSheet,
+} from "./mini-player-key.measure";
 import {
   blur,
+  currentQuery,
   expectBoxWithMarkedVideo,
   markVideo,
   mediaHandlers,
@@ -19,12 +24,18 @@ import {
   playVideo,
   readBox,
   recordMediaSession,
+  recordSends,
+  sends,
   toFile,
   toListing,
 } from "./mini-player-box.measure";
 import {
+  SEEK_NAME,
+  boxControl,
+  boxControls,
   keyboardFocus,
   lastKey,
+  openControls,
   readControls,
   recordKeys,
 } from "./mini-player-controls.measure";
@@ -203,6 +214,54 @@ test("SPEC-CORE-203 I6: ← / → seek with keyboard focus on a page control, ex
   await page.keyboard.press("ArrowLeft");
   await page.waitForTimeout(200);
   expect(await playerKeys(page), "the box's time did not move").toMatchObject({ time: 2.5 });
+});
+
+test("SPEC-CORE-203 I6 / step 5: with the seek bar focused, → seeks on a one-file page instead of taking the page's file nav", async ({
+  page,
+}) => {
+  await recordSends(page);
+  await boxFromListing(page);
+  await toFile(page, ARCHIVE);
+  await expect.poll(() => readBox(page).then((b) => b.close), { message: "the box over the one-file page" }).toBe(true);
+  await expect
+    .poll(
+      async () =>
+        (await sends(page)).some(
+          (send) =>
+            send.method === "GET" &&
+            send.url.includes(`/api/files/${ARCHIVE}/neighbors`),
+        ),
+      { message: "the page's file nav loaded" },
+    )
+    .toBe(true);
+  const before = await currentQuery(page);
+
+  await pauseAt(page, 0.5);
+  await keyboardFocus(page, boxControl(SEEK_NAME), "the seek bar");
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => playerKeys(page).then((s) => s.time), { message: "the box seeked" }).toBeGreaterThan(2.5);
+  expect(await currentQuery(page), "the page stayed on the same file").toEqual(before);
+  expect((await lastKey(page))?.prevented, "→ consumed").toBe(true);
+
+  await blur(page);
+  const timeBefore = await playerKeys(page).then((s) => s.time);
+  await page.keyboard.press("ArrowRight");
+  await expect
+    .poll(() => lastKey(page).then((key) => key?.prevented), { message: "the page's file nav took →" })
+    .toBe(true);
+  expect(await playerKeys(page).then((s) => s.time), "the box did not seek").toBe(timeBefore);
+});
+
+test("SPEC-CORE-203 I9: with the controller dropped the sheet still lists Space and ← / →", async ({
+  page,
+}) => {
+  await openControls(page);
+  await boxControls(page);
+  await page.evaluate(() => window.__miniDrop!());
+  const sheet = await readSheet(page);
+  expect(sheet.lines, "Space is listed").toContain("Space");
+  expect(sheet.lines, "← is listed").toContain("←");
+  expect(sheet.lines, "→ is listed").toContain("→");
 });
 
 test("SPEC-CORE-203 I6: a menu that returns focus to its trigger after a mouse click leaves Space toggling the box", async ({
