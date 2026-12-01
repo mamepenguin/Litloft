@@ -58,7 +58,7 @@ async function expectAtBottomRight(page: Page, label: string, bottomGap = 16): P
   expect(box.rect, `${label}: the box has a box`).not.toBeNull();
   const r = box.rect!;
   expect(Math.abs(r.width - 320), `${label}: width ${r.width}`).toBeLessThanOrEqual(1);
-  expect(Math.abs(r.height - 180), `${label}: height ${r.height}`).toBeLessThanOrEqual(1);
+  expect(Math.abs(r.height - 216), `${label}: height ${r.height}`).toBeLessThanOrEqual(1);
   expect(Math.abs(box.viewport.width - r.right - 16), `${label}: right gap`).toBeLessThanOrEqual(1);
   expect(Math.abs(box.viewport.height - r.bottom - bottomGap), `${label}: bottom gap`).toBeLessThanOrEqual(1);
 }
@@ -70,7 +70,7 @@ test.describe("SPEC-CORE-198 I2: the box after a client-side navigation", () => 
   ]) {
     const size = `${viewport.width}x${viewport.height}`;
 
-    test(`SPEC-CORE-198 I2 (${size}): leaving a playing video for the listing keeps the same <video> advancing, unreloaded, in a 320x180 box 16px from the right and bottom`, async ({
+    test(`SPEC-CORE-198 I2 (${size}): leaving a playing video for the listing keeps the same <video> advancing, unreloaded, in a 320x216 box 16px from the right and bottom`, async ({
       page,
     }) => {
       await boxFromListing(page, viewport);
@@ -157,22 +157,18 @@ test.describe("SPEC-CORE-198 I2: the box after a client-side navigation", () => 
     await expectAtBottomRight(page, "after leaving from full screen");
   });
 
-  test("SPEC-CORE-198 I2: full screen entered from the box by a double click ends with the same box, element and play state", async ({
+  test("SPEC-CORE-198 I2 as revised: a double click on the box enters no full screen and restores its page", async ({
     page,
   }) => {
     await boxFromListing(page);
     const box = (await readBox(page)).rect!;
     await page.mouse.dblclick(box.left + box.width / 2, box.top + box.height * 0.6);
-    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
-    const inside = await readBox(page);
-    await page.evaluate(() => document.exitFullscreen());
-    await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
-    const after = await expectBoxWithMarkedVideo(page, "after full screen from the box");
-    expect(after.playing).toBe(inside.playing);
-    await expectAtBottomRight(page, "after full screen from the box");
+    await expect.poll(() => readBox(page).then((b) => b.close), { message: "the press restored" }).toBe(false);
+    expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
+    expect((await readBox(page)).videos, "the same element on its page").toBe(1);
   });
 
-  test("SPEC-CORE-198 I2: in the browser-controls mode the box is 320x180 too", async ({ page }) => {
+  test("SPEC-CORE-198 I2: in the browser-controls mode the box is 320x216 too", async ({ page }) => {
     await openMiniBox(page);
     await page.locator("[data-player-layer]").getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("switch", { name: "Browser controls" }).click();
@@ -183,6 +179,38 @@ test.describe("SPEC-CORE-198 I2: the box after a client-side navigation", () => 
     await expect(listing(page)).toBeVisible();
     await expectBoxWithMarkedVideo(page, "browser controls");
     await expectAtBottomRight(page, "browser controls");
+  });
+});
+
+const captionModes = (page: Page) =>
+  page
+    .locator("video")
+    .evaluate((video) =>
+      Array.from((video as HTMLVideoElement).textTracks).map((track) => track.mode),
+    );
+
+test.describe("SPEC-CORE-203 I1: captions in the box", () => {
+  test("the caption track the viewer turned on keeps its mode while boxed and after Restore", async ({ page }) => {
+    await openMiniBox(page, { storage: { "video-share-captions": "true" } });
+    await playVideo(page);
+    await expect
+      .poll(() =>
+        page
+          .locator("video")
+          .evaluate((video) => (video as HTMLVideoElement).textTracks[0]?.mode),
+      )
+      .toBe("showing");
+    const before = await captionModes(page);
+    await markVideo(page);
+    await toListing(page);
+    await expect(listing(page)).toBeVisible();
+    await expectBoxWithMarkedVideo(page, "boxed with captions");
+    await page.waitForTimeout(300);
+    expect(await captionModes(page), "the box kept the track").toEqual(before);
+
+    await toFile(page, VIDEO);
+    await expect.poll(() => readBox(page).then((b) => b.close)).toBe(false);
+    expect(await captionModes(page), "Restore kept the track").toEqual(before);
   });
 });
 
@@ -207,7 +235,7 @@ test.describe("SPEC-CORE-198 I3: when no box is drawn", () => {
     await expectBoxWithMarkedVideo(page, "left while playing");
   });
 
-  test("SPEC-CORE-198 I3 as revised by SPEC-CORE-200: at 767px wide a playing video is boxed at 192x108; at 768px at 320x180", async ({
+  test("SPEC-CORE-198 I3 as revised by SPEC-CORE-200 / SPEC-CORE-203: at 767px wide a playing video is boxed at 192x144; at 768px at 320x216", async ({
     page,
   }) => {
     await openMiniBox(page, { width: 767, height: 800 });
@@ -216,7 +244,7 @@ test.describe("SPEC-CORE-198 I3: when no box is drawn", () => {
     await toListing(page);
     await expect(listing(page)).toBeVisible();
     const narrow = await expectBoxWithMarkedVideo(page, "at 767px");
-    expect([Math.round(narrow.rect!.width), Math.round(narrow.rect!.height)]).toEqual([192, 108]);
+    expect([Math.round(narrow.rect!.width), Math.round(narrow.rect!.height)]).toEqual([192, 144]);
     await toFile(page, VIDEO);
     await expect.poll(() => readBox(page).then((b) => b.close)).toBe(false);
 
@@ -226,7 +254,7 @@ test.describe("SPEC-CORE-198 I3: when no box is drawn", () => {
     await markVideo(page);
     await toListing(page);
     const wide = await expectBoxWithMarkedVideo(page, "at 768px");
-    expect([Math.round(wide.rect!.width), Math.round(wide.rect!.height)]).toEqual([320, 180]);
+    expect([Math.round(wide.rect!.width), Math.round(wide.rect!.height)]).toEqual([320, 216]);
   });
 
   test("SPEC-CORE-198 I3: leaving a playing audio page leaves no box and no media element; a playing video boxes", async ({

@@ -56,6 +56,8 @@ export interface PlayerSlotRegistration {
   autoPlay?: boolean;
   drive?: string;
   folderPath?: string;
+  /** The title the slot registered when the session began; the box's strip. */
+  title?: string;
   onMediaController?: (mc: MediaController | null) => void;
   onEnded?: () => void;
   videoRef?: Ref<HTMLVideoElement>;
@@ -86,6 +88,7 @@ export interface LayerSession {
   hasAttached: boolean;
   drive: string | null;
   folderPath: string | null;
+  title: string;
   api: SessionApi;
 }
 
@@ -446,6 +449,7 @@ export class PlayerLayerStore {
       hasAttached: true,
       drive: registration.drive ?? null,
       folderPath: registration.folderPath ?? null,
+      title: registration.title ?? "",
       api: undefined as unknown as SessionApi,
     };
     session.api = this.createApi(session);

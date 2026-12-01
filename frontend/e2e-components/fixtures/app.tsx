@@ -130,6 +130,7 @@ import { MINI_PLAYER_BOX_ARRANGEMENTS } from "./miniPlayerBox";
 import { MINI_PLAYER_CONTROLS_BOX_ARRANGEMENTS } from "./miniPlayerControlsBox";
 import { MINI_PLAYER_MENU_LAYER_ARRANGEMENTS } from "./miniPlayerMenuLayer";
 import { MINI_PLAYER_CHROME_ARRANGEMENTS } from "./miniPlayerChrome";
+import { MINI_PLAYER_CONTROLS_ARRANGEMENTS } from "./miniPlayerControls";
 import { TRANSCRIPT_TOUCH_ARRANGEMENTS } from "./transcriptTouch";
 import { APP_CARD_MENU_ARRANGEMENTS } from "./appCardMenu";
 import { FILE_GRID_APP_CARD_MENU_ARRANGEMENTS } from "./fileGridAppCardMenu";
@@ -2951,6 +2952,7 @@ const ARRANGEMENTS: Record<string, () => ReactElement> = {
   ...MINI_PLAYER_CONTROLS_BOX_ARRANGEMENTS,
   ...MINI_PLAYER_MENU_LAYER_ARRANGEMENTS,
   ...MINI_PLAYER_CHROME_ARRANGEMENTS,
+  ...MINI_PLAYER_CONTROLS_ARRANGEMENTS,
   ...TRANSCRIPT_TOUCH_ARRANGEMENTS,
   ...APP_CARD_MENU_ARRANGEMENTS,
   ...FILE_GRID_APP_CARD_MENU_ARRANGEMENTS,
@@ -2976,16 +2978,50 @@ function App(): ReactElement {
   return <Arrangement />;
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
 /**
  * An arrangement whose content is only ready once an asynchronous viewer has
  * painted (the PDF text layer) sets the attribute itself.
  */
 const DEFERRED_ARRANGEMENTS = new Set(["persistent-highlights"]);
+const fixtureParams = new URLSearchParams(location.search);
 const arrangement =
-  new URLSearchParams(location.search).get("arrangement") ??
-  (location.hash.slice(1) || "plain");
-if (!DEFERRED_ARRANGEMENTS.has(arrangement)) {
-  document.body.dataset.arrangement = arrangement;
+  fixtureParams.get("arrangement") ?? (location.hash.slice(1) || "plain");
+const documentRoot =
+  fixtureParams.get("root") === "document" ||
+  (window as unknown as { __fixtureDocumentRoot?: boolean })
+    .__fixtureDocumentRoot === true;
+
+/**
+ * Next.js hydrates React with the document as its container, so its delegated
+ * key listener and the app's own document listeners share one node. A case
+ * that depends on `stopPropagation` between them has to run the same way.
+ */
+function DocumentRoot(): ReactElement {
+  useEffect(() => {
+    if (DEFERRED_ARRANGEMENTS.has(arrangement)) return;
+    document.body.dataset.arrangement = arrangement;
+    document.body.dataset.ready = "1";
+  }, []);
+  return (
+    <html lang="en">
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>component fixture</title>
+      </head>
+      <body>
+        <App />
+      </body>
+    </html>
+  );
 }
-document.body.dataset.ready = "1";
+
+if (documentRoot) {
+  createRoot(document as unknown as Element).render(<DocumentRoot />);
+} else {
+  createRoot(document.getElementById("root")!).render(<App />);
+  if (!DEFERRED_ARRANGEMENTS.has(arrangement)) {
+    document.body.dataset.arrangement = arrangement;
+  }
+  document.body.dataset.ready = "1";
+}

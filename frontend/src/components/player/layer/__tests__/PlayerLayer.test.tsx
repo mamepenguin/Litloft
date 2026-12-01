@@ -1,11 +1,13 @@
-import { useEffect } from "react";
+import { forwardRef, useEffect, type Ref } from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 
+import type { MediaController } from "@/lib/mediaController";
 import enMessages from "@/messages-core/en.json";
 
 import { PlayerLayerProvider, PlayerSlot } from "..";
+import { usePlayerLayerStore } from "../PlayerLayerContext";
 
 const events: string[] = [];
 
@@ -35,6 +37,94 @@ afterEach(() => {
   cleanup();
   events.length = 0;
   vi.restoreAllMocks();
+});
+
+function playingController(): MediaController {
+  return {
+    seek: vi.fn(),
+    play: vi.fn(),
+    pause: vi.fn(),
+    togglePlay: vi.fn(),
+    toggleMute: vi.fn(),
+    toggleFullscreen: vi.fn(),
+    getCurrentTime: () => 4,
+    getDuration: () => 100,
+    isPaused: () => false,
+    isMuted: () => false,
+    getVolume: () => 1,
+    setVolume: vi.fn(),
+    getPlaybackRate: () => 1,
+    setPlaybackRate: vi.fn(),
+    getBufferedFraction: () => 0,
+  };
+}
+
+function ReportController() {
+  const store = usePlayerLayerStore();
+  useEffect(() => {
+    const session = store?.getSession();
+    if (!session || session.api.controller) return;
+    session.api.onMediaController(playingController());
+  });
+  return null;
+}
+
+const PlayerStub = forwardRef(function PlayerStub(
+  _props: { onMediaController?: unknown; onEnded?: unknown; initialTime?: number },
+  _ref: Ref<HTMLVideoElement>,
+) {
+  return <div data-testid="player" />;
+});
+
+function LayoutHarness({ show }: { show: boolean }) {
+  return (
+    <NextIntlClientProvider locale="en" messages={enMessages}>
+      <PlayerLayerProvider
+        enabled
+        route={{ pathname: "/drive/fixture", query: "file=v" }}
+        navigate={() => {}}
+        minimizeHref="/drive/fixture"
+      >
+        {show && (
+          <PlayerSlot fileId="v" kind="video" title="Fixture title">
+            <PlayerStub />
+          </PlayerSlot>
+        )}
+        {show && <ReportController />}
+      </PlayerLayerProvider>
+    </NextIntlClientProvider>
+  );
+}
+
+describe("SPEC-CORE-203 I4: the pointer mode the box is drawn for", () => {
+  it("SPEC-CORE-203 I4 / §2: with no matchMedia the pointer is unknown, and the box takes the touch layout", () => {
+    vi.useFakeTimers();
+    try {
+      const { rerender, container } = render(<LayoutHarness show />);
+      rerender(<LayoutHarness show={false} />);
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+
+      const box = container.querySelector<HTMLElement>(
+        '[data-mini-player-box="true"]',
+      );
+      expect(box, "the box is drawn").not.toBeNull();
+      expect(box!.querySelector('[role="slider"]'), "no seek bar").toBeNull();
+      expect(box!.textContent, "no title strip").not.toContain("Fixture title");
+      expect(
+        box!.querySelector(".bg-white\\/25"),
+        "the display-only progress line",
+      ).not.toBeNull();
+      const labels = [...box!.querySelectorAll("button")].map((button) =>
+        button.getAttribute("aria-label"),
+      );
+      expect(labels).toContain(enMessages.player.miniPlayerRestore);
+      expect(labels).toContain(enMessages.player.miniPlayerClose);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("SPEC-CORE-194: the layer provider's element type", () => {

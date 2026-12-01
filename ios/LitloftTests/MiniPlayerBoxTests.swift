@@ -183,6 +183,28 @@ extension SharedMediaState {
             #expect(rig.reachesTheBox(expected), "the page took the touch at the box's place")
         }
 
+        @Test("SPEC-IOS-004 / SPEC-CORE-203 I11: play / pause sits in a 44pt target at the box's top-left corner and Close in one at its top-right, both drawn and both taking the touch",
+              arguments: [(192.0, 108.0), (320.0, 180.0)])
+        func cornerButtons(width: Double, height: Double) {
+            let rig = BoxSurfaceRig()
+            defer { rig.close() }
+            rig.surface.setBox(miniBox(width: width, height: height))
+            let box = rig.surface.boxView
+            box.layoutIfNeeded()
+
+            let playPause = box.playPauseButton.convert(box.playPauseButton.bounds, to: box)
+            let close = box.closeButton.convert(box.closeButton.bounds, to: box)
+
+            #expect(playPause == CGRect(x: 0, y: 0, width: 44, height: 44), "play / pause at \(playPause)")
+            #expect(close == CGRect(x: width - 44, y: 0, width: 44, height: 44), "Close at \(close)")
+            for (button, name) in [(box.playPauseButton, "play / pause"), (box.closeButton, "Close")] {
+                #expect(!button.isHidden && button.alpha == 1, "\(name) is not drawn")
+                let centre = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: box)
+                let hit = box.hitTest(centre, with: nil)
+                #expect(hit === button || hit?.isDescendant(of: button) == true, "\(name) does not take the touch")
+            }
+        }
+
         @Test("SPEC-IOS-003 I8/§3: the box wins over the geometry, and clearing it puts the video back at the latest geometry")
         func boxWinsOverGeometry() {
             let rig = BoxSurfaceRig()

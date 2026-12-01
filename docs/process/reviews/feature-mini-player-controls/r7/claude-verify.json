@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "PlayerLayer.tsx:437-464 attaches a native keydown listener to the bar. It runs at the target, before ShortcutsProvider's bubbling document listener (ShortcutsProvider.tsx:132), and it stops propagation for bare Space and ← / → when seekEnabled is true and the controller is non-null. The `document.activeElement === seekBarRef.current` branches at :500 and :527 can therefore matter only when that listener returned early. With a modifier or an open surface, the `when` closures fail as well. With a null controller, they fail too. The only remaining case is !seekEnabled with the bar still focused. The bar becomes tabIndex=-1 with pointer-events-none (:1131, :1140) but keeps any focus it already had. In that state Space toggles, and ← / → call seekBy even on a one-file page. seekBy clamps to Infinity when the duration is unknown (:420-423). The claim is accurate as stated."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "PlayerLayer.tsx:273 calls useShellOverlayOpen() unconditionally, and its value is read only at :308 inside `shellVideo && shellOverlay`. PlayerLayerFrame is rendered by PlayerLayerProvider (:1214-1220) whenever the store exists. AppShell.tsx:413 passes enabled={!nativeShell || shellKeepsSession()}, which is true in every browser. ShellMediaHost.tsx:107-129 observes document.documentElement with childList+subtree (plus filtered attributes), and on every batch it calls shellOverlayIsOpen (:95-105), which runs querySelector and iterates querySelectorAll('[role]'). The effect is a performance cost only. The value it computes is correct."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "This needs a keyboard-focused element inside a container whose scrollbar the user then presses with the mouse while a box is shown. The user then sees Space toggle the box instead of activating the still-ringed element, which is rare and easy to recover from."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 2,
+      "impact": 2,
+      "reason": "After tabbing to a page element and then clicking the box, the next Space goes to the box although the element keeps its focus ring. This is consistent with I6's 'after a mouse press on ... the box itself, Space toggles play' and is only mildly confusing."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 3,
+      "impact": 1,
+      "reason": "reportSkip only feeds MediaControls' skip-window UI state through subscribeSkip (MediaControlsContainer.tsx:121-124), not the watched ranges. The main bar's scrub does not call it either, so a drag seek in the box has no visible effect."
+    }
+  ],
+  "specification_compliance": [
+    "I6: the focused enabled seek bar owns Space and ← / → through a native listener that runs before the document-level shortcut handler (PlayerLayer.tsx:437-464), including on one-file pages.",
+    "I1: the seek bar is focusable (tabIndex 0) only while seekEnabled (webInBox, fine pointer, controller, known duration) (PlayerLayer.tsx:313, :1131).",
+    "I5: a drag seeks once, on pointerup, to fraction·duration and only with a finite positive duration (PlayerLayer.tsx:1010-1025)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "If the seek bar keeps keyboard focus after it becomes disabled (for example, the duration becomes unknown), ← / → on a one-file page still seek the box via the `activeElement === seekBarRef.current` branch, and the upper clamp is Infinity.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "The duration has to become unknown while the bar has keyboard focus. The user then sees the arrows seek the box on a file page instead of doing the page's own action."
+    }
+  ],
+  "regression_risks": [
+    "Two code paths decide the bar's keys (the native listener and the shortcut `when` closures), so a later change to one can diverge from the other.",
+    "A document-wide subtree MutationObserver now runs in every browser session for the app's lifetime."
+  ],
+  "test_coverage": [
+    "Tests were not run; this verification was done by reading the code only."
+  ],
+  "not_verified": [
+    "I did not diff against origin/develop to confirm that the useShellOverlayOpen call in PlayerLayerFrame was introduced by this branch.",
+    "I did not measure the observer's runtime cost.",
+    "I did not run any tests or e2e specs.",
+    "I did not check whether React's focus handling actually leaves focus on the bar when its tabIndex changes to -1 in every browser."
+  ],
+  "confidence": 85
+}

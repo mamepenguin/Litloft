@@ -1,7 +1,7 @@
 /**
- * SPEC-CORE-198 I6: while the player is kept in the box, the page's own keys
- * stay exactly as they are and the player's contexts are out of reach until
- * the keyboard focus is inside the box.
+ * SPEC-CORE-203 I6 / I8: while the player is kept in the box, its own contexts
+ * are out of reach wherever the keyboard focus is; the box's keys are the
+ * layer's own context.
  */
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -12,7 +12,6 @@ import { ShortcutsProvider } from "../ShortcutsProvider";
 import { useShortcuts } from "@/hooks/useShortcuts";
 import {
   PlayerShortcutsScope,
-  setMiniPlayerBoxElement,
   setPlayerKeysSuppressed,
 } from "@/lib/playerKeyGate";
 import enMessages from "@/messages-core/en.json";
@@ -56,12 +55,11 @@ afterEach(() => {
   cleanup();
   act(() => {
     setPlayerKeysSuppressed(false);
-    setMiniPlayerBoxElement(null);
   });
 });
 
-describe("SPEC-CORE-198 I6: the player's context while detached", () => {
-  it("SPEC-CORE-198: with focus outside the box the page's keys act and the player's do not", () => {
+describe("SPEC-CORE-203 I6 / I8: the player's context while detached", () => {
+  it("SPEC-CORE-203: with focus outside the box the page's keys act and the player's do not", () => {
     const page = vi.fn();
     const player = vi.fn();
     const arrow = vi.fn();
@@ -76,7 +74,7 @@ describe("SPEC-CORE-198 I6: the player's context while detached", () => {
     expect(player).not.toHaveBeenCalled();
   });
 
-  it("SPEC-CORE-198: with focus inside the box the player's key acts", () => {
+  it("SPEC-CORE-203: with focus inside the box the player's key still does not act; the page's does", () => {
     const page = vi.fn();
     const player = vi.fn();
     render(tree(page, player));
@@ -86,17 +84,16 @@ describe("SPEC-CORE-198 I6: the player's context while detached", () => {
     document.body.appendChild(box);
     act(() => {
       setPlayerKeysSuppressed(true);
-      setMiniPlayerBoxElement(box);
       box.focus();
     });
     fireEvent.keyDown(document, { key: " " });
 
-    expect(player).toHaveBeenCalledTimes(1);
-    expect(page).not.toHaveBeenCalled();
+    expect(player).not.toHaveBeenCalled();
+    expect(page).toHaveBeenCalledTimes(1);
     box.remove();
   });
 
-  it("SPEC-CORE-198: the cheat sheet lists no player key while the box holds them", () => {
+  it("SPEC-CORE-203: the cheat sheet lists no player key while the box holds them", () => {
     render(tree(vi.fn(), vi.fn()));
     act(() => setPlayerKeysSuppressed(true));
 

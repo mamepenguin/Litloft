@@ -28,6 +28,7 @@ export interface PlayerSlotProps {
   autoPlay?: boolean;
   drive?: string;
   folderPath?: string;
+  title?: string;
   onMediaController?: (mc: MediaController | null) => void;
   onEnded?: () => void;
   videoRef?: Ref<HTMLVideoElement>;
@@ -46,6 +47,7 @@ export function PlayerSlot({
   autoPlay,
   drive,
   folderPath,
+  title,
   onMediaController,
   onEnded,
   videoRef,
@@ -88,6 +90,7 @@ export function PlayerSlot({
       autoPlay,
       drive,
       folderPath,
+      title,
       onMediaController,
       onEnded,
       videoRef,
@@ -112,6 +115,7 @@ export function PlayerSlot({
       autoPlay,
       drive,
       folderPath,
+      title,
       onMediaController,
       onEnded,
       videoRef,

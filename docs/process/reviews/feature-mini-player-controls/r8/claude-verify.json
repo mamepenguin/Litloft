@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "The bar keeps tabIndex -1 focus when seekEnabled turns false (PlayerLayer.tsx:1130, 448, 500), so if the duration becomes unknown while the bar has keyboard focus, Space does nothing until the user moves focus. This needs a backend that loses its duration mid-session while a keyboard user sits on the bar, which is rare."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "A mouse press whose target contains the keyboard-focused element without moving focus, such as a scrollbar drag, marks that element pointer-focused (PlayerLayer.tsx:337-343). The next Space then toggles the box instead of activating the card. Pressing Tab again restores the expected behavior."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "After a keyboard user presses the box on a part that keeps focus, such as the seek bar whose mousedown is prevented (PlayerLayer.tsx:1131), the page element keeps its focus ring while Space goes to the box as I6 requires. The only effect is a stale ring."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 3,
+      "impact": 1,
+      "reason": "A drag seek on the box's bar (PlayerLayer.tsx:1009-1023) does not call reportSkip. The skip listener only feeds MediaControls' noteSkip window, and the full-size seek bar does not report its drags either, so the user sees no difference."
+    }
+  ],
+  "specification_compliance": [
+    "No reader findings were listed, so there was nothing to verify. In PlayerLayer.tsx at e6d4133cd, the seek bar's native keydown listener (lines 437-464) consumes Space, ← and → only while seekEnabled and the controller exist, which matches I6's \"on every page with keyboard focus on the seek bar\".",
+    "The drag-end layout effect (PlayerLayer.tsx:761-773) ends a drag without seeking when the state, PiP, sheet, full screen, pointer mode, width class, controller or duration-known changes, which matches the cancellation list in I5 and I10.",
+    "onSeekPointerUp (PlayerLayer.tsx:1009-1023) seeks once on release to fraction × duration, which matches I5."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The pointer-focus tracking in PlayerLayer.tsx:323-367 is a heuristic over pointerdown, keydown and focusin. Programmatic focus moves after a keyboard action are treated as keyboard focus, which may make Space go to the page rather than the box in some flows."
+  ],
+  "test_coverage": [
+    "I did not inspect the test files for the seek-bar key listener or the pointer-focus heuristic; my scoring is based on the source code only."
+  ],
+  "not_verified": [
+    "I did not run any tests or a browser, so the behavior is inferred from reading the code.",
+    "I did not read ShortcutsProvider.tsx, playerKeyGate.ts, the iOS Swift files or the e2e specs.",
+    "I did not check how browsers treat focus on a div whose tabIndex changes to -1 while it is focused."
+  ],
+  "confidence": 80
+}

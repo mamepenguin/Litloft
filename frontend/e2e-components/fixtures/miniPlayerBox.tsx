@@ -47,6 +47,8 @@ export const MINI_BOX_LATE_VIDEO_ID = "mblate000001";
 export const MINI_BOX_PENDING_ID = "mbpend000001";
 /** Answered with 404. */
 export const MINI_BOX_MISSING_ID = "mbmiss000001";
+/** A video with an empty title, seeded. */
+export const MINI_BOX_UNTITLED_ID = "mbuntitled01";
 
 declare global {
   interface Window {
@@ -162,13 +164,20 @@ const LATE_VIDEO = fileJson({
   title: "Late clip",
 });
 
+const UNTITLED_VIDEO = fileJson({
+  id: MINI_BOX_UNTITLED_ID,
+  filename: "untitled-clip.webm",
+  title: "",
+});
+
 const SEEDED: Record<string, FileItem> = {
   [MINI_BOX_OTHER_VIDEO_ID]: OTHER_VIDEO,
+  [MINI_BOX_UNTITLED_ID]: UNTITLED_VIDEO,
   [MINI_BOX_AUDIO_ID]: AUDIO,
 };
 
 /** Every stream the fixture plays is the first video's clip. */
-const STREAMED = [MINI_BOX_OTHER_VIDEO_ID, MINI_BOX_AUDIO_ID, MINI_BOX_LATE_VIDEO_ID];
+const STREAMED = [MINI_BOX_OTHER_VIDEO_ID, MINI_BOX_AUDIO_ID, MINI_BOX_LATE_VIDEO_ID, MINI_BOX_UNTITLED_ID];
 
 function json(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), {
@@ -223,6 +232,19 @@ function install(): void {
           lateWaiters.push(() => resolve(json(LATE_VIDEO)));
         });
       }
+      if (rest === "/neighbors") {
+        if ((window as unknown as { __fixtureNeighbours?: boolean }).__fixtureNeighbours) {
+          return Promise.resolve(
+            json({
+              prev_id: MINI_BOX_OTHER_VIDEO_ID,
+              next_id: MINI_BOX_OTHER_VIDEO_ID,
+              position: 1,
+              total: 3,
+            }),
+          );
+        }
+        return Promise.resolve(json({ prev_id: null, next_id: null }));
+      }
       const file = SEEDED[id] ?? (id === MINI_BOX_LATE_VIDEO_ID ? LATE_VIDEO : undefined);
       if (file) {
         if (rest === "") return Promise.resolve(json(file));
@@ -232,7 +254,6 @@ function install(): void {
         if (rest === "/relations") return Promise.resolve(json({ relations: [] }));
         if (rest === "/comments") return Promise.resolve(json({ comments: [], total: 0 }));
         if (rest === "/chapters") return Promise.resolve(json({ chapters: [] }));
-        if (rest === "/neighbors") return Promise.resolve(json({ prev_id: null, next_id: null }));
         return Promise.resolve(new Response(null, { status: 204 }));
       }
     }

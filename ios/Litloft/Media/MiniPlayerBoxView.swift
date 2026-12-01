@@ -75,8 +75,10 @@ final class MiniPlayerBoxView: UIControl {
     override func layoutSubviews() {
         super.layoutSubviews()
         let target = Self.targetSize
-        closeButton.frame = CGRect(x: 0, y: 0, width: target, height: target)
-        playPauseButton.frame = CGRect(x: target, y: 0, width: target, height: target)
+        playPauseButton.frame = CGRect(x: 0, y: 0, width: target, height: target)
+        closeButton.frame = CGRect(
+            x: bounds.width - target, y: 0, width: target, height: target
+        )
 
         let line = CGRect(
             x: 0, y: bounds.height - Self.progressHeight,

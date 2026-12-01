@@ -19,7 +19,7 @@ import { usePlaybackRatePreference } from "./hooks/usePlaybackRatePreference";
 import { useCaptionsPreference } from "./hooks/useCaptionsPreference";
 import { BOOST_RATE, usePlayerGestures } from "./hooks/usePlayerGestures";
 import { usePointerMode } from "../hooks/usePointerMode";
-import { useInPhoneMiniPlayerBox } from "../layer/MiniPlayerBoxContext";
+import { useInMiniPlayerBox } from "../layer/MiniPlayerBoxContext";
 import { useWatchedPieces, watchedRangesStore } from "@/lib/watchedRangesStore";
 import { useMostWatchedSpots, useWatchedRegistration } from "@/lib/mostWatched";
 
@@ -71,7 +71,7 @@ export default function MediaControlsContainer({
   settingsToggles,
 }: MediaControlsContainerProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const inPhoneBox = useInPhoneMiniPlayerBox();
+  const inMiniBox = useInMiniPlayerBox();
   const pointerMode = usePointerMode();
   const state = useMediaControlsState({
     mc,
@@ -376,10 +376,9 @@ export default function MediaControlsContainer({
       ? { index: mostWatched.index, count: mostWatched.count }
       : null;
 
-  // The phone box draws its own controls over the picture, including a
-  // progress line; mounting these would paint Litloft's touch chrome and
-  // hairline underneath it. The player and its iframe stay mounted.
-  if (inPhoneBox) return null;
+  // Every box draws its own controls over the picture. The player and its
+  // iframe stay mounted so this component's state survives the trip.
+  if (inMiniBox) return null;
 
   return (
     <>

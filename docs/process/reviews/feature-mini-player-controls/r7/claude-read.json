@@ -1,0 +1,272 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "After the native seek-bar listener was added, the box's Space and ← / → are still decided in two places: the shortcut-context `when` closures keep their `document.activeElement === seekBarRef.current` branches. Those branches can now run only when the bar keeps focus after it has become disabled.",
+      "impact": "When the bar is focused and the duration then becomes unknown (seekEnabled turns false, tabIndex -1, but focus stays), the native listener returns early. The provider's branches then toggle play on Space and seek on ← / → with an upper bound of Infinity. On a one-file page the arrows instead go to whichever priority-0 context was pushed last (file-nav). This edge is rare. The bigger risk is the duplication itself: a later change to one path does not reach the other.",
+      "evidence": "PlayerLayer.tsx:437-464: the native listener exits on `!seekEnabled`. PlayerLayer.tsx:500 (Space when) and :527 (arrow when) still test `document.activeElement === seekBarRef.current`. seekBy at :416-429 falls back to `Infinity` when the duration is not known.",
+      "repro": "not_reproduced. By reading: on the mini-controls fixture, keyboard-focus the seek bar, call setScripted({duration: NaN}), then press →. The native listener ignores the key, and the arrow `when` matches through the seek-bar branch.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "I6 still holds literally (a focused bar seeks on every page). This is a dead, duplicate path that reads wrong, not a broken invariant."
+      },
+      "severity": "INFO",
+      "proposed_fix": "Delete the `document.activeElement === seekBarRef.current` disjuncts from the Space and arrow `when` closures, so only the bar's own listener handles a focused bar."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "useShellOverlayOpen is now called unconditionally in PlayerLayerFrame, which is mounted for the app's lifetime in every browser. Every browser session therefore runs a document-wide subtree MutationObserver that runs querySelector plus querySelectorAll('[role]') on every childList or attribute mutation batch, although its value is used only for a version-5 shell video.",
+      "impact": "Before this change only ShellMediaHost ran this observer, and ShellMediaHost exists only in the iOS shell. Now every page in a desktop or phone browser pays a full [role] scan on each DOM insertion or removal, for example while virtualised lists scroll or search results stream in. Nothing is wrong functionally, but the cost is new and is paid where the result is never read.",
+      "evidence": "PlayerLayer.tsx:273 `const shellOverlay = useShellOverlayOpen();` is unconditional. It is read only at :308 `keysShown = rowsShown && !(shellVideo && shellOverlay)`. ShellMediaHost.tsx:107-131 observes document.documentElement with childList and subtree, and :95-105 scans every [role] element.",
+      "repro": "not_reproduced. Read the hook call site and the observer.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "No invariant is broken. This is a cost the change did not plan, paid outside the shell."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Gate the observer on shellKeepsSession() (for example, pass an `enabled` flag to useShellOverlayOpen), or compute shellOverlayIsOpen() inside the `when` closures at keypress time instead of observing."
+    }
+  ],
+  "specification_compliance": [
+    "I1: VideoPlayer drops `controls` in any box (`!inMiniBox`). MediaControlsContainer returns null in any box after its hooks have run. PlayerLayer.tsx:690-693 makes contentRef inert while detached and clears it on attach (:710-713).",
+    "I2: the restore button covers the box at inset-0 z-10, and the title strip is pointer-events-none above it. The button navigates to getRestoreHref() and does nothing when that is null.",
+    "I3: play / pause sits at left-0 top-0 and Close at right-0 top-0, each h-11 w-11 around an h-8 w-8 rounded-full circle. On a mouse they are opacity-0 but still take presses. iOS: MiniPlayerBoxView puts playPause at x=0 and close at bounds.width-44.",
+    "I4: touchLayout = pointerMode !== 'fine', so an unknown pointer gets the touch layout. On a fine pointer the buttons use group-hover, group-focus-within and the dragging style. Box controls prevent mousedown, so a pointer press never gives them focus.",
+    "I5: the seek happens once, on pointerup. endDrag runs on pointercancel, lostpointercapture, and changes of state, pip, sheet, fullscreen, pointer mode, width, controller or durationKnown. boxHeight includes the 36px strip and goes to setMiniPlayerShown.",
+    "I6: since the r6 fixes, a focused, enabled seek bar handles Space, ← and → in a native listener on the bar and stops propagation before the event reaches the document, where ShortcutsProvider (and React under Next.js) listen. A page's file-nav arrows can no longer take them, which closes r6 F1. The other keys still go through the mini-player context's `when` closures.",
+    "I7: since r6, keysShown excludes `shellVideo && shellOverlay`, using the same predicate that hides the native box (ShellMediaHost.shellOverlayIsOpen). This closes r6 F5. The editing, modifier, surface, iframe and null-controller conditions are unchanged.",
+    "I8: playerKeysHeld() returns `suppressed`, so the player's own contexts are skipped whenever the player is Pending or Detached.",
+    "I9: since r6, the rows follow rowsShown, which does not depend on the controller (closes r6 F6). The arrow rows are hidden on one-file pages. keysShown, not rowsShown, gates the keys, so an overlay over the iOS box keeps the rows listed, as I9 says.",
+    "I10: pointerMode and mobile are in endDrag's dependencies. boxHeight is reported in a layout effect."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "The capture pointerdown handler marks the active element as pointer-focused whenever the pressed target contains it (`target.contains(active)`). A press that does not move focus, such as one on a scroll container's scrollbar around a keyboard-focused card, therefore makes Space toggle the box instead of activating the element that still shows its focus ring.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "A keyboard user scrolls a list by dragging its scrollbar and then presses Space on the focused card. The box toggles and the card does not open."
+    },
+    {
+      "behavior": "A mouse press on the box marks the page element that has keyboard focus as pointer-focused until keyboard focus re-enters it. That element keeps its visible focus ring, but Space goes to the box.",
+      "frequency": 2,
+      "impact": 2,
+      "reason": "After clicking play / pause in the box, the page button still looks keyboard-focused while Space toggles the box. The tests intend this, but the focus ring now gives a misleading cue."
+    },
+    {
+      "behavior": "A seek made by a drag-and-release on the seek bar does not call watchedRangesStore.reportSkip, while the ← / → seeks do.",
+      "frequency": 3,
+      "impact": 1,
+      "reason": "The two seek paths in the box report a skip differently. Nothing visible differs while boxed."
+    }
+  ],
+  "regression_risks": [
+    "Two code paths now decide the seek bar's keys: the native listener on the bar, and the seek-bar branches of the shortcut `when` closures (F1).",
+    "A document-wide MutationObserver from useShellOverlayOpen now runs in every browser session, not only in the shell (F2).",
+    "The native listener is attached in an effect that depends on [webInBox, touchLayout, seekEnabled, seekBy]. If the bar ever remounts without one of these changing, it loses its listener.",
+    "The fixture's document-root mode replaces the #root mount for the cases that set __fixtureDocumentRoot. Any later case that sets it and relies on #root or body attributes from index.html would break."
+  ],
+  "test_coverage": [
+    "mini-player-box-keys-desktop.spec.ts now tests the focused seek bar on a real one-file page with a live file-nav context, with React mounted on the document as Next.js mounts it. Removing the native listener, or its stopPropagation, would make the page navigate and fail the test. The test also checks file-nav positively after a blur.",
+    "A folder-page case with the document root asserts exactly one +10 s seek and one toggle from the focused bar, which catches a key being handled twice.",
+    "mini-player-shell-desktop.spec.ts covers Space being held back under a shell scrim and acting again once the scrim closes, so it would catch removing the keysShown shell gate.",
+    "The I9 case with a dropped controller would catch the rows depending on the controller again.",
+    "No test covers a seek bar that keeps focus after it becomes disabled (F1), or the cost of the observer outside the shell (F2)."
+  ],
+  "not_verified": [
+    "I did not run any test or browser. Every conclusion comes from reading the code.",
+    "I did not check that React 19, rendering into the document container, keeps the fixture's Vite-injected styles, or that body dataset attributes set in the effect survive later commits.",
+    "I did not check every rendered element with role=menu, menuitem or dialog for one that is always present and would leave surfaceOpen() permanently true on some page.",
+    "I did not read the PlayerLayer.test.tsx, MediaControlsContainer.test.tsx or ShortcutsProvider.player.test.tsx files beyond their diff hunks.",
+    "I did not check whether Chromium fires pointerdown without moving focus on a scrollbar press (unspecified entry 0)."
+  ],
+  "coverage": [
+    {
+      "path": "frontend/e2e-components/fixtures/app.tsx",
+      "read": "partial",
+      "reason": "Only the diff hunks: the import, the ARRANGEMENTS spread and the document-root mount at the end of the file."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/miniPlayerBox.tsx",
+      "read": "partial",
+      "reason": "Only the diff hunks: the untitled seed, STREAMED, and the /neighbors branch in install()."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/miniPlayerControls.tsx",
+      "read": "full",
+      "reason": "A new file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-desktop.spec.ts",
+      "read": "partial",
+      "reason": "Only the changed hunks in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-keys-desktop.spec.ts",
+      "read": "partial",
+      "reason": "The changed hunks in the diff, including every new test in full; the unchanged queue tests not read."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-phone.spec.ts",
+      "read": "partial",
+      "reason": "Only the changed test in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-chrome-desktop.spec.ts",
+      "read": "partial",
+      "reason": "Only the changed hunks in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-controls-desktop.spec.ts",
+      "read": "full",
+      "reason": "A new file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-controls-phone.spec.ts",
+      "read": "full",
+      "reason": "A new file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-controls.measure.ts",
+      "read": "full",
+      "reason": "A new file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-key-desktop.spec.ts",
+      "read": "partial",
+      "reason": "Only the changed hunks in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-resize-fullscreen-phone.spec.ts",
+      "read": "partial",
+      "reason": "The changed hunks in the diff, which cover most of its single test."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-shell-desktop.spec.ts",
+      "read": "partial",
+      "reason": "The added scrim test and its import, from the diff."
+    },
+    {
+      "path": "frontend/e2e-components/projects.ts",
+      "read": "partial",
+      "reason": "The one changed hunk."
+    },
+    {
+      "path": "frontend/e2e-components/spec-viewport.spec.ts",
+      "read": "partial",
+      "reason": "The two changed list hunks."
+    },
+    {
+      "path": "frontend/src/components/FilePreview.tsx",
+      "read": "partial",
+      "reason": "The two diff hunks that pass the title to PlayerSlot."
+    },
+    {
+      "path": "frontend/src/components/ShortcutsProvider.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/VideoPlayer.tsx",
+      "read": "partial",
+      "reason": "Only the diff hunks: the import, the removed double-click handler, `controls`, and the LitloftVideoControls condition."
+    },
+    {
+      "path": "frontend/src/components/player/MediaControls/MediaControlsContainer.tsx",
+      "read": "partial",
+      "reason": "Only the diff hunks: the import, the inMiniBox hook, and the early return."
+    },
+    {
+      "path": "frontend/src/components/player/ShellMediaHost.tsx",
+      "read": "full",
+      "reason": "Lines 90-369 from the file, which contain every changed hunk with its enclosing function (shellOverlayIsOpen, useShellOverlayOpen, the ShellMediaHost body)."
+    },
+    {
+      "path": "frontend/src/components/player/layer/MiniPlayerBoxContext.tsx",
+      "read": "partial",
+      "reason": "The removal hunk in the diff only."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayer.tsx",
+      "read": "full",
+      "reason": "Lines 150-1188 from the file, plus the import hunks in the diff. Every changed hunk with its enclosing function."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayerContext.ts",
+      "read": "partial",
+      "reason": "The three diff hunks: the registration title, the session title, and its assignment."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerSlot.tsx",
+      "read": "partial",
+      "reason": "The four diff hunks that add the title prop and pass it through."
+    },
+    {
+      "path": "frontend/src/components/player/layer/index.ts",
+      "read": "partial",
+      "reason": "The export hunk in the diff."
+    },
+    {
+      "path": "frontend/src/lib/bottomChrome.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/lib/playerKeyGate.ts",
+      "read": "partial",
+      "reason": "The diff hunks, which cover playerKeysHeld and the removed setters."
+    },
+    {
+      "path": "frontend/src/lib/shortcuts.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "ios/Litloft/Media/MiniPlayerBoxView.swift",
+      "read": "partial",
+      "reason": "The layoutSubviews hunk in the diff only."
+    },
+    {
+      "path": "ios/LitloftTests/MiniPlayerBoxTests.swift",
+      "read": "partial",
+      "reason": "The added cornerButtons test in the diff only."
+    },
+    {
+      "path": "frontend/src/__tests__/popup-dismissal.test.ts",
+      "read": "partial",
+      "reason": "The GLOBAL_POINTER_EXCEPTIONS hunk in the diff."
+    },
+    {
+      "path": "frontend/src/__tests__/row-action-reveal.test.ts",
+      "read": "partial",
+      "reason": "The count hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/ShortcutsProvider.player.test.tsx",
+      "read": "partial",
+      "reason": "The diff hunks only."
+    },
+    {
+      "path": "frontend/src/components/player/MediaControls/__tests__/MediaControlsContainer.test.tsx",
+      "read": "partial",
+      "reason": "The replaced describe block in the diff."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/PlayerLayer.test.tsx",
+      "read": "partial",
+      "reason": "The added harness and test in the diff."
+    }
+  ],
+  "confidence": 76,
+  "trajectory": "Yes, the design is being patched. Each round adds a branch, a state or a prediction that the round before it also added. 1c78d21 split one state (boxShown) into two (rowsShown and keysShown), added a shell-overlay gate, and added a third key path for the seek bar: a React onKeyDown with stopPropagation, beside the seek-bar branches already in the shortcut `when` closures. eda301c removed that React handler but added a native listener on the bar, an effect with its own dependency list, to stand in for the same prediction one layer lower. It left the `when` branches in place, so two paths still decide the bar's keys (F1). 5377f11 and 9d7ece2 added fixture modes (a document root and a neighbours flag) so the tests can see the new predictions. The earlier rounds, judging from the accumulated tests, repeatedly added cases to the focus-origin heuristic: the pointerFocused WeakSet, MODIFIER_KEYS, the menu trigger that gets focus back, and the box press. Each fix narrowed one gap with a new branch instead of removing one. The only removal in this stretch is the React onKeyDown, and it was replaced, not consolidated."
+}

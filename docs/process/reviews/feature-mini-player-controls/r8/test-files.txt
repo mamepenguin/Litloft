@@ -1,0 +1,5 @@
+frontend/src/__tests__/popup-dismissal.test.ts
+frontend/src/__tests__/row-action-reveal.test.ts
+frontend/src/components/__tests__/ShortcutsProvider.player.test.tsx
+frontend/src/components/player/MediaControls/__tests__/MediaControlsContainer.test.tsx
+frontend/src/components/player/layer/__tests__/PlayerLayer.test.tsx

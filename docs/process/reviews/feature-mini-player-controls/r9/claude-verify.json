@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "mini-player-controls-desktop.spec.ts:56-61 runs serveFixture, recordKeys, installPointerChange and emulatePointer(page, context, \"fine\") before any navigation. serveFixture (fixtureOrigin.ts:40-59) only installs a context.route and does not navigate. installPointerChange (mini-player-controls.measure.ts:264-303) only calls page.addInitScript, so the initial about:blank keeps the real window.matchMedia. emulatePointer's wrapped branch (:315-322) sets window.__pointerAnswer on that document, but nothing reads it there. The poll at :331-340 therefore checks the browser's real (pointer: coarse/fine) answers. The chromium-desktop project (playwright-components.config.ts:37-44, Desktop Chrome, no touch) passes only if the runner's real pointer is fine. The helper's own comment (:259-261) says Linux Chromium matches neither query, so there the beforeEach poll would time out."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "PlayerLayer.tsx:1080 and :1101 reveal the buttons with `group-hover/mini:opacity-100`, :1147 raises the track with `group-hover/mini:h-[5px]`, and :1156 shows the knob with `group-hover/mini:block`. tailwindcss is ^4 (package.json:59), whose hover variants compile under `@media (hover: hover)`. globals.css:3 adds only `@custom-variant mouse` and does not override `hover`. emulatePointer (measure.ts:310-342) wraps only the JS pointer queries and emulates no CSS media feature. The older specs emulate hover through CDP features: mini-player-chrome-desktop.spec.ts:55-58 and mini-player-key.measure.ts:127-130. The hover assertions in the new desktop spec (lines 167, 172, 200-212, 362-411) therefore still depend on the runner's real `(hover: hover)` answer."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "The seek bar must have keyboard focus when the duration stops being known, which seldom happens; the user's Space then does nothing for the box and ← / → act on the page until they move focus."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 2,
+      "impact": 3,
+      "reason": "After keyboard-focusing a card, a mouse press on a surrounding scrollbar makes the next Space toggle the box instead of activating the card, which is surprising but easy to recover from."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 3,
+      "impact": 1,
+      "reason": "After a mouse press on the box, a page element that had keyboard focus keeps its focus ring while Space goes to the box; this is only a cosmetic mismatch."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 1,
+      "impact": 5,
+      "reason": "Only on an unusual device whose primary pointer is fine but whose CSS reports hover: none: the box's buttons, raised track and knob never appear on hover, although keyboard focus and drag still reveal them."
+    }
+  ],
+  "specification_compliance": [
+    "The fine-pointer box reveals its buttons and raised track through CSS group-hover, group-focus-within and the inline dragging style (PlayerLayer.tsx:1076-1162). This matches the shape of I4 and I5 on ordinary hover-capable mice."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "The fine-layout buttons also reveal through `group-focus-within/mini`, which matches any focus inside the box, not only `:focus-visible`. Programmatic or mouse focus that is not prevented could therefore show them, while I4 names `:focus-visible`.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Mouse presses on the buttons and the seek bar preventDefault their mousedown, so the user would rarely see buttons stay drawn after a non-keyboard focus."
+    }
+  ],
+  "regression_risks": [
+    "On a Linux CI runner the desktop spec's beforeEach pointer poll may time out, or the hover assertions may fail, because neither the real pointer nor the hover media feature is emulated before the first navigation."
+  ],
+  "test_coverage": [
+    "The desktop hover cases in mini-player-controls-desktop.spec.ts (opacity and knob assertions) depend on the runner's real `(hover: hover)` answer and are not made independent of it by the wrapper."
+  ],
+  "not_verified": [
+    "Did not run the Playwright specs on macOS or Linux to see whether the beforeEach poll actually passes or times out.",
+    "Did not check the compiled Tailwind CSS output to confirm the exact @media (hover: hover) wrapping of group-hover in this build.",
+    "Did not review the rest of the diff beyond the two findings and the PlayerLayer render block."
+  ],
+  "confidence": 85
+}

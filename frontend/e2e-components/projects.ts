@@ -70,6 +70,7 @@ export const DESKTOP_ONLY = [
   "**/mini-player-chrome-desktop.spec.ts",
   "**/mini-player-key-desktop.spec.ts",
   "**/mini-player-shell-desktop.spec.ts",
+  "**/mini-player-controls-desktop.spec.ts",
 ];
 
 /** Literals rather than a device preset, which can change under it. */

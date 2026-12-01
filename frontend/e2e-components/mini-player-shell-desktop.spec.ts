@@ -23,6 +23,7 @@ import {
 } from "./mini-player-shell.measure";
 import { navigate, toListing } from "./mini-player-box.measure";
 import { isProgressRead, recordSends, sends } from "./mini-player-box.measure";
+import { lastKey, recordKeys } from "./mini-player-controls.measure";
 
 test.beforeEach(({ context }) => serveFixture(context));
 
@@ -151,6 +152,45 @@ test("SPEC-CORE-202 I4: an overlay hides the box, a tap where it sat reaches the
   await expect.poll(async () => (await boxesOf(page)).length).toBe(3);
   expect((await boxesOf(page)).at(-1)).toMatchObject({ loadId, hidden: false });
   expect(await unloadsOf(page), "the box kept playing").toHaveLength(0);
+});
+
+test("SPEC-CORE-203 I7: a scrim that hides the shell's native box also holds back Space", async ({
+  page,
+}) => {
+  await recordKeys(page);
+  await openShellPage(page, { width: 1000 });
+  const loadId = await waitForLoad(page);
+  await toListing(page);
+  await waitForBox(page);
+
+  const toggles = async () =>
+    (await shellPosted(page)).filter(
+      (message) =>
+        (message.type === "media.pause" || message.type === "media.play") &&
+        message.loadId === loadId,
+    ).length;
+
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+  await page.keyboard.press("Space");
+  await expect.poll(toggles, { message: "Space acted with the box shown" }).toBe(1);
+
+  await navigate(page, "/drive/fixture", "scrim=1");
+  await expect
+    .poll(async () => (await boxesOf(page)).at(-1)?.hidden)
+    .toBe(true);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(300);
+  expect(await toggles(), "Space did not act on the hidden box").toBe(1);
+  expect((await lastKey(page))?.prevented, "Space not consumed").toBe(false);
+
+  await navigate(page, "/drive/fixture", "");
+  await expect
+    .poll(async () => (await boxesOf(page)).at(-1)?.hidden)
+    .toBe(false);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+  await page.keyboard.press("Space");
+  await expect.poll(toggles, { message: "Space acted once the overlay closed" }).toBe(2);
 });
 
 test("SPEC-CORE-202 I5: a toast sits 16 above the box's top", async ({ page }) => {
