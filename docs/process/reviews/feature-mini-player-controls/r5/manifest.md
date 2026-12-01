@@ -15,3 +15,6 @@ worktree's r5_stack. Each image is clipped to the box plus a small margin; the b
 | mouse-320-upload-drawer.png | Full page: upload drawer (an error item; drives are read-only in the R-5 stack) above the 320x216 box | 1280x800, fine | spec step 8 |
 | youtube-mouse-320-idle.png | YouTube .loft in the box, pointer outside | 1280x800, fine | design/MouseIdle.dc.html |
 | youtube-mouse-320-hover.png | YouTube .loft in the box, pointer over it (captions drawn) | 1280x800, fine | design/Main.dc.html |
+| mouse-320-idle-dark.png | Mouse 320 idle, dark theme (`prefers-color-scheme: dark`, `data-theme="dark"`), playback at ~35% (fill 113/320px) | 1280x800, fine | design/MouseIdle.dc.html |
+| mouse-320-hover-dark.png | Mouse 320 hovered, dark theme, ~35%: knob at the time | 1280x800, fine | design/Main.dc.html |
+| touch-192-dark.png | Touch 192, dark theme, ~35% (line fill 68/192px) | 390x844, coarse, hasTouch, isMobile | design/Touch192.dc.html |
