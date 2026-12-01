@@ -91,7 +91,8 @@ function createSessionController(
   };
 }
 
-function overlayIsOpen(): boolean {
+/** The overlays that hide the app's native box. */
+export function shellOverlayIsOpen(): boolean {
   if (typeof document === "undefined") return false;
   if (document.documentElement.dataset.playerFullscreen === "true") return true;
   if (document.querySelector('[data-dismiss-scrim], [aria-modal="true"]')) {
@@ -103,10 +104,10 @@ function overlayIsOpen(): boolean {
   return false;
 }
 
-function useOverlayOpen(): boolean {
-  const [open, setOpen] = useState(overlayIsOpen);
+export function useShellOverlayOpen(): boolean {
+  const [open, setOpen] = useState(shellOverlayIsOpen);
   useEffect(() => {
-    const update = () => setOpen(overlayIsOpen());
+    const update = () => setOpen(shellOverlayIsOpen());
     update();
     const observer =
       typeof MutationObserver === "undefined"
@@ -293,7 +294,7 @@ export function ShellMediaHost({
   }, [api, release]);
 
   const chrome = useBottomChrome();
-  const overlay = useOverlayOpen();
+  const overlay = useShellOverlayOpen();
   const width = useWindowWidth();
   const hidden = overlay || chrome.sheet === "half" || chrome.sheet === "full";
   const boxHeight = width < 768 ? 108 : 180;

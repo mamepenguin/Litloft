@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
   type ReactNode,
@@ -23,6 +24,7 @@ import {
   ShellMediaHost,
   ShellMediaHostContext,
   useShellMediaHostRegistry,
+  useShellOverlayOpen,
 } from "@/components/player/ShellMediaHost";
 import { shellKeepsSession } from "@/lib/nativeBridge";
 import type { FindMarksValue } from "@/components/FileDetail/find/types";
@@ -269,6 +271,7 @@ function PlayerLayerFrame({
   const session = store.getSession();
   const state = session?.state ?? "none";
   const sheetHidesBox = boxHiddenBySheet(chrome);
+  const shellOverlay = useShellOverlayOpen();
   const served = store.getServed();
   // A shell video's media lives in its host; this frame draws nothing for it.
   const shellVideo =
@@ -300,14 +303,16 @@ function PlayerLayerFrame({
   const miniAction = store.miniPlayerAction();
   const iHeld = useRef(false);
   const iRepeated = useRef(false);
+  // The sheet lists the rows while the box is shown, even under an overlay
+  // over the iOS native box; the keys yield to that overlay as well.
+  const rowsShown = state === "detached" && !pip && !sheetHidesBox && !playerFullscreen;
+  const keysShown = rowsShown && !(shellVideo && shellOverlay);
   // Both the line and the seek bar read the player's own clock rather than
   // starting a second timer.
-  const boxShown = state === "detached" && !pip && !sheetHidesBox && !playerFullscreen;
-  const clock = useMediaClock(boxShown ? controller : null);
+  const clock = useMediaClock(keysShown ? controller : null);
   const durationKnown = clock.duration > 0;
   const seekEnabled = webInBox && !touchLayout && controller !== null && durationKnown;
   const oneFilePage = showsOneFile(route);
-  const boxKeys = boxShown && controller !== null;
   const pointerFocused = useRef<WeakSet<Element>>(new WeakSet());
   const lastInput = useRef<"keyboard" | "pointer" | null>(null);
 
@@ -409,6 +414,21 @@ function PlayerLayerFrame({
     };
   }, []);
 
+  const seekBy = useCallback((delta: number) => {
+    const mc = controllerRef.current;
+    if (!mc) return;
+    try {
+      const upper =
+        Number.isFinite(mc.getDuration()) && mc.getDuration() > 0
+          ? mc.getDuration()
+          : Infinity;
+      mc.seek(clamp(mc.getCurrentTime() + delta, 0, upper));
+      watchedRangesStore.reportSkip(mc);
+    } catch {
+      // A key that acts is consumed; a throwing backend changes nothing.
+    }
+  }, []);
+
   const miniPlayerShortcuts = useMemo<ShortcutDef[]>(() => {
     const list: ShortcutDef[] = [
       {
@@ -434,11 +454,13 @@ function PlayerLayerFrame({
           store.miniPlayerAction() !== null,
       },
     ];
-    if (boxKeys) {
+    if (rowsShown) {
       list.push({
         key: "space",
         label: tShortcuts("play"),
         when: (event) =>
+          keysShown &&
+          controllerRef.current !== null &&
           bareKey(event) &&
           !surfaceOpen() &&
           (document.activeElement === seekBarRef.current ||
@@ -453,22 +475,6 @@ function PlayerLayerFrame({
           }
         },
       });
-    }
-    if (boxKeys) {
-      const seekBy = (delta: number) => {
-        const mc = controllerRef.current;
-        if (!mc) return;
-        try {
-          const upper =
-            Number.isFinite(mc.getDuration()) && mc.getDuration() > 0
-              ? mc.getDuration()
-              : Infinity;
-          mc.seek(clamp(mc.getCurrentTime() + delta, 0, upper));
-          watchedRangesStore.reportSkip(mc);
-        } catch {
-          // Same as Space.
-        }
-      };
       for (const [key, label, delta] of [
         ["arrowleft", tShortcuts("seekBack10"), -10],
         ["arrowright", tShortcuts("seekForward10"), 10],
@@ -480,6 +486,8 @@ function PlayerLayerFrame({
           // focused seek bar keeps them on every page.
           hidden: oneFilePage,
           when: (event) =>
+            keysShown &&
+            controllerRef.current !== null &&
             bareKey(event) &&
             !surfaceOpen() &&
             (document.activeElement === seekBarRef.current || !oneFilePage),
@@ -494,18 +502,20 @@ function PlayerLayerFrame({
     minimizeHref,
     miniAction,
     tShortcuts,
-    boxKeys,
+    rowsShown,
+    keysShown,
     oneFilePage,
     hasKeyboardFocus,
+    seekBy,
   ]);
-  const keyRows = !boxKeys ? "none" : oneFilePage ? "space" : "space-arrows";
+  const keyRows = !rowsShown ? "none" : oneFilePage ? "space" : "space-arrows";
   useShortcuts(
-    // The rows the sheet lists are captured when the context is pushed, so
-    // the id follows them.
-    `mini-player-${miniAction ?? "none"}-${keyRows}`,
+    // The rows the sheet lists, and whether the keys may act, are captured
+    // when the context is pushed, so the id follows them.
+    `mini-player-${miniAction ?? "none"}-${keyRows}-${keysShown ? "keys" : "hidden"}`,
     tShortcuts("miniPlayerSection"),
     miniPlayerShortcuts,
-    miniAction !== null || boxKeys,
+    miniAction !== null || rowsShown,
   );
 
   useEffect(() => subscribeSessionRemovals(store.noteRemoval), [store]);
@@ -704,8 +714,8 @@ function PlayerLayerFrame({
 
   useLayoutEffect(() => {
     if (shellVideo) return;
-    setMiniPlayerShown(boxShown, boxHeight);
-  }, [boxShown, boxHeight, shellVideo]);
+    setMiniPlayerShown(rowsShown, boxHeight);
+  }, [rowsShown, boxHeight, shellVideo]);
 
   const endDrag = useCallback(() => {
     if (!dragRef.current) return;
@@ -945,6 +955,33 @@ function PlayerLayerFrame({
     );
   };
 
+  /**
+   * While the bar has keyboard focus it owns these keys outright, so a
+   * page's file-nav or viewer arrows cannot take them.
+   */
+  const onSeekKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (
+      event.key !== " " &&
+      event.key !== "ArrowLeft" &&
+      event.key !== "ArrowRight"
+    ) {
+      return;
+    }
+    if (!seekEnabled || controllerRef.current === null) return;
+    if (!bareKey(event.nativeEvent) || surfaceOpen()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === " ") {
+      try {
+        controllerRef.current.togglePlay();
+      } catch {
+        // A consumed key changes nothing when the backend throws.
+      }
+      return;
+    }
+    seekBy(event.key === "ArrowLeft" ? -10 : 10);
+  };
+
   const onSeekPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!seekEnabled) return;
     event.preventDefault();
@@ -1085,6 +1122,7 @@ function PlayerLayerFrame({
               aria-valuenow={clock.currentTime}
               aria-disabled={seekEnabled ? undefined : true}
               tabIndex={seekEnabled ? 0 : -1}
+              onKeyDown={onSeekKeyDown}
               onMouseDown={(event) => event.preventDefault()}
               onPointerDown={onSeekPointerDown}
               onPointerMove={onSeekPointerMove}
