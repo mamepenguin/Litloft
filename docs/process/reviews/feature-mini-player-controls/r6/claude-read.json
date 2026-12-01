@@ -1,0 +1,330 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "With keyboard focus on the box's seek bar on a real one-file page, ← / → are taken by the page's file-nav (or PDF/EPUB) shortcut context instead of seeking the box, because the mini-player context is pushed at priority 0 and the page's arrow context is pushed after it.",
+      "impact": "On /files/{id} or a drive page with ?file=, a user who Tabs to the box's seek bar and presses → moves to the next file instead of seeking +10 s, so the press silently does something other than I6 promises.",
+      "evidence": "PlayerLayer.tsx:502-509 calls useShortcuts with no priority. Its arrow `when` (PlayerLayer.tsx:482-486) returns true when document.activeElement === seekBarRef.current. useFileNav.ts:110-133 pushes 'file-nav' with arrowleft/arrowright and no `when`, enabled only after the async /neighbors fetch resolves (useFileNav.ts:93-97), so it is pushed after the mini context re-pushes on the route change. ShortcutsProvider.tsx:111-128 with orderContexts (shortcuts.ts:46-60) tries later pushes first at equal priority, so file-nav matches, calls preventDefault and navigates. The e2e case 'with keyboard focus on the seek bar, ← / → seek 10 s even on a page that shows one file' uses the mini-controls fixture (fixtures/miniPlayerControls.tsx), which mounts no file-nav context, so it cannot catch this.",
+      "repro": "not_reproduced. By reading: box a video, open an image or text file at /files/{id} whose folder has neighbours, wait for the neighbours to load, Tab to the box's seek bar, press →. file-nav runs first and goes to the next file. Mutation check: the existing e2e test stays green whether or not the mini context outranks page contexts.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "invariant_ref": "I6",
+        "reason": "I6: ← / → move currentTime by ±10 s 'on every page with keyboard focus on the seek bar'."
+      },
+      "severity": "MEDIUM",
+      "proposed_fix": "Give the box's seek-bar arrows precedence over page contexts while the seek bar has focus, for example by pushing the mini-player context at a tier above page contexts (below OVERLAY_PRIORITY), or by handling the arrows in the seek bar's own onKeyDown with stopPropagation. Then add an e2e case on a one-file page that has a file-nav context."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "The diff changes frontend/src/lib/shortcuts.ts (ShortcutDef.when now takes the KeyboardEvent), a shared shortcut API that is not in the touch-point list.",
+      "impact": "Every shortcut context in the app goes through this type. The change is backward compatible because the parameter is optional, but a shared contract changed without being planned.",
+      "evidence": "shortcuts.ts:17 `when?: (event?: KeyboardEvent) => boolean`; ShortcutsProvider.tsx:120 now calls `s.when(e)`. The touch-point list names ShortcutsProvider.tsx but not lib/shortcuts.ts.",
+      "repro": "Compare the diff's file list with the Touch points section.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "No invariant is broken. This is an unplanned touch point in shared code."
+      },
+      "severity": "LOW"
+    },
+    {
+      "id": "F3",
+      "origin": "reviewer",
+      "claim": "The diff adds or edits test infrastructure that is not in the touch-point list: fixtures/app.tsx, fixtures/miniPlayerBox.tsx (seeds an untitled video), the new fixtures/miniPlayerControls.tsx, mini-player-controls-desktop.spec.ts, mini-player-controls-phone.spec.ts, mini-player-controls.measure.ts, projects.ts and spec-viewport.spec.ts.",
+      "impact": "No user impact. The list names other fixtures and specs (miniPlayerChrome.tsx, miniPlayerControlsBox.tsx, mini-player-box.measure.ts, mini-player-phone.measure.ts) that the diff leaves unchanged, and does not name these new ones.",
+      "evidence": "The diff headers for these files. Touch points name only the replaced specs and fixtures.",
+      "repro": "Compare the diff's file list with the Touch points section.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "Unplanned but harmless test-only touch points."
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "F4",
+      "origin": "reviewer",
+      "claim": "Two repository-wide guard tests outside the touch-point list are relaxed: popup-dismissal.test.ts adds PlayerLayer.tsx to GLOBAL_POINTER_EXCEPTIONS, and row-action-reveal.test.ts raises its expected reveal count from 15 to 16.",
+      "impact": "The touch points say 'no other assertion is loosened'. The popup-dismissal exception now permits a document-level capture pointerdown listener in PlayerLayer, so a later dismissal-style misuse of that listener in the file would not be flagged.",
+      "evidence": "popup-dismissal.test.ts hunk at line 306 adds the PlayerLayer.tsx exception. row-action-reveal.test.ts:141 expects 16. The listener is at PlayerLayer.tsx:319-363.",
+      "repro": "Read the two hunks in the diff.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "Unplanned test touch points. One of them loosens a guard, against the stated scope."
+      },
+      "severity": "LOW"
+    },
+    {
+      "id": "F5",
+      "origin": "reviewer",
+      "claim": "For a version-5 shell native video, the box keys are gated by the frame's surfaceOpen() and boxShown, not by the ShellMediaHost overlay check that actually hides the native box, so a `[data-dismiss-scrim]` surface with no dialog/menu role hides the iOS box but leaves Space and ← / → acting on it.",
+      "impact": "On the iPad app with a hardware keyboard, a scrim-backed popup whose panel is not role=menu or role=dialog (for example the EditableTagChips listbox) hides the native box, yet Space still toggles the hidden video when focus is not in an editing element.",
+      "evidence": "ShellMediaHost.tsx:94-104 overlayIsOpen counts any [data-dismiss-scrim]. PlayerLayer.tsx:305 boxShown ignores that overlay. PlayerLayer.tsx:227-238 surfaceOpen recognises only aria-modal and the dialog/alertdialog/menu/menuitem roles. EditableTagChips.tsx:354/433 uses role=listbox inside a DismissScrim.",
+      "repro": "not_reproduced. It needs the iOS shell and a hardware keyboard, and focus is often inside the tag input, which already blocks the keys.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "invariant_ref": "I7",
+        "reason": "I7: the keys do nothing 'while the box is hidden by ... an overlay over the iOS native box'."
+      },
+      "severity": "LOW"
+    },
+    {
+      "id": "F6",
+      "origin": "reviewer",
+      "claim": "The shortcut sheet lists the Space and ← / → rows only while the controller is non-null (boxKeys), while I9 lists them whenever the session is Detached and the box is not hidden by a sheet or Picture-in-Picture.",
+      "impact": "While a backend switch has dropped the controller, the Mini player section loses its Space and arrow rows. This is cosmetic and brief.",
+      "evidence": "PlayerLayer.tsx:310 boxKeys = boxShown && controller !== null; PlayerLayer.tsx:437 and 457 add the rows only when boxKeys is true; PlayerLayer.tsx:501 keyRows.",
+      "repro": "not_reproduced. Box a video, then call __miniDrop() in the mini-controls fixture and open the sheet.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "invariant_ref": "I9",
+        "reason": "I9 says 'exactly while' Detached and not hidden, with no controller condition."
+      },
+      "severity": "LOW"
+    }
+  ],
+  "specification_compliance": [
+    "I1: VideoPlayer.tsx:249 drops `controls` in any box; MediaControlsContainer returns null while inMiniBox, after its hooks run, so its state survives; PlayerLayer.tsx:646-649 makes the content subtree inert while detached.",
+    "I2: the restore button covers the box (inset-0, z-10), and the title strip is pointer-events-none on top of it; the restore target navigates via store.getRestoreHref() and does nothing when it is null.",
+    "I3: play / pause sits at absolute left-0 top-0 and Close at right-0 top-0, each h-11 w-11 with an h-8 w-8 rounded-full circle; on a fine pointer they are opacity-0 but still take presses.",
+    "I4: touchLayout = pointerMode !== 'fine', so unknown or missing matchMedia gives the touch layout; the fine-pointer buttons use group-hover, group-focus-within and a dragging style. group-focus-within matches any focus, not only :focus-visible, but onMouseDown preventDefault keeps pointer presses from focusing the box controls.",
+    "I5: the seek happens once, on pointerup; endDrag runs on pointercancel, lost capture and changes of state, pip, sheet, fullscreen, pointer mode, width, controller or duration; the box height includes the 36px strip and is reported to setMiniPlayerShown.",
+    "I6: Space and ← / → are pushed in the mini-player context, gated by bareKey, surfaceOpen, the pointer-modality tracking and oneFilePage. Arrows with the seek bar focused on a one-file page can lose to a page context (F1).",
+    "I8: playerKeysHeld() now returns `suppressed` unconditionally, so the player's own contexts never act while Pending or Detached.",
+    "I9: the rows are gated by boxKeys, which also requires a controller (F6); the arrow rows are hidden on one-file pages.",
+    "I11: the Swift layout puts playPause at x=0 and close at bounds.width-44; the unit test checks both sizes."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "An element that a script focuses after the last input was a pointer press (for example focus moved programmatically after an async load) counts as pointer focus, so Space toggles the box instead of activating that element.",
+      "frequency": 2,
+      "impact": 3,
+      "reason": "After clicking something that later moves focus by script, the user presses Space and the box pauses instead of the focused control activating."
+    },
+    {
+      "behavior": "← / → in the box call watchedRangesStore.reportSkip, which fires skip listeners in the mounted-but-hidden MediaControlsContainer of the boxed player.",
+      "frequency": 3,
+      "impact": 1,
+      "reason": "Seeking from the box with the arrows notifies the hidden controls' skip window. Nothing visible happens unless that state outlives the restore."
+    },
+    {
+      "behavior": "The box's background changes from bg-black to bg-bg-card, so on the touch layout any letterboxing around a non-16:9 picture now shows the card colour instead of black wherever the player frame does not fill the box.",
+      "frequency": 2,
+      "impact": 1,
+      "reason": "A slight visual difference behind the picture in some sizes."
+    },
+    {
+      "behavior": "LitloftVideoControls is now mounted in the phone box as well (before, only the 320 box mounted it), so useFullscreen and useReassertCaptions run while boxed at 192 wide.",
+      "frequency": 5,
+      "impact": 1,
+      "reason": "Hooks now run for the phone box with no visible effect, as the content is inert."
+    }
+  ],
+  "regression_risks": [
+    "Shortcut stack ordering: the mini-player context has priority 0, so any page context pushed later that binds Space or the arrows takes precedence, as F1 shows for file-nav.",
+    "The capture-phase pointerdown, keydown and focusin listeners in PlayerLayerFrame run for the app's lifetime and decide Space for every page while a box is shown.",
+    "surfaceOpen() runs on every Space and arrow keydown and scans all [role] elements with getComputedStyle; a permanently rendered role=menu or role=dialog element would silently disable the box keys on that page.",
+    "ShortcutDef.when now receives the event; existing `when` closures ignore it, but the contract changed for all contexts."
+  ],
+  "test_coverage": [
+    "mini-player-controls-desktop.spec.ts covers the layout, the seek drag and its cancellations, the keys, surfaces, modifiers, editors, iframes, the null and throwing controller, the sheet in en and ja, the upload drawer, and switching pointer mode and width, mostly on a scripted fixture that has no page shortcut contexts.",
+    "No test covers the seek bar with keyboard focus on a real one-file page that has file-nav, PDF or EPUB arrow contexts (F1).",
+    "No test covers the shell-video keys while the native box is hidden by a dismiss scrim without a dialog or menu role (F5).",
+    "The iOS corner-button layout is covered by MiniPlayerBoxTests.cornerButtons at both sizes.",
+    "PlayerLayer.test.tsx covers the touch layout when matchMedia is missing."
+  ],
+  "not_verified": [
+    "Did not run any test or browser; F1 and F5 are derived by reading the code.",
+    "Did not confirm the React passive-effect order between PlayerLayerFrame's push and the page contexts on every route; F1 relies on file-nav enabling only after its async neighbours fetch.",
+    "Did not read PdfPreview.tsx or EpubPreview.tsx to confirm their arrow contexts also outrank the box on one-file pages.",
+    "Did not open the design artifacts under docs/process/reviews/.../design/ or DESIGN.md.",
+    "Did not read the whole of PlayerLayerContext.ts, PlayerSlot.tsx or FilePreview.tsx beyond the diff hunks."
+  ],
+  "coverage": [
+    {
+      "path": "frontend/e2e-components/fixtures/app.tsx",
+      "read": "partial",
+      "reason": "Only the two changed hunks in the diff (import and ARRANGEMENTS spread)."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/miniPlayerBox.tsx",
+      "read": "partial",
+      "reason": "Changed hunks in the diff only (UNTITLED id, video, SEEDED and STREAMED)."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/miniPlayerControls.tsx",
+      "read": "full",
+      "reason": "New file, read in full in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-desktop.spec.ts",
+      "read": "partial",
+      "reason": "Changed hunks in the diff only."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-keys-desktop.spec.ts",
+      "read": "partial",
+      "reason": "Changed hunks in the diff only."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-phone.spec.ts",
+      "read": "partial",
+      "reason": "Changed hunk around lines 461-512 in the diff only."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-chrome-desktop.spec.ts",
+      "read": "partial",
+      "reason": "Changed hunks in the diff only."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-controls-desktop.spec.ts",
+      "read": "full",
+      "reason": "New file, read in full in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-controls-phone.spec.ts",
+      "read": "full",
+      "reason": "New file, read in full in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-controls.measure.ts",
+      "read": "full",
+      "reason": "New file, read in full in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-key-desktop.spec.ts",
+      "read": "partial",
+      "reason": "Changed hunks in the diff only."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-resize-fullscreen-phone.spec.ts",
+      "read": "partial",
+      "reason": "Changed hunks in the diff, which cover most of the single test."
+    },
+    {
+      "path": "frontend/e2e-components/projects.ts",
+      "read": "partial",
+      "reason": "The one changed hunk in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/spec-viewport.spec.ts",
+      "read": "partial",
+      "reason": "The two changed list hunks in the diff."
+    },
+    {
+      "path": "frontend/src/components/FilePreview.tsx",
+      "read": "partial",
+      "reason": "The two diff hunks that pass title to PlayerSlot."
+    },
+    {
+      "path": "frontend/src/components/ShortcutsProvider.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/VideoPlayer.tsx",
+      "read": "partial",
+      "reason": "Lines 60-320 (LitloftVideoControls and BrowserVideoPlayer), which contain every changed hunk."
+    },
+    {
+      "path": "frontend/src/components/player/MediaControls/MediaControlsContainer.tsx",
+      "read": "partial",
+      "reason": "Lines 220-350 and the diff hunks (import, the inMiniBox hook, the early return)."
+    },
+    {
+      "path": "frontend/src/components/player/ShellMediaHost.tsx",
+      "read": "partial",
+      "reason": "Lines 60-140 and 280-370, which include the changed useLayoutEffect and the overlay logic."
+    },
+    {
+      "path": "frontend/src/components/player/layer/MiniPlayerBoxContext.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayer.tsx",
+      "read": "partial",
+      "reason": "Lines 150-790 from the file plus the render hunks (about lines 930-1140) in the diff; lines 1-150 and 790-930 not read."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayerContext.ts",
+      "read": "partial",
+      "reason": "The three diff hunks (registration title, session title, its assignment)."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerSlot.tsx",
+      "read": "partial",
+      "reason": "The four diff hunks adding the title prop and passing it through."
+    },
+    {
+      "path": "frontend/src/components/player/layer/index.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/lib/bottomChrome.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/lib/playerKeyGate.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/lib/shortcuts.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "ios/Litloft/Media/MiniPlayerBoxView.swift",
+      "read": "partial",
+      "reason": "The layoutSubviews hunk in the diff only."
+    },
+    {
+      "path": "ios/LitloftTests/MiniPlayerBoxTests.swift",
+      "read": "partial",
+      "reason": "The added cornerButtons test in the diff only."
+    },
+    {
+      "path": "frontend/src/__tests__/popup-dismissal.test.ts",
+      "read": "partial",
+      "reason": "The GLOBAL_POINTER_EXCEPTIONS hunk in the diff."
+    },
+    {
+      "path": "frontend/src/__tests__/row-action-reveal.test.ts",
+      "read": "partial",
+      "reason": "The count hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/ShortcutsProvider.player.test.tsx",
+      "read": "partial",
+      "reason": "Diff hunks only."
+    },
+    {
+      "path": "frontend/src/components/player/MediaControls/__tests__/MediaControlsContainer.test.tsx",
+      "read": "partial",
+      "reason": "The replaced describe block in the diff."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/PlayerLayer.test.tsx",
+      "read": "partial",
+      "reason": "The added harness and test in the diff."
+    }
+  ],
+  "confidence": 76
+}

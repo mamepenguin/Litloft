@@ -1,0 +1,172 @@
+{
+  "risk": "HIGH",
+  "score": 7,
+  "base": 3,
+  "zone_max": "MEDIUM",
+  "modifiers": [],
+  "promotions": [],
+  "zones_touched": [
+    {
+      "path": "docs/specs/INDEX.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/specs/mini-player-controls.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/user-guide/ios-app.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/user-guide/keyboard-shortcuts.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/user-guide/viewers-and-players.md",
+      "level": "LOW"
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/app.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/miniPlayerBox.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/miniPlayerControls.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-desktop.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-keys-desktop.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-phone.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-chrome-desktop.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-controls-desktop.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-controls-phone.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-controls.measure.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-key-desktop.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-resize-fullscreen-phone.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/projects.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/spec-viewport.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/__tests__/popup-dismissal.test.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/__tests__/row-action-reveal.test.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/FilePreview.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/ShortcutsProvider.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/VideoPlayer.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/__tests__/ShortcutsProvider.player.test.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/MediaControls/MediaControlsContainer.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/MediaControls/__tests__/MediaControlsContainer.test.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/ShellMediaHost.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/layer/MiniPlayerBoxContext.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayer.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayerContext.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerSlot.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/PlayerLayer.test.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/layer/index.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/lib/bottomChrome.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/lib/playerKeyGate.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/lib/shortcuts.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/Litloft/Media/MiniPlayerBoxView.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/LitloftTests/MiniPlayerBoxTests.swift",
+      "level": "MEDIUM"
+    }
+  ],
+  "human_zones_touched": [],
+  "protected_paths_touched": [],
+  "docs_only": false,
+  "reasons": [
+    "highest zone MEDIUM (4 points)"
+  ]
+}

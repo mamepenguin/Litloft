@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "Confirmed by reading the code. The mini-player context is pushed through useShortcuts with the default priority 0 (PlayerLayer.tsx:502-509, useShortcuts.ts:22). Its arrow `when` (PlayerLayer.tsx:482-486) accepts a focused seek bar on a one-file page. useFileNav.ts:110-133 pushes 'file-nav' with arrowleft/arrowright, no `when` and default priority, enabled only after /neighbors resolves (useFileNav.ts:71-97). That push always comes after the mini context's push: the id changes with keyRows when oneFilePage flips, and on file-to-file navigation file-nav is popped and re-pushed while neighbors reloads. orderContexts (shortcuts.ts:46-60) sorts later pushes first at equal priority, so ShortcutsProvider.tsx:111-128 matches file-nav, calls preventDefault and navigates to the neighbour file. The seek bar (PlayerLayer.tsx:1079-1098) has no onKeyDown of its own that could pre-empt this. PdfPreview.tsx:413-418 and EpubPreview.tsx:197-209 also bind the arrows on one-file pages. fixtures/miniPlayerControls.tsx has no useFileNav, file-nav or useShortcuts, so the e2e case cannot catch this. This breaks I6 (focused seek bar: ← / → seek on every page)."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "Current state confirmed: shortcuts.ts:17 declares `when?: (event?: KeyboardEvent) => boolean`, and ShortcutsProvider.tsx:120 calls `s.when(e)`. lib/shortcuts.ts is absent from the touch-point list. I could not compare against the base, so I did not observe the change in the diff myself. The change is additive (the parameter is optional), so existing callers are unaffected."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F3",
+      "status": "confirmed",
+      "note": "All the named files exist in the tree: fixtures/app.tsx, fixtures/miniPlayerBox.tsx, fixtures/miniPlayerControls.tsx, mini-player-controls-desktop.spec.ts, mini-player-controls-phone.spec.ts, mini-player-controls.measure.ts, projects.ts and spec-viewport.spec.ts. None is in the touch-point list. I could not inspect the diff, so whether each one was added or edited in this commit, and the untitled-video seed, were not observed directly."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F4",
+      "status": "confirmed",
+      "note": "Current state confirmed: popup-dismissal.test.ts:309-312 lists PlayerLayer.tsx in GLOBAL_POINTER_EXCEPTIONS, and row-action-reveal.test.ts:141 expects 16 reveals. Neither file is a touch point. I could not see the base value of 15. 'Relaxed' is only partly accurate. The exception covers the capture-phase pointerdown/keydown/focusin modality tracker (PlayerLayer.tsx:319-363), which dismisses nothing. The count assertion only checks that the scan finds every reveal, so one more reveal (the box's hover-revealed buttons) means one more reveal is checked for focus-reveal parity, which is not a loosening."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F5",
+      "status": "needs_human",
+      "note": "The code gap is real. ShellMediaHost.tsx:94-104 hides the native box for any [data-dismiss-scrim], and the hidden state goes to the shell (ShellMediaHost.tsx:298, 311, 330-337). PlayerLayer's boxShown (PlayerLayer.tsx:305) and surfaceOpen (PlayerLayer.tsx:227-238) do not read that state or chrome.nativeBox (bottomChrome.ts:66). However, the cited example does not reproduce. EditableTagChips wraps its listbox in DismissScrim only while typing (EditableTagChips.tsx:426-438), and focus is then on the autoFocus input (EditableTagChips.tsx:406-409), so ShortcutsProvider.tsx:86-91 and 121-122 treat the key as editing and the box keys never match. Every other core DismissScrim surface I checked carries role=menu or role=dialog (AddButton, FileActions, OverflowMenu, SelectionBar, ToolbarMenu, FilterField, FilterMenu, FolderToolbar, TrashToolbar, ArchiveToolbar, ConditionMenu, SortButton, FolderPicker, and the EPUB panels at EpubTocPanel.tsx:64 and EpubTypographyPanel.tsx:50), so surfaceOpen covers them. Unchecked: OverFrameSettingsPanel and first-party addons. Whether this latent divergence from I7 counts as a defect needs a human decision."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F6",
+      "status": "confirmed",
+      "note": "PlayerLayer.tsx:310 sets boxKeys = boxShown && controller !== null. The Space row (437-455) and the arrow rows (457-489) are added only when boxKeys is true, and keyRows (501) and the context id (505) follow it. I9's literal condition (Detached, and the box not hidden by a sheet or PiP) has no controller term, so while Detached with a null controller the sheet omits the rows I9 requires. Mitigation: I6 and I7 say the keys do nothing while the controller is null, so the omission matches what would actually act. This is a wording-level divergence that appears only in the window where the controller is null."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "behavior": "Programmatic focus after a pointer press is treated as pointer focus.",
+      "frequency": 2,
+      "impact": 3,
+      "reason": "After a click, a script moves focus to an element (for example after an async load). Pressing Space then toggles the mini player instead of activating the focused control, and the user has to click the control or Tab to it."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "behavior": "Box arrow keys call reportSkip on the hidden MediaControlsContainer.",
+      "frequency": 3,
+      "impact": 1,
+      "reason": "← / → in the box fire noteSkip (useMediaControlsState.ts:262-270), which only sets the hidden controls' visible and skip-window state. This is not the most-watched sequence, and nothing is drawn while boxed."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "behavior": "The box background changes from black to the card colour.",
+      "frequency": 3,
+      "impact": 1,
+      "reason": "For a non-16:9 video in the box, any area the player frame leaves uncovered shows the card colour (PlayerLayer.tsx:991) instead of black, a purely cosmetic difference."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "behavior": "LitloftVideoControls is now mounted in the 192 phone box as well.",
+      "frequency": 5,
+      "impact": 1,
+      "reason": "Every phone-box session now runs the fullscreen and caption-reassert hooks while boxed. They keep the chosen caption track, as I1 requires, and the user sees no difference."
+    }
+  ],
+  "specification_compliance": [
+    "I6: with keyboard focus on the seek bar on a one-file page that has a file-nav, PDF or EPUB arrow context, ← / → go to that context rather than to the box (F1 confirmed).",
+    "I9: the sheet rows are additionally gated on a non-null controller (F6), a narrow wording divergence.",
+    "I7: the box keys do not observe the iOS native box's hidden-by-overlay state; no reachable core case was found (F5)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "Any page context that binds arrowleft/arrowright at priority 0 with no `when` and is pushed after the mini-player context takes the arrows from a focused seek bar (useFileNav, PdfPreview, EpubPreview).",
+    "The capture-phase modality tracker in PlayerLayer runs on every pointerdown, keydown and focusin across the app."
+  ],
+  "test_coverage": [
+    "The e2e fixture miniPlayerControls.tsx mounts no file-nav or reader arrow context, so the focused-seek-bar arrow case on a real one-file page is untested.",
+    "No test covers the iOS native box hidden by a DismissScrim overlay while the box keys are pressed."
+  ],
+  "not_verified": [
+    "The base (origin/develop) contents of shortcuts.ts, popup-dismissal.test.ts and row-action-reveal.test.ts, and the actual diff hunks: no git access.",
+    "Runtime reproduction of F1 in a browser; the claim was verified by reading the code only.",
+    "DismissScrim usages in first-party addons and in OverFrameSettingsPanel, for F5.",
+    "Whether the controller is ever null while Detached with the box shown in ordinary use (F6)."
+  ],
+  "confidence": 80
+}
