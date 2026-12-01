@@ -110,7 +110,7 @@ Also works for YouTube videos imported with the media_import addon.
 
 Media keys on your keyboard and the lock screen also control playback.
 
-These keys act while the player has the keyboard focus. When a playing video has been left in the mini player on another page, they do not act there; click the mini player first. In the [iOS app](ios-app.md)'s box they act nowhere, because the box takes no keyboard focus. See [viewers and players](viewers-and-players.md#video-player).
+These keys act on the player while it is on its page. In the mini player box only `Space` and `←` / `→` act, as below; `↑`, `↓`, `M`, `F` and `P` do nothing there. See [viewers and players](viewers-and-players.md#video-player).
 
 ### Scenes timeline (intelligence addon)
 
@@ -124,11 +124,15 @@ On a video's page, the ruler in the **Scenes** panel is one tab stop; these keys
 
 ## Mini player
 
-Works on a file page and on any page while the mini player is shown, with focus on the page rather than in a text field.
+Works on a file page and on any page while the mini player is shown; the box needs no focus of its own.
 
 | Key | Action |
 |---|---|
 | `I` | Send the video to the mini player, or return it to its page |
+| `Space` | Play / pause the box |
+| `←` / `→` | Back / forward 10 s |
+
+A text field, a dialog, a sheet or a menu keeps these keys. A control with keyboard focus keeps `Space`, which presses it instead. On a page that shows one file, `←` / `→` keep their page meaning (previous / next file, PDF pages, the spreadsheet grid).
 
 ## File navigation
 

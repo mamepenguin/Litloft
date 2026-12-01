@@ -36,7 +36,7 @@ Resume, history and autoplay work as in a browser. See [Viewers and players](vie
 
 The controls, gestures and chapters are the same as in a browser, including the swipe down and `I` to minimize into the mini player.
 
-- Leaving a playing video's page, swiping it down or pressing `I` keeps it playing in a small box at the bottom right. Tap the box to return to the file's page; its Close button stops it, and its play / pause button toggles playback without leaving the page.
+- Leaving a playing video's page, swiping it down or pressing `I` keeps it playing in a small box at the bottom right. Tap the box to return to the file's page; play / pause sits at the top left and Close at the top right, and a progress line runs along the bottom.
 - Leaving the app while the box is shown continues the video in a picture-in-picture window. With the sidebar or a menu over the box, only the sound continues.
 - **Picture-in-Picture** in the settings sheet opens that window without leaving the app.
 - **Full screen** on a landscape video turns the app sideways even when the phone's rotation lock is on, and keeps it sideways until you close full screen. Portrait videos and YouTube Shorts stay upright. A YouTube video (`.loft`) turns sideways only after it has started playing, because the app learns its shape from the picture.
