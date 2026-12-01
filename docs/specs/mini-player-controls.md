@@ -51,6 +51,9 @@ Agreed design: https://claude.ai/artifact/8akish8KgRL58Tfg4zvRPH, saved in
   `bg-bg-card`.
 - Mouse 320 idle (`MouseIdle.dc.html`): no buttons, a 3px track and no knob, the title
   strip as above.
+- Mouse 192 idle (`Mouse192.dc.html`): 192x144 box, the 192x108 picture with the 3px
+  track, the 36px title strip as above; hovered, the buttons and the raised track as in
+  Mouse 320.
 - Touch 320 (`Touch320.dc.html`) and Touch 192 (`Touch192.dc.html`): 320x180 / 192x108, the
   two buttons as above always shown, a 3px line along the bottom edge (`bg-white/25` track,
   accent fill), nothing else.
@@ -93,8 +96,10 @@ Decisions the owner made on 2026-12-01:
    resolved before any box is drawn. It is re-read when the media query changes, and the
    box follows without remounting the player.
 3. While Detached, in both sizes, the player draws none of Litloft's controls, as the phone
-   box does today: `MediaControls` is not mounted and the browser's native `controls` are
-   off. The player's subtree is `inert`, so neither the `<video>` nor a provider iframe takes
+   box does today: `MediaControlsContainer` stays mounted and renders nothing (for native
+   video and for the YouTube `.loft`, whose embed uses the same component), so its state —
+   an open settings panel, the most-watched sequence — survives the trip; the browser's
+   native `controls` are off. The player's subtree is `inert`, so neither the `<video>` nor a provider iframe takes
    focus or a pointer event. Captions are drawn as the viewer set them; the box never
    changes the caption track. In the YouTube UI mode, what YouTube draws inside its iframe
    stays, under the restore target.
@@ -147,9 +152,10 @@ Decisions the owner made on 2026-12-01:
    `:focus-visible`. While the session is Detached and its box is shown (not under a raised
    sheet, not in Picture-in-Picture), and the controller exists:
    - Space toggles play unless an element has keyboard focus; with keyboard focus on any
-     element (the box's own buttons and restore target included) it does what it does with
-     no session (it presses a focused button, opens a focused card, scrolls past a focused
-     link). With keyboard focus on the seek bar it toggles play.
+     element it does what it does with no session (it presses a focused button, opens a
+     focused card, scrolls past a focused link). With keyboard focus on the box's own
+     controls, Space presses that control once: play / pause toggles once, Close closes,
+     the restore target restores. With keyboard focus on the seek bar it toggles play.
    - ← seeks to `currentTime − 10`, → to `currentTime + 10`, clamped to the media, unless
      the page shows one file (`/files/{id}`, or a drive page whose file pane is open with
      `?file=`), where they do what they do with no session; with keyboard focus on the seek
@@ -158,18 +164,22 @@ Decisions the owner made on 2026-12-01:
      context receives it. If the controller throws, the key is consumed and nothing
      changes.
    - Neither key acts, and neither is consumed, while focus is in an input, a textarea, a
-     select or a content-editable element; with Ctrl, Meta, Alt or Shift held; while any
-     open `role="dialog"` or `role="alertdialog"` element (with or without `aria-modal`;
-     the overlay sidebar, a sheet and a panel included), any open `role="menu"` or
-     `role="listbox"` popup (the context menu and header menus included) or the shortcut
-     sheet is present. This check is separate from the `i` key's, whose exemption for the
+     select or a content-editable element; with Ctrl, Meta, Alt or Shift held; or while a
+     surface is open. A surface is an element with `aria-modal="true"`, `role="dialog"`,
+     `role="alertdialog"`, `role="menu"` or `role="menuitem"` (the app's dialogs, the
+     overlay sidebar, sheets, panels, the context menu, header and toolbar menus, the
+     shortcut sheet), and it is open while it is in the document, rendered (not
+     `display: none`, not `hidden`) and not inside an `aria-hidden="true"` element; a
+     closed overlay sidebar, which keeps `role="dialog"` with `aria-hidden="true"`, is not
+     open. This check is separate from the `i` key's, whose exemption for the
      overlay sidebar (SPEC-CORE-201 I4) stays. Focus inside an iframe (the EPUB reader, an
      HTML preview) keeps the keys in that iframe; nothing is forwarded.
    - A held key repeats as the player's own does.
 10. ↑ / ↓, `m`, `f` and `p` do not act on the player while it is Detached, wherever focus
     is. `i` keeps its behaviour (SPEC-CORE-201).
 11. The shortcut sheet's "Mini player" section lists, while the session is Detached and its
-    box is shown, Space as play / pause and, on a page that does not show one file, ← / →
+    box is not hidden by a raised sheet or Picture-in-Picture (the iOS box's hiding under
+    an overlay, the shortcut sheet included, does not count), Space as play / pause and, on a page that does not show one file, ← / →
     as 10-second seeks, beside `I`. The player's own section is not listed while Detached.
 12. In the iOS app (version-5 shell), a native shell video's box is drawn by the app
     (SPEC-IOS-004) with play / pause in a 44pt target at the top-left corner and Close in
@@ -213,10 +223,10 @@ Seek bar (mouse only):
 
 | From | Event | To |
 |---|---|---|
-| disabled | duration becomes known and the controller exists | idle |
+| disabled | duration becomes known and the controller exists | raised if the pointer is over the box, else idle |
 | idle, raised | duration stops being known, controller null | disabled |
 | idle | pointer enters the box, keyboard focus on the bar | raised (5px, knob) |
-| raised | pointer leaves the box and keyboard focus is not on the bar | idle |
+| raised | the pointer is outside the box and keyboard focus is not on the bar (whichever of the two ends last) | idle |
 | idle, raised | pointer press | dragging; no seek |
 | dragging | pointer move | dragging; fill and knob follow, no seek |
 | dragging | release | raised if the pointer is over the box, else idle; one seek to the release point |
@@ -247,9 +257,8 @@ None changes. The box shows only a file the viewer already had open.
 
 - The 320x180 box loses its hover Restore button and the player's compact controls
   (captions stay); the phone box and the iOS native box swap their button positions.
-- `MediaControls` unmounts in the 320x180 box as it does in the phone box today, so a
-  most-watched jump sequence restarts after a box trip (SPEC-CORE-151 I3) and an open
-  settings panel is closed.
+- `MediaControlsContainer` renders nothing in the 320x180 box as it does in the phone box
+  today; it stays mounted, so its state is kept across the trip.
 - The YouTube UI mode's always-shown buttons (SPEC-CORE-198 I11) go away: the player's
   subtree is inert and covered by the restore target in every mode, so hover reaches the
   page. YouTube's own controls drawn inside its iframe in that mode stay visible.
@@ -311,8 +320,7 @@ box; on the page after a restore).
 - `frontend/src/components/player/layer/MiniPlayerBoxContext.tsx`,
   `frontend/src/components/player/layer/index.ts` — the phone-only context becomes "in any
   box".
-- `frontend/src/components/VideoPlayer.tsx` — no controls, native controls or captions in
-  the box.
+- `frontend/src/components/VideoPlayer.tsx` — no native controls in the box.
 - `frontend/src/components/player/MediaControls/MediaControlsContainer.tsx`
 - `frontend/src/components/FilePreview.tsx` — passes the title to the slot.
 - `frontend/src/lib/playerKeyGate.ts` — the player's held keys while Detached.
@@ -353,13 +361,13 @@ No protected path is edited.
 ## Invariants
 
 I1. While Detached, in every web box (192 and 320, touch and mouse, native video and
-YouTube `.loft`, the YouTube UI and browser-controls modes included), the box holds no
-`MediaControls`, no centre play button, no time, no full-screen button and no Restore
+YouTube `.loft`, the YouTube UI and browser-controls modes included), the box draws nothing
+of `MediaControls` (it stays mounted), no centre play button, no time, no full-screen button and no Restore
 button drawn by Litloft, the `<video>` has no `controls` attribute, and the player's
 subtree is `inert`; the only focusable elements are the restore target, play / pause, Close
 and, on a mouse with a known duration, the seek bar. The caption track the viewer chose is
-unchanged throughout. After Restore the controls and the `<video>`'s interactivity are as
-before the detach.
+unchanged throughout. After Restore the controls, their state (an open settings panel,
+the most-watched sequence) and the `<video>`'s interactivity are as before the detach.
 
 I2. A press anywhere on a box outside play / pause, Close and a mouse's enabled seek bar —
 the title strip, a touch box's line and YouTube's own drawn controls included — navigates
@@ -394,16 +402,16 @@ player alike: Space toggles play when no element other than the body matches
 `:focus-visible`, or when the seek bar does; ← / → move `currentTime` by −10 / +10 s
 (within 1 s, clamped) on every page except one that shows one file, and on every page with
 keyboard focus on the seek bar; each key that acts is consumed, so the page neither
-scrolls nor runs another handler. Space with keyboard focus on any other element (the
-box's own buttons and restore target included), and ← / → on a page that shows one file
+scrolls nor runs another handler. Space with keyboard focus on play / pause toggles play
+exactly once, on Close closes the box, and on the restore target restores. Space with
+keyboard focus on any element outside the box, and ← / → on a page that shows one file
 without keyboard focus on the seek bar, do exactly what they do with no session. After a
 mouse press on a link, a button or the box itself, Space toggles play.
 
 I7. The keys of I6 do nothing to the player and are not consumed in an input, a textarea, a
-select or a content-editable element; with Ctrl, Meta, Alt or Shift held; while any
-`role="dialog"` or `role="alertdialog"` element (with or without `aria-modal`, the overlay
-sidebar included), any open `role="menu"` or `role="listbox"` popup or the shortcut sheet
-is present; while the session is Pending; while the box is hidden by a raised sheet,
+select or a content-editable element; with Ctrl, Meta, Alt or Shift held; while a
+surface is open, as step 9 defines both words (the open overlay sidebar included, a closed
+one not); while the session is Pending; while the box is hidden by a raised sheet,
 Picture-in-Picture or an overlay over the iOS native box; while the controller is null; and
 while focus is inside an iframe. `i` still acts with the overlay sidebar open, as
 SPEC-CORE-201 I4 states.
@@ -413,7 +421,8 @@ the time, the mute nor the full screen of the session's player wherever focus is
 the page what they do with no session; once attached again every player key acts as before.
 
 I9. The shortcut sheet's "Mini player" section lists Space exactly while the session is
-Detached and its box is shown, and ← / → exactly while, in addition, the page does not show
+Detached and its box is not hidden by a raised sheet or Picture-in-Picture (an overlay over
+the iOS native box, the sheet itself included, does not count), and ← / → exactly while, in addition, the page does not show
 one file, in ja and en, beside `I` as SPEC-CORE-201 I5 states; the player's own section is
 not listed while Detached.
 
@@ -438,6 +447,8 @@ SPEC-CORE-200 I1. At 390x844 and 393x851 in a browser, a client-side navigation 
 SPEC-CORE-200 I4. Close on any box removes the box and the player, and after the teardown's sends no progress or played-range send for that file follows. Play / pause toggles the player's paused state and leaves the box shown, with the button's accessible name `pause` while playing and `play` while paused. On a coarse or unknown pointer the progress line's width is `currentTime / duration` of the box's width within 2px once the clock has ticked; on a fine pointer it is the seek bar of SPEC-CORE-203.
 SPEC-CORE-200 I7. Resizing the window across 768px while the box is shown keeps the same element and play state, and the box's picture becomes 320x180 at 768px or wider and 192x108 below, with the title strip of SPEC-CORE-203 below it on a fine pointer.
 SPEC-CORE-200 I9. In every box, Litloft's controls and the browser's native controls are not drawn, the same element keeps playing, and they are drawn again after Restore; while Detached the player's keys act only as SPEC-CORE-203 I6 states. With the overlay sidebar, a menu scrim or a bottom menu open over the phone box, a tap at the box's position dismisses that surface and does not navigate.
+SPEC-CORE-200 I3. A press on any web box outside play / pause, Close and, on a fine pointer, an enabled seek bar — the title strip of SPEC-CORE-203 included — native video and YouTube `.loft` alike (also in YouTube UI mode), navigates to the last URL that showed the file without `t` and `find`, and the player there keeps its element, its `currentTime` (within 0.5 s) and its play state; no press on the box reaches the player's own controls or the YouTube iframe.
+SPEC-CORE-155 I10. On an Excel file, once focus is outside the grid (moved by a click or by a shortcut that focuses a field), keys and paste reach the focused element unchanged, and the app shortcuts fire with the grid clicked or not; while a mini player box is shown, Space with no keyboard focus (`:focus-visible`) toggles the box, as SPEC-CORE-203 I6 states.
 SPEC-CORE-201 I1. On a file page in a browser with a boxable file's player attached and focus on the page (not in an editing element), pressing `i` pushes the same destination the swipe of SPEC-CORE-200 would (the most recent route this tab committed that is not a player page, else the file's folder), and afterwards the box the viewport's width and the pointer pick (a 192x108 picture below 768px, 320x180 at or above, plus the title strip of SPEC-CORE-203 on a fine pointer) is drawn with the same `<video>` element or provider iframe, its time (within 0.5 s) and its play state, playing or paused, for native video and YouTube `.loft` alike, on a fine and a coarse pointer alike.
 
 ## Checked, no action
