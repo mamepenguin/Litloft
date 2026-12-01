@@ -253,19 +253,29 @@ export function emulateNoPointerAnswer(page: Page): Promise<void> {
 
 const sessions = new WeakMap<Page, CDPSession>();
 
+const wrappedPages = new WeakSet<Page>();
+
 /**
- * Touch emulation moves what `(pointer: coarse)` / `(pointer: fine)` match but
- * fires no `change` on them, so the pointer queries are wrapped: `matches`
- * still reads the real query, and `emulatePointer` fires `change` itself.
+ * Wraps the pointer queries so `emulatePointer` can answer them and fire
+ * `change`. Touch emulation cannot stand in on Linux Chromium, which has no
+ * mouse: once touch emulation has been turned off, neither query matches.
+ * Until an answer is set, `matches` reads the real query.
  */
 export function installPointerChange(page: Page): Promise<void> {
+  wrappedPages.add(page);
   return page.addInitScript(() => {
     const real = window.matchMedia.bind(window);
     type Listener = (event: { matches: boolean; media: string }) => void;
     const lists: { media: string; listeners: Set<Listener>; onchange: Listener | null }[] = [];
-    (window as unknown as { __firePointerChange: () => void }).__firePointerChange = () => {
+    const w = window as unknown as {
+      __firePointerChange: () => void;
+      __pointerAnswer?: "fine" | "coarse";
+    };
+    const matchesNow = (query: string) =>
+      w.__pointerAnswer === undefined ? real(query).matches : query.includes(w.__pointerAnswer);
+    w.__firePointerChange = () => {
       for (const list of lists) {
-        const event = { matches: real(list.media).matches, media: list.media };
+        const event = { matches: matchesNow(list.media), media: list.media };
         list.onchange?.(event);
         for (const listener of [...list.listeners]) listener(event);
       }
@@ -278,7 +288,7 @@ export function installPointerChange(page: Page): Promise<void> {
         listeners,
         onchange: null as Listener | null,
         get matches() {
-          return real(query).matches;
+          return matchesNow(query);
         },
         addEventListener: (_type: string, l: Listener) => listeners.add(l),
         removeEventListener: (_type: string, l: Listener) => listeners.delete(l),
@@ -293,20 +303,31 @@ export function installPointerChange(page: Page): Promise<void> {
 }
 
 /**
- * Sets the primary pointer the page sees. Chromium ignores an emulated
- * `pointer` media feature; touch emulation is what moves `(pointer: coarse)`.
+ * Sets the primary pointer the page sees: through the wrapped queries when
+ * `installPointerChange` ran, otherwise by touch emulation (Chromium ignores
+ * an emulated `pointer` media feature).
  */
 export async function emulatePointer(
   page: Page,
   context: BrowserContext,
   pointer: "fine" | "coarse",
 ): Promise<void> {
-  let client = sessions.get(page);
-  if (!client) {
-    client = await context.newCDPSession(page);
-    sessions.set(page, client);
+  if (wrappedPages.has(page)) {
+    // Kept for every later document of the page, and set on the current one.
+    await page.addInitScript((p) => {
+      (window as unknown as { __pointerAnswer?: string }).__pointerAnswer = p;
+    }, pointer);
+    await page.evaluate((p) => {
+      (window as unknown as { __pointerAnswer?: string }).__pointerAnswer = p;
+    }, pointer);
+  } else {
+    let client = sessions.get(page);
+    if (!client) {
+      client = await context.newCDPSession(page);
+      sessions.set(page, client);
+    }
+    await client.send("Emulation.setTouchEmulationEnabled", { enabled: pointer === "coarse", maxTouchPoints: 5 });
   }
-  await client.send("Emulation.setTouchEmulationEnabled", { enabled: pointer === "coarse", maxTouchPoints: 5 });
   await expect
     .poll(
       () =>
