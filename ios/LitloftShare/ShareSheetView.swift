@@ -176,6 +176,7 @@ struct ShareSheetView: View {
                             }
                         }
                     }
+                    .disabled(model.state == .resolvingKind)
                 }
             }
         }

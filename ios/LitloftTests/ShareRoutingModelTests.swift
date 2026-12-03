@@ -483,4 +483,41 @@ struct ShareRoutingModelTests {
         await picking.value
         await retrying.value
     }
+
+    @Test("SPEC-IOS-005 I7: a row retry after a stop waits for the new drive's kind")
+    func rowRetryWaitsForTheNewKind() async throws {
+        var routes = Routes()
+        routes.drives = ["Gone", "Notes"]
+        routes.status = { drive in
+            drive == "Gone" ? .json(200, withMediaImport) : .delayed(.milliseconds(1_000), .json(200, knowledgeOnly))
+        }
+        routes.link = { drive in
+            drive == "Gone" ? .json(404, "{}") : .json(200, #"{"file_id":"v1","filename":"Title.loft"}"#)
+        }
+        routes.clip = { drive in drive == "Gone" ? .json(403, "{}") : .json(202, #"{"id":"c1"}"#) }
+        let sheet = try await Sheet.make(xPost, title: "Post", routes: routes)
+        defer { sheet.server.stop() }
+        await sheet.model.load()
+        await sheet.model.pickDrive("Gone")
+        #expect(await eventually { sheet.model.state == .ready })
+        await sheet.model.save()
+        #expect(sheet.model.state == .stopped(.driveNotAvailable))
+
+        let picking = Task { await sheet.model.pickDrive("Notes") }
+        #expect(await eventually {
+            sheet.server.requests("GET", "/api/addons/status").contains { $0.query["drive"] == "Notes" }
+        })
+        let retrying = Task { await sheet.model.retryItem(at: 0) }
+        try? await Task.sleep(for: .milliseconds(500))
+
+        let sentToNotes = sheet.server.requests.filter { $0.method == "POST" && $0.header("X-Lit-Drive") == "Notes" }
+        #expect(sentToNotes.isEmpty)
+        #expect(sheet.server.requests("POST", "/api/drives/Notes/files").isEmpty)
+
+        await picking.value
+        await retrying.value
+        #expect(sheet.model.state == .saved)
+        #expect(sheet.links.map { $0.header("X-Lit-Drive") } == ["Gone"])
+        #expect(sheet.clips.map { $0.header("X-Lit-Drive") } == ["Notes"])
+    }
 }

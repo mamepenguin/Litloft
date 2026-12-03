@@ -264,6 +264,7 @@ final class ShareSheetModel {
     }
 
     func retryItem(at index: Int) async {
+        await kindResolution?.value
         guard let queue else { return }
         state = .sending
         await queue.retryItem(at: index)
@@ -271,6 +272,7 @@ final class ShareSheetModel {
     }
 
     func saveAsLink(at index: Int) async {
+        await kindResolution?.value
         guard let queue else { return }
         state = .sending
         await queue.saveAsLink(at: index)
@@ -278,6 +280,7 @@ final class ShareSheetModel {
     }
 
     func saveAsClip(at index: Int) async {
+        await kindResolution?.value
         guard let queue else { return }
         state = .sending
         await queue.saveAsClip(at: index)
@@ -315,7 +318,9 @@ final class ShareSheetModel {
         queue.applyLinkKind(
             linkItem(url, title: title, kind: decision.kind, fallback: decision.fallback)
         )
-        state = .stopped(.driveNotAvailable)
+        if case .stopped = queue.state {
+            state = .stopped(.driveNotAvailable)
+        }
     }
 
     private func state(after queue: ShareSendQueue) -> ShareSheetState {
