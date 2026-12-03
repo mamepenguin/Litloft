@@ -365,8 +365,8 @@ struct ShareSendQueueTests {
 
     // MARK: notes and clips
 
-    @Test("SPEC-IOS-002 I1 I3 I9: text is created as a Markdown note with a share arrival", arguments: [
-        ("Inbox", "Inbox/会議のメモ.md"), ("", "会議のメモ.md")
+    @Test("SPEC-IOS-006 I3, SPEC-IOS-002 I1 I3 I9: text is created as a .txt note with a share arrival", arguments: [
+        ("Inbox", "Inbox/会議のメモ.txt"), ("", "会議のメモ.txt")
     ])
     func textCreate(folder: String, path: String) async throws {
         let text = "会議のメモ\r\n本文 🚀\n"

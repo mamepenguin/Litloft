@@ -6,10 +6,10 @@ import Testing
 private let now = localDate(2026, 8, 13, 9, 4, 5)
 
 struct ShareNoteTests {
-    @Test("SPEC-IOS-002 I9: a text note is named by Quick Note's stem, in the folder or at the root", arguments: [
-        ("Inbox", "Inbox/会議のメモ.md"),
-        ("Notes/2026", "Notes/2026/会議のメモ.md"),
-        ("", "会議のメモ.md")
+    @Test("SPEC-IOS-006, SPEC-IOS-002 I9: a text note is named by Quick Note's stem plus .txt, in the folder or at the root", arguments: [
+        ("Inbox", "Inbox/会議のメモ.txt"),
+        ("Notes/2026", "Notes/2026/会議のメモ.txt"),
+        ("", "会議のメモ.txt")
     ])
     func textNotePath(folder: String, path: String) {
         let text = "会議のメモ\n本文"
@@ -17,9 +17,9 @@ struct ShareNoteTests {
         #expect(ShareNote.text(text, folder: folder, now: now) == ShareNoteFile(path: path, content: text))
     }
 
-    @Test("SPEC-IOS-002 I9: text with nothing usable for a name takes the time-stamped stem")
+    @Test("SPEC-IOS-006, SPEC-IOS-002 I9: text with nothing usable for a name takes the time-stamped stem and .txt")
     func textNoteFallback() {
-        #expect(ShareNote.text("...", folder: "Inbox", now: now).path == "Inbox/note-20260813-090405.md")
+        #expect(ShareNote.text("...", folder: "Inbox", now: now).path == "Inbox/note-20260813-090405.txt")
     }
 
     @Test("SPEC-IOS-002 I9: a titled link note is named by the title and holds the title and the URL")
