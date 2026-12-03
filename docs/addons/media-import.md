@@ -47,7 +47,9 @@ There are two ways in:
 - **Add** menu: on Home or in a Library folder, open **Add** and choose **Import from URL**. The dialog starts at the current folder (the drive root on Home) and imports one video. If the import fails, the URL and folder stay filled in so you can try again. A channel, playlist or feed URL is not imported here; the dialog offers **Open Media Import**, which opens the **YouTube & Feeds** page.
 - **YouTube & Feeds** page: open **Manage** and paste the URL into **Add a source**. For a single video you can also choose **Speech-to-text**: **Use captions**, **If no captions**, or **Always**. The choice is remembered.
 
-If the URL has no video yt-dlp can read (a site it does not support, or a page without a video), or the video is private, removed or region-locked, the import is refused with that reason and no file is created. `POST /api/addons/media_import/link` then answers 422 with `detail` `unsupported_url` or `unavailable`, or 500 with `failed` for any other error.
+A single video shared from the iOS app's share menu is imported the same way, and it also arrives in the drive's inbox as **共有** / **Shared**. Imports from the dialog, the **YouTube & Feeds** page and subscriptions do not arrive in the inbox.
+
+If the URL has no video yt-dlp can read (a site it does not support, a page without a video, or an X post without a video), or the video is private, removed or region-locked, the import is refused with that reason and no file is created. `POST /api/addons/media_import/link` then answers 422 with `detail` `unsupported_url` or `unavailable`, or 500 with `failed` for any other error. The request body is `{ "url", "drive", "folder_path", "stt_mode" }`; an optional `arrival` object (`{ "source", "i18n_key" }`, the same shape as on `POST /api/drives/{drive}/files`) also records an inbox row for the new `.loft` in the same transaction.
 
 The `.loft` file is created at once, named after the video title. If a file with that name exists, a number is added, for example `Title (1).loft`. The metadata, thumbnail and captions are then fetched in the background, so they appear a moment later.
 

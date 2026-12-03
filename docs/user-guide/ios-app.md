@@ -14,9 +14,12 @@ It is not on the App Store. You build it from `ios/` in this repository.
 
 Litloft appears in the iPhone share menu. What you share becomes:
 
-- a web page → a **Web クリップ** when the knowledge addon is installed and on for the drive, otherwise a **link note** (a Markdown file holding the title and the URL);
-- text → a Markdown note, named from its first line;
+- a single YouTube, Vimeo or X video → a `.loft` that plays in Litloft, labelled **動画** / **Video**, when the media_import addon is installed and **Import from URL** is on for the drive. A YouTube watch page is saved as the video alone, without its playlist or start time. An X post that turns out to have no video is saved as the web page below;
+- any other web page → a **Web クリップ** when the knowledge addon is installed and on for the drive, otherwise a **link note** (a Markdown file holding the title and the URL);
+- text → a plain-text `.txt` note, named from its first line, shown exactly as written;
 - photos, movies and files → uploads in their original format.
+
+When a video cannot be imported (private, removed, or the site refuses the server for now), the sheet says **この動画は取り込めませんでした** / **This video could not be imported** and offers to save it as a web clip or link note instead.
 
 Everything goes to the drive and folder shown in the sheet, by default the last pair you saved to, in that drive's `Inbox` folder. Change either before pressing **保存**. Keep the sheet open until it finishes: uploads run while the sheet is open, and closing it early abandons the items that have not been sent. A locked drive is not offered; unlock it in Litloft first. On the first share, iOS may ask for local network access — allow it, or the sheet says **ローカルネットワークへのアクセスが許可されていません** / **Local network access is off for Litloft** and offers **設定を開く** / **Open Settings**.
 

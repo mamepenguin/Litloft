@@ -169,6 +169,12 @@
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "もう一度保存" } }
       }
     },
+    "share.saveAsClip" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Save as web clip" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "Web クリップとして保存" } }
+      }
+    },
     "share.saveAsLink" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Save as link" } },
@@ -209,6 +215,18 @@
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Up" } },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "上へ" } }
+      }
+    },
+    "share.video" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Video" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "動画" } }
+      }
+    },
+    "share.videoUnavailable" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This video could not be imported" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "この動画は取り込めませんでした" } }
       }
     },
     "share.waiting" : {

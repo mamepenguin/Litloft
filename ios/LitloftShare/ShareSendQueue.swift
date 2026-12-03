@@ -6,11 +6,13 @@ import UniformTypeIdentifiers
 @testable import Litloft
 #endif
 
-enum ShareItem {
+indirect enum ShareItem {
     case file(NSItemProvider)
     case text(String)
     case webClip(URL, title: String?)
     case linkNote(URL, title: String?)
+    /// The import URL, and the link kind this item becomes when the page has no video.
+    case video(URL, fallback: ShareItem)
 }
 
 /// Every message the sheet can show.
@@ -28,6 +30,7 @@ enum ShareMessage: Equatable, Sendable {
     case tooManyWithThisName
     case driveNotAvailable
     case clipUnavailable
+    case videoUnavailable
     case unknown
     case checking
     case preparing
@@ -40,6 +43,7 @@ enum ShareOffer: Equatable, Sendable {
     case retry
     case saveAgain
     case saveAsLink
+    case saveAsClip
     case openSettings
 }
 
@@ -107,6 +111,7 @@ final class ShareSendQueue {
         case polling
         case create
         case clip
+        case link
     }
 
     private enum Outcome: Error {
@@ -115,6 +120,12 @@ final class ShareSendQueue {
         case unknown
         case stopped(ShareMessage)
         case cancelled
+    }
+
+    private enum VideoOutcome {
+        case answer(Outcome)
+        /// The page has no video; the item is sent once as its fallback kind.
+        case fallback
     }
 
     private struct PreparedFile {
@@ -139,6 +150,9 @@ final class ShareSendQueue {
     /// Items whose earlier attempt may have landed, even if a later retry
     /// failed before init could answer. A retry must check the original name.
     private var mayHaveLanded: Set<Int> = []
+    /// Items whose link kind is no longer the sheet's to change: a video that
+    /// fell back, or an item the viewer saved as another kind.
+    private var fixedKinds: Set<Int> = []
     private let chunkSize = 5 * 1_024 * 1_024
     private let temporaryDirectory = FileManager.default.temporaryDirectory
         .appendingPathComponent("LitloftShare", isDirectory: true)
@@ -195,12 +209,25 @@ final class ShareSendQueue {
     }
 
     func saveAsLink(at index: Int) async {
-        guard case .webClip(let url, let title)? = item(at: index) else { return }
+        guard let replacement = linkNoteReplacing(index) else { return }
         mayHaveLanded.remove(index)
-        items[index] = .linkNote(url, title: title)
-        statuses[index].state = .waiting
-        statuses[index].offers = []
-        await run([index])
+        await apply(replacement, at: index)
+    }
+
+    func saveAsClip(at index: Int) async {
+        guard case .video(_, let fallback)? = item(at: index), case .webClip = fallback else { return }
+        mayHaveLanded.remove(index)
+        await apply(fallback, at: index)
+    }
+
+    /// Gives every unsaved link item the kind the sheet decided for the new
+    /// drive, except the ones whose kind is already fixed.
+    func applyLinkKind(_ item: ShareItem) {
+        for index in items.indices
+        where statuses[index].state != .saved && !fixedKinds.contains(index) && Self.isLink(items[index]) {
+            items[index] = item
+            statuses[index].name = Self.displayName(of: item, position: index + 1, now: now(), folder: destination.folder)
+        }
     }
 
     func pickDrive(_ drive: String) {
@@ -224,6 +251,27 @@ final class ShareSendQueue {
 
     private func item(at index: Int) -> ShareItem? {
         statuses.indices.contains(index) ? items[index] : nil
+    }
+
+    private func apply(_ item: ShareItem, at index: Int) async {
+        fixedKinds.insert(index)
+        items[index] = item
+        statuses[index].name = Self.displayName(of: item, position: index + 1, now: now(), folder: destination.folder)
+        statuses[index].state = .waiting
+        statuses[index].offers = []
+        await run([index])
+    }
+
+    private func linkNoteReplacing(_ index: Int) -> ShareItem? {
+        switch item(at: index) {
+        case .webClip(let url, let title):
+            return .linkNote(url, title: title)
+        case .video(_, let fallback):
+            if case .linkNote = fallback { return fallback }
+            return nil
+        default:
+            return nil
+        }
     }
 
     private func run(_ indices: [Int]) async {
@@ -250,10 +298,10 @@ final class ShareSendQueue {
                 statuses[index].offers = [.saveAgain]
             case .failed(let message):
                 statuses[index].state = .failed(message)
-                statuses[index].offers = offers(for: message)
+                statuses[index].offers = offers(for: message, at: index)
             case .stopped(let message):
                 statuses[index].state = .failed(message)
-                statuses[index].offers = offers(for: message)
+                statuses[index].offers = offers(for: message, at: index)
                 let remaining = indices.filter { $0 > index && statuses[$0].state != .saved }
                 for later in remaining {
                     statuses[later].state = .waiting
@@ -283,9 +331,14 @@ final class ShareSendQueue {
         phase = .idle
     }
 
-    private func offers(for message: ShareMessage) -> [ShareOffer] {
+    private func offers(for message: ShareMessage, at index: Int) -> [ShareOffer] {
         switch message {
         case .clipUnavailable:
+            return [.saveAsLink, .retry]
+        case .videoUnavailable:
+            if case .video(_, let fallback)? = item(at: index), case .webClip = fallback {
+                return [.saveAsClip, .retry]
+            }
             return [.saveAsLink, .retry]
         default:
             return [.retry]
@@ -302,6 +355,18 @@ final class ShareSendQueue {
             return await createNote(ShareNote.link(url, title: title, folder: destination.folder, now: now()), at: index)
         case .webClip(let url, let title):
             return await sendClip(url: url, title: title, at: index)
+        case .video(let importURL, let fallback):
+            switch await sendVideo(importURL, at: index) {
+            case .answer(let outcome):
+                return outcome
+            case .fallback:
+                fixedKinds.insert(index)
+                items[index] = fallback
+                statuses[index].name = Self.displayName(
+                    of: fallback, position: index + 1, now: now(), folder: destination.folder
+                )
+                return await sendItem(at: index, attempt: attempt)
+            }
         case .file(let provider):
             return await sendFile(provider, at: index, attempt: attempt)
         }
@@ -350,6 +415,37 @@ final class ShareSendQueue {
             return outcome(for: error, unanswered: .unknown)
         } catch {
             return .failed(.genericFailure)
+        }
+    }
+
+    private func sendVideo(_ importURL: URL, at index: Int) async -> VideoOutcome {
+        guard let drive = destination.drive else { return .answer(.failed(.driveNotAvailable)) }
+        phase = .link
+        statuses[index].state = .sending
+        do {
+            let response = try await client.importLink(drive: drive, folder: destination.folder, url: importURL)
+            if cancelling { return .answer(.cancelled) }
+            if (200...299).contains(response.status) {
+                if let filename = Self.filename(of: response) { statuses[index].name = filename }
+                return .answer(.saved)
+            }
+            if response.status == 403 || response.status == 404 {
+                return .answer(.stopped(.driveNotAvailable))
+            }
+            if response.status == 422 {
+                return detail(of: response) == "unsupported_url" ? .fallback : .answer(.failed(.videoUnavailable))
+            }
+            if response.status == 400 { return .answer(.failed(.genericFailure)) }
+            if response.status == 500, detail(of: response) == "failed" {
+                return .answer(.failed(.videoUnavailable))
+            }
+            if (500...599).contains(response.status) { return .answer(.unknown) }
+            return .answer(.failed(.genericFailure))
+        } catch let error as ShareAPIError {
+            if cancelling { return .answer(.cancelled) }
+            return .answer(outcome(for: error, unanswered: .unknown))
+        } catch {
+            return .answer(.failed(.genericFailure))
         }
     }
 
@@ -684,6 +780,11 @@ final class ShareSendQueue {
         return body?["detail"] as? String
     }
 
+    private static func filename(of response: ShareResponse) -> String? {
+        let body = try? JSONSerialization.jsonObject(with: response.data) as? [String: Any]
+        return body?["filename"] as? String
+    }
+
     private static func suffixed(_ name: String, _ suffix: Int) -> String {
         let ext = (name as NSString).pathExtension
         let stem = (name as NSString).deletingPathExtension
@@ -707,15 +808,22 @@ final class ShareSendQueue {
         return ext == "srt" || ext == "vtt"
     }
 
+    private static func isLink(_ item: ShareItem) -> Bool {
+        switch item {
+        case .webClip, .linkNote, .video: return true
+        case .file, .text: return false
+        }
+    }
+
     private static func displayName(of item: ShareItem, position: Int, now: Date, folder: String) -> String {
         switch item {
         case .file(let provider):
             return provider.suggestedName ?? ""
         case .text(let text):
-            return "\(QuickNoteFilename.stem(for: text, at: now)).md"
+            return ShareNote.text(text, folder: "", now: now).path
         case .linkNote(let url, let title):
             return ShareNote.link(url, title: title, folder: folder, now: now).path
-        case .webClip(let url, _):
+        case .webClip(let url, _), .video(let url, _):
             return url.host() ?? url.absoluteString
         }
     }

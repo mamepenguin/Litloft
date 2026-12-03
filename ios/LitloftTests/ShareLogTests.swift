@@ -6,7 +6,7 @@ import Testing
 private let base = "http://litloft.local:3000"
 
 struct ShareLogTests {
-    @Test("SPEC-IOS-002 I10: a logged path keeps the template and drops every name, id and query", arguments: [
+    @Test("SPEC-IOS-005 I8, SPEC-IOS-002 I10: a logged path keeps the template and drops every name, id and query", arguments: [
         ("/api/drives", "/api/drives"),
         ("/api/auth/status", "/api/auth/status"),
         ("/api/addons/status?drive=My%20Drive", "/api/addons/status"),
@@ -17,7 +17,8 @@ struct ShareLogTests {
         ("/api/drives/My%20Drive/upload/abc123", "/api/drives/{drive}/upload/{id}"),
         ("/api/drives/My%20Drive/files", "/api/drives/{drive}/files"),
         ("/api/drives/My%20Drive/files/by-path?path=Inbox%2Fdiary.md", "/api/drives/{drive}/files/by-path"),
-        ("/api/addons/knowledge/clips", "/api/addons/knowledge/clips")
+        ("/api/addons/knowledge/clips", "/api/addons/knowledge/clips"),
+        ("/api/drives/My%20Drive/addon-policies", "/api/drives/{drive}/addon-policies")
     ])
     func pathTemplate(path: String, template: String) {
         #expect(ShareLog.pathTemplate(for: URL(string: base + path)!) == template)
