@@ -21,7 +21,7 @@ private enum BoxFiles {
     }
 
     static func webPlayerMessages(_ locale: String) throws -> [String: Any] {
-        let messages = try json("frontend/src/messages/\(locale).json")
+        let messages = try json("frontend/src/messages-core/\(locale).json")
         return try #require(messages["player"] as? [String: Any])
     }
 }
