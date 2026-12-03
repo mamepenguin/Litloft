@@ -88,7 +88,16 @@ struct ShareVideoQueueTests {
         #expect(link.json?.keys.contains("stt_mode") == false)
         #expect(harness.clips.isEmpty)
         #expect(harness.queue.statuses.map(\.state) == [.saved])
+        #expect(harness.queue.statuses.map(\.name) == ["Shared Video (1).loft"])
         #expect(harness.queue.state == .saved)
+    }
+
+    @Test("SPEC-IOS-006: a text item's row name ends in .txt")
+    func textRowNameEndsInTxt() async throws {
+        let harness = try await Harness.make([.text("hello")])
+        defer { harness.server.stop() }
+
+        #expect(harness.queue.statuses.map(\.name) == ["hello.txt"])
     }
 
     @Test("SPEC-IOS-005 I6: each /link answer gives the table's message and offers", arguments: [
