@@ -110,7 +110,10 @@ final class ShareAPIClient {
     /// Whether the drive's policy lets Media Import take a URL, or nil when the
     /// answer is not usable.
     func policyAllowsURLImport(drive: String) async throws -> Bool? {
-        let response = try await streamGet(path: "/api/drives/\(Self.encode(drive))/addon-policies")
+        let response = try await perform(
+            path: "/api/drives/\(Self.encode(drive))/addon-policies",
+            timeout: timeouts.json
+        )
         guard (200...299).contains(response.status),
               let body = try? JSONSerialization.jsonObject(with: response.data) as? [String: Any],
               let addons = body["addons"] as? [String: Any]
@@ -121,150 +124,6 @@ final class ShareAPIClient {
             return features["url_import"] as? Bool == true
         }
         return entry["default"] as? Bool == true
-    }
-
-    /// URLSession silently retries a bodyless GET whose connection drops, and
-    /// this request must reach the server once. A stream task is not retried.
-    private func streamGet(path: String) async throws -> ShareResponse {
-        guard let components = URLComponents(url: server, resolvingAgainstBaseURL: false),
-              let host = components.host,
-              let scheme = components.scheme?.lowercased()
-        else { throw ShareAPIError.transport(.badURL) }
-        let secure = scheme == "https"
-        let port = components.port ?? (secure ? 443 : 80)
-        let task = session.streamTask(withHostName: host, port: port)
-        task.resume()
-        if secure { task.startSecureConnection() }
-        defer { task.cancel() }
-
-        var urlComponents = URLComponents(url: server, resolvingAgainstBaseURL: false)
-        urlComponents?.percentEncodedPath = path
-        let url = urlComponents?.url ?? server
-        let request = Self.streamRequest(
-            path: path,
-            host: Self.hostHeader(host, port: port, secure: secure),
-            accessToken: accessToken,
-            viewer: viewer
-        )
-        do {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                task.write(request, timeout: timeouts.json) { error in
-                    if let error {
-                        continuation.resume(throwing: error)
-                    } else {
-                        continuation.resume()
-                    }
-                }
-            }
-            var buffer = Data()
-            while true {
-                let (chunk, atEOF) = try await read(task, timeout: timeouts.json)
-                buffer.append(chunk)
-                if Self.isComplete(buffer) || atEOF { break }
-            }
-            guard let (status, data) = Self.parseResponse(buffer) else {
-                throw ShareAPIError.transport(.cannotParseResponse)
-            }
-            if !(200...399).contains(status) {
-                ShareLog.log(method: "GET", url: url, status: status, error: nil)
-            }
-            return ShareResponse(status: status, data: data)
-        } catch let error as URLError {
-            ShareLog.log(method: "GET", url: url, status: nil, error: error.code)
-            throw ShareAPIError.transport(error.code)
-        } catch is CancellationError {
-            ShareLog.log(method: "GET", url: url, status: nil, error: .cancelled)
-            throw ShareAPIError.transport(.cancelled)
-        } catch {
-            ShareLog.log(method: "GET", url: url, status: nil, error: .unknown)
-            throw ShareAPIError.transport(.unknown)
-        }
-    }
-
-    private func read(_ task: URLSessionStreamTask, timeout: TimeInterval) async throws -> (Data, Bool) {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(Data, Bool), Error>) in
-            task.readData(ofMinLength: 1, maxLength: 65_536, timeout: timeout) { data, atEOF, error in
-                if let error {
-                    continuation.resume(throwing: error)
-                } else {
-                    continuation.resume(returning: (data ?? Data(), atEOF))
-                }
-            }
-        }
-    }
-
-    private static func streamRequest(
-        path: String,
-        host: String,
-        accessToken: String?,
-        viewer: String?
-    ) -> Data {
-        var lines = ["GET \(path) HTTP/1.1", "Host: \(host)"]
-        if let accessToken { lines.append("Authorization: Bearer \(accessToken)") }
-        if let viewer { lines.append("X-Lit-Viewer: \(viewer)") }
-        lines.append("Accept: application/json")
-        lines.append("Connection: close")
-        lines.append("")
-        lines.append("")
-        return Data(lines.joined(separator: "\r\n").utf8)
-    }
-
-    private static func hostHeader(_ host: String, port: Int, secure: Bool) -> String {
-        let name = host.contains(":") ? "[\(host)]" : host
-        let defaultPort = secure ? 443 : 80
-        return port == defaultPort ? name : "\(name):\(port)"
-    }
-
-    private static func isComplete(_ buffer: Data) -> Bool {
-        guard let headerEnd = buffer.range(of: Data("\r\n\r\n".utf8)) else { return false }
-        let head = String(decoding: buffer[..<headerEnd.lowerBound], as: UTF8.self).lowercased()
-        let body = buffer[headerEnd.upperBound...]
-        if head.contains("transfer-encoding: chunked") {
-            return chunked(body).complete
-        }
-        guard let length = contentLength(head) else { return false }
-        return body.count >= length
-    }
-
-    private static func parseResponse(_ buffer: Data) -> (Int, Data)? {
-        guard let headerEnd = buffer.range(of: Data("\r\n\r\n".utf8)) else { return nil }
-        let head = String(decoding: buffer[..<headerEnd.lowerBound], as: UTF8.self)
-        let lines = head.components(separatedBy: "\r\n")
-        guard let statusLine = lines.first else { return nil }
-        let parts = statusLine.split(separator: " ")
-        guard parts.count >= 2, let status = Int(parts[1]) else { return nil }
-        var body = Data(buffer[headerEnd.upperBound...])
-        let lower = head.lowercased()
-        if lower.contains("transfer-encoding: chunked") {
-            body = chunked(body).data
-        } else if let length = contentLength(lower), body.count > length {
-            body = body.prefix(length)
-        }
-        return (status, body)
-    }
-
-    private static func contentLength(_ head: String) -> Int? {
-        guard let line = head.components(separatedBy: "\r\n").first(where: { $0.hasPrefix("content-length:") }),
-              let value = Int(line.split(separator: ":", maxSplits: 1)[1].trimmingCharacters(in: .whitespaces))
-        else { return nil }
-        return value
-    }
-
-    private static func chunked(_ data: Data) -> (data: Data, complete: Bool) {
-        var decoded = Data()
-        var rest = data
-        while let end = rest.range(of: Data("\r\n".utf8)) {
-            let sizeText = String(decoding: rest[..<end.lowerBound], as: UTF8.self)
-                .split(separator: ";").first ?? ""
-            guard let size = Int(sizeText, radix: 16) else { return (decoded, false) }
-            if size == 0 { return (decoded, true) }
-            let start = end.upperBound
-            let finish = start + size
-            guard rest.count >= finish + 2 else { return (decoded, false) }
-            decoded.append(rest[start..<finish])
-            rest = rest[(finish + 2)...]
-        }
-        return (decoded, false)
     }
 
     func folders(drive: String, root: String) async throws -> [String] {
