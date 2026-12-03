@@ -105,10 +105,12 @@ gets its own spec. The user decided both on 2026-12-03.
      clip, or a `.md` link note). Its row shows that kind's result. This happens once per
      item; the fallback item is never sent to `/link`.
    - The other answers are in 2.
-7. **Drive re-picked after a stop.** When the queue stopped on 403 / 404 and the viewer
-   picks another drive (SPEC-IOS-002 I4), every unsaved link item takes the kind decided
-   for the new drive by steps 2-3. While those requests are pending, **再試行** is
-   disabled and the kind label shows the spinner.
+7. **Drive re-picked after a stop.** The queue can stop on 403 / 404, and the viewer
+   can then pick another drive (SPEC-IOS-002 I4). After that, every unsaved link item
+   whose kind the sheet decided takes the kind decided for the new drive by steps 2-3.
+   While those requests are pending, **再試行** is disabled and the kind label shows the
+   spinner. An item that fell back (step 6) or that the viewer saved as another kind
+   (see 2) keeps its kind.
 
 #### SPEC-IOS-006: the text note
 
@@ -148,10 +150,10 @@ The messages are in 8.
 | `/link` answer | Created on the server | Item shows | Offers |
 |---|---|---|---|
 | 422 `unsupported_url` | nothing | its fallback kind's result (see 1.6) | that kind's offers |
-| 422 with any other `detail` (`unavailable`, a refused body) | nothing | **video unavailable** | **リンクとして保存**, **再試行** |
+| 422 with any other `detail` (`unavailable`, a refused body) | nothing | **video unavailable** | **save as other kind**, **再試行** |
 | 400 | nothing | **generic failure** | **再試行** |
 | 403, 404 | nothing | **drive not available**, and the queue stops | as SPEC-IOS-002 |
-| 500 with JSON `detail` `failed` | nothing (Media Import removes the file it wrote when its commit fails) | **generic failure** | **再試行** |
+| 500 with JSON `detail` `failed` | nothing (Media Import refuses before writing on a title fetch failure, and removes the file it wrote when its commit fails) | **video unavailable** | **save as other kind**, **再試行** |
 | any other 5xx, or a 5xx whose body is not that JSON | possibly a `.loft` | **unknown** | **もう一度保存** |
 | no answer within 60 s, or the connection is lost | possibly a `.loft` | **unknown** | **もう一度保存** |
 | any other status | nothing known | **generic failure** | **再試行** |
@@ -161,8 +163,12 @@ The messages are in 8.
   answer 5xx while Media Import goes on and creates the file. As for an unanswered
   create or clip today, **もう一度保存** sends again, and a second copy can result, named
   ` (1)`.
-- **リンクとして保存** turns the item into a `.md` link note, as for a clip. It is offered
-  only on **video unavailable**.
+- **save as other kind** sends the item once as its fallback kind. Its label is **Web
+  クリップとして保存** when the fallback is a web clip, and **リンクとして保存** (a `.md`
+  link note) when it is a link note. It is offered only on **video unavailable**. A 500
+  `failed` is offered it too, because an unclassified title failure (YouTube asking
+  the server to sign in, a rate limit, a premiere that has not started, an X post behind
+  a login) can last for hours, and the link should still be savable.
 - **キャンセル while `/link` is in flight**: its answer is awaited, as for a create.
 - **A status or policy request fails**: see 1.2-1.3. The kind is never video.
 
@@ -186,13 +192,13 @@ None new. A `.txt` create fails exactly as a `.md` create does.
   - It goes **waiting** → **sending**, then ends **saved**, **failed** (**video
     unavailable**, **drive not available**, **generic failure**) or **unknown**.
   - On 422 `unsupported_url` it goes **sending** → its fallback kind in **sending**.
-  - **リンクとして保存** moves it from **video unavailable** to a link-note item in
+  - **save as other kind** moves it from **video unavailable** to its fallback kind in
     **waiting**.
   - **再試行** and **もう一度保存** move it back to **waiting**.
 - **Not allowed.**
   - A fallback or link-note item never becomes a video item again.
-  - **リンクとして保存** is not offered on **generic failure**, **unknown** or **drive not
-    available**.
+  - **save as other kind** is not offered on **generic failure**, **unknown** or **drive
+    not available**.
   - An answer for an earlier drive never changes the kind.
 - **Inbox row.** A shared `.loft`'s row is an ordinary inbox row (SPEC-CORE-032): open
   until done, moved, trashed or tagged. Its only required processing stage is search
@@ -235,8 +241,9 @@ import. The share does not wait for it.
   `arrival`, so they create no inbox row (SPEC-CORE-032's decision stands for them). An
   X post without a video now shows the dialog's `unsupported_url` message instead of the
   generic one.
-- **Other `create_loft_sync` callers** (subscription sync): unchanged; the new argument
-  defaults to `None`.
+- **Subscription imports**: they write `.loft` files through their own path
+  (`_allocate_loft_path` in the subscription manager), not `create_loft_sync`, so they
+  create no inbox row. `create_loft_sync`'s only caller is `POST /link`.
 - **Inbox**: a shared `.loft` appears as **共有** and closes by the usual rules. A `.loft`
   in the inbox is new; see 3 for its stage, and R-5 in 9.
 - **Web Quick Note and the link note**: still `.md`. Quick Note is where the owner writes
@@ -259,6 +266,9 @@ New sheet strings, in the extension's String Catalog:
 |---|---|---|
 | kind label, video | 動画 | Video |
 | **video unavailable** | この動画は取り込めませんでした | This video could not be imported |
+| **save as other kind**, fallback web clip | Web クリップとして保存 | Save as web clip |
+
+When the fallback is a link note, the offer reuses SPEC-IOS-002's **リンクとして保存**.
 
 Every other message is SPEC-IOS-002's, and no server `detail` is shown. The extension
 logs requests through `ShareLog.pathTemplate`, which gains
@@ -292,6 +302,9 @@ its body is not logged. Media Import logs refusals and failures as it does today
     Each is labelled **動画**, lands as a `.loft` in `Inbox/`, plays, and is in the inbox
     as **共有**, reaching **Ready**.
   - Share an X post with only text: it ends as a **Web クリップ**.
+  - Share an X post whose only media is a link card to a YouTube video, and one that
+    quotes a video post. Record whether each becomes a `.loft` that plays, a `.loft` that
+    shows a link card, or a clip. An unplayable `.loft` here gets its own spec.
   - Share a YouTube channel page and a news article: **Web クリップ**.
   - Share a passage from Notes and from Messages, with line breaks and a line starting
     with `#`: it is a `.txt` and shows exactly as written.
@@ -322,6 +335,7 @@ its body is not logged. Media Import logs refusals and failures as it does today
 - `ios/LitloftShare/Localizable.xcstrings`
 - `ios/LitloftShare/ShareStrings.swift`
 - `ios/LitloftTests/` (tests for the URL shape, the kind, the answers and the names)
+- `ios/Litloft.xcodeproj/project.pbxproj` (a new Swift file, such as the URL-shape rule, joins both the extension and the test target)
 - `addons/media_import/backend/schemas.py` (`LoftCreateRequest.arrival`)
 - `addons/media_import/backend/router.py` (`POST /link`)
 - `addons/media_import/backend/service.py` (`create_loft_sync`, `_title_fetch_failure_code`)
@@ -345,9 +359,9 @@ I2. The `url` sent to `/link` is the import URL of the table: a YouTube import i
 I3. A shared text is created at `<folder>/<deriveQuickNoteStem(text)>.txt` with its content byte-for-byte; a link note is still created as `.md` with SPEC-IOS-002's name and content.
 I4. A `POST /link` carrying `arrival` leaves exactly one open inbox row for the `.loft` with that source and key, on the new-row and the revived-row branch alike, committed in the same transaction as the file row, and one `inbox.updated` for the drive after the commit; one without `arrival` creates or renews no inbox row and sends no `inbox.updated`.
 I5. A `POST /link` that answers 422, 400 or 500 `failed` leaves no `.loft` file and no inbox row; `_title_fetch_failure_code` answers `unsupported_url` for a `No video could be found` error and its earlier answers for every other error.
-I6. A video item sends `/link` at most once per attempt; after a 422 `unsupported_url` it is sent once as its fallback kind and never to `/link` again; **リンクとして保存** is offered only after a 422 other than `unsupported_url` and sends one `.md` create; a 5xx that is not JSON `failed`, or no answer, shows **unknown** and never **saved**.
-I7. After a drive re-pick that follows a 403 / 404 stop, no unsaved link item is sent before its kind is decided for the new drive.
-I8. The extension logs no drive name, URL, file name or content, the `addon-policies` path included.
+I6. A video item sends `/link` at most once per attempt; each `/link` answer gives the message and offers of the table in 2; after a 422 `unsupported_url` the item is sent once as its fallback kind and never to `/link` again; **save as other kind** is offered only on **video unavailable** and sends one request of the fallback kind; a 5xx that is not JSON `failed`, or no answer, shows **unknown** and never **saved**; a saved video's row shows the response's `filename`.
+I7. After a drive re-pick that follows a 403 / 404 stop, no unsaved link item whose kind the sheet decided is sent before its kind is decided for the new drive, and an item that fell back or was saved as another kind keeps its kind.
+I8. The extension logs no drive name, URL, file name or content, the `addon-policies` path included, and every new sheet string of 8 exists in ja and en.
 I9. Photos, movies and other files are uploaded in the format and under the name SPEC-IOS-002 gives, and a mixed share is classified by SPEC-IOS-002's rule, unchanged.
 
 ## Revises
@@ -355,6 +369,7 @@ I9. Photos, movies and other files are uploaded in the format and under the name
 SPEC-IOS-002 I1. Every item a share saves has an open inbox row in the drive it was saved to, labelled **共有** / **Shared** for a file (upload init with `inbox_source: "share"`), text or link note (create with `arrival` `{ "share", "inbox.sourceShare" }`) and a video (`POST /link` with the same `arrival`), and **Web クリップ** for a web clip (`web_clip`); a subtitle sidecar, which has no file row, has no row.
 SPEC-IOS-002 I8. A link is a video when SPEC-IOS-005 says so; otherwise it is sent to knowledge only when `/api/addons/status?drive=` answered with `knowledge` for the chosen drive and a viewer is mirrored; otherwise, including while a kind request is pending (**保存** disabled) or after the status request failed, it is a link note, and the preview shows the kind before **保存**.
 SPEC-IOS-002 I9. A text note's name, and a titled link note's, equals web Quick Note's `deriveQuickNoteStem` for the same input and local time (the shared fixture), plus `.txt` for a text note and `.md` for a link note; a link note with no usable title is named `<host> <YYYYMMDD-HHmmss>.md`, and its content is `<title>\n\n<url>\n` or `<url>\n`.
+SPEC-IOS-002 I6. A failed item does not stop the queue unless the server is unreachable, local network access is denied or the drive answers 404 / 403; an upload that fails or is cancelled before `/complete` leaves no file and no inbox row; no file-creating request is sent twice without the viewer pressing a retry, except the one send of a video item's fallback kind after `/link` answered 422 `unsupported_url` (SPEC-IOS-005); after an unanswered `/complete` the item is saved exactly when by-path finds its target within the window, or when its retry's init with the original name answers 409.
 SPEC-IOS-002 I10. The extension uploads in 5 MiB chunks, never holds more than one chunk of a file in memory and never more than one temporary copy, shows only the messages of SPEC-IOS-002's table in 8 and of SPEC-IOS-005's table in 8, never a server `detail`, and logs no shared content, file name, folder name, drive name or URL.
 SPEC-CORE-032 I1. An inbox row is created or renewed only by an upload whose init carried `inbox_source`, a text-file create carrying `arrival`, or a Media Import `POST /link` carrying `arrival`; a scan, a copy, a quick note, a new note, an upload without `inbox_source`, MCP `upload_file`, and every other Media Import path (the web dialog, subscriptions, a `/link` without `arrival`) never create or renew one.
 SPEC-ADDON-188 I3. A successful `POST /link` without `arrival` answers and writes exactly what it did before SPEC-ADDON-188; with `arrival` it also writes the one inbox row of SPEC-ADDON-201 and sends one `inbox.updated` for the drive.
@@ -395,4 +410,8 @@ SPEC-ADDON-188 I3. A successful `POST /link` without `arrival` answers and write
   directly in its own transaction, which keeps the file and the row atomic.
 - **A try/except around `notify`.** The core create awaits it bare, and `broadcast` logs
   its own send errors. Media Import does the same.
+- **An updated app against an older server.** Media Import before this change ignores
+  `arrival` (the model does not forbid extra keys), so the `.loft` lands with no inbox
+  row, and an X post without a video answers 500. Both end once the server is updated
+  with the same core and addon pin. The app does not probe the server's version.
 - **The X stream and the metadata fetch.** Untouched; they run as for any `.loft`.
