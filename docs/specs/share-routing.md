@@ -4,7 +4,7 @@ SPEC-ID: SPEC-IOS-005
 SPEC-ID: SPEC-IOS-006
 SPEC-ID: SPEC-ADDON-201
 
-Approval:
+Approval: sha256:5ec3e393601e3ffed7601e84cd73a423ee075ece84cbdba0ef09f5403d71ba79 Yuichi Senga 2026-12-03
 
 ## Summary
 
