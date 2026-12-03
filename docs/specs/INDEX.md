@@ -409,6 +409,6 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-CORE-203 | implemented | docs/specs/mini-player-controls.md | sha256:2d5f74ad1f6cf04338acfd1130ced1dbdcd64dd9deef8f436152bb1dac6aa167 |
 | SPEC-IOS-004 | implemented | docs/specs/mini-player-controls.md | sha256:2d5f74ad1f6cf04338acfd1130ced1dbdcd64dd9deef8f436152bb1dac6aa167 |
 | SPEC-ADDON-200 | implemented | docs/specs/pickup-bounded-memory.md | sha256:b5c046392207116a1fba040c8492c06abf7765d4b809e5e25041df0f4cb268c6 |
-| SPEC-IOS-005 | approved | docs/specs/share-routing.md | sha256:5ec3e393601e3ffed7601e84cd73a423ee075ece84cbdba0ef09f5403d71ba79 |
-| SPEC-IOS-006 | approved | docs/specs/share-routing.md | sha256:5ec3e393601e3ffed7601e84cd73a423ee075ece84cbdba0ef09f5403d71ba79 |
-| SPEC-ADDON-201 | approved | docs/specs/share-routing.md | sha256:5ec3e393601e3ffed7601e84cd73a423ee075ece84cbdba0ef09f5403d71ba79 |
+| SPEC-IOS-005 | implemented | docs/specs/share-routing.md | sha256:5ec3e393601e3ffed7601e84cd73a423ee075ece84cbdba0ef09f5403d71ba79 |
+| SPEC-IOS-006 | implemented | docs/specs/share-routing.md | sha256:5ec3e393601e3ffed7601e84cd73a423ee075ece84cbdba0ef09f5403d71ba79 |
+| SPEC-ADDON-201 | implemented | docs/specs/share-routing.md | sha256:5ec3e393601e3ffed7601e84cd73a423ee075ece84cbdba0ef09f5403d71ba79 |

@@ -1,0 +1,184 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "TP-2",
+      "origin": "reviewer",
+      "claim": "The addons/media_import gitlink is still pinned to beb5da7, the addon's feature/link-arrival commit, but the touch point says to bump the gitlink only after the addon PR merges.",
+      "impact": "If the addon PR is squashed or rebased when it merges, the core pin points at a commit that is not on the addon's main line. A fresh clone or a submodule update could then fail to find it, or pair new core code with an addon state other than the one reviewed.",
+      "evidence": "The diff header still moves addons/media_import from 1c417af to beb5da7. docs/process/reviews/feature-share-routing/decisions.md:7 records beb5da7 as the feature/link-arrival commit. None of the fix commits cb95507, 6c9b5fe, ef742d2 or 9fc977c touches the gitlink. CLAUDE.md (Git section) requires merging inside the addon first and then bumping the pointer to the merged commit.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "No behavioural invariant is broken. The change departs from the declared touch point's order (merge, then bump) and from the repository's submodule rule."
+      },
+      "severity": "INFO",
+      "proposed_fix": "Before the core PR merges, re-pin addons/media_import to the addon's merged main commit."
+    },
+    {
+      "id": "TP-1",
+      "origin": "reviewer",
+      "claim": "ios/LitloftTests/MiniPlayerShellContractTests.swift is still part of this change with a mini-player message-path repair that has nothing to do with share routing.",
+      "impact": "Users see no effect. Scope: the ios/LitloftTests/ touch point covers tests for the URL shape, the kind, the answers and the names, not the mini player.",
+      "evidence": "MiniPlayerShellContractTests.swift:24 now reads frontend/src/messages-core/<locale>.json. This is unchanged since r6, and no fix commit addressed it.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "No invariant is broken. It is an edit outside the declared touch points."
+      },
+      "severity": "INFO",
+      "proposed_fix": "Either name it in the touch points as an incidental test repair, or move it to its own change."
+    }
+  ],
+  "specification_compliance": [
+    "I7: the r6 finding I7-1 is fixed. ShareSheetModel.swift:267, :275 and :283 now make retryItem, saveAsLink and saveAsClip await kindResolution, as retry() does at :259. ShareSheetView.swift:179 disables the row offers while state == .resolvingKind. ShareSheetModel.swift:321-323 sets .stopped only while queue.state is still .stopped, so a cancel during the resolution no longer turns .closed back into .stopped. A fixed item keeps its kind through fixedKinds (ShareSendQueue.swift:155, :227, :257, :363).",
+    "I1: ShareSheetModel.decideKind (:373-385) yields .video only for a video-shaped URL with a usable status listing media_import and a policy answer that is true. addonStatus and policyAllowsURLImport return nil for an unusable answer, and fetch failures become nil (:365-371). An answer for an earlier drive is discarded (:344, :315). 保存 requires state == .ready (:115-117).",
+    "I2: ShareVideoURL.importURL (:31-68) rebuilds YouTube URLs from the id alone. The first `v` query item is used, and a trailing slash is accepted on shorts and youtu.be (I11). /live, channel, playlist, non-numeric Vimeo and non-status X URLs return nil.",
+    "I3: ShareNote.text uses .txt and ShareNote.link uses .md. The content is passed through unchanged.",
+    "I4: record_arrival runs before db.commit on both the revived branch (service.py:816-820) and the new-row branch (:824-828). The router awaits inbox_service.notify only when arrival is set, after the executor returns and before enqueue_fetch (router.py:217-222).",
+    "I5: the title fetch runs before any write (service.py:764-767). _title_fetch_failure_code adds the 'No video could be found' check after the UnsupportedError check and leaves the other answers unchanged (:277-284).",
+    "I6: sendVideo (ShareSendQueue.swift:421-450) maps the answers to the table in section 2. A 422 unsupported_url falls back once and fixes the item's kind. Offers come from offers(for:at:) (:334-346). A 2xx sets the row name from the response's filename (:429).",
+    "I10: the fallback item carries the shared URL (ShareSheetModel.swift:392-398), and cancelling is checked before a 422 is classified (ShareSendQueue.swift:427).",
+    "I8: the addon-policies path template is present, and the three new keys exist in ja and en. The catalogue test now looks each string up by its key.",
+    "I9: the file upload path and the classification are unchanged."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "After a re-pick, resolveKindForQueue sets the preview's linkKind to the new drive's decision even when the queued item's kind is fixed (it fell back or was saved as another kind), so the preview label can disagree with what the row sends.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "It needs a 403/404 stop on an item that already fell back, followed by a re-pick. The preview then reads 動画 while the row is a clip or a link note."
+    },
+    {
+      "behavior": "A text item's row name is computed with folder \"\" (ShareSendQueue.swift:823), while a link note's row name includes the folder (:825), so the two note kinds are named differently in the status list.",
+      "frequency": 2,
+      "impact": 1,
+      "reason": "A text share whose row stays visible after a failure shows a bare file name. A link-note row shows the folder path. This is cosmetic."
+    },
+    {
+      "behavior": "Any 2xx /link answer counts as saved, and if the answer has no filename string the row keeps showing the URL's host.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "Media Import always answers 200 with LoftCreateResponse, which includes filename, so only a malformed server answer would reach this."
+    }
+  ],
+  "regression_risks": [
+    "The submodule pin beb5da7 is on an unmerged addon branch. A squash or rebase on the addon side would orphan the pinned commit.",
+    "Row offers are now disabled while state == .resolvingKind. If any path left the sheet in .resolvingKind (for example a resolution discarded by the drive guard that no later resolution replaced), the rows and 再試行 would stay disabled. In the current code every discarded resolution comes from a later pick, and that pick runs its own resolution."
+  ],
+  "test_coverage": [
+    "ShareRoutingModelTests.rowRetryWaitsForTheNewKind covers the model-level wait in retryItem. Removing `await kindResolution?.value` from retryItem would let a POST reach Notes within the 500 ms window and fail the test.",
+    "No test covers the waits added to saveAsLink and saveAsClip, the `.disabled` on the row offers, or the conditional `.stopped` at ShareSheetModel.swift:321. Removing the conditional is not caught, because with the waits in place the queue is always still stopped when the resolution ends.",
+    "ShareVideoQueueTests.sendsOnce now asserts the saved row name `Shared Video (1).loft`, and textRowNameEndsInTxt asserts `hello.txt`. This closes the r6 gap T-1.",
+    "ShareStringCatalogueTests now looks up each string by key, so a renamed key fails the test. This closes the r6 gap T-2.",
+    "The backend test file covers arrival on the new and the revived branch, atomicity, notify before enqueue, invalid arrivals, and no-video with and without exc_info."
+  ],
+  "not_verified": [
+    "I did not run the Swift or Python test suites, the build or the simulator. Every claim comes from reading the code.",
+    "I did not check whether addon commit beb5da7 has been merged to the addon's main branch.",
+    "I did not check whether SwiftUI's `.disabled` on StatusRow blocks the bordered offer buttons inside it in every case.",
+    "I did not read the conftest fixtures (media_import_db, drive_path) or the core inbox.record_arrival and notify implementations."
+  ],
+  "coverage": [
+    {
+      "path": "addons/media_import/backend/router.py",
+      "read": "partial",
+      "reason": "I read lines 150-229, which cover create_loft with both changed hunks. The import hunk I read in the diff."
+    },
+    {
+      "path": "addons/media_import/backend/schemas.py",
+      "read": "full",
+      "reason": "The whole change, including the LoftCreateRequest class, is in the diff hunk I read."
+    },
+    {
+      "path": "addons/media_import/backend/service.py",
+      "read": "partial",
+      "reason": "I read lines 255-294 (_title_fetch_failure_code) and 745-844 (create_loft_sync). The import hunk I read in the diff."
+    },
+    {
+      "path": "ios/LitloftShare/Localizable.xcstrings",
+      "read": "full",
+      "reason": "I read every changed hunk (share.saveAsClip, share.video, share.videoUnavailable) in the diff."
+    },
+    {
+      "path": "ios/LitloftShare/ShareAPIClient.swift",
+      "read": "full",
+      "reason": "I read every changed hunk in the diff with its enclosing function: addonStatus, policyAllowsURLImport, importLink and the pathTemplate table."
+    },
+    {
+      "path": "ios/LitloftShare/ShareNote.swift",
+      "read": "full",
+      "reason": "The diff covers the whole enum."
+    },
+    {
+      "path": "ios/LitloftShare/ShareSendQueue.swift",
+      "read": "full",
+      "reason": "I read the whole file, lines 1-838."
+    },
+    {
+      "path": "ios/LitloftShare/ShareSheetModel.swift",
+      "read": "full",
+      "reason": "I read the whole file, lines 1-412."
+    },
+    {
+      "path": "ios/LitloftShare/ShareSheetView.swift",
+      "read": "full",
+      "reason": "I read the whole file, lines 1-474."
+    },
+    {
+      "path": "ios/LitloftShare/ShareStrings.swift",
+      "read": "full",
+      "reason": "I read both changed hunks with their enclosing switch statements in the diff."
+    },
+    {
+      "path": "ios/LitloftTests/MiniPlayerShellContractTests.swift",
+      "read": "full",
+      "reason": "I read the changed hunk with its enclosing function, webPlayerMessages, in the diff."
+    },
+    {
+      "path": "ios/LitloftTests/ShareLogTests.swift",
+      "read": "full",
+      "reason": "I read the changed hunk with its enclosing parameterised test in the diff."
+    },
+    {
+      "path": "ios/LitloftTests/ShareNoteTests.swift",
+      "read": "full",
+      "reason": "I read both changed hunks with their enclosing tests in the diff."
+    },
+    {
+      "path": "ios/LitloftTests/ShareRoutingModelTests.swift",
+      "read": "full",
+      "reason": "New file. I read all of it in the diff, including rowRetryWaitsForTheNewKind."
+    },
+    {
+      "path": "ios/LitloftTests/ShareSendQueueTests.swift",
+      "read": "full",
+      "reason": "I read the changed hunk with its enclosing test, textCreate, in the diff."
+    },
+    {
+      "path": "ios/LitloftTests/ShareStringCatalogueTests.swift",
+      "read": "full",
+      "reason": "New file. I read all of it in the diff."
+    },
+    {
+      "path": "ios/LitloftTests/ShareVideoQueueTests.swift",
+      "read": "full",
+      "reason": "New file. I read all of it in the diff."
+    },
+    {
+      "path": "addons/media_import/backend/tests/test_spec_addon_201_link_arrival.py",
+      "read": "full",
+      "reason": "New file. I read all of it in the diff."
+    }
+  ],
+  "confidence": 80,
+  "trajectory": "Only one fix round follows r6. cb95507 adds a wait on kindResolution to three more entry points (retryItem, saveAsLink, saveAsClip) and adds a `.disabled(resolvingKind)` to the row offers. Both repeat a guard that the earlier round added only to retry() and the toolbar 再試行, so the same kind-pending gate has now been added path by path, not once at the queue boundary. That is a mild sign of patching: the design blocks every entry point separately, and any future entry point must remember to do the same. The same commit removes a prediction rather than adding one: the unconditional `.stopped` becomes conditional on the queue's state. 6c9b5fe and ef742d2 change only tests and add no product branch or state."
+}

@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-2",
+      "status": "confirmed",
+      "note": "Reproduced from the git metadata. The reflog for feature/share-routing shows commit 424b29f 'docs(review): record R-5 for share routing; pin media_import to the link-arrival branch for review'. The later commits cb95507, 6c9b5fe, ef742d2 and 9fc977c are ios and test fixes and review records, and none of them moves the pointer. The submodule's refs/heads/feature/link-arrival is beb5da781d82. Its packed-refs still have refs/remotes/origin/main at 1c417afa (packed-refs:11), so this clone shows no addon merge. decisions.md:7 records beb5da7 as feature/link-arrival. At 9fc977c the gitlink points at an unmerged feature-branch commit. CLAUDE.md's Git section says to merge in the addon first and then bump the pointer to the merged commit."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-1",
+      "status": "confirmed",
+      "note": "Reproduced. ios/LitloftTests/MiniPlayerShellContractTests.swift:24 reads frontend/src/messages-core/<locale>.json. The branch reflog shows a separate commit, 9b0be99 'fix(ios): read mini player strings from messages-core', between the feature commit and the addon-policies fix. The change repairs a test path: only frontend/src/messages-core/ja.json exists, and there is no frontend/src/messages/ja.json. It has no connection to share routing, and no touch point lists this file."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 0,
+      "impact": 2,
+      "reason": "It needs a 403/404 stop, a drive re-pick, and a link item whose kind was already fixed by a fallback or by save-as-other-kind, and in normal use that sequence almost never happens; when it does, the user sees only a preview label that disagrees with the kind the row actually sends."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 3,
+      "impact": 1,
+      "reason": "A failed or pending text share lists its row as the bare file name, while a link note lists folder/name (ShareSendQueue.swift:823 vs :825); this is a small visual inconsistency, and the saved file itself is correct."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 0,
+      "impact": 2,
+      "reason": "Media Import's /link always returns a filename on success, so the host is shown only for a malformed 2xx answer, and the sheet closes once every item is saved anyway."
+    }
+  ],
+  "specification_compliance": [
+    "The addons/media_import gitlink at 9fc977c points at beb5da7 on the unmerged feature/link-arrival branch, so the sequencing of the 'gitlink bumped after the addon PR merges' touch point is not yet met.",
+    "In ShareSheetModel.swift:313-324, the kind resolved after a re-pick is applied only when destination.drive still equals the drive asked about, which matches I1's rule that an answer for an earlier drive is ignored."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "If the core branch merges while the gitlink still points at beb5da7, a fresh clone gets an addon commit that is not on the addon's main, and if that branch is later rewritten or deleted the submodule can no longer be checked out."
+  ],
+  "test_coverage": [
+    "Test coverage was not assessed beyond confirming that MiniPlayerShellContractTests.swift reads messages-core."
+  ],
+  "not_verified": [
+    "The exact gitlink SHA in the core tree at 9fc977c; the binary index and objects cannot be read with these tools, so it was inferred from the reflog commit message and the submodule refs.",
+    "Whether the addon PR has merged on the remote since the local fetch (local origin/main is 1c417af).",
+    "The behaviour of the iOS and addon code against invariants I1-I11 beyond the two listed findings."
+  ],
+  "confidence": 82
+}
