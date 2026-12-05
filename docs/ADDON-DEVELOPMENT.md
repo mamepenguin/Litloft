@@ -2080,6 +2080,21 @@ docker compose up -d --build
 If anything still refers to the addon, core code knows about it; move that
 code into the addon.
 
+### Where the addon's documentation goes
+
+What a viewer or an operator needs (installation, settings, per-drive policy,
+the HTTP API, troubleshooting) goes in `docs/addons/<name>.md` in this
+repository, listed in [Addon overview](addons/overview.md), and is updated in
+the same pull request as the change it describes. Those pages link to the user
+guide and admin guide, which an addon repository cannot follow at the matching
+version.
+
+The addon's own `README.md` is the entry point for someone who lands on its
+repository: what the addon is, that it needs Litloft, and links to its
+`docs/addons/` page. Notes that only matter while developing the addon
+(internals, evaluation harnesses) stay in the addon repository. Write both in
+English.
+
 ---
 
 ## Extension-point changes
