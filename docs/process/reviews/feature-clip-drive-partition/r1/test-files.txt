@@ -1,0 +1,14 @@
+addons/intelligence/tests/clip_drive_db.py
+addons/intelligence/tests/scene_sections_db.py
+addons/intelligence/tests/test_search_by_image.py
+addons/intelligence/tests/test_search_images_endpoint.py
+addons/intelligence/tests/test_search_passages.py
+addons/intelligence/tests/test_search_scene_segments_endpoint.py
+addons/intelligence/tests/test_spec_addon_078_youtube_storyboard.py
+addons/intelligence/tests/test_spec_addon_204_rebuild.py
+addons/intelligence/tests/test_spec_addon_204_repair.py
+addons/intelligence/tests/test_spec_addon_204_scene_knn.py
+addons/intelligence/tests/test_spec_addon_204_unchanged_readers.py
+addons/intelligence/tests/test_spec_addon_204_writers.py
+addons/intelligence/tests/test_vec_partition_repair.py
+addons/intelligence/tests/vec_partition_db.py
