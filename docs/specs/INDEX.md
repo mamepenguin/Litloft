@@ -412,3 +412,4 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-IOS-005 | implemented | docs/specs/share-routing.md | sha256:5ec3e393601e3ffed7601e84cd73a423ee075ece84cbdba0ef09f5403d71ba79 |
 | SPEC-IOS-006 | implemented | docs/specs/share-routing.md | sha256:5ec3e393601e3ffed7601e84cd73a423ee075ece84cbdba0ef09f5403d71ba79 |
 | SPEC-ADDON-201 | implemented | docs/specs/share-routing.md | sha256:5ec3e393601e3ffed7601e84cd73a423ee075ece84cbdba0ef09f5403d71ba79 |
+| SPEC-ADDON-203 | draft | docs/specs/frame-text-partition.md | |
