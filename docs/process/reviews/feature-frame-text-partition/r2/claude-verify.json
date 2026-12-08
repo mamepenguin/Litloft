@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "Reproduced by reading the code. search.py:3258-3278 runs the KNN on the text_content partition (`embedding_type = :type`) with k = min(base_limit*factor, _NEIGHBOUR_FETCH_MAX=4096) for factors (1,4,16) at search.py:2783-2786, and stops at the last factor. The real window is usually smaller than 4096: base_limit*16, about 640 rows at limit 10, which makes the claim stronger. _visible_neighbours (search.py:3152-3153) drops every file whose file_type is video after the KNN. In the mixed state, _split_frame_text returns on low disk (vec_partition.py:356-361) or logs and swallows a failure (vec_partition.py:336-337), so frame text stays in the text_content partition and fills the capped window. Documents past the window are never fetched, and the videos that used to fill the list are now removed, so fewer than `limit` files can be listed. The test for this case (test_spec_addon_203_neighbours.py:62-83) calls start() before it asserts, so it covers only the split state. The mixed/leftover test (lines 86-99) uses a single video row. The cap itself was already there. What this commit adds is the shorter list in the mixed state. I8 is not limited to one state in the spec, but the mixed state only occurs after a disk refusal or a failed rebuild."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Only a developer opening GET /debug/similar for a video source sees an empty text_content column for videos. The data is diagnostic and no user-facing result changes."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 4,
+      "reason": "It needs the mixed state, which only follows a disk refusal or a failed rebuild, plus a large frame-text crowd near the document. The user then sees a shorter Similar list until the next start succeeds."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "The search compare/debug route shows the same frame-text-free text-channel candidates as real search. This is consistent with the spec's intent, and only someone comparing results sees it."
+    }
+  ],
+  "specification_compliance": [
+    "Item 6 / I8: the split state matches the spec (the text_content partition holds no frame text). In the mixed state, Similar can miss documents that frame-text rows crowd past the widening cap, and I8 is not limited to one state.",
+    "Failure cases: a disk refusal returns without raising (vec_partition.py:356-361), and an exception is logged and swallowed (vec_partition.py:336-337), as section 2 of the spec says."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "In the mixed state, Similar for a document can list fewer files than before, because videos are now filtered out while the fetch window stays capped at min(base_limit*16, 4096)."
+  ],
+  "test_coverage": [
+    "No test covers Similar in the mixed state with a frame-text crowd larger than the fetch window. The crowd test calls start() first, so it runs only in the split state."
+  ],
+  "not_verified": [
+    "I could not run any tests and reproduced F1 only by reading the code.",
+    "I did not check the code before this commit to measure how the Similar list length changed.",
+    "I did not check whether the addons/intelligence worktree is at the bumped gitlink commit."
+  ],
+  "confidence": 85
+}

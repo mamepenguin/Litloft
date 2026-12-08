@@ -1,0 +1,12 @@
+addons/intelligence/tests/frame_text_split_db.py
+addons/intelligence/tests/test_filtered_search_contract.py
+addons/intelligence/tests/test_search_knn_partition.py
+addons/intelligence/tests/test_search_passages.py
+addons/intelligence/tests/test_spec_addon_136_frame_hit_lines.py
+addons/intelligence/tests/test_spec_addon_203_neighbours.py
+addons/intelligence/tests/test_spec_addon_203_split_rebuild.py
+addons/intelligence/tests/test_spec_addon_203_text_channel.py
+addons/intelligence/tests/test_spec_addon_203_writers.py
+addons/intelligence/tests/test_vec_partition_migration.py
+addons/intelligence/tests/test_vec_partition_repair.py
+addons/intelligence/tests/vec_partition_db.py
