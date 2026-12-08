@@ -466,6 +466,8 @@ class TestNonUtf8SubprocessOutput:
         assert mock_run.call_args.kwargs["errors"] == "replace"
 
 
+# UNSPEC: every picture gets a thumbnail whatever the installed ffmpeg version,
+# including one whose fitted edge rounds to 0.
 class TestPictureThumbnailBox:
     """A picture keeps its own shape; a frame keeps its frame.
 
@@ -494,6 +496,7 @@ class TestPictureThumbnailBox:
         # output stops being proportional. The prediction has to say what
         # the generator does, not what the geometry would.
         ((4000, 6), (320, 6)),
+        ((6, 4000), (6, 320)),
     ]
 
     def test_the_filter_pads_nothing(self):

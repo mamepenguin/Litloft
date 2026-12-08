@@ -375,10 +375,13 @@ def image_scale_filter(box: int = IMAGE_THUMBNAIL_BOX) -> str:
     edge first makes the box no larger than the picture, so a small
     picture is stored at its own size.
     """
-    return (
-        f"scale='min({box},iw)':'min({box},ih)'"
-        ":force_original_aspect_ratio=decrease"
-    )
+    # Not ``force_original_aspect_ratio=decrease``: from ffmpeg 7.1.6 it
+    # rejects a fitted edge that rounds to 0 (a 4000x6 picture) instead of
+    # keeping the input edge. Written out, a 0 is the expression's own value,
+    # which ``scale`` still reads as "keep the input edge" on every version.
+    fit_w = f"min(min({box},iw),floor(min({box},ih)*iw/ih+0.5))"
+    fit_h = f"min(min({box},ih),floor(min({box},iw)*ih/iw+0.5))"
+    return f"scale='{fit_w}':'{fit_h}'"
 
 
 def _round_like_scale(value: float) -> int:
