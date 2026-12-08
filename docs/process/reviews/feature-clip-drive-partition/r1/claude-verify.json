@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-1",
+      "status": "confirmed",
+      "note": "docs/process/reviews/feature-clip-drive-partition/r1/test-files.txt:5 lists addons/intelligence/tests/test_search_passages.py as a changed test file. At test_search_passages.py:107-112, put_vector receives drive=DRIVE for vec_clip rows. The spec's touch-point list (docs/specs/clip-drive-partition.md:291-297) does not name this file."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-2",
+      "status": "confirmed",
+      "note": "test-files.txt:13 lists test_vec_partition_repair.py as changed. At test_vec_partition_repair.py:57-63, the c_keyed row is seeded with a raw INSERT INTO vec_clip(embedding_id, embedding_type, drive, vector) that binds d='home', and line 76 still checks for an INFO line containing 5 and 2. The touch points at clip-drive-partition.md:291-297 do not name this file."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-3",
+      "status": "confirmed",
+      "note": "test-files.txt:1 lists the new file clip_drive_db.py. Its _recreate (lines 76-123) runs DROP TABLE vec_clip, creates the table again keyed or unkeyed and inserts rows directly. Frames.commit (lines 236-244) also runs INSERT INTO vec_clip directly. The file is not among the touch points at clip-drive-partition.md:276-303."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-4",
+      "status": "confirmed",
+      "note": "docs/addons/intelligence.md:135, the frame-text split (SPEC-ADDON-203) paragraph, now reads 'about ten minutes for 3.9 million rows on a Mac mini'. Spec §9 (clip-drive-partition.md:247-249) limits the doc change to the one-time drive rebuild and the meanings of partial/scenes_partial. I could not read the old wording ('three minutes per four million rows') with Read/Grep because no copy of it remains in the tree. I confirm from the new wording and its location."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-5",
+      "status": "confirmed",
+      "note": "In test_search_by_image.py, the SPEC-ADDON-049 I4 scenarios at lines 581-602 seed the crowd as world.frame(f\"crowd{i}\", ...) with no drive=OTHER, so the crowd is on the request drive. Only the test at line 574 still uses drive=OTHER. In test_search_scene_segments_endpoint.py:359-363, TestPartial._crowd seeds frames of the request drive with t=None, and the test at :365 has a new name ('the_drives_own_ineligible_frames_filling_the_knn...'). Both files therefore change test scenarios, not only the drive binding. That matches the new meaning of partial in spec §9 (lines 241-244)."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 3,
+      "impact": 2,
+      "reason": "Every addon start runs repair_unkeyed_rows, which scans all vec_clip rows (vec_partition.py:549-560). With about 2M frames this adds some startup time, but the correlated subquery runs only for NULL-drive rows, and the user sees at most a slightly slower start."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "_key_clip_drive estimates free disk without first running _checkpoint (vec_partition.py:492-497). This affects only the one-time rebuild start, and COUNT(*) reads through the WAL so the row count does not change. A large WAL changes only the free-disk number slightly, so the user effectively sees nothing."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 2,
+      "impact": 1,
+      "reason": "A cross-drive move calls rekey_vector, which runs is_clip_drive_keyed once per row (vec_partition.py:199) and reads sqlite_master each time. That cost is tiny next to the row's DELETE/INSERT, and the user does not notice it."
+    }
+  ],
+  "specification_compliance": [
+    "The touch-point list in the spec (clip-drive-partition.md:276-303) does not include test_search_passages.py, test_vec_partition_repair.py or clip_drive_db.py, yet r1/test-files.txt lists them as changed.",
+    "The SPEC-ADDON-203 paragraph in docs/addons/intelligence.md:135 changed, which is outside the doc scope that §9 defines.",
+    "insert_vector_sql (vec_partition.py:74-90) takes the drive from the embedding's file with a subquery on the embedding id, which matches the touch-point description."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "Tests where a crowd from another drive used to make partial true now use a crowd on the request drive. The scenario in which another drive's frames crowd out the request drive is now mostly checked as a negative case."
+  ],
+  "test_coverage": [
+    "clip_drive_db.py can create vec_clip in both states (keyed and unkeyed), so the same seeding runs against either state."
+  ],
+  "not_verified": [
+    "I could not see the old wording in the diff of docs/addons/intelligence.md, because I cannot run git.",
+    "I did not check that every test passes, because I cannot run commands.",
+    "I did not check whether the three test_z_* fixtures changed."
+  ],
+  "confidence": 85
+}

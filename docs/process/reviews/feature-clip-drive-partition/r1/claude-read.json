@@ -1,0 +1,243 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "TP-1",
+      "origin": "reviewer",
+      "claim": "The diff modifies addons/intelligence/tests/test_search_passages.py, a fixture that inserts into vec_clip directly, and this file is not in the touch-point list of addon test fixtures.",
+      "impact": "No user impact. The touch-point list of fixtures that bind a real drive is incomplete, so a reader who checks the list for vec_clip seeding would miss this file.",
+      "evidence": "addons/intelligence/tests/test_search_passages.py:107-112 now passes drive=DRIVE to put_vector for vec_clip rows. The touch-point list names vec_partition_db.py, scene_sections_db.py, test_search_scene_segments_endpoint.py, test_search_by_image.py, test_search_images_endpoint.py, test_spec_addon_078_youtube_storyboard.py and three test_z files, but not this file.",
+      "repro": "Compare the diff's file list with the touch-point list.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "An unplanned test touch point. It breaks no invariant.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Add tests/test_search_passages.py to the fixture list in the touch points."
+    },
+    {
+      "id": "TP-2",
+      "origin": "reviewer",
+      "claim": "The diff modifies addons/intelligence/tests/test_vec_partition_repair.py, a SPEC-ADDON-022 repair test, by seeding its keyed vec_clip row with an explicit drive. This file is not in the touch-point list.",
+      "impact": "No user impact. Without the change, the keyed repair would re-insert c_keyed as a NULL-drive row and count it in `rekeyed`, so the older spec's log-count assertion would change. The touch-point list does not name this file.",
+      "evidence": "addons/intelligence/tests/test_vec_partition_repair.py:57-63 replaces put_vector(..., partition='clip_thumbnail') with a raw INSERT that binds d='home'. The test still asserts one INFO line naming 5 and 2 (line 76).",
+      "repro": "Compare the diff's file list with the touch-point list.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "An unplanned test touch point. It breaks no invariant.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Add tests/test_vec_partition_repair.py to the touch points."
+    },
+    {
+      "id": "TP-3",
+      "origin": "reviewer",
+      "claim": "The diff adds a new shared fixture, addons/intelligence/tests/clip_drive_db.py, that creates vec_clip, drops it and inserts into it directly (hand_key/unkey/Frames.commit). It is not among the touch points.",
+      "impact": "No user impact. The fixture that holds the keyed/unkeyed equivalence tests (I9, I10, item 3) is not planned in the touch points.",
+      "evidence": "addons/intelligence/tests/clip_drive_db.py:76-122 (_recreate drops vec_clip and recreates it keyed or unkeyed) and :232-246 (direct INSERT INTO vec_clip). The new test_spec_addon_204_*.py files depend on it.",
+      "repro": "Compare the diff's file list with the touch-point list.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "An unplanned test touch point. It breaks no invariant.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Name tests/clip_drive_db.py and the test_spec_addon_204_* files in the touch points."
+    },
+    {
+      "id": "TP-4",
+      "origin": "reviewer",
+      "claim": "The docs/addons/intelligence.md change also rewrites the SPEC-ADDON-203 frame-text-split paragraph, changing its duration figure. That paragraph is outside what this spec says the doc covers (§9: the one-time drive rebuild and the new meanings of partial and scenes_partial).",
+      "impact": "None for a user beyond a changed duration estimate for a different, already shipped rebuild. A reviewer of SPEC-ADDON-204 would not expect a SPEC-ADDON-203 paragraph to change.",
+      "evidence": "In the diff for docs/addons/intelligence.md (hunk @@ -132,7 +132,9 @@), the 'frame text split' paragraph changes from 'about three minutes per four million rows on an SSD' to 'about ten minutes for 3.9 million rows on a Mac mini'.",
+      "repro": "Read the docs hunk.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "The file is a listed touch point, but this hunk reaches another spec's section. It breaks no invariant.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "TP-5",
+      "origin": "reviewer",
+      "claim": "Two listed fixture files change more than the binding of a real drive, as the touch points describe: test_search_by_image.py rewrites three SPEC-ADDON-049 I4 scenarios, and test_search_scene_segments_endpoint.py rewrites a SPEC-ADDON-041 partial scenario. Each moves the crowd from another drive to the request drive.",
+      "impact": "No user impact. The older specs' tests now exercise a different cause of partial, while the touch points describe the change to these files only as binding a drive. The cross-drive crowd case is now covered only by the new test_spec_addon_204_scene_knn.py tests.",
+      "evidence": "test_search_by_image.py hunk @@ -573,7 @@ etc.: world.frame(f\"crowd{i}\", 10.0, 0.99, drive=OTHER) -> world.frame(f\"crowd{i}\", 10.0, 0.99). test_search_scene_segments_endpoint.py TestPartial._crowd: drive=OTHER frames -> frames of the request drive with t=None, and the test is renamed.",
+      "repro": "Read the test hunks.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "The files are listed, but the semantic rewrite of another spec's test scenarios is not described in the touch points. It is consistent with §9's new meaning of partial.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    }
+  ],
+  "specification_compliance": [
+    "Item 5 writers: _store_clip_embedding (clip.py:1608-1613), change_frames._move_file (change_frames.py:138-146) and rekey_vector (vec_partition.py:197-202) choose the drive INSERT from is_clip_drive_keyed, read from sqlite_master at the time of the write. The INSERT reads the row drive from indexed_files through the embedding id, so _move_file's still-clip_change embeddings row resolves correctly.",
+    "Item 6: handle_files_moved (indexer.py:1884-1898) flushes the new indexed_files.drive, then rekeys every embeddings row with vector_table='vec_clip' of that file inside the same get_search_db session, so a failure rolls back both.",
+    "Item 7: repair_unkeyed_rows selects NULL-type rows, and NULL-drive rows whose file exists, in one statement (vec_partition.py:549-559), and it rekeys them through rekey_vector, which re-inserts with the file drive.",
+    "Items 8-10: rebuild_clip_drive_partition runs after the frame-text split in init_search_db (database.py:165-166). It is skipped when INTELLIGENCE_SEARCH_DB_PATH is set or when the table is already keyed. It checks free disk before writing, runs BEGIN IMMEDIATE, uses _rebuild with a staging table, rolls back and checkpoints on error, and logs instead of raising.",
+    "Item 11: _create_vec_tables creates vec_clip with drive_key=True (database.py:1695-1698). The CLIP-dimension migration drops vec_clip before _create_vec_tables, so the table is recreated keyed. The partition migration's _rebuild for vec_clip also creates the keyed DDL.",
+    "Items 1-3: scene_segments._seeds and _vector_search_clip (with a drive and no file_id_constraint) switch to the drive-constrained KNN only when the table is keyed. The keyed path in search.py sorts the per-partition results and cuts them to limit.",
+    "Item 4: the thumbnail-only, scoped, similar-files, tag kNN and read-by-id paths are not modified."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "On a keyed vec_clip, every start's repair runs `SELECT embedding_id FROM vec_clip WHERE embedding_type IS NULL OR (drive IS NULL AND EXISTS(...))`, a full scan of all frame rows with a correlated subquery for each NULL-drive row.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Each addon restart pays a scan of about 2 M vec0 rows before the repair finishes. The user sees only a slightly longer start; the spec states the single scan but not its cost."
+    },
+    {
+      "behavior": "The drive rebuild's free-disk estimate counts rows without first checkpointing the WAL, unlike the partition migration, which checkpoints before it estimates.",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "It matters only when a large WAL is pending at start. Free space could then be slightly overestimated, and the rebuild would fail and roll back rather than lose data."
+    },
+    {
+      "behavior": "rekey_vector reads sqlite_master once per row, so a cross-drive move of a 500-frame video issues about 500 extra schema reads inside the write transaction.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Moving a large video folder across drives takes slightly longer. Nothing visible beyond that."
+    }
+  ],
+  "regression_risks": [
+    "The keyed /search scene KNN relies on sqlite-vec honouring `embedding_type IN ('clip','clip_thumbnail')` together with `drive = :drive` and applying k per partition. If IN is not pushed down, the result is still restricted to the drive because vec_clip holds only those types, but NULL-type rows would then be filtered after the KNN.",
+    "The keyed scene-segment KNN uses the drive from X-Lit-Drive, and a file with a stale row drive is hidden on its new drive until it is moved again or re-indexed, as the spec accepts.",
+    "An older build that recreates vec_clip moves the table to the unkeyed state, and the next start of this build rebuilds it (25 GB of free disk needed again)."
+  ],
+  "test_coverage": [
+    "test_spec_addon_204_rebuild.py covers creation with the key, the rebuild's byte identity and drives, orphans, the disk skip at one byte short, an error after the drop, a killed process, the eval env skip, the once-only rule, a vec_text-only migration and more than one vec0 chunk.",
+    "test_spec_addon_204_writers.py covers the CLIP worker in both states, a video scene frame (when ffmpeg is installed), the image-clip rekey, the repair (including a raising repair), the older build's INSERT, the cross-drive move and its rollback, and change-frame promotion.",
+    "test_spec_addon_204_scene_knn.py covers I1/I2/I3 with crowds of other drives, the boundary of own ineligible frames (4093/4094), stale and NULL row drives, the unkeyed fallback, and the image query's scenes_partial.",
+    "test_spec_addon_204_unchanged_readers.py compares the thumbnail-only, scoped, similar-files, tag kNN, read-by-id and /search/images paths across both states.",
+    "The listed test_z_clip_thumbnail_dispatch.py, test_z_auto_tag_drive_scope.py and test_z_pickup_retrieval.py are not changed by the diff. They insert into vec_clip without a drive column, apparently against their own table schemas, so the touch point listed for them is not reached."
+  ],
+  "not_verified": [
+    "Whether sqlite-vec 0.1.6 pushes `embedding_type IN (...)` on a partition key into the KNN, or filters it after the KNN.",
+    "The parts of _vector_search_clip after line 1039 (the discard stages) and _scoped_vector_rows were not read.",
+    "database.py was read only around init_search_db (130-180), the CLIP-dimension migration (440-515) and the changed _create_vec_tables hunk; _migrate_vec_partition_if_needed and _migrate_image_clip_to_clip_thumbnail were not opened.",
+    "The tests were not run. Whether they pass is not known.",
+    "Whether the three listed test_z files would need a drive column under a keyed fixture."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/database.py",
+      "read": "partial",
+      "reason": "Read lines 130-180 (init_search_db call order), 440-515 (the CLIP-dimension migration), the changed import and _create_vec_tables hunk from the diff, and grep hits for vec_clip."
+    },
+    {
+      "path": "addons/intelligence/app/indexer.py",
+      "read": "full",
+      "reason": "Read the whole of handle_files_moved (1781-1913), which contains the changed hunk, plus the import hunk."
+    },
+    {
+      "path": "addons/intelligence/app/scene_segments.py",
+      "read": "full",
+      "reason": "Read lines 20-150, which cover the new SQL constants and the whole of _seeds, plus the import hunk."
+    },
+    {
+      "path": "addons/intelligence/app/search.py",
+      "read": "partial",
+      "reason": "Read lines 920-1039, which cover the changed hunks and the KNN dispatch of _vector_search_clip. The rest of the function and _scoped_vector_rows were not read."
+    },
+    {
+      "path": "addons/intelligence/app/vec_partition.py",
+      "read": "full",
+      "reason": "Read the whole file (1-594)."
+    },
+    {
+      "path": "addons/intelligence/app/workers/change_frames.py",
+      "read": "full",
+      "reason": "Read the whole of _move_file (129-162) plus the import hunk."
+    },
+    {
+      "path": "addons/intelligence/app/workers/clip.py",
+      "read": "full",
+      "reason": "Read the whole of _store_clip_embedding (1570-1613) plus the import hunk."
+    },
+    {
+      "path": "addons/intelligence/tests/clip_drive_db.py",
+      "read": "full",
+      "reason": "New file; read its full content in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/scene_sections_db.py",
+      "read": "partial",
+      "reason": "Read the diff hunks only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_by_image.py",
+      "read": "partial",
+      "reason": "Read the diff hunks only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_images_endpoint.py",
+      "read": "partial",
+      "reason": "Read the diff hunk only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_passages.py",
+      "read": "partial",
+      "reason": "Read lines 90-113 (the _vector helper) and the diff hunk."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_scene_segments_endpoint.py",
+      "read": "partial",
+      "reason": "Read the diff hunks only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_078_youtube_storyboard.py",
+      "read": "partial",
+      "reason": "Read the diff hunks only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_204_rebuild.py",
+      "read": "full",
+      "reason": "New file; read its full content in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_204_repair.py",
+      "read": "full",
+      "reason": "New file; read its full content in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_204_scene_knn.py",
+      "read": "full",
+      "reason": "New file; read its full content in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_204_unchanged_readers.py",
+      "read": "full",
+      "reason": "New file; read its full content in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_204_writers.py",
+      "read": "full",
+      "reason": "New file; read its full content in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_vec_partition_repair.py",
+      "read": "partial",
+      "reason": "Read lines 30-90 and the diff hunk."
+    },
+    {
+      "path": "addons/intelligence/tests/vec_partition_db.py",
+      "read": "partial",
+      "reason": "Read the diff hunks only."
+    }
+  ],
+  "confidence": 78
+}
