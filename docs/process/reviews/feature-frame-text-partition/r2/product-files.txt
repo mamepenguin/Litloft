@@ -1,0 +1,6 @@
+addons/intelligence/app/database.py
+addons/intelligence/app/rag/context.py
+addons/intelligence/app/search.py
+addons/intelligence/app/vec_partition.py
+addons/intelligence/app/workers/frame_ocr.py
+addons/intelligence/app/workers/metadata.py

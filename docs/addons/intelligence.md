@@ -132,6 +132,8 @@ The first start after an upgrade that changes how keywords are counted tokenizes
 
 The first start after the upgrade that splits the vector tables by embedding type rebuilds both tables before the addon answers. On a large library this takes several minutes. The log shows `vec partition migration: start` when the rebuild begins and `vec partition migration: done` when it ends. `docker compose ps` may show the addon `unhealthy` until then. Do not restart it: a restart throws the rebuild away and starts it over. The rebuild needs free disk of four times the vector data, and the addon refuses to start with `not enough free disk` when less is free. Most of it returns once the rebuild ends. `search.db` stays larger by about the size of the vectors, and later indexing reuses that space.
 
+The first start after the upgrade that moves the vectors of on-screen text in videos into their own part of the text vector table rebuilds that table once before the addon answers, about three minutes per four million rows on an SSD. The log shows `frame text split: start` when the rebuild begins and `frame text split: done` when it ends; it needs free disk of four times the text vectors (256 dimensions × 4 bytes per row). When less is free (`frame text split: not enough free disk`), or the rebuild fails, the addon starts anyway with the table as it was and searches as before (slower) until a later start completes the rebuild. A start after a completed rebuild changes nothing.
+
 ## Settings in the browser
 
 An administrator can change most settings at **Settings** → **Intelligence** (`/admin/settings`):
@@ -178,6 +180,8 @@ The first start after the addon is upgraded to these rules re-extracts every PDF
 Meaning-based results are mixed into the ordinary search results. What a viewer sees is described in [searching by meaning](../user-guide/search.md#searching-by-meaning-intelligence-addon).
 
 The query is embedded with `models.text_embedding`, matched against the vectors and against keyword indexes, and the two are blended with `search.alpha` (0 = keywords only, 1 = vectors only). Results are capped by `search.default_limit` and `search.max_limit`.
+
+A video's on-screen text (see [text in videos](#text-in-videos-and-scanned-pages)) is matched by its words only: a video is found when its frame text contains the query, not when the text is merely close in meaning. The same holds for **Similar** from a document. Inside one video — Ask about that file, the find bar — the frame text is still matched by meaning.
 
 `GET /search?q=&limit=` accepts `limit` from 1 to 1000. With Scene search off, the image channel takes as many of the drive's nearest representative frames as the effective limit (never fewer than its previous 50) before the score cutoff applies, so a subject with many pictures is listed past the first fifty.
 
