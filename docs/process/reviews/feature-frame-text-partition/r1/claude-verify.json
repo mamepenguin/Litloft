@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "addons/intelligence/README.md exists in the worktree (19 lines of links to the Litloft docs, AGPL notice). No touch point names it; the spec lists only the gitlink bump. I took the claim that the bump adds it as a new file from the diff header the reader quoted. I could not run git to check this myself."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "search.py:3616 calls _vector_search_text(text_vector, candidates) inside execute_search_compare (search.py:3599), and routers/search.py:410 calls that function. In the split state it gets the partition-constrained KNN, and in either state it drops frame-text rows (search.py:707-767). Spec item 1 does not list this caller."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F3",
+      "status": "confirmed",
+      "note": "routers/similar.py:129-136 runs _find_similar_by_embedding for all_types = [clip, metadata, whisper, text_content] whatever the source's file_type. search.py:3259-3268 runs a KNN constrained to embedding_type = :type. For a video source, the averaged frame-text vector (read by id at 3224-3231) is therefore matched only against the text_content partition, which holds no frame text after the split."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F4",
+      "status": "confirmed",
+      "note": "tests/vec_partition_db.py:151-164: add_many now sets file_type 'document' for any file that has a text_content row and 'video' otherwise, with a docstring saying frame text is not read. tests/test_search_passages.py:822-827 seeds a whisper vector on the video in the SPEC-ADDON-048 I5 test. test_spec_addon_136_frame_hit_lines.py has no 'vector' file left. test-files.txt lists these files as changed. All are outside the touch points."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F5",
+      "status": "confirmed",
+      "note": "search.py:3259-3268: the KNN is constrained only to the text_content partition. _visible_neighbours (search.py:3140-3152) filters on Embedding.embedding_type == 'text_content', the source, active and drive, but not on IndexedFile.file_type. In the mixed state (vec_partition.py:354-359 disk refusal, or 376-381 failure), and with leftovers, frame-text rows are still in text_content with embedding_type text_content, so a video can be listed as a document's neighbour. I8 has no state qualifier. Spec item 6 only says it holds 'in the split state'."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F6",
+      "status": "confirmed",
+      "note": "vec_partition.py:343-353 (marker SELECT, COUNT(*), _vec_dim, which raises RuntimeError when no float[N] is found, and disk_usage), 365/369 (PRAGMA cache_size), 371 (BEGIN IMMEDIATE) and 379 (_checkpoint inside the except) all run outside the inner try at 372-375. database.py:164 calls rebuild_frame_text_split without a guard, so an exception from any of them propagates out of init_search_db. That conflicts with I7's 'lets the addon finish starting' for those failure points. In ordinary single-process startup these statements rarely fail."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "The owner opens the RRF-vs-cosine compare route, a diagnostic, and sees its text leg without frame-text vector hits, which matches the main search."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Calling GET /debug/similar for a video after the split shows only documents and pictures in its text_content column, and this is only a debug view."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Only in the mixed state, after a refused or failed rebuild: the few video_visual_scene rows still enter the gap/CV gates as before, which can slightly shift or gate the text channel's results."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 0,
+      "impact": 2,
+      "reason": "NULL-partition rows exist only before repair_unkeyed_rows runs at startup, so in ordinary use Ask's per-file reads never meet one."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 4,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "A Ctrl-C or SystemExit during the one-time rebuild is logged as 'rebuild failed' and startup continues in the mixed state instead of stopping, which takes a second interrupt; it retries at the next start."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 5,
+      "frequency": 0,
+      "impact": 1,
+      "reason": "A documentation-only README in the addon repository has no runtime effect."
+    }
+  ],
+  "specification_compliance": [
+    "Item 1/I3: in the split state, _vector_search_text uses `embedding_type IN (text partitions[, video_visual_scene])` with k per partition (search.py:707-718) and never names frame_text.",
+    "Item 2: frame-text rows are dropped by derived_partition on the current file_type before the merge and the cut (search.py:751-767).",
+    "Item 3: _scoped_vector_rows excludes frame text from the count and from the exact read when exclude_frame_text is set (search.py:570-595, 630).",
+    "Item 7/I11: the rag/context.py per-file KNNs constrain v.embedding_type to text_content (line 267) and whisper (line 399), with knn_k unchanged.",
+    "Item 11: the rebuild writes the marker inside the transaction before COMMIT and checkpoints with TRUNCATE (vec_partition.py:371-382). Disk refusal returns without raising (354-359).",
+    "Item 12: _migrate writes the marker when vec_text is pending (vec_partition.py:243-244)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "An exception raised before the inner try in _split_frame_text (for example BEGIN IMMEDIATE failing while the database is locked) aborts init_search_db (F6).",
+    "In the mixed state, 'Similar' for a document can still list videos through frame text (F5)."
+  ],
+  "test_coverage": [
+    "F5: the I8 tests call start() before asserting, according to the reader. I did not open test_spec_addon_203_neighbours.py to check whether any of them covers the mixed state.",
+    "No test was seen for an exception raised outside the guarded block of _split_frame_text."
+  ],
+  "not_verified": [
+    "I could not run git, so I did not confirm that README.md is a new file in the submodule bump or see the exact removed test hunks; I relied on the reader's quoted diff for 'added' and 'replaced'.",
+    "I did not run any tests.",
+    "I did not read test_spec_addon_203_neighbours.py or test_spec_addon_203_split_rebuild.py.",
+    "I did not check main.py ordering against repair_unkeyed_rows (item 9)."
+  ],
+  "confidence": 82
+}
