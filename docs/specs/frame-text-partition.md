@@ -62,11 +62,17 @@ folders, MCP `semantic_search`, Ask's retrieval with `file_id_scope` or
    constraint or one `=` KNN per partition. It never asks `frame_text` and never runs a KNN
    without a partition constraint.
 2. It drops every frame-text row among the candidates (by the file's current
-   `file_type`), merges by distance, and cuts to `limit`. The gap, CV and margin gates run
-   on that list.
+   `file_type`), merges by distance, and cuts to `limit`. This merged list is the text
+   channel's *vector candidates*. The gap, CV and margin gates run on it, except that the
+   scoped path keeps gap and CV off as today.
 3. The scoped path (`_scoped_vector_rows` as used by the text channel) leaves frame-text
-   rows out of its exact read, and its widened KNN asks the text partitions as in step 1.
-   Its use by `coarse_retrieve` and by the CLIP channel is unchanged.
+   rows out of the count that chooses between its exact read and its widened KNN
+   (`_SCOPE_EXACT_ROWS`), and out of the exact read. Its widened KNN asks the text
+   partitions as in step 1 in the split state and runs unconstrained in the mixed state;
+   in both it drops frame-text rows with the out-of-scope rows before cutting to `limit`.
+   SPEC-ADDON-047 I4 (both paths give the same candidates where the widened KNN reaches the
+   candidate count) still holds. Its use by `coarse_retrieve` and by the CLIP channel is
+   unchanged.
 4. In the mixed state the text channel runs today's unconstrained KNN and then step 2.
    Search gives the split state's results less any document or picture row crowded out by
    frame-text rows, at today's cost.
@@ -82,15 +88,21 @@ Other cross-file text KNNs:
 7. Ask's two per-file reads in `rag/context.py` (`_fetch_document_chunks_by_vector`,
    `_fetch_transcript_chunks_by_vector`) keep their global KNN with the same `k`, then the
    file filter, but constrain the KNN to the `text_content` and `whisper` partition
-   respectively. Frame text is not read by meaning there, which is what the global KNN
-   already gives in practice (it ranks 3.86 M rows and keeps at most 200).
+   respectively. Today the global KNN ranks 3.86 M rows and keeps at most 200, so it rarely
+   reaches the candidate file and the rescue is effectively off. Constrained to about 33 K
+   `text_content` rows or 0.75 M `whisper` rows, it reaches the file far more often: the
+   document and transcript rescue starts working as written. Frame text is not read by
+   meaning here, so a video whose only frame-text match was a vector match gets no
+   frame-text snippet in the drive-wide Ask.
 
 Writing:
 
 8. The frame-text builder (`frame_ocr._build_rows`) writes its rows to `frame_text`. Every
-   other writer keeps writing to its `embedding_type`. `repair_unkeyed_rows`,
-   `rekey_vector` and the unpartitioned-to-partitioned migration (`vec_partition._rebuild`)
-   assign the derived partition. `embeddings.embedding_type` stays `text_content`, so the
+   other writer keeps writing to its `embedding_type`. `repair_unkeyed_rows` and the
+   unpartitioned-to-partitioned migration (`vec_partition._rebuild`) assign the derived
+   partition. `rekey_vector` keeps taking the partition from its caller, so the
+   clip→clip_thumbnail rebrand, which rekeys before it updates `embeddings`, still yields
+   `clip_thumbnail`. `embeddings.embedding_type` stays `text_content`, so the
    readers keyed on it (passage kinds, citations, find, Ask file context, pickup, the
    model-change purge) are untouched.
 
@@ -103,11 +115,12 @@ Split rebuild (once, at startup, in `init_search_db`):
     eval harness's frozen snapshot is never migrated).
 11. Otherwise it checks free disk (the `_FREE_SPACE_FACTOR` rule), then in one transaction
     copies `vec_text` through a plain staging table, drops and recreates it, and copies
-    every row back with its derived partition. After commit it checkpoints the WAL with
-    `TRUNCATE`, then writes the marker. On an empty `vec_text` it copies nothing and writes
-    the marker.
+    every row back with its derived partition, and writes the marker as the transaction's
+    last statement. After commit it checkpoints the WAL with `TRUNCATE`. On an empty
+    `vec_text` it copies nothing and writes the marker.
 12. The unpartitioned-to-partitioned migration, which now derives `frame_text` itself,
-    writes the marker after it commits. A text-model change that drops and refills
+    writes the marker inside its transaction when `vec_text` is one of the tables it
+    rebuilds, and not otherwise. A text-model change that drops and refills
     `vec_text` leaves the marker; the refill writes to derived partitions (step 8).
 
 ### 2. Failure cases
@@ -119,8 +132,6 @@ Split rebuild (once, at startup, in `init_search_db`):
   raise, no marker; the next start tries again.
 - Process killed before commit: SQLite rolls back on the next open; no marker; the next
   start tries again.
-- Process killed after commit, before the marker: the next start rebuilds again. The rows
-  are already in their derived partitions, so the result is the same.
 - A `vec_text` row whose `embeddings` row is missing: dropped by the copy and counted as an
   orphan in the end log, as the partition migration does.
 - A partition with no rows: its KNN returns nothing; the merge uses the others.
@@ -145,7 +156,7 @@ Split rebuild (once, at startup, in `init_search_db`):
 - `vec_text`: rewritten once by the rebuild (same ids and vector bytes, minus orphans; new
   partition values for frame-text rows); written by the existing writers; read per
   partition by the cross-file KNNs and by id by per-file readers.
-- `index_meta`: the marker, written once after the rebuild commits; read at startup and by
+- `index_meta`: the marker, written in the rebuild's transaction; read at startup and by
   the text channel to choose its KNN.
 - `embeddings`, `indexed_files`: read (derived partition, the frame-text filter). Not
   written.
@@ -167,16 +178,20 @@ checks; the rebuild has no caller.
   search: frame text ranks by keyword only (item 9).
 - "Similar" for a document: video frame text no longer appears as a neighbour; documents
   and pictures still do.
-- Image query's documents leg: unchanged results (it already discarded videos), faster.
-- Drive-wide Ask context: document-chunk and transcript-chunk vector rescue keep today's
-  behaviour, faster; frame text is not vector-rescued (in practice it was not before).
+- Image query's documents leg: the same documents where the drive's documents lay within
+  the 4,096 nearest `text_content` rows before; it can now reach documents that frame-text
+  rows pushed past that cap. Faster.
+- Drive-wide Ask context: the document-chunk and transcript-chunk vector rescue now
+  returns chunks for more candidates, so the context sent to the LLM gains those chunks and
+  shares the per-file budget with them; frame text is not vector-rescued.
 - One-file Ask, the find bar, exact search, citations, pickup: read frame-text vectors or
   rows by id or by `embeddings.embedding_type`; unchanged.
 - Older addon builds against a split `vec_text` (rollback by checkout): their unconstrained
   KNN still sees every row; their `text_content`-partition KNNs no longer see frame text,
   which they discard or which only added noise. `repair_unkeyed_rows` in either build
   touches only NULL-partition rows.
-- Eval harness: its snapshot stays mixed; the eval measures the mixed-state path.
+- Eval harness: its snapshot stays mixed. It holds no frame-text rows (0 of 4,686
+  `vec_text` rows), so the mixed and split paths give it the same candidates.
 
 ### 8. Error behavior
 
@@ -195,6 +210,8 @@ runs, intelligence is not yet healthy and search answers as an addon that is sta
 - Ordering among the remaining results can change: frame-text vectors no longer take part
   in score normalisation and the gates, and `video_visual_scene` rows (74 on production)
   no longer reach the gate input when the caller has not opted in.
+- Ask over a drive can quote more document and transcript passages that match the
+  question in meaning, and answers can change accordingly.
 - After upgrading, the first start of intelligence takes longer once, while `vec_text` is
   rebuilt.
 - `docs/addons/intelligence.md` says that a video's on-screen text is matched by keyword in
@@ -234,14 +251,16 @@ runs, intelligence is not yet healthy and search answers as an addon that is sta
 ## Invariants
 
 I1. No call of `search()` — precision or recall, with or without `include_scene_clip`, `filter`, `file_id_constraint` or `file_id_scope`, in either state — returns a result or passage whose only support is a frame-text row's vector; a frame-text row still supports a result through the keyword channel when its text contains the query.
-I2. In the split state with no leftovers and no NULL-partition rows, every `vec_text` row of a text partition (and of `video_visual_scene` when the caller opts in) that the unconstrained KNN would have returned within `limit` is among the text channel's vector candidates, unfiltered and with `filter`.
+I2. In the split state with no leftovers and no NULL-partition rows, the text channel's vector candidates (the merged list before the gates) include every row among the `limit` nearest `vec_text` rows of the text partitions (and of `video_visual_scene` when the caller opts in); with `filter`, every row among the scope's `limit` nearest rows of those partitions.
 I3. In the split state, every `vec_text` KNN the text channel issues for `search()`, scoped or not, carries a partition constraint, and none names `frame_text`.
 I4. After the rebuild commits, `vec_text` has the same embedding ids with the same vector bytes as before, minus orphans, and each row is in its derived partition.
 I5. A frame-text vector written by this build after the split — frame-text build, re-read, text-model refill, NULL-partition repair, rekey — is in `frame_text`; a document or picture `text_content` vector is in `text_content`.
-I6. The rebuild writes no table other than `vec_text` and `index_meta`, writes the marker only after the `vec_text` transaction commits, and leaves the `-wal` file at 0 bytes when the checkpoint is not busy.
+I6. The rebuild writes no table other than `vec_text` and `index_meta`, writes the marker in the same transaction as the `vec_text` rewrite, and on return leaves the `-wal` file at 0 bytes when no other connection holds a read transaction.
 I7. A rebuild that is skipped for free disk or fails leaves `vec_text` row-for-row as it was and no marker, lets the addon finish starting, and runs again at the next start; with `INTELLIGENCE_SEARCH_DB_PATH` set it writes nothing.
-I8. "Similar" for a document never lists a file through a frame-text vector and still lists documents and pictures within its limit; the image query's documents leg returns the same documents as before the rebuild.
+I8. "Similar" for a document never lists a file through a frame-text vector and still lists documents and pictures within its limit; the image query's documents leg returns every document it returned before the rebuild.
 I9. One-file Ask, citations, the find bar and exact search return the same frame-text output before and after the rebuild.
+I10. A start with the marker present copies no `vec_text` row, changes none and logs no rebuild line; a committed unpartitioned-to-partitioned migration that rebuilt `vec_text` leaves the marker present, and one that rebuilt only other tables leaves it as it was.
+I11. Ask's two per-file vector reads return only rows of the requested file, from the `text_content` and `whisper` partition respectively, with the same `k` as before; in the split state neither returns a frame-text row.
 
 ## Revises
 
@@ -257,10 +276,9 @@ SPEC-ADDON-025 I6. The text channel (`_vector_search_text`) takes its candidates
 - **Dropping frame-text vectors entirely** (keyword only everywhere). Frees about 3 GB and
   skips the embedding work, but one-file Ask loses meaning-based selection of a video's
   on-screen text. Kept them, out of the cross-file scan; see the question at approval.
-- **Making Ask's per-file reads exact** (read the file's vectors by id). Today's global KNN
-  rarely returns a row of the file, so exact reads would turn on a rescue that is
-  effectively off and change Ask's context for every candidate. A separate change with its
-  own measurement.
+- **Making Ask's per-file reads exact** (read the file's vectors by id). The partition
+  constraint already lets the rescue reach most candidates; exact reads would also read
+  frame text by meaning, at up to 7,536 lookups per video. Not needed for the goal.
 - **Collapsing repeated text within a file into one row.** The repeats are not exact
   (「東京、14:10」 / 「11 東京、14:10」 / 「東京、14:11」), so it would not bound the row count, and the
   per-file readers rely on one row per segment.
