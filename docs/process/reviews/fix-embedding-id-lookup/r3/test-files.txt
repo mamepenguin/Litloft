@@ -1,0 +1,2 @@
+addons/intelligence/tests/test_tag_knn.py
+addons/intelligence/tests/test_unspec_embedding_id_lookup.py

@@ -14,3 +14,5 @@ author_resolutions:
 - r2 claude-read:R2 fix: the coarse test asserts the filtered files are absent and m00 leads, not the shortened list.
 - r2 claude-read:unspecified-1 accept: Same as r1 unspecified-1.
 - r2 claude-read:unspecified-2 accept: Pre-existing (scoped top_k cut before the drive/active filter, same as before this change); it needs near-query trashed or other-drive files inside an Ask scope. Not changed here.
+- r3 claude-read:unspecified-1 accept: Same as r2 unspecified-2 (pre-existing, unchanged here).
+- r3 claude-read:unspecified-2 accept: Same as r1 unspecified-1; the equal-score order is the one behavior.md states.
