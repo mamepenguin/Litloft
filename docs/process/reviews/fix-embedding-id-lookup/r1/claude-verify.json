@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "MEDIUM",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R1",
+      "status": "confirmed",
+      "note": "Confirmed by reading the code. tag_knn.py:103-105 gets `found` from embeddings_by_id (embedding_lookup.py:28-36), which runs `select(...).where(Embedding.id.in_(chunk))` with no ORDER BY, so rows arrive in whatever order SQLite reads them by primary key. tag_knn.py:117-121 builds the mapping in `found` order. tag_knn.py:169-175 fills `scores` in that order. tag_knn.py:182 sorts on score alone, and Python's sort is stable, so exact ties keep insertion order before the [:k] cut. search.py:3455 uses the `(-x[1], x[0])` tie-break, and tag_knn has none."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R2",
+      "status": "confirmed",
+      "note": "Confirmed for this test file. test_unspec_embedding_id_lookup.py:339-347 and :386-394 add only home-drive ids to `ids`. The 'elsewhere' embedding is written to the DB but never passed to _visible_neighbours (:351) or _in_drive_file_ids (:397), so the `file_drive == drive` filter (tag_knn.py:115) is never tried against an other-drive row. The asserted count of 114 is 120 home rows minus v00's 6. The scoped tests at :289-305 and :411-427 put every file in `scope` and use one embedding type and the one table vec_text, so dropping the scope, type or table filters would leave these results unchanged. I did not check whether other test files (test_tag_knn.py, test_spec_addon_204_unchanged_readers.py, test_search_knn_partition.py) kill those mutants. The claim is limited to this file."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "An exact float score tie at the k-th auto-tag neighbour needs near-identical frames, such as duplicate copies of one video. When that happens, embedding-id order decides which duplicate's tags feed the suggestions, and since duplicates usually carry the same tags, the user sees little or no difference."
+    }
+  ],
+  "specification_compliance": [
+    "No invariants file exists, so no declared invariant was checked.",
+    "tag_knn._in_drive_file_ids reads embeddings and files by primary key and filters drive, active and the source file in Python (tag_knn.py:102-121), which matches its docstring."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "tag_knn neighbour order under exact score ties now depends on the order embeddings_by_id returns rows (tag_knn.py:182 has no secondary sort key).",
+    "Filters that moved from SQL into Python (drive, scope, type, vector_table) are not exercised with decoy rows by the new test file."
+  ],
+  "test_coverage": [
+    "test_unspec_embedding_id_lookup.py checks the query plans (primary-key access) and result shapes, but its decoy rows never reach the filters that moved into Python.",
+    "test_similar_files_with_equal_scores_are_ordered_by_file_id covers the search.py tie-break. No matching test covers tag_knn."
+  ],
+  "not_verified": [
+    "I could not run the tests or mutants, so all conclusions come from reading the code.",
+    "I did not check whether other test files (test_tag_knn.py, test_auto_tags.py, test_search_knn_partition.py, test_spec_addon_204_unchanged_readers.py) kill the drive, scope or table filter mutants.",
+    "I did not see the pre-commit join, so I did not confirm what its tie order was."
+  ],
+  "confidence": 85
+}

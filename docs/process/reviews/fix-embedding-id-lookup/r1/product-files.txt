@@ -1,0 +1,5 @@
+addons/intelligence/app/embedding_lookup.py
+addons/intelligence/app/rag/coarse_retriever.py
+addons/intelligence/app/scene_segments.py
+addons/intelligence/app/search.py
+addons/intelligence/app/workers/tag_knn.py

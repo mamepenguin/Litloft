@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "MEDIUM",
+  "findings": [],
+  "verification": [],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 2,
+      "impact": 4,
+      "reason": "Confirmed at coarse_retriever.py:116-160 and search.py:584-608/655: when a scoped Ask's scope, resolved from collections or file ids, contains other-drive or inactive files whose metadata vectors are nearer the query than visible in-scope files, those rows use up the top_k slots before the drive/active filter runs, so the shortlist quietly holds fewer than top_k visible files and the answer draws on less context than it could."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Confirmed at tag_knn.py:182, search.py:1187, 1215, 1385 and 3455: an exact score tie happens only for bit-identical vectors such as duplicate copies of a file, and the user then sees those tied items in a stable ascending-file-id order, which is harmless and deterministic."
+    }
+  ],
+  "specification_compliance": [
+    "No findings were listed to verify. Both unspecified behaviours were reproduced by reading the code at the reviewed commit."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The scoped coarse path (coarse_retriever.py:116-160) cuts at top_k before it filters by drive and active status and never widens afterwards. Ask scopes that mix drives or include inactive files can get shortened shortlists."
+  ],
+  "test_coverage": [
+    "Read-only verification. I did not inspect whether tests pin the scoped coarse truncation or the tie-break order."
+  ],
+  "not_verified": [
+    "I ran no tests or code because only read tools were available.",
+    "I did not check whether scope_member_ids (routers/rag.py:322) already drops inactive or other-drive files, which would make index 0 less frequent.",
+    "I did not review the full diff of commit 806a78a63 against origin/develop for other defects."
+  ],
+  "confidence": 80,
+  "coverage": []
+}

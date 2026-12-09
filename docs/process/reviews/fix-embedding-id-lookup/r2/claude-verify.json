@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "MEDIUM",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R1",
+      "status": "confirmed",
+      "note": "tag_knn.py:106-116 filters drive and active in Python (`if file_drive == drive and active`). No test gives tag_knn an inactive neighbour. test_unspec_embedding_id_lookup.py:417-436 passes only `ids` (active HOME rows c0000-c1915); the OTHER-drive 'elsewhere' row is written but never passed, and no inactive file exists. test_tag_knn.py:12-24 uses three active 'home' files. test_z_auto_tag_drive_scope.py:83-91 add_file always writes active=True; _put_file(active=False) at :329/:358 is used only by the tf-idf test. test_spec_addon_204_unchanged_readers.py:137-149 seeds three drives, but Frames.frame defaults to active=True and the seeded fixture (:64-77) never sets active=False. Removing `and active` at tag_knn.py:115 would therefore leave every test green."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R2",
+      "status": "confirmed",
+      "note": "In test_unspec_embedding_id_lookup.py:466-496, the scope holds 4+4+20=28 metadata rows, which is more than the patched _SCOPE_EXACT_ROWS=10. _scoped_vector_rows (search.py:610-655) therefore takes the widened KNN path and keeps the first `limit`=top_k=20 in-scope rows by distance: the 8 decoy rows (ot0-3 at 0.99, gt0-3 at 0.98), then 12 HOME rows mt000-mt004, mt010-mt014, mt020-mt021. coarse_retriever.py:116-131 passes limit=top_k with no drive or active predicate. The drive/active filter at :142-160 runs only afterwards and never widens, so the result is (m00,m01,m02). m03 (mt030-034 at 0.485-0.481) is HOME, active and in scope, and it is dropped. The assertion at :496 encodes that truncation; a fix that filters before the cut would return (m00,m01,m02,m03) and fail the test."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Only neighbours with exactly equal CLIP similarity, such as byte-identical duplicate videos, are affected, and they are now ordered and cut deterministically by file id, which slightly changes which file's tags vote when the tie sits at the k cut."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 4,
+      "reason": "An ask or search whose file scope includes deleted (inactive) or other-drive files that sit near the query gets a coarse shortlist with fewer than top_k visible files, so a relevant in-scope file can be silently left out of Stage 1."
+    }
+  ],
+  "specification_compliance": [
+    "The post-KNN embedding reads in tag_knn._in_drive_file_ids and the scoped branch of coarse_retriever go through embeddings_by_id/files_by_id. Drive and active are applied in Python, which matches the SQL predicates they replace.",
+    "The scoped coarse retrieval cuts at top_k before the drive/active filter (coarse_retriever.py:116-160). Its docstring says a narrow corpus 'is never crowded out by nearer files outside', but invisible files inside the scope can still crowd it out."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "Dropping the Python-side `active` predicate in tag_knn._in_drive_file_ids would go unnoticed by the suite and let deleted files' tags feed auto-tag suggestions.",
+    "test_coarse_retrieval_scope_drops_other_drives_and_inactive_files will fail if the top_k shortfall is ever fixed, because it asserts the truncated result."
+  ],
+  "test_coverage": [
+    "tag_knn: the drive predicate is covered end to end (test_z_auto_tag_drive_scope) and by the primary-key plan test; the active predicate has no covering test.",
+    "coarse_retrieve scoped path: drive and active decoys are covered, but the expected value pins the pre-filter top_k cut.",
+    "Tie-break by file id is covered for tag_knn._query_nearest_file_ids (test_tag_knn.py:12) and for _find_similar_by_embedding (test_unspec_embedding_id_lookup.py:395)."
+  ],
+  "not_verified": [
+    "I did not run any test; the row-count arithmetic for R2 is from reading the code, not from execution.",
+    "I did not diff against origin/develop to confirm whether the scoped top_k shortfall in coarse_retriever predates this branch.",
+    "I did not read test_vec_partition_similar.py to confirm the _visible_neighbours inactive coverage that the reader mentioned.",
+    "I did not inspect app/embedding_lookup.py's embeddings_by_id/files_by_id implementations."
+  ],
+  "confidence": 85
+}
