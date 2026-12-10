@@ -306,6 +306,10 @@ const GLOBAL_POINTER_EXCEPTIONS: Record<string, string> = {
     "the click that follows is meant to do its own job — clicking a row " +
     "while renaming another one should select that row. Never `blur`, " +
     "which also fires when a virtualised row scrolls out of view.",
+  "frontend/src/components/player/layer/PlayerLayer.tsx":
+    "the origin of keyboard focus, not a popup. The last input modality is " +
+    "remembered so the focus a pointer press leaves (or a menu returns to " +
+    "its trigger) is not taken for a keyboard's. Nothing is dismissed.",
 };
 
 describe("Every popup surface in core", () => {

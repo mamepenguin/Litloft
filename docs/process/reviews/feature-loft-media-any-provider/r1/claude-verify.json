@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-1",
+      "status": "confirmed",
+      "note": "At the reviewed commit, addons/intelligence/app/routers/rag.py:504-509 calls `await asyncio.to_thread(file_question.is_text_video, material)` inside `_file_question_stream`. In the main checkout (/Users/libre/Sources/video_share) the same line 507 calls `file_question.is_text_video(material)` synchronously, and its `_has_frame_source(file_type, mime_type, file_path, drive)` there makes no DB query. At the commit, `_has_frame_source(file_id, drive)` queries `indexed_files` (file_question.py:337-344), and `_loft_frame_url` queries it again (file_question.py:314-321). The rag.py touch point (spec line 346-347) names only `image_applies`, which is in `_text_question_stream` (rag.py:571-579)."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-2",
+      "status": "confirmed",
+      "note": "r1/test-files.txt lists the seven test_spec_addon_193_*/194_* files, and r1/product-files.txt lists frontend/IndexDetailsDialogLoftWeb.test.tsx and frontend/LoftMediaLabel.test.ts. Section 7 of the spec (docs/specs/loft-media-any-provider.md:246-258) and the Tests touch point (lines 353-355) name neither the 193/194 families nor these two frontend files."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-3",
+      "status": "confirmed",
+      "note": "youtube_source.py:72 defines FRAME_SOURCE_FAILURE_CAP = 3, and youtube_source.py:192-207 defines is_frame_source: youtube always; otherwise the provider is not None and not generic, loft_source is 'web' and failures are below the cap. Both are in __all__ (youtube_source.py:645 and 657). They are used at files.py:1757/1768-1772, video_visual.py:205-210 and file_question.py:45/325 (`_loft_frame_url`). The touch-point list (spec lines 323-325) names neither. `_image_route_indexed_file` returns loft_source and loft_fetch_failures (files.py:1747-1748)."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 2,
+      "impact": 2,
+      "reason": "A web provider that lists a known-codec muxed format beside a taller unknown-codec one (or a vcodec-null, acodec-none one) gets a downloaded rendition other than the one pick_format chose for the disk guard and live frames, so the user sees at most a different resolution between scene pictures and live frames."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Only a `.loft` that is web-provider, `other`, and has open flags reaches it, and the classification, the vec_clip and text rebuilds, and the sweep never open the flags of an `other` row (loft_media.py:599-600), so it hardly happens; when it does, the reference quietly stays without frames until a CLIP regenerate."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "A /frame request for a capped or `other` web `.loft` logs `class=not_youtube` (files.py:1773), which reads a little wrong to the operator; the user's answer is the correct 400 `No frame source`."
+    }
+  ],
+  "specification_compliance": [
+    "is_frame_source (youtube_source.py:192-207) matches SPEC-ADDON-194 / I16 / I17: YouTube always; a web provider only with loft_source 'web' and fewer than 3 failures.",
+    "pick_format (youtube_source.py:210-255) follows the r5 revision of I4: video-only first, then muxed, then unknown-codec; it rejects non-https formats, vcodec 'none', formats with no URL, and a bool or out-of-range height.",
+    "The fetch classification (loft_media.py:582-603) matches I1, and the web no-rendition path (loft_media.py:655-667) matches I2's close-to-other with an answered-request success."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The one-file Ask now makes extra DB reads per question (_has_frame_source plus _loft_frame_url), run off the event loop through asyncio.to_thread."
+  ],
+  "test_coverage": [
+    "New test files are test_spec_addon_193_{image,loft_media_web,pick_format,reclassification,scenes}.py, test_spec_addon_194_{file_ask,live_frames}.py, and the frontend IndexDetailsDialogLoftWeb.test.tsx and LoftMediaLabel.test.ts (r1/test-files.txt and r1/product-files.txt)."
+  ],
+  "not_verified": [
+    "I did not run any test or git diff; I inferred the prior state of rag.py and file_question.py from the main checkout at /Users/libre/Sources/video_share, which may not be exactly origin/develop.",
+    "I did not check yt-dlp's real selection of DOWNLOAD_FORMAT for vcodec-null formats.",
+    "I did not read the test files' contents."
+  ],
+  "confidence": 85
+}

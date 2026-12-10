@@ -85,7 +85,8 @@ struct ContractTests {
         let names = try #require(try SharedContract.load()["commands"]).keys
         #expect(Set(names) == [
             "load", "play", "pause", "seek", "unload", "setRate", "setVolume",
-            "surfaceDocument", "surfaceSticky", "surfaceFixed", "surfaceGone", "pip", "pageBackground",
+            "surfaceDocument", "surfaceSticky", "surfaceFixed", "surfaceGone", "pip",
+            "box", "boxCleared", "pageBackground",
             "embedFullscreen", "immersiveOn", "immersiveOff", "immersiveLandscape"
         ])
     }
@@ -102,7 +103,7 @@ struct ContractTests {
     @Test("every other report in the shared sample is checked here")
     func everyReportIsCovered() throws {
         let names = try #require(try SharedContract.load()["reports"]).keys
-        #expect(Set(names) == ["immersiveApplied", "embedSize"])
+        #expect(Set(names) == ["immersiveApplied", "embedSize", "boxTap", "boxClose"])
     }
 
     @Test("the immersive acknowledgement is spelled as the web side reads it")

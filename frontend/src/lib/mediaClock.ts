@@ -191,6 +191,13 @@ export function getMediaClockSnapshot(
   return ensureEntry(mc).snapshot;
 }
 
+/** Reads the player now, for a change that must not wait for the heartbeat. */
+export function refreshMediaClock(mc: MediaController): void {
+  const entry = entries.get(mc);
+  if (!entry) return;
+  tick(mc, entry);
+}
+
 export function useMediaClock(
   mc: MediaController | null,
 ): MediaClockSnapshot {

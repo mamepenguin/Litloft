@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "MEDIUM",
+  "findings": [],
+  "specification_compliance": [
+    "SPEC-CORE-198 I8 (docs/specs/mini-player-box.md:399-400) requires that, while Attached, a same-file link with a new t seeks the player. The guard at YouTubeEmbed.tsx:439 skips the seek only when the target is within 0.5 s of the live playhead, so any t link that moves the position still calls seekTo, and the third test case (40 s) covers that.",
+    "SPEC-CORE-198 I10 (docs/specs/mini-player-box.md:408-413) requires that detaching, attaching and restoring send no stream request from byte 0 and keep the same iframe. Not reseeking a player that is already at the handed-over position matches the intent of a seamless re-attach.",
+    "usePlaybackProgress (frontend/src/lib/playbackProgress.ts:66-67) reads initialTime through a ref and does not seek again when the value changes, so the guard in YouTubeEmbed is the only reseek path that a change of initialTime reaches.",
+    "No invariants file is declared, so no touch-point list exists to compare against. The diff reaches only YouTubeEmbed.tsx's reseek effect, its test file and the submodule pointer, so this review reports no unplanned touch points."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "A same-file t link whose target is less than 0.5 seconds from the current playhead no longer seeks the YouTube player.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "This needs the viewer to click a citation that is within half a second of where playback already is, and the only result is a sub-second difference in position that the viewer would not notice."
+    }
+  ],
+  "regression_risks": [
+    "When getCurrentTime returns NaN or undefined, Math.abs(NaN) < 0.5 is false and the code falls through to seekTo, the same as before. If getCurrentTime throws, the existing catch swallows it and the seek is skipped, which is also how seekTo throwing was already handled.",
+    "During a YouTube pre-roll ad, getCurrentTime may report a time other than the content position. The guard would then compare against that value, but it can only suppress a seek whose target is within 0.5 s of the reported value, so the effect is negligible."
+  ],
+  "test_coverage": [
+    "The new it.each in YouTubeEmbedPlayer.test.tsx covers three cases: equal to the playhead (no seek), 0.4 s above it (no seek) and far from it (seek). Removing the guard would fail the first two, and loosening the threshold past 35 s would fail the third.",
+    "No case covers a target just below the playhead (for example 4.6) or one exactly at the 0.5 s boundary, so changing Math.abs to a one-sided comparison would partly survive (only the 5.4 case would catch one direction)."
+  ],
+  "not_verified": [
+    "I did not run the test suite, so I have not confirmed that the new tests pass or that existing tests still pass.",
+    "I did not trace which caller changes initialTime on a mini-player re-attach, so I have not confirmed that the re-attach path actually reaches this effect with the carried position.",
+    "I did not check real Safari behaviour or how YouTube's getCurrentTime behaves during ads or buffering.",
+    "I did not read the test file beyond lines 1-140 and the new block shown in the diff."
+  ],
+  "coverage": [
+    {
+      "path": "addons/media_import/frontend/players/YouTubeEmbed.tsx",
+      "read": "full",
+      "reason": "Read lines 215-499: the changed hunk at line 439 and its whole reseek useEffect (lines 432-445), plus the player-creation effect, the carried-position logic and the usePlaybackProgress call it interacts with."
+    },
+    {
+      "path": "addons/media_import/frontend/players/__tests__/YouTubeEmbedPlayer.test.tsx",
+      "read": "partial",
+      "reason": "Read lines 1-140 (the mocks, the player stub and the mountPlayer helper) and the added block at lines 1258-1279 as shown in the diff. The other existing tests were not read."
+    }
+  ],
+  "confidence": 85
+}

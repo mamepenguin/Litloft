@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "MEDIUM",
+  "findings": [
+    {
+      "id": "R1",
+      "origin": "reviewer",
+      "claim": "tag_knn._query_nearest_file_ids still sorts neighbours by score alone and truncates at [:k]. Its tie order comes from the dict that _in_drive_file_ids builds, and that dict now follows the row order of embeddings_by_id, not the old join's row order. When exact score ties straddle the k cut, which file is kept is decided by embedding-id order.",
+      "impact": "When two files on the same drive have identical CLIP vectors (for example, duplicate copies of a video) and tie at the k-th neighbour, auto-tag suggestions can draw on a different neighbour than before. The pick is still deterministic, but only by accident of lookup order. The same commit gave _find_similar_by_embedding an explicit file-id tie-break; this path did not get one.",
+      "evidence": "addons/intelligence/app/workers/tag_knn.py:117-121 builds the mapping in `found` order. tag_knn.py:169-175 fills `scores` in that order. tag_knn.py:182 runs `sorted(scores.items(), key=lambda x: x[1], reverse=True)[:k]` with no secondary key. Compare search.py:3455, where the commit added the `(-x[1], x[0])` tie-break.",
+      "repro": "not_reproduced",
+      "introduced": "unverified",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "No invariants are declared. The output stays plausible, but the tie order now rests on an incidental property of the new lookup, and the record keeps the old ordering for every caller except similar files.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Sort with key=lambda x: (-x[1], x[0]) at tag_knn.py:182, matching search.py:3455."
+    },
+    {
+      "id": "R2",
+      "origin": "reviewer",
+      "claim": "The new tests' decoy rows do not reach the filters that moved from SQL into Python. The other-drive embedding 'elsewhere' is never in the id list passed to _visible_neighbours or _in_drive_file_ids, and the scoped-path tests have no out-of-scope, excluded-type or wrong-vector_table rows among the KNN results. Mutations that drop `file_drive == drive`, `file_id in in_scope` or `vector_table == table` would survive this file.",
+      "impact": "A later edit to the Python-side predicates could make search, similar-files or tag neighbours show inactive, other-drive or out-of-scope files, and this test file would not catch it. Whether older per-feature tests catch it was not verified. The widened scoped path's frame-text drop is covered by test_spec_addon_203_text_channel.py:433.",
+      "evidence": "tests/test_unspec_embedding_id_lookup.py:338-356 and :383-401 build `ids` only from home rows; the 'elsewhere' row is added to the DB but not to `ids`. Lines 280-301 and 404-427 put every scope file in scope and use one type and one table.",
+      "repro": "Mental mutation: in search.py:3210 replace `(not drive or file_drive == drive)` with `True`. test_visible_neighbours_reads_embeddings_by_primary_key still yields 114 pairs, so the mutant survives in this file.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "This is a test-strength gap, not a broken invariant; no invariants are declared.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Include the 'elsewhere' id, plus an inactive file's id, in the id lists passed to _visible_neighbours and _in_drive_file_ids. Add one out-of-scope row inside the widened KNN window of the scoped tests."
+    }
+  ],
+  "specification_compliance": [
+    "No invariants file exists for this change, so there is no declared touch-point list to compare the diff against. The touch-point question cannot be answered beyond that, and no per-file findings were manufactured for it.",
+    "No spec under docs/specs/ covers this change. docs/process/reviews/fix-embedding-id-lookup/behavior.md records it as an unspecified-behavior bug fix. That record says lookups read by primary key, return the same rows, and keep every caller's order, and that similar-files ties are listed by file id.",
+    "Row-set equivalence was checked against the old SQL. The moved predicates (drive, active, file_type not image/video, embedding_type, vector_table, scope, the frame-text EXISTS, timestamp_start not NULL) match their SQL forms. The columns involved are NOT NULL in models.py:51,54,230,233,249, so SQL NULL semantics do not diverge.",
+    "Order is preserved for _scoped_vector_rows, _drive_thumbnail_neighbours, _drive_text_neighbours, coarse_retrieve and scene_segments._seeds: each re-orders by the original KNN rows or scores. _visible_neighbours returns rows in a new order, but its consumer takes the maximum per file and then sorts with the new tie-break.",
+    "The other unchanged id-IN sites were checked: search.py:771 (id only), search.py:1065 (id plus embedding_type, which has no single-column index) and vec_partition.repair_unkeyed_rows (id only). None of them reads `embeddings` by an index on another column. The repair test guards a path the diff does not change."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "When auto-tag neighbour files tie exactly in score at the k cut, the file kept is decided by the embeddings_by_id row order (effectively embedding-id order) rather than the old join's row order.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Only duplicate or identical-vector files on the same drive that tie at the k-th neighbour trigger this; the user may see slightly different tag suggestions."
+    }
+  ],
+  "regression_risks": [
+    "Callers now filter drive, active and type in Python after two primary-key reads. A future caller that copies the pattern but forgets one predicate is not caught by the plan-only tests.",
+    "The tie order in tag_knn._query_nearest_file_ids now depends on the lookup's row order (R1).",
+    "Unused `json` or `sql_text` imports may remain in coarse_retriever.py and search.py after the removals. This was not verified and has no behavioral effect."
+  ],
+  "test_coverage": [
+    "The new test file captures every embeddings id-list statement and asserts that EXPLAIN QUERY PLAN uses sqlite_autoindex_embeddings_1 on an unanalysed DB. Reverting any changed caller to a join or extra condition would make it fail (by the file's own claim; not run).",
+    "The behavioral assertions mostly use home-drive, in-scope, active rows. Decoys for drive, active and scope are absent from the id lists or likely outside the fetch window (R2).",
+    "test_similar_files_with_equal_scores_are_ordered_by_file_id pins the new tie-break at search.py:3455.",
+    "The frame-text drop in the widened scoped path is covered by the existing test_spec_addon_203_text_channel.py:433, and the _drive_text_neighbours filters by test_spec_addon_203_neighbours.py:111 (not inspected in detail)."
+  ],
+  "not_verified": [
+    "No test was run, and no query plan was observed; the primary-key plan claims rest on the test file and on reading the code.",
+    "Whether the older per-feature tests (test_auto_tags.py, test_search_knn_partition.py, the similar-files tests) kill mutations of the drive, active and scope predicates now applied in Python.",
+    "Whether the other-drive and inactive rows in the thumbnail test fall inside the KNN fetch window; this depends on _CLIP_DRIVE_FETCH_FACTORS, which was not read.",
+    "The rest of coarse_retrieve outside lines 95-175, and the tag_knn.py header (lines 1-79) beyond the import hunk shown in the diff."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/embedding_lookup.py",
+      "read": "full",
+      "reason": "Whole file read (54 lines)."
+    },
+    {
+      "path": "addons/intelligence/app/rag/coarse_retriever.py",
+      "read": "partial",
+      "reason": "Read lines 95-164 (the changed hunk in its scoped branch), plus line 175 via grep and the import hunk in the diff. The rest of coarse_retrieve was not read."
+    },
+    {
+      "path": "addons/intelligence/app/scene_segments.py",
+      "read": "full",
+      "reason": "Whole file read (231 lines)."
+    },
+    {
+      "path": "addons/intelligence/app/search.py",
+      "read": "full",
+      "reason": "Every changed hunk read with its enclosing function: _scope_type_sql and _scoped_vector_rows (515-689), _drive_thumbnail_neighbours (876-925), _drive_text_neighbours (1266-1315), _visible_neighbours and _find_similar_by_embedding (3170-3470). The import hunk was seen in the diff; lines 760-779 and 1030-1075 were also read for unchanged id-IN sites."
+    },
+    {
+      "path": "addons/intelligence/app/workers/tag_knn.py",
+      "read": "partial",
+      "reason": "Read lines 80-189 (_in_drive_file_ids and its caller _query_nearest_file_ids). The import hunk was seen in the diff only; lines 1-79 were not read."
+    },
+    {
+      "path": "addons/intelligence/tests/test_unspec_embedding_id_lookup.py",
+      "read": "full",
+      "reason": "The whole new file is shown in the diff (453 lines) and was read there."
+    }
+  ],
+  "confidence": 80
+}

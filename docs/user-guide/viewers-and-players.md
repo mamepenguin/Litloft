@@ -98,17 +98,17 @@ On a video or audio file, timestamps in the description you wrote (`⋮` → **E
 
 Litloft draws its own control bar over the video. It looks different with a mouse and on a touch screen.
 
-- Gestures: on touch, tap to show the controls, double-tap the left or right half to skip 10 s (keep tapping to skip further; the seek bar comes up with it), press and hold to play at 2x, and swipe up or down or pinch for full screen. With a mouse, click to play or pause and double-click for full screen. See [keyboard shortcuts and gestures](keyboard-shortcuts.md).
+- Gestures: on touch, tap to show the controls, double-tap the left or right half to skip 10 s (keep tapping to skip further; the seek bar comes up with it), press and hold to play at 2x, and swipe up or pinch for full screen. Swipe down to leave full screen, or, outside full screen, to minimize into the mini player. With a mouse, click to play or pause and double-click for full screen. See [keyboard shortcuts and gestures](keyboard-shortcuts.md).
 - **Settings**: subtitles and playback speed, plus **Picture-in-Picture**, **Autoplay** (off by default), a subtitle track picker when there is more than one, and **Browser controls**. On an iPhone there is also **Open in the iOS player**.
 - **Browser controls** hands the video to the browser's own bar, which is where AirPlay lives. **Use Litloft controls**, under the player, switches back.
-- **Subtitles**: put `movie.srt` or `movie.vtt` next to `movie.mp4`, or `movie.en.srt`, `movie.ja.vtt` and so on for several languages. They load automatically, for `.loft` files too, and do not appear in the file list. Renaming or moving the video in Litloft takes them along. Without one, the intelligence addon's generated track is offered.
+- **Subtitles**: put `movie.srt` or `movie.vtt` next to `movie.mp4`, or `movie.en.srt`, `movie.ja.vtt` and so on for several languages. They load automatically, for `.loft` files too, and do not appear in the file list. On a video's **Info** tab, **字幕** lists each track; **字幕を追加** adds one, and each row can replace or delete it. Renaming or moving the video in Litloft takes them along. Without one, the intelligence addon's generated track is offered.
 - Resume: a video starts where you left off. A link with a time in it, such as an Ask citation, starts there instead.
-- Mini player: on a computer, scrolling the video out of view shrinks it into a small window at the bottom right. It has only play, time, mute and seeking; set speed and subtitles before you scroll away, or restore the full player.
-- The lock screen and media keys control playback, including next and previous in a collection.
+- The lock screen and media keys control playback. Next and previous walk a collection, except while the video is in the mini player (below).
+- **Mini player**: in a browser, on a phone as well as a tablet or a desktop, leaving the page of a playing video or YouTube `.loft` keeps it playing in a box at the bottom right. Play / pause sits at its top left and Close at its top right; a press anywhere else returns to the file's page at the current time. On a mouse, the two buttons appear while the pointer is over the box or the keyboard focus is inside it, and a seek bar along the picture's bottom edge is always there to click or drag; a strip under the picture shows the file's title. On a touch screen both buttons and a progress line are always shown, and the line is for display only. The box has no full screen and no remaining time. On a touch screen, swipe down on the player to minimize it into the box. Press `I` to minimize the video, and `I` again to return it to its page. Opening another video, `.loft` or audio file closes the box, and so does trashing or purging the file in this tab; leaving a paused video by any other means closes it too. A queue does not advance from the box, and its next / previous media keys do nothing. On a phone, the inspector sheet covers the box while it is pulled up. In the [iOS app](ios-app.md) the same mini player works, drawn by the app; leaving the app while the box is shown continues in picture-in-picture.
 - **Cast**: a Chromecast button appears when one is found.
 - `.mts` files have no player, because that extension also names a TypeScript module. For footage from a camcorder, rename them to `.m2ts`.
 
-In the [iOS app](ios-app.md), leaving the app moves the video into picture-in-picture, and there is no mini player.
+In the [iOS app](ios-app.md), the mini player draws its box natively at the bottom right, and leaving the app while the box is shown moves the video into picture-in-picture. Web players (a YouTube or other `.loft` video, or a `src` video) use the browser's box as here, and stop when the app is left.
 
 ## Audio player
 
@@ -201,6 +201,7 @@ A `.loft` file from the [media_import addon](../addons/media-import.md) plays th
 
 - **YouTube**: in Litloft's own player, with the channel, publication date, description and caption status in the **Info** tab. The channel name opens that channel's videos in this drive. The **Player** setting switches between **Litloft** and **YouTube** controls. During an ad, Litloft's controls step aside. If the owner does not allow embedding, you get **Watch on YouTube** instead.
 - **Vimeo**: in Vimeo's player.
+- **X**: in Litloft's own player, with your position saved. A post that needs a signed-in X account cannot be imported.
 - **Other sites**: a link to the original.
 
 ## Watch progress

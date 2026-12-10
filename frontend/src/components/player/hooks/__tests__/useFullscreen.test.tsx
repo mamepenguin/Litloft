@@ -209,13 +209,21 @@ describe("useFullscreen — exiting", () => {
 });
 
 describe("useFullscreen — orientation", () => {
-  it("enters on rotation to landscape while playing", async () => {
-    const { result } = renderFullscreen(true);
-    await act(async () => {
-      setMedia(LANDSCAPE, true);
-    });
-    expect(result.current.isPseudo).toBe(true);
-  });
+  it.each(["absent", "ok"] as const)(
+    "SPEC-CORE-200 I10: turning to landscape while playing enters no full screen (native API %s)",
+    async (native) => {
+      setNativeSupport(native);
+      const { result } = renderFullscreen(true);
+      await act(async () => {
+        setMedia(LANDSCAPE, true);
+      });
+      expect(result.current.isPseudo).toBe(false);
+      expect(result.current.isFullscreen).toBe(false);
+      expect(document.fullscreenElement).toBeNull();
+      expect(requestFullscreen ?? vi.fn()).not.toHaveBeenCalled();
+      expect(document.documentElement.dataset.playerFullscreen).toBeUndefined();
+    },
+  );
 
   it("stays put when playback is not running", async () => {
     const { result } = renderFullscreen(false);
@@ -234,15 +242,19 @@ describe("useFullscreen — orientation", () => {
     expect(result.current.isPseudo).toBe(false);
   });
 
-  it("leaves again when rotated back to portrait", async () => {
+  it("SPEC-CORE-200 I10: turning to landscape and back while playing never enters full screen on the way", async () => {
     const { result } = renderFullscreen(true);
+    const seen: boolean[] = [];
     await act(async () => {
       setMedia(LANDSCAPE, true);
     });
+    seen.push(result.current.isPseudo);
     await act(async () => {
       setMedia(LANDSCAPE, false);
     });
-    expect(result.current.isPseudo).toBe(false);
+    seen.push(result.current.isPseudo);
+    expect(seen).toEqual([false, false]);
+    expect(window.history.state).toBeNull();
   });
 
   it("keeps a manually opened fullscreen when rotated to portrait", async () => {
@@ -751,20 +763,6 @@ describe("useFullscreen — carrying the frame", () => {
       await act(async () => result.current.toggle());
       reportPinned();
       act(() => result.current.exit());
-      expect(animate).not.toHaveBeenCalled();
-      expect(result.current.isPseudo).toBe(false);
-    });
-
-    it("into or out of a rotation", async () => {
-      const { result } = renderCarried();
-      await act(async () => {
-        setMedia(LANDSCAPE, true);
-      });
-      expect(result.current.isPseudo).toBe(true);
-      reportPinned();
-      await act(async () => {
-        setMedia(LANDSCAPE, false);
-      });
       expect(animate).not.toHaveBeenCalled();
       expect(result.current.isPseudo).toBe(false);
     });

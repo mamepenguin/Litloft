@@ -71,6 +71,7 @@ import {
 } from "@/lib/workbenchSplit";
 import { TextScrollFileIdContext } from "@/lib/textScrollProgress";
 import { HighlightFileContext } from "@/lib/highlightStore";
+import { useQueuePage } from "../queue/QueuePageContext";
 
 
 export interface ShellLayoutProps {
@@ -101,7 +102,6 @@ export interface ShellLayoutProps {
   initialPage?: number;
   initialSection?: number;
   highlight?: string;
-  miniPlayerRoot?: Element | null;
   onScrollRootChange: (node: HTMLElement | null) => void;
   onEnded?: () => void;
   autoPlay?: boolean;
@@ -110,6 +110,7 @@ export interface ShellLayoutProps {
   onRename: (newFilename: string) => Promise<void>;
   onBack?: () => void;
   meta: ReactNode;
+  subtitlesSection: ReactNode;
   sheetPeek?: SheetPeek;
 }
 
@@ -168,7 +169,6 @@ export function ShellLayout({
   initialPage,
   initialSection,
   highlight,
-  miniPlayerRoot,
   onScrollRootChange,
   onEnded,
   autoPlay,
@@ -177,12 +177,14 @@ export function ShellLayout({
   onRename,
   onBack,
   meta,
+  subtitlesSection,
   sheetPeek,
 }: ShellLayoutProps) {
   const tabLabels = useTranslations("inspector.tabs");
   const searchParams = useSearchParams();
   const inboxWalk = searchParams.get("nav") === "inbox";
   const find = useFind();
+  const queuePage = useQueuePage();
 
   // A layout effect, not an effect: a deferred measurement paints one frame
   // with the panels still under the player.
@@ -271,7 +273,6 @@ export function ShellLayout({
   const storedPanels = useWorkbenchPanels();
   const playerFocus = useWorkbenchPlayerFocus();
   const workbenchItems = buildWorkbenchPanels({
-    surface: "canonical",
     hasPlayer,
     file,
     fileId,
@@ -490,6 +491,7 @@ export function ShellLayout({
   // Index-Details placeholders would be noise rather than affordance.
   const infoTabContent = (withFooterSummaries: boolean) => (
     <>
+      {subtitlesSection}
       <ExifSection fileId={fileId} fileType={file.file_type} />
       {!isHtmlPreview && (
         <AddonSlot
@@ -680,12 +682,13 @@ export function ShellLayout({
         chromeControls={
           <>
             {findEnabled && <FindButton />}
-            {/* Images only. The arrow keys walk the folder for archives,
-                PDFs and text as well, but those are surfaces for reading
-                into a file, and a pair of arrows in their page row reads
-                as the viewer's own paging instead. The inbox's row is the
-                exception: there every kind walks the arrivals. */}
-            {file.file_type === "image" && !inboxWalk && <FileNavControls />}
+            {/* A queue page walks the queue for every file type; elsewhere
+                only images change file with the arrows. The inbox's row is
+                the exception: there every kind walks the arrivals. */}
+            {!inboxWalk &&
+              (queuePage !== null || file.file_type === "image") && (
+                <FileNavControls />
+              )}
           </>
         }
         inspector={inspector}
@@ -720,7 +723,6 @@ export function ShellLayout({
           onArchiveController={setArchiveController}
           markdownReloadKey={markdownReloadKey}
           onMarkdownTagsSaved={onMarkdownTagsSaved}
-          miniPlayerRoot={miniPlayerRoot}
           onEnded={onEnded}
           autoPlay={autoPlay}
           addonSlotProps={addonSlotProps}

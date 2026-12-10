@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "MEDIUM",
+  "findings": [
+    {
+      "id": "R1",
+      "origin": "reviewer",
+      "claim": "No test passes an inactive file's embedding id to tag_knn._in_drive_file_ids, so the Python-side `active` predicate that replaced the SQL `IndexedFile.active.is_(True)` can be dropped and no test fails. This gap from r1's R2 is still open after the fix round.",
+      "impact": "If a later edit drops `and active` at tag_knn.py:115, auto-tag suggestions silently draw tags from soft-deleted files on the same drive, and no test catches it.",
+      "evidence": "tag_knn.py:115 filters with `if file_drive == drive and active`. test_unspec_embedding_id_lookup.py test_tag_neighbours_read_embeddings_by_primary_key builds `ids` from active home rows only and never passes the 'elsewhere' id. test_tag_knn.py's new tie test uses three active home files. test_z_auto_tag_drive_scope.py covers the drive predicate end to end (test_a_closer_neighbour_in_another_drive_contributes_nothing, :166), but its fixture inserts files with active=True (:90); its `_put_file(active=...)` helper (:329) is used by the tf-idf test. The fix commit added drive/active decoys for coarse_retrieve and an out-of-scope decoy for _scoped_vector_rows, but none for tag_knn. _visible_neighbours appears covered by test_vec_partition_similar.py:102-105,149-153 (inactive and other-drive noise), which I found by grep and did not read in full.",
+      "repro": "Mental mutation: replace `if file_drive == drive and active` with `if file_drive == drive` at tag_knn.py:115. test_tag_neighbours_read_embeddings_by_primary_key still maps 114 ids, the tie test still returns ['aa','zz'], and the drive-scope tests have no inactive neighbour, so the mutant is expected to survive. Not run.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Test-strength gap on a predicate this change moved from SQL into Python; no invariants are declared.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "In test_tag_neighbours_read_embeddings_by_primary_key, add an inactive home file and the 'elsewhere' row to `ids`, then assert that neither appears in the mapping."
+    },
+    {
+      "id": "R2",
+      "origin": "reviewer",
+      "claim": "The new test test_coarse_retrieval_scope_drops_other_drives_and_inactive_files asserts that a scoped coarse retrieval with top_k=20 returns only m00-m02 and leaves out the visible, in-scope file m03. That pins the existing shortfall where the scoped top_k cut runs before the drive/active filter.",
+      "impact": "When a scope contains inactive or other-drive files whose vectors are near the query, coarse retrieval fills fewer than top_k slots with visible files, and the new test treats this as correct. A later fix that widens past invisible files would fail this test, which could lead someone to revert the fix.",
+      "evidence": "coarse_retriever.py:116-131 calls _scoped_vector_rows with limit=top_k and no drive. It filters drive and active only afterwards (:142-160) and does not widen. In the test, o00 and gone0 contribute the 8 nearest rows, so the 20 kept rows are 8 invisible rows plus mt000-mt011, which gives m00, m01 and m02. The assertion `result.file_ids == (\"m00\", \"m01\", \"m02\")` depends on that truncation; m03 is in scope, active and on HOME.",
+      "repro": "Trace: 20 scoped rows = ot0-3, gt0-3, then mt00..mt11 (12 rows covering m00x5, m01x5, m02x2). After the drive/active filter, the files are m00, m01 and m02. Not run.",
+      "introduced": "pre-existing",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "The shortfall itself predates this change (the old SQL also filtered drive after the scoped cut). The new test now asserts it as the expected answer.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Assert only that o00 and gone0 are absent and that the result starts with m00, so the test does not depend on m03 being left out."
+    }
+  ],
+  "specification_compliance": [
+    "No invariants file exists, so no declared invariant was checked and bucket A is not available.",
+    "r1 R1 (tag_knn tie order) is addressed. tag_knn.py:182 now sorts with key (-score, file_id), matching search.py:3455. test_tag_knn.py:12-24 pins it: embedding ids e1zz and e2aa make the primary-key read order put zz first, so reverting to a score-only stable sort would give ['zz','aa'] and fail.",
+    "r1 R2 is partly addressed. test_scoped_text_search_drops_rows_outside_the_scope_however_near puts 200 nearer out-of-scope rows inside the widened KNN window, which kills a mutant that drops `file_id in in_scope` at search.py:635. test_coarse_retrieval_scope_drops_other_drives_and_inactive_files kills mutants that drop `file_drive == drive` or `active` at coarse_retriever.py:151. The tag_knn active predicate remains untested (R1 above).",
+    "The moved predicates in _drive_thumbnail_neighbours, _drive_text_neighbours, _visible_neighbours, scene_segments._seeds and _scoped_vector_rows were re-read and match the SQL they replace. Each caller restores KNN order from the original rows or scores, except _visible_neighbours, whose consumer takes the max score per file and sorts with the file-id tie-break."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Auto-tag neighbour files with exactly equal similarity are now ordered and cut at k by ascending file id.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Only exact score ties, such as duplicate copies of one video, trigger it, and the user may see suggestions drawn from a different duplicate, which usually carries the same tags."
+    },
+    {
+      "behavior": "A scoped coarse retrieval counts inactive or other-drive scope files against top_k before dropping them, so it can return fewer than top_k visible files, and a new test now asserts this.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "A scope list that includes soft-deleted or other-drive files with near vectors makes Ask's shortlist slightly shorter than requested; the answer is still drawn from visible files."
+    }
+  ],
+  "regression_risks": [
+    "The drive, active, type and scope filters now live in Python at each call site (six copies). A future caller or edit that drops one predicate is caught only where a test supplies a matching decoy; the tag_knn active predicate has none.",
+    "The coarse_retrieve scope test pins a truncation artifact (R2), which would make a correct widening fix look like a regression."
+  ],
+  "test_coverage": [
+    "test_tag_knn.py:12-24 kills a mutant that reverts the tag_knn tie-break, because the embedding-id order (e1zz < e2aa) is the opposite of the file-id order. With k=2 and only two candidates, it checks order, not which file survives the k cut, despite its name.",
+    "test_scoped_text_search_drops_rows_outside_the_scope_however_near kills mutants that remove the scope predicate in _scoped_vector_rows. The `vector_table == table` predicate cannot be reached in practice, because the KNN reads only from `table`.",
+    "test_coarse_retrieval_scope_drops_other_drives_and_inactive_files kills drive and active mutants in coarse_retrieve's scoped branch.",
+    "The tag_knn drive predicate is covered end to end by test_z_auto_tag_drive_scope.py:166; the tag_knn active predicate is not covered (R1).",
+    "_visible_neighbours drive/active are covered by the parametrised noise cases in test_vec_partition_similar.py:102-153. I found these by grep and did not read them in full."
+  ],
+  "not_verified": [
+    "No test or mutant was run. The kill/survive claims come from reading the code and tracing it by hand.",
+    "test_vec_partition_similar.py and test_z_auto_tag_drive_scope.py were read only through grep hits, not in full. Whether any of their fixtures adds an inactive neighbour for tag_knn was not confirmed beyond those lines.",
+    "The SQLite order in which `id IN (...)` returns rows (ascending primary key) is assumed, not observed. The tie test's ability to kill the mutant depends on it.",
+    "The rest of coarse_retrieve outside lines 90-189 was not read."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/embedding_lookup.py",
+      "read": "full",
+      "reason": "Whole file read (54 lines)."
+    },
+    {
+      "path": "addons/intelligence/app/rag/coarse_retriever.py",
+      "read": "partial",
+      "reason": "Read lines 90-189, which hold the changed scoped-branch hunk and the count/return that follows. The import hunk was seen in the diff. Lines 1-89 and after 189 were not read."
+    },
+    {
+      "path": "addons/intelligence/app/scene_segments.py",
+      "read": "full",
+      "reason": "Read the changed hunk with its whole enclosing function _seeds (lines 77-119), plus lines 60-129. The import hunk was seen in the diff."
+    },
+    {
+      "path": "addons/intelligence/app/search.py",
+      "read": "full",
+      "reason": "Every changed hunk read with its enclosing function: _scoped_vector_rows (545-658), _drive_thumbnail_neighbours (878-923), _drive_text_neighbours (1268-1310), and _visible_neighbours plus _find_similar_by_embedding (3176-3469). The import hunk was seen in the diff."
+    },
+    {
+      "path": "addons/intelligence/app/workers/tag_knn.py",
+      "read": "full",
+      "reason": "Read lines 80-189, covering _in_drive_file_ids and _query_nearest_file_ids, which hold both changed hunks. The import hunk was seen in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_tag_knn.py",
+      "read": "full",
+      "reason": "Whole file read (136 lines)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_unspec_embedding_id_lookup.py",
+      "read": "full",
+      "reason": "The whole new file is shown in the change diff and was read there, including the two tests added in the fix commit."
+    }
+  ],
+  "confidence": 80,
+  "trajectory": "There has been one fix round (863c9449b) since r1. It added the `(-score, file_id)` tie-break to tag_knn._query_nearest_file_ids. The original change had already added the same rule to _find_similar_by_embedding, so the round repeats one ordering rule in a second sorter rather than adding a new branch or state. It also added two decoy tests (out-of-scope rows for _scoped_vector_rows; other-drive and inactive files for scoped coarse_retrieve). Nothing was removed. The pattern of copying the same predicate or ordering into each call site, rather than sharing one helper, shows up here a second time: a mild sign that each call site is being patched one by one, though not yet a design churn."
+}

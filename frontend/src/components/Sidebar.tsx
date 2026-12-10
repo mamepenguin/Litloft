@@ -97,13 +97,13 @@ function SidebarNav({ hiddenKeys }: { hiddenKeys: ReadonlySet<string> | null }) 
     [pathname, primaryAddons, sourceAddons, utilityAddons],
   );
 
-  const { drives, tags, pins, collectionList, setCollectionList, authStatus, driveSummary } =
+  const { drives, tags, pins, collectionList, reloadCollections, authStatus, driveSummary } =
     useSidebarData(currentDrive, currentFolderPath, refreshKey);
 
   const collection = useCollectionManagement({
     currentDrive,
     collectionList,
-    setCollectionList,
+    reloadCollections,
     close: closeIfOverlay,
     router,
     setOverrideDrive,
@@ -125,8 +125,7 @@ function SidebarNav({ hiddenKeys }: { hiddenKeys: ReadonlySet<string> | null }) 
     return ids;
   // driveBase changes only when the drive changes, so this memo is very
   // stable in practice.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [!!driveBase]);
+  }, [driveBase]);
 
   const { order, setOrder } = useSidebarSectionOrder(availableSections);
   const dnd = useReorderableDnD({
@@ -188,7 +187,7 @@ function SidebarNav({ hiddenKeys }: { hiddenKeys: ReadonlySet<string> | null }) 
               <SidebarCollectionsSection
                 driveBase={driveBase}
                 currentDrive={currentDrive}
-                setCollectionList={setCollectionList}
+                reloadCollections={reloadCollections}
                 dragHandle={handle}
                 close={closeIfOverlay}
                 {...collection}
@@ -315,7 +314,7 @@ export function Sidebar({ hiddenKeys = EMPTY_HIDDEN_KEYS }: SidebarProps) {
 
       {isOpen && isOverlay && (
         <div
-          className="fixed inset-0 z-30 bg-black/50"
+          className="fixed inset-0 z-30 bg-black/40 animate-backdrop-in"
           onClick={close}
           aria-hidden
         />

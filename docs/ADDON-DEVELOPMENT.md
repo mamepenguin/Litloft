@@ -603,7 +603,7 @@ Secrets are compared in constant time.
 | Endpoint | Description |
 |----------|-------------|
 | `GET /files/{file_id}/content` | The file's UTF-8 text as `text/plain; charset=utf-8`. Ignores drive locks. Only `text/markdown` and `text/plain` files (415 otherwise); 413 above `CORE_INTERNAL_CONTENT_MAX_BYTES` (default 10 MB); 415 when not valid UTF-8; 404 when the file is not active or not on disk. The stored path is resolved to the on-disk name first, so a file whose name is stored in NFC but written to disk in NFD is found. |
-| `POST /files/{file_id}/tags` | Body `{tags: []}` → 204. Replaces the file's tags with the validation of `PUT /api/files/{id}/tags` (at most 10, each at most 30 word characters or `-`, case-insensitive dedup; 422 otherwise). 404 for a file that is not active. Used by the knowledge scanner to project frontmatter tags. |
+| `POST /files/{file_id}/tags` | Body `{tags: []}` → 204. Replaces the file's tags with the validation of `PUT /api/files/{id}/tags` (at most 10, each at most 30 word characters or `-`, case-insensitive dedup; 422 otherwise). 404 for a file that is not active. Used by the knowledge scanner to project frontmatter tags. Also notifies browsers with `drive.tags_changed` (`{drive}` scoped to the file's drive) and sends no webhook. |
 | `POST /file_relations` | Body `{file_id_a, file_id_b, kind, viewer_id?}` → 201 with the relation. `kind` matches `^[a-z][a-z0-9_.-]*$`, 1–32 characters; `viewer_id` is 16 hex characters and is stored as `created_by`. 400 when the two ids are equal or in different drives, 404 when either file does not exist, 409 for a duplicate. The core's Markdown link sync never removes or rewrites a relation created here. |
 | `DELETE /file_relations/{relation_id}` | 204, or 404 for an unknown id. |
 | `GET /viewer-history?viewer_id=&drive=&after=&before=&kind=` | `{file_ids: []}`, unordered, active files in `drive` only. `kind=viewed` (default): files the viewer opened within `[after, before)`. `kind=not_viewed`: active files in the drive the viewer did not open in that window. `after` / `before` are optional ISO-8601; a value with an offset is converted to UTC. 400 for a `viewer_id` that is not 16 hex characters, another `kind`, an unparsable time, or `after` not earlier than `before`. 404 for an unknown drive. |
@@ -1383,6 +1383,10 @@ provider's URLs:
   `@/components/loft/playerRegistry`, imported from `slots.ts`. The component
   receives `LoftEmbedProps` (`frontend/src/components/loft/types.ts`). The
   name `generic` is reserved; it renders a link card.
+  An embed that cannot play its URL (no video id in it, or the provider's
+  player failed to load) renders `GenericLinkCard` from
+  `@/components/loft/GenericLinkCard` with the props it received, rather than
+  nothing.
 
 `addons/media_import` registers YouTube and Vimeo this way.
 
@@ -1396,6 +1400,23 @@ provider draws its controls inside the picture (the YouTube-UI mode) the node
 sits over the iframe and so over those controls. The embed adds no wrapper that
 takes pointer events, and it does not re-create the iframe when the node
 changes. An embed that ignores the prop renders exactly as before.
+
+An addon that relays a provider's media through its own backend can render the
+core video player instead of an embed. Import `VideoPlayer` from
+`@/components/VideoPlayer` and pass `videoId={fileId}`, `src` set to the
+addon's own stream URL (`/api/addons/<name>/files/<fileId>/stream`, not
+`LoftEmbedProps.url`), `onError`, and from `LoftEmbedProps` the `initialTime`,
+`duration={durationHint}`, `onEnded`, `onMediaController` and `posterUrl`; set
+`title` and `subtitleText` from `mediaSessionMetadata?.title` and
+`mediaSessionMetadata?.artist`. Do not render `pictureOverlay`: the player
+draws the core find overlay itself. A request to that stream path bypasses the
+Next.js rewrite and goes straight to the backend, so the route must be an
+in-process router: it loads the file by id, calls `check_drive_access`, and
+answers 404 for a locked or unknown drive and for a trashed file, and 410 or 404
+for a missing one. Core does not apply the addon's per-drive policy to an
+in-process route, so whether the route honours it is the addon's decision.
+Independent-service addons are not a supported `src`: their proxied streams are
+cut at 600 s of wall time, which ends a long video mid-play.
 
 ### Opening Quick Note
 
@@ -1513,8 +1534,8 @@ const target =
     ? resolveCollectionTarget(collection, BASE_KINDS)
     : resolveAppTarget(folder, BASE_KINDS);
 
-// A Smart Collection whose query has free text is a member target instead:
-// send `evaluation.fileIds` rather than `target.params`.
+// Some Smart Collections are member targets instead: send `evaluation.fileIds`
+// rather than `target.params`.
 const member = resolveMemberTarget(folder, BASE_KINDS);
 const { evaluation } = useMemberTarget(drive, folder, member);
 
@@ -1711,12 +1732,15 @@ default target) into the conditions to request:
 
 - `{ usable: true, params }` — `params` holds the listing's `type` (always
   within `baseKinds`), plus `search`, `tag`, `folder`, `collection`,
-  `favorite`, `liked` and `size` as the folder's query names them.
+  `favorite`, `liked` and `size` as the folder's query names them, and
+  `exclude_tag`, `exclude_type`, `exclude_folder`, `exclude_collection`,
+  `has_tag` and `has_collection` for a `-` or `has:` part. Spread the whole
+  object into each of the page's requests so none of them is dropped.
 - `{ usable: true, empty: true, params: null }` — no file of `baseKinds` can
   match, so nothing is requested.
-- `{ usable: false, reason: "unsupported_part" }` — the query holds a negated
-  operator, a `has:` token, a duration part, or another part the listing has no
-  parameter for. List the folder's row disabled and do not request it.
+- `{ usable: false, reason: "unsupported_part" }` — the query holds a duration
+  part, a `modified:` part, or another part the listing has no parameter for.
+  List the folder's row disabled and do not request it.
 
 `baseKinds` is the kinds the page lists: non-empty, and every one a leaf kind
 (`document` is the one kind that holds others). Either would silently widen or
@@ -1756,12 +1780,14 @@ parameters plus `path=<that path>`.
 
 ### Members, the collection list and their states
 
-A Smart Collection whose query has free text is a member target: evaluate it
-and send the resulting ids instead of its query's conditions.
+A Smart Collection whose query has free text, or one with an exclusion or a
+`has:` part beside a `duration:` the page cannot send itself, is a member
+target: evaluate it and send the resulting ids instead of its query's
+conditions.
 
 | Name | Import from | Meaning |
 |---|---|---|
-| `resolveMemberTarget(folder, baseKinds)` | `@/lib/memberTarget` | The `MemberTarget` (`{ id, kinds }`) of a Smart Collection with free text, or `null` for one that resolves to listing parameters. `kinds` stays within `baseKinds`, and is empty when none of them meet it. |
+| `resolveMemberTarget(folder, baseKinds, options?)` | `@/lib/memberTarget` | The `MemberTarget` (`{ id, kinds }`) of a Smart Collection with free text, or with an exclusion or `has:` and a `duration:` the page cannot send; `null` for one that resolves to listing parameters. `options.directDuration` (default `false`) is set by a page that sends `duration` itself. `kinds` stays within `baseKinds`, and is empty when none of them meet it. |
 | `evaluateMemberTarget(drive, folder)` | `@/lib/memberTarget` | Evaluates the collection: `{ status: "ready", fileIds }`, `{ status: "failed" }`, or `{ status: "tooLarge" }`. |
 | `MemberTarget`, `MemberEvaluation` | `@/lib/memberTarget` | The two types above. |
 | `useMemberTarget(drive, folder, target)` | `@/components/appshell/useMemberTarget` | One evaluation for the life of the page, re-run on a target change and on `retry`; answers `{ evaluation, retry }`. |
@@ -1790,6 +1816,7 @@ In-process addons share the Python process and import core modules.
 | `app.models` | `File`, `Tag`, `active_file_filter()`, … | Read-only queries |
 | `app.auth` | `get_unlocked_groups`, `check_drive_access`, `filter_drives`, `require_admin`, `get_viewer_id` | Access control |
 | `app.services.scanner` | `register_single_file()` | Register a new file |
+| `app.services.fileops` | `replace_file_content()` | Replace a file's content, keeping its id |
 | `app.services.chapters` | `normalise_chapters()`, `replace_chapters()` | Write a file's chapters |
 | `app.services.provider_registry` | `register_provider()` | `.loft` providers |
 | `app.services.ws` | `manager.broadcast()`, `broadcast_from_thread()` | Browser notifications |
@@ -1869,6 +1896,65 @@ search text, or `None` without a search. Narrow your own query to
   surface.
 - It filters by the drive it is given and does not check access itself: run
   your own drive check first (see [Drive context header](#drive-context-header-x-lit-drive)).
+
+### `replace_file_content`
+
+Put another file's bytes at a name in a file's folder, keeping the row and its
+id — for an in-process addon that converts a `.loft` into the media file it
+points at.
+
+```python
+from app.services.fileops import (
+    ReplaceError, ReplaceNameTaken, ReplaceTargetChanged, replace_file_content,
+)
+
+row = replace_file_content(
+    db,
+    file_id,
+    expected_file_path,   # the row's drive-relative file_path, as last read
+    source,               # a finished regular file the backend can read
+    "Title.mp4",
+    sidecar_errors=errors,
+)
+```
+
+- **It blocks** on the copy, the ffprobe runs, every running scan and the event
+  listeners, so call it from a worker thread, never the event loop, with that
+  thread's own session and nothing pending on it: the call starts with
+  `db.rollback()` and commits on `db` itself.
+- **It keeps** the id, its creation time, tags, comments, collection items,
+  watch history, favourites and likes, its chapters and its thumbnail.
+- **It updates** filename, path, title (when the name changed), size, hash,
+  type, mime, duration, image dimensions and EXIF, the modification time and
+  the chapter probe stamp. A row with no chapters gets the new media's, and a
+  `thumbnail_path` that named no file is filled from the new content when its
+  type has a generator.
+- `source` stays yours: its bytes are copied, never moved, changed or deleted,
+  on success or failure.
+- **Errors** are `ReplaceError` (`code`, `detail`), `ReplaceTargetChanged` and
+  `ReplaceNameTaken` (`code`, `detail`, `names`), never `HTTPException`.
+  `ReplaceNameTaken` is raised only for a name a file holds on disk or an
+  active row holds at the final path. Retry later only `copy_failed`,
+  `write_failed`, `commit_failed` and `drive_unavailable`; `reversal_failed`,
+  `backup_exists`, `sidecar_owner_change` and `unexpected` need a person.
+  `ReplaceTargetChanged` means re-read the row before deciding anything.
+- **Sidecars** are never moved, renamed, copied or deleted. The call is
+  refused with `ReplaceError` code `sidecar_owner_change` (not retryable),
+  changing nothing, when:
+  - the stem changes while any sidecar file in the folder is owned under the
+    old stem (by this row or another serving row sharing it);
+  - the row owns a sidecar and the new type does not serve subtitles, checked
+    again with the type the probe refines it to; or
+  - the new name and type would make the row the owner of a sidecar file that
+    another row or no row owned before.
+
+  A same-stem replace leaves a `.vtt` beside the file served exactly as
+  before. `sidecar_errors` is accepted for compatibility and is always left
+  empty.
+- **Events**: `files.moved` for a renaming replace, then `files.updated`, each
+  with `{"file_ids": [file_id]}` and the drive, emitted after the commit.
+- It performs no access control: check the viewer's drive access yourself, as
+  for every `fileops` function.
 
 ### Rules
 
@@ -2017,6 +2103,7 @@ Adding a slot, a prop, a field or an endpoint is not breaking and gets no row.
 
 | Date | What changed | What an addon does instead |
 |---|---|---|
+| 2026-11-25 | `AppTargetParams` and `VideoTargetParams` widened to carry a target's exclusions and `has:` values — `exclude_tag`, `exclude_type`, `exclude_folder`, `exclude_collection`, `has_tag`, `has_collection`, and `favorite` / `liked` as `false` — and a query with a negated or `has:` token is no longer `unsupported_part` | Spread the target's `params` into each request rather than copying named keys, so every exclusion reaches the listing |
 | 2026-11-19 | Recommended's `restrict` no longer carries `watch=unwatched`; it narrows only to the app's target | A `video-discover-recommended` provider must leave out the videos the viewer has watched itself |
 | 2026-11-18 | A new `document-side` slot; on the file page of a file without a player, an id that is a `document-side` entry is drawn only as that slot's tab and no longer from `file-detail-sections`, and the canvas no longer draws `detailed-summary` or the summary note for such a file | Register a document tab in `document-side` with an `i18n_key` and report its availability; do not expect `file-detail-sections` to draw it on those files |
 | 2026-11-12 | `player-side` entries are panels under the player on the wide forms, not tabs beside it; the core chooses the placement, passes `active`, and no longer mounts an entry whose id collides with a core panel or tab id | Treat one entry as one panel, read `active` where it changes what you do, and rename any id that collides with `active-summary`, `chapters`, `info`, `find`, `pages` or `related` |

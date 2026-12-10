@@ -17,6 +17,7 @@ extension ShareMessage {
         case .tooManyWithThisName: return "share.tooManyWithThisName"
         case .driveNotAvailable: return "share.driveNotAvailable"
         case .clipUnavailable: return "share.clipUnavailable"
+        case .videoUnavailable: return "share.videoUnavailable"
         case .unknown: return "share.unknown"
         case .checking: return "share.checking"
         case .preparing: return "share.preparing"
@@ -33,6 +34,7 @@ extension ShareOffer {
         case .retry: return "share.retry"
         case .saveAgain: return "share.saveAgain"
         case .saveAsLink: return "share.saveAsLink"
+        case .saveAsClip: return "share.saveAsClip"
         case .openSettings: return "share.openSettings"
         }
     }

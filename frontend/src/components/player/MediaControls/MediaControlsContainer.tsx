@@ -19,6 +19,7 @@ import { usePlaybackRatePreference } from "./hooks/usePlaybackRatePreference";
 import { useCaptionsPreference } from "./hooks/useCaptionsPreference";
 import { BOOST_RATE, usePlayerGestures } from "./hooks/usePlayerGestures";
 import { usePointerMode } from "../hooks/usePointerMode";
+import { useInMiniPlayerBox } from "../layer/MiniPlayerBoxContext";
 import { useWatchedPieces, watchedRangesStore } from "@/lib/watchedRangesStore";
 import { useMostWatchedSpots, useWatchedRegistration } from "@/lib/mostWatched";
 
@@ -70,6 +71,7 @@ export default function MediaControlsContainer({
   settingsToggles,
 }: MediaControlsContainerProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const inMiniBox = useInMiniPlayerBox();
   const pointerMode = usePointerMode();
   const state = useMediaControlsState({
     mc,
@@ -373,6 +375,10 @@ export default function MediaControlsContainer({
     jumpAvailable && mostWatched?.key === registrationKey
       ? { index: mostWatched.index, count: mostWatched.count }
       : null;
+
+  // Every box draws its own controls over the picture. The player and its
+  // iframe stay mounted so this component's state survives the trip.
+  if (inMiniBox) return null;
 
   return (
     <>

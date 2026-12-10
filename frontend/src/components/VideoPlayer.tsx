@@ -26,10 +26,16 @@ import { useNativePlayerUiPreference } from "@/lib/nativePlayerUi";
 import MediaControls from "./player/MediaControls";
 import { FindOutlineLayer } from "./player/FindOutlineLayer";
 import { useFullscreen } from "./player/hooks/useFullscreen";
+import {
+  GENERATED_CAPTION_TRACK_KEY,
+  useCaptionTrackSelection,
+} from "./player/hooks/useCaptionTrackSelection";
 import { useReassertCaptions } from "./player/hooks/useReassertCaptions";
 import { useVideoShortcuts } from "./player/hooks/useVideoShortcuts";
+import { useInMiniPlayerBox } from "./player/layer/MiniPlayerBoxContext";
 import { ShellVideoPlayer } from "./player/ShellVideoPlayer";
 import { isNativeShell } from "@/lib/nativeBridge";
+import { useQueuePage } from "./queue/QueuePageContext";
 import {
   NativeToggleButtons,
   SubtitleTrackPicker,
@@ -46,6 +52,8 @@ interface VideoPlayerProps {
   subtitleText?: string;
   onMediaController?: (mc: MediaController | null) => void;
   posterUrl?: string;
+  src?: string;
+  onError?: () => void;
 }
 
 interface LitloftVideoControlsProps {
@@ -53,7 +61,6 @@ interface LitloftVideoControlsProps {
   frameRef: RefObject<HTMLDivElement | null>;
   video: HTMLVideoElement | null;
   duration?: number | null;
-  playing: boolean;
   fullscreenToggleRef: MutableRefObject<(() => void) | null>;
   onPseudoFullscreenChange: (active: boolean) => void;
   onUseBrowserControls: () => void;
@@ -64,7 +71,6 @@ function LitloftVideoControls({
   frameRef,
   video,
   duration,
-  playing,
   fullscreenToggleRef,
   onPseudoFullscreenChange,
   onUseBrowserControls,
@@ -73,7 +79,6 @@ function LitloftVideoControls({
   useReassertCaptions(video, mc);
   const fullscreen = useFullscreen({
     frameRef,
-    autoRotateEnabled: playing,
     suppressSwipe: boosting,
   });
 
@@ -128,14 +133,17 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
     subtitleText,
     onMediaController,
     posterUrl,
+    src,
+    onError,
   }: VideoPlayerProps,
   ref: Ref<HTMLVideoElement>,
 ) {
   const t = useTranslations("player");
+  const queuePage = useQueuePage();
+  const inMiniBox = useInMiniPlayerBox();
   const frameRef = useRef<HTMLDivElement>(null);
   const fullscreenToggleRef = useRef<(() => void) | null>(null);
   const [playerUi, setPlayerUi] = useNativePlayerUiPreference();
-  const [playing, setPlaying] = useState(false);
   const [pseudoFullscreen, setPseudoFullscreen] = useState(false);
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
   // One controller for the life of this element, held in state so the
@@ -143,6 +151,7 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
   // would hand the playback clock a different key every time and defeat
   // its per-controller sharing.
   const [mc, setMc] = useState<MediaController | null>(null);
+  const captionTrackKey = useCaptionTrackSelection(videoElement, subtitles);
 
   const handleUseBrowserControls = useCallback(() => {
     setPseudoFullscreen(false);
@@ -160,7 +169,7 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
       setMc(null);
       onMediaController?.(null);
     };
-  }, [videoElement, videoId, onMediaController]);
+  }, [videoElement, videoId, src, onMediaController]);
 
   const { notifyEnded, notifyReady } = usePlaybackProgress({
     mc,
@@ -183,7 +192,6 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
   // history row. The row is what makes "completed" distinguishable from
   // "never started".
   const handleEnded = useCallback(() => {
-    setPlaying(false);
     notifyEnded();
     onEnded?.();
   }, [notifyEnded, onEnded]);
@@ -194,6 +202,8 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
     return setupBackgroundPiP(videoElement);
   }, [videoElement]);
 
+  const queueNext = queuePage?.onEnded;
+  const queuePrevious = queuePage?.previousTrack;
   useEffect(() => {
     if (!mc || !title) return;
     return setupMediaSession(
@@ -203,9 +213,19 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
         artist: subtitleText ?? "",
         artwork: [{ src: getThumbnailUrl(videoId) }],
       },
-      { onNextTrack: onEnded },
+      queueNext && queuePrevious
+        ? { onNextTrack: queueNext, onPreviousTrack: queuePrevious }
+        : { onNextTrack: onEnded },
     );
-  }, [mc, videoId, title, subtitleText, onEnded]);
+  }, [
+    mc,
+    videoId,
+    title,
+    subtitleText,
+    onEnded,
+    queueNext,
+    queuePrevious,
+  ]);
 
   useVideoShortcuts(mc, fullscreenToggleRef);
 
@@ -224,33 +244,32 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
       >
         <video
           ref={setVideoElement}
-          src={getStreamUrl(videoId)}
+          src={src || getStreamUrl(videoId)}
           poster={posterUrl}
-          controls={playerUi === "browser"}
+          controls={playerUi === "browser" && !inMiniBox}
           playsInline
           preload="metadata"
           className="h-full w-full object-contain"
           onLoadedMetadata={handleLoadedMetadata}
           onEnded={handleEnded}
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onWaiting={(event) =>
-            setPlaying(!event.currentTarget.paused && !event.currentTarget.ended)
-          }
+          onError={onError}
         >
-          {subtitles.map((sub, i) => (
-            <track
-              key={sub.index}
-              src={getSubtitleUrl(videoId, sub.index)}
-              kind="subtitles"
-              srcLang={sub.language || "und"}
-              label={sub.label || t("subtitleDefault")}
-              default={i === 0}
-            />
-          ))}
+          {subtitles.map((sub) => {
+            const key = sub.filename ?? String(sub.index);
+            return (
+              <track
+                key={key}
+                src={`${getSubtitleUrl(videoId, sub.index)}?v=${encodeURIComponent(sub.version ?? "")}`}
+                kind="subtitles"
+                srcLang={sub.language || "und"}
+                label={sub.label || t("subtitleDefault")}
+                default={key === captionTrackKey}
+              />
+            );
+          })}
           {subtitles.length === 0 && (
             <track
-              key="intelligence-auto"
+              key={GENERATED_CAPTION_TRACK_KEY}
               src={`/api/addons/intelligence/files/${videoId}/subtitles.vtt`}
               kind="subtitles"
               srcLang="und"
@@ -269,7 +288,6 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
             frameRef={frameRef}
             video={videoElement}
             duration={duration}
-            playing={playing}
             fullscreenToggleRef={fullscreenToggleRef}
             onPseudoFullscreenChange={setPseudoFullscreen}
             onUseBrowserControls={handleUseBrowserControls}
@@ -277,7 +295,7 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
         )}
       </div>
 
-      {playerUi === "browser" && (
+      {playerUi === "browser" && !inMiniBox && (
         <div className="mt-2 px-1">
           <button
             type="button"
@@ -297,9 +315,9 @@ const BrowserVideoPlayer = forwardRef(function BrowserVideoPlayer(
  * hand back through `ref`.
  */
 export const VideoPlayer = forwardRef(function VideoPlayer(
-  props: VideoPlayerProps,
+  { src, ...props }: VideoPlayerProps,
   ref: Ref<HTMLVideoElement>,
 ) {
-  if (isNativeShell()) return <ShellVideoPlayer {...props} />;
-  return <BrowserVideoPlayer {...props} ref={ref} />;
+  if (isNativeShell() && !src) return <ShellVideoPlayer {...props} />;
+  return <BrowserVideoPlayer {...props} src={src} ref={ref} />;
 });

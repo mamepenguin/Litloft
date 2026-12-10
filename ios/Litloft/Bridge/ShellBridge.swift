@@ -12,7 +12,7 @@ final class ShellBridge: NSObject, WKScriptMessageHandler {
     /// page refuses a shell below the version it needs and plays the file
     /// itself. A shell ahead of the page keeps answering it, and says so when
     /// a command is one it cannot read.
-    static let contractVersion = 4
+    static let contractVersion = 5
 
     private let server: URL
     private weak var webView: WKWebView?
@@ -161,6 +161,8 @@ final class ShellBridge: NSObject, WKScriptMessageHandler {
         case "media.surface":
             if body["geometry"] is NSNull { return .surface(nil) }
             return (body["geometry"] as? [String: Any]).flatMap(geometry).map(MediaCommand.surface)
+        case "media.box":
+            return box(body)
         case "media.pip":
             return (body["active"] as? Bool).map { .pip(active: $0) }
         case "media.seek":
@@ -171,6 +173,22 @@ final class ShellBridge: NSObject, WKScriptMessageHandler {
         default:
             return nil
         }
+    }
+
+    /// A null box takes the box away; `hidden` still comes with the message,
+    /// and a box that is gone has nothing to hide.
+    private nonisolated static func box(_ body: [String: Any]) -> MediaCommand? {
+        guard let hidden = boolean(body["hidden"]) else { return nil }
+        if body["box"] is NSNull { return .box(nil) }
+        guard let box = body["box"] as? [String: Any],
+              let width = number(box["width"]), width > 0,
+              let height = number(box["height"]), height > 0,
+              let right = number(box["right"]), right >= 0,
+              let bottom = number(box["bottom"]), bottom >= 0
+        else { return nil }
+        return .box(MiniPlayerBox(
+            width: width, height: height, right: right, bottom: bottom, hidden: hidden
+        ))
     }
 
     private nonisolated static func number(_ value: Any?) -> Double? {
@@ -276,6 +294,10 @@ final class ShellBridge: NSObject, WKScriptMessageHandler {
 
     func deliver(_ report: EmbedSize) {
         send(report, describedAs: "embed.size")
+    }
+
+    func deliver(_ press: MiniPlayerBoxPress) {
+        send(press, describedAs: press.type)
     }
 
     private func deliver(_ message: ShellMessage) {

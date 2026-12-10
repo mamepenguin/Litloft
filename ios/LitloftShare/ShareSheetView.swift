@@ -46,6 +46,7 @@ struct ShareSheetView: View {
                             Button("share.retry") {
                                 Task { await model.retry() }
                             }
+                            .disabled(model.state == .resolvingKind)
                         }
                     } else {
                         Button("share.save") {
@@ -106,9 +107,14 @@ struct ShareSheetView: View {
                 .padding(.vertical, 2)
             case .link(let url, _):
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(model.linkKind == .webClip ? "share.webClip" : "share.linkNote")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    if model.state == .resolvingKind {
+                        ProgressView()
+                            .controlSize(.mini)
+                    } else {
+                        Text(kindLabel)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     Text(url.host() ?? "")
                         .font(.headline)
                     Text(url.absoluteString)
@@ -163,11 +169,14 @@ struct ShareSheetView: View {
                                 await model.retryItem(at: index)
                             case .saveAsLink:
                                 await model.saveAsLink(at: index)
+                            case .saveAsClip:
+                                await model.saveAsClip(at: index)
                             case .openSettings:
                                 openSettings()
                             }
                         }
                     }
+                    .disabled(model.state == .resolvingKind)
                 }
             }
         }
@@ -211,6 +220,14 @@ struct ShareSheetView: View {
             }
         default:
             EmptyView()
+        }
+    }
+
+    private var kindLabel: LocalizedStringKey {
+        switch model.linkKind {
+        case .video: "share.video"
+        case .webClip: "share.webClip"
+        case .linkNote: "share.linkNote"
         }
     }
 

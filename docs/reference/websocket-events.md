@@ -13,7 +13,7 @@ Litloft pushes live updates to browsers over one WebSocket. It also POSTs lifecy
 
 ## Browser events
 
-The core broadcasts these six events.
+The core broadcasts these nine events.
 
 `drive.structure_changed`
 - When: files or folders in a drive were created, trashed, moved, renamed, restored, recovered, found missing or purged, or a scan or upload finished.
@@ -24,6 +24,20 @@ The core broadcasts these six events.
 - Payload: `{ "drive": "..." }`.
 
 The two `drive.*` events are derived from the [webhook events](#event-hook-webhooks) below: `files.updated` becomes `drive.file_updated`, and every other webhook event becomes `drive.structure_changed`. They are sent once per affected drive, with no file ids. When the drive cannot be determined, nothing is sent.
+
+The other three `drive.*` events below are sent directly by the writes that change those lists; no webhook produces them.
+
+`drive.collections_changed`
+- When: a collection of the drive was created, renamed, given a new description or deleted, or its items were added, removed or reordered.
+- Payload: `{ "drive": "..." }`. Once per request.
+
+`drive.pins_changed`
+- When: a folder of the drive was pinned or unpinned.
+- Payload: `{ "drive": "..." }`. Once per request.
+
+`drive.tags_changed`
+- When: a file's tags were replaced through the internal tag write, which the Knowledge scanner uses to project frontmatter tags.
+- Payload: `{ "drive": "..." }`, naming the file's drive. Once per request. No webhook accompanies it.
 
 `inbox.updated`
 - When: a drive's inbox changed — an upload or create recorded an arrival, or a row was marked done, undone, or closed by a move, trash or tag write.
@@ -71,7 +85,7 @@ These are HTTP POSTs to addon services, not browser events. Listeners are regist
 | `files.missing` | `{file_ids}` | A scan found active files gone from disk. |
 | `files.recovered` | `{file_ids}` | A Missing file came back: a scan found it again, an upload landed at its path, or a text-file create reused its row. |
 | `files.moved` | `{file_ids}` | Files were renamed or moved (single, batch or pattern rename), a folder was renamed or moved, or a scan detected a move. |
-| `files.purged` | `{file_ids}` | Files were deleted permanently: purge, batch purge, empty trash, purge all Missing, or the 30-day trash auto-purge. One event per request; a batch purge of more than 100 files from the selection bar is sent as several requests, so it emits one event per request. |
+| `files.purged` | `{file_ids}` | Rows were deleted permanently: purge, batch purge, empty trash, purge all Missing, the 30-day trash auto-purge, a scan dropping a leftover subtitle row, or a subtitle upload replacing a row at its path. Sent after the deleting commit with the row's drive as the `drives` hint. One event per request or scan; a batch purge of more than 100 files from the selection bar is sent as several requests, so it emits one event per request. |
 | `folders.created` | `{drive, path}` | A folder was created. |
 | `folders.moved` | `{drive, old_path, new_path}` | A folder was renamed or moved, including an empty one. |
 | `folders.deleted` | `{drive, path}` | A folder was deleted. |

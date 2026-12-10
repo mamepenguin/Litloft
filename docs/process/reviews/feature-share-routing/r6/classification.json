@@ -1,0 +1,96 @@
+{
+  "risk": "HIGH",
+  "score": 7,
+  "base": 3,
+  "zone_max": "MEDIUM",
+  "modifiers": [],
+  "promotions": [],
+  "zones_touched": [
+    {
+      "path": "addons/media_import",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "docs/addons/media-import.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/specs/INDEX.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/specs/share-routing.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/user-guide/inbox.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/user-guide/ios-app.md",
+      "level": "LOW"
+    },
+    {
+      "path": "ios/LitloftShare/Localizable.xcstrings",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/LitloftShare/ShareAPIClient.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/LitloftShare/ShareNote.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/LitloftShare/ShareSendQueue.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/LitloftShare/ShareSheetModel.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/LitloftShare/ShareSheetView.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/LitloftShare/ShareStrings.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/LitloftTests/MiniPlayerShellContractTests.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/LitloftTests/ShareLogTests.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/LitloftTests/ShareNoteTests.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/LitloftTests/ShareRoutingModelTests.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/LitloftTests/ShareSendQueueTests.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/LitloftTests/ShareStringCatalogueTests.swift",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "ios/LitloftTests/ShareVideoQueueTests.swift",
+      "level": "MEDIUM"
+    }
+  ],
+  "human_zones_touched": [],
+  "protected_paths_touched": [],
+  "docs_only": false,
+  "reasons": [
+    "highest zone MEDIUM (4 points)"
+  ]
+}

@@ -3,7 +3,7 @@
 import {
   useCallback,
   useEffect,
-  useMemo,
+  useLayoutEffect,
   useRef,
   useState,
   type MutableRefObject,
@@ -13,20 +13,28 @@ import { PictureInPicture2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { useShellCaptions, type ShellCaptions } from "@/hooks/useShellCaptions";
-import { useShellMedia } from "@/hooks/useShellMedia";
 import { useShellSurface } from "@/hooks/useShellSurface";
-import { useAutoplayPreference } from "@/lib/autoplay";
+import { shellKeepsSession } from "@/lib/nativeBridge";
 import type { MediaController } from "@/lib/mediaController";
 import { useMediaClock } from "@/lib/mediaClock";
 import type { MediaChannel } from "@/lib/nativeMedia";
-import { usePlaybackProgress } from "@/lib/playbackProgress";
 import { cuesAt } from "@/lib/vtt";
 import type { SubtitleInfo } from "@/types";
+
 import MediaControls from "./MediaControls";
 import { SettingToggle } from "./MediaControls/parts/SettingToggle";
+import {
+  ShellMediaHost,
+  ShellMediaHostContext,
+  useShellMediaHost,
+  useShellMediaHostRegistry,
+  type ShellMediaHostApi,
+  type ShellViewBinding,
+} from "./ShellMediaHost";
 import { useFullscreen } from "./hooks/useFullscreen";
 import { useVideoShortcuts } from "./hooks/useVideoShortcuts";
 import { NativeAutoplayToggle, SubtitleTrackOptions } from "./NativeSettingsRows";
+import { usePlayerLayerStore } from "./layer/PlayerLayerContext";
 
 export interface ShellVideoPlayerProps {
   videoId: string;
@@ -100,10 +108,8 @@ function Controls({
   onPseudoFullscreenChange: (active: boolean) => void;
 }) {
   const [boosting, setBoosting] = useState(false);
-  const { paused } = useMediaClock(mc);
   const fullscreen = useFullscreen({
     frameRef,
-    autoRotateEnabled: !paused,
     suppressSwipe: boosting,
     // The picture is a native layer over the page: it would trail the frame
     // and ignore its clip, over a page the shell has hidden.
@@ -149,69 +155,43 @@ function Controls({
   );
 }
 
-/**
- * The video player inside the iOS shell. The shell plays the file and shows the
- * picture behind the page, where this draws an empty frame; the controls,
- * captions and progress saving stay the page's own.
- */
-export function ShellVideoPlayer({
+function ShellVideoView({
   videoId,
   subtitles = [],
-  onEnded,
-  autoPlay,
-  initialTime,
   duration,
-  title,
-  subtitleText,
-  onMediaController,
-}: ShellVideoPlayerProps) {
+  host,
+}: {
+  videoId: string;
+  subtitles?: SubtitleInfo[];
+  duration?: number | null;
+  host: ShellMediaHostApi | null;
+}) {
   const t = useTranslations("player");
   const frameRef = useRef<HTMLDivElement>(null);
   const fullscreenToggleRef = useRef<(() => void) | null>(null);
   const [pseudoFullscreen, setPseudoFullscreen] = useState(false);
-  const [preferAutoplay] = useAutoplayPreference();
-
-  const endedRef = useRef<(() => void) | undefined>(undefined);
-  const readyRef = useRef<(() => Promise<void>) | undefined>(undefined);
-  const shell = useShellMedia(
-    { id: videoId, kind: "video", title: title ?? "", artist: subtitleText ?? "" },
-    {
-      autoPlay: Boolean(autoPlay) || preferAutoplay,
-      onEnded: () => endedRef.current?.(),
-      onReady: () => readyRef.current?.() ?? Promise.resolve(),
-    },
-  );
 
   const captions = useShellCaptions(videoId, subtitles);
   const captionsRef = useRef(captions);
   captionsRef.current = captions;
 
-  // Built once per file: the playback clock keys its sharing on the controller.
-  const shellMc = shell.mc;
-  const mc = useMemo<MediaController | null>(
-    () =>
-      shellMc && {
-        ...shellMc,
-        toggleFullscreen: () => fullscreenToggleRef.current?.(),
-        getCaptions: () => captionsRef.current.get(),
-        setCaptions: (enabled) => captionsRef.current.set(enabled),
-      },
-    [shellMc],
-  );
+  // Only the bound view can answer the controller: while none is bound, its
+  // fullscreen and captions do nothing.
+  useLayoutEffect(() => {
+    if (!host) return;
+    const binding: ShellViewBinding = {
+      toggleFullscreen: () => fullscreenToggleRef.current?.(),
+      getCaptions: () => captionsRef.current.get(),
+      setCaptions: (enabled) => captionsRef.current.set(enabled),
+    };
+    host.view.current = binding;
+    return () => {
+      if (host.view.current === binding) host.view.current = null;
+    };
+  }, [host]);
 
-  useEffect(() => {
-    onMediaController?.(mc);
-    return () => onMediaController?.(null);
-  }, [mc, onMediaController]);
-
-  const { notifyEnded, notifyReady } = usePlaybackProgress({ mc, fileId: videoId, initialTime });
-  endedRef.current = () => {
-    notifyEnded();
-    onEnded?.();
-  };
-  readyRef.current = notifyReady;
-
-  useShellSurface(frameRef, shell.channel);
+  const mc = host?.controller ?? null;
+  useShellSurface(frameRef, host?.channel ?? null);
   useVideoShortcuts(mc, fullscreenToggleRef);
 
   const handlePseudoFullscreen = useCallback((active: boolean) => setPseudoFullscreen(active), []);
@@ -228,17 +208,17 @@ export function ShellVideoPlayer({
         ].join(" ")}
       >
         <CaptionLines mc={mc} captions={captions} />
-        {(shell.failed || shell.waiting) && (
+        {host && (host.failed || host.waiting) && (
           <p
-            role={shell.failed ? "alert" : "status"}
+            role={host.failed ? "alert" : "status"}
             className="pointer-events-none absolute inset-x-0 top-1/2 z-10 -translate-y-1/2 text-center text-sm text-white"
           >
-            {shell.failed ? t("loadFailed") : t("buffering")}
+            {host.failed ? t("loadFailed") : t("buffering")}
           </p>
         )}
         <Controls
           mc={mc}
-          channel={shell.channel}
+          channel={host?.channel ?? null}
           captions={captions}
           frameRef={frameRef}
           duration={duration}
@@ -248,4 +228,62 @@ export function ShellVideoPlayer({
       </div>
     </div>
   );
+}
+
+/** Below version 5 and outside a layer: the host and the view together, as before. */
+function StandaloneShellVideoPlayer({
+  videoId,
+  subtitles,
+  onEnded,
+  autoPlay,
+  initialTime,
+  duration,
+  title,
+  subtitleText,
+  onMediaController,
+}: ShellVideoPlayerProps) {
+  const registry = useShellMediaHostRegistry();
+  return (
+    <ShellMediaHostContext.Provider value={registry}>
+      <ShellMediaHost
+        fileId={videoId}
+        kind="video"
+        title={title ?? ""}
+        artist={subtitleText ?? ""}
+        initialTime={initialTime}
+        autoPlay={autoPlay}
+        onEnded={onEnded}
+        onMediaController={onMediaController}
+      />
+      <ShellVideoView
+        videoId={videoId}
+        subtitles={subtitles}
+        duration={duration}
+        host={registry.host}
+      />
+    </ShellMediaHostContext.Provider>
+  );
+}
+
+/**
+ * The video player inside the iOS shell. The shell plays the file and shows the
+ * picture behind the page, where this draws an empty frame; the controls,
+ * captions and progress saving stay the page's own.
+ */
+export function ShellVideoPlayer(props: ShellVideoPlayerProps) {
+  const store = usePlayerLayerStore();
+  const inLayer = store !== null && shellKeepsSession();
+  const host = useShellMediaHost(props.videoId);
+
+  if (inLayer) {
+    return (
+      <ShellVideoView
+        videoId={props.videoId}
+        subtitles={props.subtitles}
+        duration={props.duration}
+        host={host}
+      />
+    );
+  }
+  return <StandaloneShellVideoPlayer {...props} />;
 }

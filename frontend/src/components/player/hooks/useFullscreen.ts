@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useShortcuts } from "@/hooks/useShortcuts";
 import { shellAnswersImmersive } from "@/lib/nativeBridge";
+import { markInternalHistoryStep } from "@/lib/navigationKind";
 import { holdImmersive, type ImmersiveHold } from "@/lib/shellImmersive";
 import { useFrameTransition } from "./useFrameTransition";
 
@@ -17,7 +18,40 @@ import { useFrameTransition } from "./useFrameTransition";
 
 const HISTORY_MARKER = "litloftFullscreen";
 const COARSE_POINTER_QUERY = "(pointer: coarse)";
-const LANDSCAPE_QUERY = "(orientation: landscape)";
+
+let swipeDownHandler: (() => void) | null = null;
+
+/**
+ * The layer's way of minimizing on a downward swipe outside full screen. A
+ * module handler rather than an option because the provider's embed builds
+ * its own `useFullscreen` and must take part without being edited.
+ */
+export function setSwipeDownHandler(handler: (() => void) | null): void {
+  swipeDownHandler = handler;
+}
+
+const fullscreenLeavers = new Set<() => void>();
+
+/**
+ * Leaves full screen on every mounted instance, the addon embeds' own
+ * instances included, so the player can be shown in the box instead.
+ */
+export function leaveAllFullscreen(): void {
+  for (const leave of [...fullscreenLeavers]) {
+    try {
+      leave();
+    } catch {
+      // A leaving instance must not stop the others.
+    }
+  }
+  if (
+    typeof document !== "undefined" &&
+    document.fullscreenElement &&
+    typeof document.exitFullscreen === "function"
+  ) {
+    document.exitFullscreen().catch(() => {});
+  }
+}
 
 const SWIPE_DISMISS_PX = 80;
 
@@ -42,7 +76,6 @@ interface TouchLikeEvent extends Event {
   changedTouches: ArrayLike<TouchPoint>;
 }
 
-type EntryReason = "manual" | "rotate";
 /**
  * "opening" waits for the iOS shell to widen the page before anything is
  * pinned, so the entry is measured and carried in the viewport it ends in.
@@ -52,11 +85,10 @@ type PseudoPhase = "off" | "opening" | "on" | "closing";
 export interface UseFullscreenOptions {
   frameRef: RefObject<HTMLElement | null>;
   /**
-   * Whether rotating to landscape should open fullscreen by itself.
-   * Callers pass "is playing" — auto-opening on an idle or stopped
-   * player is startling rather than helpful.
+   * Ignored. Turning a device no longer enters full screen; the field stays
+   * so a caller that still passes it compiles without being edited.
    */
-  autoRotateEnabled: boolean;
+  autoRotateEnabled?: boolean;
   /**
    * Hold the swipe-to-dismiss while another gesture owns the video.
    * The long-press speed boost keeps a finger planted on the frame, and
@@ -112,7 +144,6 @@ function requestNativeFullscreen(frame: HTMLElement): Promise<void> {
 
 export function useFullscreen({
   frameRef,
-  autoRotateEnabled,
   suppressSwipe = false,
   animate = true,
   isLandscape = () => false,
@@ -131,7 +162,6 @@ export function useFullscreen({
     setPhase(next);
   }, []);
   const transition = useFrameTransition(frameRef, animate);
-  const entryReasonRef = useRef<EntryReason | null>(null);
   const historyEntryLiveRef = useRef(false);
   const immersiveRef = useRef<ImmersiveHold | null>(null);
   const releaseImmersive = useCallback(() => {
@@ -177,13 +207,13 @@ export function useFullscreen({
     if (!historyEntryLiveRef.current) return;
     historyEntryLiveRef.current = false;
     if ((window.history.state as Record<string, unknown> | null)?.[HISTORY_MARKER]) {
+      markInternalHistoryStep();
       window.history.back();
     }
   }, []);
 
   const leave = useCallback(
     (carry: boolean) => {
-      entryReasonRef.current = null;
       if (document.fullscreenElement) {
         document.exitFullscreen().catch(() => {});
       }
@@ -202,6 +232,13 @@ export function useFullscreen({
 
   const exit = useCallback(() => leave(true), [leave]);
 
+  useEffect(() => {
+    fullscreenLeavers.add(exit);
+    return () => {
+      fullscreenLeavers.delete(exit);
+    };
+  }, [exit]);
+
   const isFullscreen = nativeActive || pseudoOpen;
 
   // Mirrored so `enter` can bail out without being rebuilt — and
@@ -215,39 +252,28 @@ export function useFullscreen({
     isLandscapeRef.current = isLandscape;
   }, [isLandscape]);
 
-  const pin = useCallback(
-    (reason: EntryReason) => {
-      // Measured before the frame is pinned, which is the only moment
-      // it still sits in its slot. Rotation is never carried: the
-      // viewport itself is changing under it.
-      if (reason === "manual") transition.capture();
-      else transition.forget();
-      moveTo("on");
-      transition.grow();
-    },
-    [moveTo, transition],
-  );
+  const pin = useCallback(() => {
+    // Measured before the frame is pinned, which is the only moment it still
+    // sits in its slot.
+    transition.capture();
+    moveTo("on");
+    transition.grow();
+  }, [moveTo, transition]);
 
   const enter = useCallback(
-    (reason: EntryReason) => {
+    () => {
       const frame = frameRef.current;
       if (!frame) return;
       if (phaseRef.current === "closing") {
         // Still pinned on its way out: turn it around where it is.
-        entryReasonRef.current = reason;
         moveTo("on");
         transition.grow();
         return;
       }
-      // Already open. Without this, rotating to landscape while
-      // manually fullscreen would relabel the session as "rotate" and
-      // then eject the viewer the moment they sat back up.
       if (isFullscreenRef.current) return;
-      // Recorded only once the request has actually succeeded, so a
-      // rejected attempt leaves no stale reason behind.
       requestNativeFullscreen(frame)
         .then(() => {
-          entryReasonRef.current = reason;
+          // The platform owns it from here.
         })
         .catch(() => {
           // Only stand in for the real thing on touch devices. On a
@@ -258,11 +284,10 @@ export function useFullscreen({
           // Refused after unmount, or after another press already took
           // the pseudo path while this refusal was on its way.
           if (!mountedRef.current || phaseRef.current !== "off") return;
-          entryReasonRef.current = reason;
-          const hold = holdImmersive({ landscape: reason === "manual" && isLandscapeRef.current() });
+          const hold = holdImmersive({ landscape: isLandscapeRef.current() });
           immersiveRef.current = hold;
           if (!shellAnswersImmersive()) {
-            pin(reason);
+            pin();
             return;
           }
           moveTo("opening");
@@ -271,7 +296,7 @@ export function useFullscreen({
             // widening has run and cannot cut the carry short.
             requestAnimationFrame(() => {
               if (immersiveRef.current !== hold || phaseRef.current !== "opening") return;
-              pin(reason);
+              pin();
             });
           });
         });
@@ -284,27 +309,8 @@ export function useFullscreen({
       exit();
       return;
     }
-    enter("manual");
+    enter();
   }, [isFullscreen, enter, exit]);
-
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return;
-    }
-    if (!matches(COARSE_POINTER_QUERY)) return;
-    const mq = window.matchMedia(LANDSCAPE_QUERY);
-    const onChange = (event: MediaQueryListEvent) => {
-      if (event.matches) {
-        if (autoRotateEnabled) enter("rotate");
-        return;
-      }
-      // Only undo what rotation itself opened. Someone who asked for
-      // fullscreen explicitly should keep it when they sit up.
-      if (entryReasonRef.current === "rotate") leave(false);
-    };
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, [autoRotateEnabled, enter, leave]);
 
   // Registered on the shortcut stack rather than on `window` so a dialog
   // opened over the player wins the press. Plain tier, deliberately: in the
@@ -396,7 +402,7 @@ export function useFullscreen({
         forget();
         if (to === null || from <= 0) return;
         const ratio = to / from;
-        if (ratio >= PINCH_ENTER_RATIO) enter("manual");
+        if (ratio >= PINCH_ENTER_RATIO) enter();
         else if (ratio <= PINCH_EXIT_RATIO) exit();
         return;
       }
@@ -411,8 +417,12 @@ export function useFullscreen({
       // A drag that travels further sideways is a scrub or a scroll
       // attempt, not a request to change size.
       if (Math.abs(dy) <= Math.abs(dx)) return;
-      if (dy >= SWIPE_DISMISS_PX) exit();
-      else if (dy <= -SWIPE_DISMISS_PX) enter("manual");
+      if (dy >= SWIPE_DISMISS_PX) {
+        // In full screen the swipe only leaves it. Outside it is the request
+        // for the box, which the layer decides on.
+        if (isFullscreenRef.current) exit();
+        else swipeDownHandler?.();
+      } else if (dy <= -SWIPE_DISMISS_PX) enter();
     };
 
     const onTouchCancel = forget;

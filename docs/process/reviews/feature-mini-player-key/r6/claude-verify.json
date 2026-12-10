@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-1",
+      "status": "confirmed",
+      "note": "frontend/e2e-components/fixture-origin.spec.ts:26 lists \"mini-player-key-desktop.spec.ts\" in the expected crossing list. The touch points do not name fixture-origin.spec.ts."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-2",
+      "status": "confirmed",
+      "note": "frontend/e2e-components/mini-player-box-keys-desktop.spec.ts:101-107 now strips `${MINI_SECTION_EN} ${RETURN_ROW_EN} I` from the sheet text before the toBe(withoutSession) comparison and adds a toContain check. This SPEC-CORE-198 I6 test is not one of the new cases named in the touch points. I could not read the base version of the file with my tools, so I took the earlier form from the reader's claim and did not check it myself."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-3",
+      "status": "confirmed",
+      "note": "mini-player-box.measure.ts:35 adds `locale?: \"en\" | \"ja\"` to OpenOptions, line 40 destructures it, and line 55 sets params locale. fixtures/miniPlayerBox.tsx:214-218 computes LOCALE from ?locale=ja and passes jaMessages. Every mini-player spec shares this helper, and the touch points do not list it."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-4",
+      "status": "confirmed",
+      "note": "PlayerLayerContext.ts:399-408: onMediaController sets api.controller, returns early only when the session is no longer current, forwards to the registration only when the session is attached, and then calls this.publish() unconditionally, so this happens for attached, pending and detached sessions alike. The call sites at VideoPlayer.tsx:171-176, LoftPlayer.tsx:59-61, AudioPlayer.tsx:64-66 and ShellVideoPlayer.tsx:201-203 run inside effects or callbacks."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TC-1",
+      "status": "confirmed",
+      "note": "MiniPlayerKey.test.tsx:88 defaults kind to \"video\". Line 94 declares the \"loft\" type, but the only override is the audio case at line 195. In the e2e specs, a grep for `loft` in mini-player-key-*.spec.ts finds only the iOS shell stub (`__litloftShell`/webkit) at mini-player-key-desktop.spec.ts:519-522 and no YouTube .loft fixture."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "shortcuts.ts:108-109 treats only Ctrl (non-mac) and Alt as blocking modifiers. On Linux a Super+I chord that reaches the page minimizes or restores the box (Windows usually takes Win+I itself), which is a rare and mildly surprising navigation."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 0,
+      "impact": 4,
+      "reason": "This needs a router push that never commits or unmount the file page, which client-side navigation does not do in normal use. If it did happen, i and the swipe would stay inert until the page was left."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 2,
+      "impact": 3,
+      "reason": "With a non-modal menu such as a listing row's context menu open while the box is detached, pressing i restores the file page and navigates away from the menu. The user can easily go back."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 3,
+      "impact": 1,
+      "reason": "When the session flips between attached and detached, the Mini player section moves to a different spot in the shortcut sheet, a purely visual reordering."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 4,
+      "frequency": 8,
+      "impact": 1,
+      "reason": "Each time a player's controller arrives or goes away, the layer store publishes and causes an extra re-render. The user sees nothing beyond a negligible cost."
+    }
+  ],
+  "specification_compliance": [
+    "I4 gating is visible at PlayerLayer.tsx:182-189 and :277-280: the header menu, aria-modal surfaces other than the sidebar, and the settings sheet block the key, and repeats are tracked via keydown/keyup refs.",
+    "I3: the handler calls leaveAllFullscreen() when isFullscreenNow before store.minimize (PlayerLayer.tsx:269-270)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The shared measure helper and fixture now accept a locale switch, which every earlier mini-player spec depends on.",
+    "onMediaController now publishes for every controller change, which adds re-renders of the frame and the shortcut stack."
+  ],
+  "test_coverage": [
+    "No unit or e2e case exercises i with a YouTube .loft session (TC-1 confirmed)."
+  ],
+  "not_verified": [
+    "The base (origin/develop) form of mini-player-box-keys-desktop.spec.ts and the other files, because git history is not readable with my tools.",
+    "Runtime behavior in a browser: no tests or R-5 were run.",
+    "Whether Win+I actually reaches the page on Windows browsers."
+  ],
+  "confidence": 85
+}

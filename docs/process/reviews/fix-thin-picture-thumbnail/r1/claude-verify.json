@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "MEDIUM",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR-1",
+      "status": "confirmed",
+      "note": "No invariants file exists for this change, so it declares no touch-point list. thumbnail.py:382-384 builds the new filter. thumbnail.py:457 is the only use of image_scale_filter(), inside _run_image_ffmpeg. That helper is called by generate_webp_image_thumbnail (:477) and by the JPEG path of generate_image_thumbnail (:494). The HEIC path (:486-487) goes through _generate_heic_thumbnail instead. scanner.py:202 compares stored thumbnails against image_thumbnail_size. scanner.py:560-570 regenerates a missing or empty slot. CANDIDATE_SCALE_FILTER (:162) still uses decrease, with a fixed 320x180 box for video. I checked the arithmetic by hand: 4000x6 gives fit_w=min(320,4000)=320 and fit_h=min(6,floor(0.98))=0, and scale keeps the input edge for 0, so the output is 320x6. 768x1024 gives 240x320. Both match image_thumbnail_size."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR-2",
+      "status": "confirmed",
+      "note": "decisions.md:7 records that on 7.1.5 the old and new filters both give 320x6, 6x320 and 320x180, and that only 7.1.6 rejects the old filter ('Rescaled dimensions 320x0 are invalid'). test_thumbnail.py:502-508 asserts only that there is no 'pad=' and that 'min(320,iw)' and 'min(320,ih)' appear, which a decrease-based filter with min() boxes also satisfies. The parametrised cases at :498-499 and :510-526 run the host's real ffmpeg. backend/Dockerfile.test:2 installs ffmpeg through apt-get without a version pin, so whether the regression cases catch a revert depends on which Debian package the image was built with."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "After the upgrade, a thin picture (a banner or a divider strip) whose thumbnail failed on ffmpeg 7.1.6 gets its thumbnail on the next scan, so the user sees a missing thumbnail appear. That is the intended recovery."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "A rare extremely thin source, such as a 4000x6 strip, gets a 320x6 thumbnail that is not proportional, and the user sees only a slightly thicker sliver than the true geometry would give."
+    }
+  ],
+  "specification_compliance": [
+    "The new filter matches image_thumbnail_size by hand calculation for the thin shapes (4000x6 to 320x6, 6x4000 to 6x320), for the portrait shape (768x1024 to 240x320), and for a small picture that is not upscaled.",
+    "No invariants file exists, so the change cannot be checked against declared invariants."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "ffmpeg in the Dockerfiles is not pinned, so the regression cases catch a revert to force_original_aspect_ratio=decrease only on images built with ffmpeg 7.1.6 or later."
+  ],
+  "test_coverage": [
+    "test_ffmpeg_produces_the_size_the_arithmetic_predicts runs the real ffmpeg on 14 shapes, including the two thin shapes.",
+    "test_the_filter_pads_nothing checks only substrings that the old filter also contained, so on its own it cannot tell the old filter from the new one."
+  ],
+  "not_verified": [
+    "I did not run the tests or ffmpeg. The output sizes come from hand calculation and from decisions.md.",
+    "I did not read the git diff itself. The exact text of the old filter is inferred from the docstring and from decisions.md.",
+    "I did not check how WebP output with yuva420p behaves when an edge has odd dimensions, such as 6 or 320x181."
+  ],
+  "confidence": 85
+}

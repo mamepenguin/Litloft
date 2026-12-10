@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "MEDIUM",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "The keyset pagination in iter_candidate_blocks runs one ORDER BY Embedding.id LIMIT query per 4,096-row page. If SQLite plans that query through the drive index and sorts each page, a sweep's identity-read cost grows with the square of the drive's channel rows, where the old single _row_identity join grew linearly.",
+      "impact": "On the production 'videos' drive (735,064 text_content rows, about 180 pages), each page could scan and sort every remaining row of the channel. The hourly sweep would take longer and hold the drive lock and an executor thread longer. Feeds would still be correct, so the user only sees a sweep that takes longer.",
+      "evidence": "addons/intelligence/app/pickup/retrieval.py:270-300 opens a new session per page and filters by embedding_type, drive and active, plus Embedding.id > after, ORDER BY Embedding.id, LIMIT block_rows. addons/intelligence/app/models.py has no index on embedding_type alone, only a primary key on Embedding.id (String(32)) and idx_embeddings_file_type (file_id, embedding_type). So the planner either walks the primary key in order and filters, which is linear overall, or starts from idx_indexed_files_drive and sorts every page, which is quadratic overall. Which plan it picks was not checked.",
+      "repro": "not_reproduced: this needs EXPLAIN QUERY PLAN against a production-sized search.db, and this reviewer cannot run commands.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "No invariants file is declared. This is a possible cost regression against the spec's non-functional note that time grows linearly, not a wrong result.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Check the query plan on a large database, or read the (id, file_id) identity in one ordered streaming cursor (yield_per) instead of re-querying per page."
+    }
+  ],
+  "specification_compliance": [
+    "Touch points: the diff reaches addons/intelligence/app/pickup/retrieval.py, addons/intelligence/app/workers/pickup.py, three test files under addons/intelligence/tests/, the submodule pointer, and docs/specs (the spec and INDEX.md). All of these are in the spec's touch-point list or are implicit. No unplanned place is reached.",
+    "The listed touch point addons/intelligence/app/pickup/evaluate.py is not edited. Its call sites (load_candidates, restrict_candidates, score_lanes) still exist with the same signatures, and score_lanes now delegates to LaneAccumulator, so the operator command keeps working.",
+    "Normal flow 1-2: live_videos is read before any candidate vector (pickup.py:233-254). Rows whose file is not live are filtered out of each page before _normalise_identity reads vectors (retrieval.py:287-293).",
+    "Normal flow 3: pages are at most block_rows=4096 rows in Embedding.id order, vectors are read through the existing per-id lookup, and zero-norm rows are skipped.",
+    "Normal flow 4-5: LaneAccumulator keeps a per-file per-lane max with np.maximum. finish() applies exclusions, _FEED_MIN_SCORE, _NEAR_IDENTICAL_SCORE, freshness, the (-rank, -similarity, file_id) sort and the limit, matching the removed score_lanes body.",
+    "Failure table: a block read failure propagates out of _score_channel and returns before any _store (pickup.py:305-327). A per-viewer finish failure marks that viewer failed and skips it. Empty-history and lane-less viewers are stored only after every channel has been read."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Candidate rows are now only read for channels in which some stale viewer has a lane, so a read failure on a channel no stale viewer uses no longer abandons the drive's sweep.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Triggered only when a vector table fails while no stale viewer has a lane on it. Those viewers get their feeds instead of keeping the previous one, which is harmless."
+    },
+    {
+      "behavior": "The identity read is split across many short read sessions instead of one snapshot, so a file re-embedded during a sweep with the same chunk count can be scored on a mix of old and new chunks, and the result is checkpointed under an unchanged arrival stamp.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Needs a re-embed to commit mid-sweep without changing the channel row count. At worst one file's rank in one viewer's feed is slightly off until the daily checkpoint roll."
+    }
+  ],
+  "regression_risks": [
+    "The sweep's per-page identity query may cost more than the old single join on large drives, depending on SQLite's plan (F1).",
+    "The lanes of all stale viewers on a channel are stacked into one centroid matrix. A float32 BLAS result for a wider matmul could differ in the last ulp from the old per-viewer matmul, which could flip a file sitting exactly on _FEED_MIN_SCORE or on a sort tie. The I2 test uses abs=1e-6 on scores but exact file order.",
+    "finish() rebuilds np.stack over every accumulated file for each viewer call, which costs files × all-lanes floats per call. This is transient and bounded by the per-file table, as the spec allows."
+  ],
+  "test_coverage": [
+    "test_z_pickup_bounded_memory.py I1 compares tracemalloc peaks between an 8,006-row and a 40,006-row drive with an 8 MiB margin. It runs the real worker, iter_candidate_blocks and LaneAccumulator across several blocks.",
+    "I2 uses two viewers with lanes on both channels, more than 4,096 rows, exclusions, non-video bait and freshness, and compares the stored feed to a one-matrix oracle built independently of load_candidates. This would catch a wrong lane offset in _score_channel or a dropped page.",
+    "I3 records vector-table statement parameters and checks that no embedding id of documents, images, deleted or missing videos is read, with a positive control on the live video.",
+    "test_z_pickup_worker.py replaces iter_candidate_blocks and LaneAccumulator with fakes, adds a tfidf lane so the failing-channel and load-once tests still reach both channels, and covers block failure leaving the previous feed and checkpoint alone.",
+    "Not covered: the per-viewer failure path in _score_channel (finish raising → failed set → viewer skipped, others stored), and a page boundary that falls exactly on block_rows. A '>=' instead of '>' mutation in the keyset would re-read one row and survive, because max is idempotent."
+  ],
+  "not_verified": [
+    "The SQLite query plan and runtime of the paged identity query on a production-sized database.",
+    "That the I1 tracemalloc margin is stable across NumPy versions and allocator behaviour; the tests were not run.",
+    "The parts of test_z_pickup_recency_worker.py outside the changed I10 hunk, and lines 500 onward of test_z_pickup_worker.py.",
+    "evaluate.py's behaviour beyond confirming that its call sites still resolve."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/pickup/retrieval.py",
+      "read": "full",
+      "reason": "Read the whole file (lines 1-546)."
+    },
+    {
+      "path": "addons/intelligence/app/workers/pickup.py",
+      "read": "full",
+      "reason": "Read the whole file (lines 1-591)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_z_pickup_bounded_memory.py",
+      "read": "full",
+      "reason": "New file; read in full from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_z_pickup_recency_worker.py",
+      "read": "partial",
+      "reason": "Read only the changed hunk around lines 378-410 in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_z_pickup_worker.py",
+      "read": "partial",
+      "reason": "Read lines 50-499 (the rig and the tests through the missed-trigger test). Lines 1-49 and 500 onward were not read."
+    }
+  ],
+  "confidence": 78
+}

@@ -21,8 +21,66 @@ enum ShareSheetState: Equatable {
 }
 
 enum ShareLinkKind: Equatable {
+    case video
     case webClip
     case linkNote
+}
+
+/// The single-video URL shapes Media Import takes, and the URL it is sent.
+enum ShareVideoURL {
+    static func importURL(for url: URL) -> URL? {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              var host = url.host()?.lowercased()
+        else { return nil }
+        for prefix in ["www.", "m.", "mobile."] where host.hasPrefix(prefix) {
+            host = String(host.dropFirst(prefix.count))
+            break
+        }
+        let path = url.path
+
+        switch host {
+        case "youtube.com", "music.youtube.com":
+            if host == "youtube.com", let id = capture(path, #"^/shorts/([A-Za-z0-9_-]{11})/?$"#) {
+                return URL(string: "https://www.youtube.com/shorts/\(id)")
+            }
+            guard path == "/watch",
+                  let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                      .queryItems?.first(where: { $0.name == "v" })?.value,
+                  matches(id, #"^[A-Za-z0-9_-]{11}$"#)
+            else { return nil }
+            return URL(string: "https://www.youtube.com/watch?v=\(id)")
+        case "youtu.be":
+            guard let id = capture(path, #"^/([A-Za-z0-9_-]{11})/?$"#) else { return nil }
+            return URL(string: "https://youtu.be/\(id)")
+        case "vimeo.com":
+            let first = path.split(separator: "/").first.map(String.init) ?? ""
+            guard matches(first, #"^[0-9]+$"#) else { return nil }
+            return url
+        case "player.vimeo.com":
+            guard matches(path, #"^/video/[0-9]+$"#) else { return nil }
+            return url
+        case "x.com", "twitter.com":
+            guard matches(path, #"^/[^/]+/status/[0-9]+(?:/video/[0-9]+)?/?$"#) else { return nil }
+            return url
+        default:
+            return nil
+        }
+    }
+
+    private static func capture(_ value: String, _ pattern: String) -> String? {
+        guard let expression = try? NSRegularExpression(pattern: pattern),
+              let found = expression.firstMatch(
+                  in: value, range: NSRange(value.startIndex..<value.endIndex, in: value)
+              ),
+              found.numberOfRanges > 1,
+              let range = Range(found.range(at: 1), in: value)
+        else { return nil }
+        return String(value[range])
+    }
+
+    private static func matches(_ value: String, _ pattern: String) -> Bool {
+        value.range(of: pattern, options: .regularExpression) != nil
+    }
 }
 
 /// What the sheet shows and what it sends, kept away from the view.
@@ -44,6 +102,9 @@ final class ShareSheetModel {
 
     private var client: ShareAPIClient?
     private var origin = ""
+    private var fallbackKind: ShareLinkKind = .linkNote
+    /// The drive re-pick's kind decision, so Retry waits for it.
+    private var kindResolution: Task<Void, Never>?
 
     init(payload: SharePayload, session: SharedSession, timeouts: ShareTimeouts = .standard) {
         self.payload = payload
@@ -138,7 +199,7 @@ final class ShareSheetModel {
     func pickDrive(_ drive: String) async {
         guard drives.contains(drive) else { return }
         if queue != nil {
-            pickDriveForQueue(drive)
+            await pickDriveForQueue(drive)
             return
         }
         destination = ShareDestination(
@@ -195,6 +256,7 @@ final class ShareSheetModel {
     }
 
     func retry() async {
+        await kindResolution?.value
         guard let queue else { return }
         state = .sending
         await queue.retry()
@@ -202,6 +264,7 @@ final class ShareSheetModel {
     }
 
     func retryItem(at index: Int) async {
+        await kindResolution?.value
         guard let queue else { return }
         state = .sending
         await queue.retryItem(at: index)
@@ -209,9 +272,18 @@ final class ShareSheetModel {
     }
 
     func saveAsLink(at index: Int) async {
+        await kindResolution?.value
         guard let queue else { return }
         state = .sending
         await queue.saveAsLink(at: index)
+        state = state(after: queue)
+    }
+
+    func saveAsClip(at index: Int) async {
+        await kindResolution?.value
+        guard let queue else { return }
+        state = .sending
+        await queue.saveAsClip(at: index)
         state = state(after: queue)
     }
 
@@ -224,11 +296,31 @@ final class ShareSheetModel {
         state = .closed
     }
 
-    private func pickDriveForQueue(_ drive: String) {
+    private func pickDriveForQueue(_ drive: String) async {
         guard let queue else { return }
         queue.pickDrive(drive)
         destination = queue.destination
-        state = .stopped(.driveNotAvailable)
+        guard case .link(let url, let title) = payload else {
+            state = .stopped(.driveNotAvailable)
+            return
+        }
+        state = .resolvingKind
+        let resolution = Task { await self.resolveKindForQueue(drive: drive, url: url, title: title) }
+        kindResolution = resolution
+        await resolution.value
+    }
+
+    private func resolveKindForQueue(drive: String, url: URL, title: String?) async {
+        let decision = await fetchKind(drive: drive)
+        guard destination.drive == drive, let queue else { return }
+        linkKind = decision.kind
+        fallbackKind = decision.fallback
+        queue.applyLinkKind(
+            linkItem(url, title: title, kind: decision.kind, fallback: decision.fallback)
+        )
+        if case .stopped = queue.state {
+            state = .stopped(.driveNotAvailable)
+        }
     }
 
     private func state(after queue: ShareSendQueue) -> ShareSheetState {
@@ -240,19 +332,69 @@ final class ShareSheetModel {
         }
     }
 
+    private struct KindDecision {
+        let kind: ShareLinkKind
+        let fallback: ShareLinkKind
+    }
+
     private func resolveKind(drive: String) async {
         state = .resolvingKind
-        guard let client, client.viewer != nil else {
-            linkKind = .linkNote
-            state = .ready
-            return
-        }
-        if let available = try? await client.knowledgeAvailable(drive: drive) {
-            linkKind = available ? .webClip : .linkNote
-        } else {
-            linkKind = .linkNote
-        }
+        let decision = await fetchKind(drive: drive)
+        // An answer for an earlier drive never changes the kind.
+        guard destination.drive == drive else { return }
+        linkKind = decision.kind
+        fallbackKind = decision.fallback
         state = .ready
+    }
+
+    private func fetchKind(drive: String) async -> KindDecision {
+        guard let client else { return KindDecision(kind: .linkNote, fallback: .linkNote) }
+        let importURL = linkURL.flatMap { ShareVideoURL.importURL(for: $0) }
+        if importURL != nil {
+            async let status = statusAnswer(client, drive: drive)
+            async let policy = policyAnswer(client, drive: drive)
+            let answers = await (status, policy)
+            return Self.decideKind(
+                importURL: importURL, status: answers.0, policyAllows: answers.1, viewer: client.viewer
+            )
+        }
+        let status = await statusAnswer(client, drive: drive)
+        return Self.decideKind(importURL: nil, status: status, policyAllows: nil, viewer: client.viewer)
+    }
+
+    private func statusAnswer(_ client: ShareAPIClient, drive: String) async -> ShareAddonStatus? {
+        (try? await client.addonStatus(drive: drive)) ?? nil
+    }
+
+    private func policyAnswer(_ client: ShareAPIClient, drive: String) async -> Bool? {
+        (try? await client.policyAllowsURLImport(drive: drive)) ?? nil
+    }
+
+    private static func decideKind(
+        importURL: URL?,
+        status: ShareAddonStatus?,
+        policyAllows: Bool?,
+        viewer: String?
+    ) -> KindDecision {
+        let clip = status?.knowledge == true && viewer != nil
+        let other: ShareLinkKind = clip ? .webClip : .linkNote
+        if importURL != nil, status?.mediaImport == true, policyAllows == true {
+            return KindDecision(kind: .video, fallback: other)
+        }
+        return KindDecision(kind: other, fallback: other)
+    }
+
+    private var linkURL: URL? {
+        if case .link(let url, _) = payload { return url }
+        return nil
+    }
+
+    private func linkItem(_ url: URL, title: String?, kind: ShareLinkKind, fallback: ShareLinkKind) -> ShareItem {
+        if kind == .video {
+            let other: ShareItem = fallback == .webClip ? .webClip(url, title: title) : .linkNote(url, title: title)
+            return .video(ShareVideoURL.importURL(for: url) ?? url, fallback: other)
+        }
+        return kind == .webClip ? .webClip(url, title: title) : .linkNote(url, title: title)
     }
 
     private func shareItems() -> [ShareItem] {
@@ -262,7 +404,7 @@ final class ShareSheetModel {
         case .files(let providers):
             return providers.map { .file($0) }
         case .link(let url, let title):
-            return linkKind == .webClip ? [.webClip(url, title: title)] : [.linkNote(url, title: title)]
+            return [linkItem(url, title: title, kind: linkKind, fallback: fallbackKind)]
         case .nothing:
             return []
         }

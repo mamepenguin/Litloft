@@ -14,6 +14,7 @@ import { AddonSlotsProvider } from "@/components/AddonSlotsProvider";
 import { ClipboardProvider } from "@/components/ClipboardProvider";
 import { CurrentDriveProvider } from "@/components/CurrentDriveProvider";
 import { FileDetailContent } from "@/components/FileDetailContent";
+import { PlayerLayerProvider } from "@/components/player/layer";
 import { ShortcutsProvider } from "@/components/ShortcutsProvider";
 import { SidebarProvider } from "@/components/SidebarProvider";
 import { TreeToggle } from "@/components/TreeToggle";
@@ -23,6 +24,7 @@ import type { FileItem } from "@/types";
 import enMessages from "@/messages-core/en.json";
 
 import intelligenceEn from "../../src/addons/intelligence/messages/en.json";
+import { buildLongPdf } from "./pdfPagesGrid";
 import { scenesFrames, scenesVisualIndex } from "./scenesSectionData";
 
 const DRIVE = "fixture";
@@ -136,7 +138,13 @@ const FILES: Record<string, FileItem> = {
   [ARCHIVE_ID]: ARCHIVE,
 };
 
-const PDF_BYTES = buildPdf(["Quarterly report", "Second page", "Third page"]);
+/** `pdf=long` swaps in the long document; `long-outline` and `long-near` are its variants. */
+const PDF_BYTES = FIXTURE_QUERY.get("pdf")?.startsWith("long")
+  ? buildLongPdf({
+      outline: FIXTURE_QUERY.get("pdf") === "long-outline",
+      near: FIXTURE_QUERY.get("pdf") === "long-near",
+    })
+  : buildPdf(["Quarterly report", "Second page", "Third page"]);
 
 /**
  * The catalogue only has to answer two questions here: whether in-file find
@@ -526,7 +534,9 @@ function Providers({ children }: { children: ReactElement }): ReactElement {
         <SidebarProvider>
           <ShortcutsProvider>
             <AddonSlotsProvider>
-              <ClipboardProvider>{children}</ClipboardProvider>
+              <ClipboardProvider>
+                <PlayerLayerProvider>{children}</PlayerLayerProvider>
+              </ClipboardProvider>
             </AddonSlotsProvider>
           </ShortcutsProvider>
         </SidebarProvider>
@@ -585,17 +595,6 @@ export function InspectorArchiveArrangement(): ReactElement {
   );
 }
 
-/** The collection playback surface around a PDF. */
-export function InspectorPdfCollectionArrangement(): ReactElement {
-  installFetch();
-  installMedia();
-  return (
-    <Providers>
-      <FileDetailContent fileId={PDF_ID} drive={DRIVE} surface="collection" />
-    </Providers>
-  );
-}
-
 export function InspectorPdfArrangement(): ReactElement {
   installFetch();
   installMedia();
@@ -642,17 +641,3 @@ export function InspectorVideoTwoPaneArrangement(): ReactElement {
   );
 }
 
-/**
- * The collection playback surface, which scrolls the document rather than a
- * box of its own.
- */
-export function InspectorVideoCollectionArrangement(): ReactElement {
-  installFetch();
-  installMedia();
-  installScenePictures();
-  return (
-    <Providers>
-      <FileDetailContent fileId={VIDEO_ID} drive={DRIVE} surface="collection" />
-    </Providers>
-  );
-}

@@ -548,7 +548,59 @@
     "queueFailed": "キューを読み込めませんでした",
     "moveUp": "上へ移動",
     "moveDown": "下へ移動",
-    "removeFromCollection": "コレクションから削除"
+    "removeFromCollection": "コレクションから削除",
+    "queueLabel": "キュー",
+    "queueShow": "キューを表示",
+    "queueHide": "キューを隠す",
+    "queueEnd": "キューを閉じてフォルダツリーに戻す",
+    "queueOverlayClose": "キューを閉じる"
+  },
+  "subtitles": {
+    "title": "字幕",
+    "empty": "字幕はありません",
+    "add": "字幕を追加",
+    "submit": "追加",
+    "file": "ファイル",
+    "choose": "選択…",
+    "language": "言語",
+    "none": "指定しない",
+    "otherCode": "その他のコード…",
+    "defaultTrack": "既定",
+    "replaceLabel": "{language}の字幕を差し替え",
+    "deleteLabel": "{language}の字幕を削除",
+    "deleteTitle": "字幕を削除しますか？",
+    "deleteBody": "ディスクから削除します。元に戻せません。",
+    "deleteShared": "同じ名前の動画 {count} 本からも消えます。",
+    "staleList": "字幕の一覧が古くなっていたため読み直しました。",
+    "failed": "字幕を変更できませんでした。",
+    "sidecarErrors": "字幕の一部を移せませんでした。{names}",
+    "moveSkipped": "{count} 件は字幕のため移動しませんでした",
+    "languages": {
+      "ja": "日本語",
+      "en": "英語",
+      "zh": "中国語",
+      "ko": "韓国語",
+      "fr": "フランス語",
+      "de": "ドイツ語",
+      "es": "スペイン語",
+      "pt": "ポルトガル語",
+      "it": "イタリア語",
+      "ru": "ロシア語",
+      "ar": "アラビア語",
+      "th": "タイ語",
+      "vi": "ベトナム語"
+    },
+    "errors": {
+      "subtitle_name_taken": "行き先に同じ名前の字幕があります。",
+      "subtitle_owner_change": "別の動画の字幕の持ち主が変わるため、この操作はできません。",
+      "subtitle_conflict": "字幕の名前が重なるため変更できません。",
+      "subtitle_language_taken": "この言語の字幕はすでにあります。差し替えを使ってください。",
+      "subtitle_language": "言語コードは英字 2〜3 文字で入力してください。",
+      "subtitle_extension": ".srt か .vtt のファイルを選んでください。",
+      "subtitle_extension_reserved": ".srt と .vtt の名前は字幕のアップロードでだけ使えます。",
+      "subtitle_too_large": "字幕が 5 MB を超えています。",
+      "subtitle_not_utf8": "UTF-8 で保存された字幕ではありません。"
+    }
   },
   "player": {
     "videoNotSupported": "お使いのブラウザは動画再生に対応していません。",
@@ -577,6 +629,7 @@
     "volume": "音量",
     "speed": "再生速度",
     "loadFailed": "読み込めませんでした",
+    "loftReadFailed": ".loft ファイルを読み込めませんでした",
     "buffering": "読み込み中…",
     "fullscreen": "全画面表示",
     "exitFullscreen": "全画面表示を終了",
@@ -1025,7 +1078,7 @@
     "duplicateGroups": "{count}グループ",
     "wastedSpace": "重複による無駄: {size}",
     "keepFile": "保持",
-    "deleteSelected": "選択したファイルを削除",
+    "deleteOthers": "他の{count}件を削除",
     "confirmDelete": "{count}件のファイルをゴミ箱に移動しますか？",
     "selectDrive": "ドライブを選択",
     "needsScan": "ハッシュ未計算のファイルがあります。スキャンを実行してください。",
@@ -1188,6 +1241,9 @@
     "close": "閉じる",
     "global": "グローバル",
     "videoPlayer": "動画プレーヤー",
+    "miniPlayerSection": "ミニプレイヤー",
+    "miniPlayerMinimize": "ミニプレイヤーにする",
+    "miniPlayerReturn": "ミニプレイヤーから戻す",
     "fileBrowser": "ファイルブラウザ",
     "imageGallery": "画像ギャラリー",
     "noShortcuts": "このコンテキストにショートカットはありません",
@@ -1493,7 +1549,8 @@
     "shelves": {
       "continue": "続きから",
       "recommended": "おすすめ",
-      "new": "新着"
+      "new": "新着",
+      "thisFolder": "このフォルダ"
     },
     "noTag": "タグなし",
     "watch": {
@@ -1539,7 +1596,8 @@
       "new": "新着",
       "in_progress": "続きを読む",
       "unwatched": "まだ読んでいない本",
-      "finished": "読了"
+      "finished": "読了",
+      "thisFolder": "このフォルダ"
     },
     "group": {
       "tag": "タグ",

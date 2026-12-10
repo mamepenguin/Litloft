@@ -1,0 +1,1 @@
+addons/intelligence/tests/test_unspec_embedding_id_lookup.py

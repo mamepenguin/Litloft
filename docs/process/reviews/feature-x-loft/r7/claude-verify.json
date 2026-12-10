@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "addons/media_import/backend/x_stream.py:386-388: `if status in (206, 416) and not range_header:` closes upstream and calls _refuse(502, ...), so an upstream 416 to a request without Range becomes 502. I4 states 'an upstream 416 returns 416 with its Content-Range' and sets no Range condition. invariants.md does not revise I4 (grep for I4/416 in docs/process/reviews/feature-x-loft/invariants.md finds nothing). tests/test_spec_addon_198_x_stream_relay.py:129-133 param id='416-to-a-request-without-range' with Range None is in the 502 set. This is a literal deviation from I4. In practice the upstream almost never sends 416 when no Range is forwarded."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "addons/media_import/backend/x_stream.py:37-47: _DropMediaHostRequests.filter returns `MEDIA_HOST not in record.getMessage()` and is added to logging.getLogger(\"httpx\") at module import. It does not check the client, the level or the caller. httpx is pinned at 0.28.1 (backend/requirements.txt:9), which logs its request line on the 'httpx' logger, so the filter does act on that line. A logger filter only sees records created on that exact logger, not ones propagated from child loggers, but httpx's request line is created on 'httpx' itself. No other backend .py file mentions twimg, so today the filter only hides the relay's own lines."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 0,
+      "impact": 1,
+      "reason": "Only httpx request lines that mention video.twimg.com are hidden, and nothing other than the X relay in this first-party backend requests that host, so the user never loses a log line they would want."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 0,
+      "impact": 3,
+      "reason": "The relay forwards no Range when the browser sends none, so video.twimg.com answering 416 without a Range is not an ordinary condition; if it did happen, the player would get a 502 instead of a 416 and show the playback-failed message either way."
+    }
+  ],
+  "specification_compliance": [
+    "I4: an upstream 416 to a request without Range is answered 502 (x_stream.py:386-388), which conflicts with the unconditional 416 rule of I4.",
+    "I10: the media-host httpx request line is suppressed by a global filter on the 'httpx' logger (x_stream.py:37-47)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "If another part of the backend ever fetches from video.twimg.com through httpx, its request lines will be silently dropped from the log.",
+    "The filter is not attached to the 'httpcore' logger. At DEBUG level, httpcore connection lines that name the host would still appear."
+  ],
+  "test_coverage": [
+    "tests/test_spec_addon_198_x_stream_relay.py:101-113 covers an upstream 416 to a ranged request answered 416 with its Content-Range.",
+    "tests/test_spec_addon_198_x_stream_relay.py:129-133 asserts 502 for a 416 without Range, which encodes the deviation from I4."
+  ],
+  "not_verified": [
+    "Did not run the test suite; the code paths were checked only by reading.",
+    "Did not inspect httpx 0.28.1's installed source to confirm the exact logger name and message format of its request line.",
+    "Did not review the other invariants (I1-I3, I5-I9, I11) beyond what these two findings touch."
+  ],
+  "confidence": 88
+}

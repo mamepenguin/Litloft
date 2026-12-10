@@ -1,0 +1,221 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "CRITICAL",
+  "findings": [
+    {
+      "id": "CR2-1",
+      "origin": "reviewer",
+      "claim": "`_replace_owner_changes` rewrites a sidecar's name as \"carried\" whenever its owner stem equals the old stem. It does this even when the old row serves no subtitles, which means the sidecar belongs to another row with the same stem. A new, longer stem can therefore take that other row's sidecar without a refusal.",
+      "impact": "Take a folder with `Title.m4a` (audio), `Title.mp4` (video) and `Title.ja.vtt` (the video's Japanese subtitle). Replacing the audio row with `Title.ja.mp4` succeeds. Afterwards `Title.ja.vtt` is served as the replaced row's default subtitle and no longer as `Title.mp4`'s Japanese track, and nothing reports it.",
+      "evidence": "backend/app/services/fileops.py:1574-1604. With serves_old False, `after` keeps `Title` (line 1581) and gains `Title.ja`. For `Title.ja.vtt`, `owner_before` is `Title`, which equals old_stem, so line 1592-1598 rewrites the name as `Title.ja.ja.vtt`. `owner_stem` then gives `Title.ja` (subtitle.py:97-116, language candidate). `stays_with_this_row` is True (line 1600-1602), so the sidecar is not listed. `_sidecar_carry_plan` returns [] for a non-serving row (fileops.py:524-525), so nothing is carried. After the commit, `owner_stem('Title.ja.vtt', ['Title','Title.ja'])` is `Title.ja`, the full base, which is the replaced row.",
+      "repro": "not_reproduced. Seed `Title.mp4` (video), `Title.m4a` (audio) and `a/Title.ja.vtt`, then call `replace_file_content(audio.id, ..., 'Title.ja.mp4')`. Reading the code, the call succeeds and `owner_stem('Title.ja.vtt', serving_stems(...))` becomes `Title.ja`. No test covers a non-serving old row whose new stem is a prefix-extension of another row's stem.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "invariant_ref": "I25",
+        "reason": "I25: after any successful call every sidecar file of the folder is owned by exactly the rows that owned it before. Here a sidecar moves from `Title.mp4` to the replaced row."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Apply the carried-name rewrite and `stays_with_this_row` only when `serves_old` is true. Then a non-serving row's new stem is judged on the real sidecar names. Add the `Title.ja.mp4` case to the I25 tests."
+    },
+    {
+      "id": "CR2-2",
+      "origin": "reviewer",
+      "claim": "The r1 fix adds the `.loft` mime guard to the storyboard store only when `index_loft_media` calls it. The CLIP worker's own `.loft` storyboard leg (`_index_clip_loft` → `_index_youtube_storyboard`) still calls `index_storyboard` and `_storyboard_definite`/`_close_scene_leg` with `require_loft_mime` False. A CLIP task in flight during the conversion's sync therefore still writes storyboard rows and closes the reopened `clip_indexed`.",
+      "impact": "A CLIP task for a `.loft` may be in its yt-dlp lookup when the conversion's `files.moved` sync reopens `clip_indexed`. It then stores storyboard-tile scene embeddings and sets `clip_indexed` true on the converted file. The media file's own scene frames are never computed, which is the same symptom r1's CR-1 fixed for the fetch.",
+      "evidence": "addons/intelligence/app/workers/clip.py:1019-1033 (`_index_clip_loft`). Line 1098 calls `index_storyboard(file_id, description, indexed_duration)` without `require_loft_mime`. Line 1049 `_storyboard_definite` → `_close_scene_leg(file_id)` is unguarded. Line 1132-1149 writes rows and sets `clip_indexed = True`; the guard at 1134 runs only when `require_loft_mime` is passed.",
+      "repro": "not_reproduced. Mutation reasoning: run `clip._index_youtube_storyboard` for a `.loft` whose `run_lookup` stub flips the indexed row's mime to `video/mp4` before returning, with clip_indexed False. Reading the code, clip_indexed ends True with storyboard rows. No test covers the CLIP leg path.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "I37 names only `index_loft_media` and the whisper `.loft` branch, so the CLIP task's own `.loft` leg is outside a declared invariant. It still undoes I29's reopen for the clip stage."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Pass `require_loft_mime=True` from `_index_youtube_storyboard` to `index_storyboard`, and from `_storyboard_definite` to `_close_scene_leg`. Catch `_NoLongerALoft` in the CLIP task so it ends quietly."
+    }
+  ],
+  "specification_compliance": [
+    "CR-1/CD-1 (r1, I37) are fixed for `index_loft_media`. frame_scan `_store` (frame_scan.py:171), frame_ocr `_store_read`/`_build_rows` (frame_ocr.py:536,620) and clip `index_storyboard`/`_close_scene_leg` (clip.py:1041,1134) check the mime inside their transaction when `require_loft_mime` is set. loft_media passes it at 305, 757 and 772 and re-raises `_NoLongerALoft` at 308, 759 and 774. `index_loft_media` turns the exception into an empty result (562), and `_fetch`'s finally removes the download (812).",
+    "CR-8/CD-4 (r1) are fixed. `_do_transcribe_and_index` finishes the running JobRecord as `skipped` when `_persist_transcript` raises `_NoLongerALoft` (whisper.py:1218-1220). `_finish_without_segments` is reached only through `_persist_transcript`, so it is covered.",
+    "CR-6 (r1) is fixed. Step 3 (fileops.py:1768-1809) unlinks the temporary file and raises `ReplaceError` `copy_failed` for any exception. No database write or lock is taken before it, so I3 still holds.",
+    "CR-7/CD-6 (r1) are fixed for the case reported. `old_stem` is removed from `after` only when the old row serves subtitles (fileops.py:1581). The carried-name branch still assumes this row owns the sidecar (CR2-1).",
+    "I38: fileops still has no `os.replace` of its own; the publish goes through `publish_staged`/`put_back`.",
+    "I13/I27: the scanner wrapper is unchanged by the fix commits.",
+    "I16-I20, I28: the Media Import hunks are unchanged since r1 and match the invariants."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "A failure while describing the staged copy (probe, hash, stat, or an unexpected exception from a probe helper) is reported as `copy_failed`, which the docs call retryable, although the copy itself succeeded.",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "Needs a hash or probe helper to raise on a just-copied file; the converting addon would retry with the same arguments, which is harmless."
+    },
+    {
+      "behavior": "Step 3's `except BaseException` turns a KeyboardInterrupt or SystemExit raised during the probes into `ReplaceError` `copy_failed`, so the interrupt does not propagate.",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "Only on process shutdown during a probe; the worker thread swallows the shutdown signal for that call."
+    },
+    {
+      "behavior": "A CLIP task's own `.loft` storyboard leg that overlaps the conversion closes the reopened `clip_indexed` with storyboard tiles (CR2-2).",
+      "frequency": 1,
+      "impact": 5,
+      "reason": "A conversion lands while Intelligence's CLIP leg is looking up the same YouTube video; the converted file keeps low-resolution storyboard scenes and is never scanned for its own scene frames."
+    },
+    {
+      "behavior": "A `.loft` fetch overtaken by a conversion during its scan or frame read returns without calling `_note_result` or discarding `_OCR_REQUESTED`, so the run-of-refusals tracking and the OCR request set keep their state from before the fetch.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Only after a conversion during an in-flight fetch; the user sees nothing beyond possible backlog bookkeeping drift."
+    },
+    {
+      "behavior": "A transcription discarded by a conversion is recorded as JobRecord status `skipped` with error_class `NoLongerALoft`; the spec names no job state for it.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "After a conversion during a `.loft` STT-temp transcription, job history shows a skipped job instead of a running one."
+    }
+  ],
+  "regression_risks": [
+    "`require_loft_mime` now runs through `index_frame_scan`, `index_frame_ocr`, `_reread`, `_store_read`, `_build_rows`, `index_storyboard` and `_close_scene_leg`, which native-video tasks share. Native behavior depends on every default staying False.",
+    "`_NoLongerALoft` moved from loft_media to whisper, so frame_scan, frame_ocr and clip now import private names from whisper.py. This is a cross-module coupling on underscore names.",
+    "`index_frame_scan`/`_store` and frame_ocr's stores now re-raise `_NoLongerALoft` through their broad `except Exception`. Any caller other than `_fetch` that passes `require_loft_mime=True` without catching it would crash its task."
+  ],
+  "test_coverage": [
+    "The new I37 tests place the sync after `run_lookup` (storyboard store) and after `download_rendition` (scan store, frame-read store), and check rows, flags, failures, the fetch directory and one INFO line. A mutation that drops any one of the three guards would fail one of them.",
+    "These three tests are `@needs_ffmpeg`. Where ffmpeg is missing they are skipped, and CR-1's fix is then untested.",
+    "`test_spec_addon_196_i37_a_discarded_stt_transcription_finishes_its_job` asserts status `skipped` and `completed_at`. It does not assert that no transcript chunk was written, though other I37 tests cover that.",
+    "Step 3 failure tests (stat, hash, probe, unexpected) cover cleanup and code mapping for a renaming replace only, not a same-name replace.",
+    "`test_i25_a_replace_that_changes_no_sidecar_owner_is_not_refused` covers the r1 fix. No test covers a non-serving old row whose new stem extends another row's stem (CR2-1).",
+    "No test exercises the CLIP worker's own `.loft` storyboard leg against a conversion (CR2-2)."
+  ],
+  "not_verified": [
+    "Did not run any test; every claim comes from reading.",
+    "Did not confirm that the checked-out addon trees are at the submodule pointers 3b115a7 and 95d1a6a.",
+    "Did not trace how the CLIP task caller (indexer task dispatch) handles an exception from `_index_clip_loft` if a guard were added there.",
+    "Did not check whether `_end_confirmed_run_failed`, or an equivalent confirmed-regenerate cleanup, should also run when a transcription is skipped as no longer a `.loft`.",
+    "Did not read the middle of `_scan_and_register`, the Media Import `_fetch_and_update` beyond the diff hunks, or `indexer.py` beyond the diff."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/indexer.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (the import and `_reopen_empty_loft_stages`, and the call site in `_apply_moves`); the rest of `handle_files_moved` was not opened this round."
+    },
+    {
+      "path": "addons/intelligence/app/workers/clip.py",
+      "read": "full",
+      "reason": "Read lines 995-1169, which hold every changed hunk (`_close_scene_leg`, `index_storyboard`) with its enclosing function and the CLIP leg callers; the import hunk was read from the diff."
+    },
+    {
+      "path": "addons/intelligence/app/workers/frame_ocr.py",
+      "read": "full",
+      "reason": "Read lines 555-871 (`_build_rows`, `_reread`, `index_frame_ocr` whole); `_store_read` and the import hunk were read from the diff."
+    },
+    {
+      "path": "addons/intelligence/app/workers/frame_scan.py",
+      "read": "full",
+      "reason": "Read lines 150-294 (`_store`, `index_frame_scan` whole); the import hunk was read from the diff."
+    },
+    {
+      "path": "addons/intelligence/app/workers/loft_media.py",
+      "read": "full",
+      "reason": "Read lines 248-327 and 540-859, which cover `_write`, `_storyboard_step`, `index_loft_media`, `_fetch` and `_apply_recorded_requests`; the import and `_candidates_stage` hunks were read from the diff."
+    },
+    {
+      "path": "addons/intelligence/app/workers/whisper.py",
+      "read": "partial",
+      "reason": "Read lines 1110-1229 and 1960-2039; the other hunks (`_NoLongerALoft`, `_mark_loft_stt_temp_consumed`, `index_whisper`, `_persist_transcript`, `_finish_without_segments`, `_finish_job_skipped_no_longer_loft`) were read from the diff only."
+    },
+    {
+      "path": "addons/media_import/backend/router.py",
+      "read": "partial",
+      "reason": "Read the two diff hunks (`refresh_loft` mime check, `_title_from_filename`) only."
+    },
+    {
+      "path": "addons/media_import/backend/service.py",
+      "read": "partial",
+      "reason": "Read the two diff hunks (`_retry_failed_captions` query, `_fetch_and_update` guards) only."
+    },
+    {
+      "path": "addons/media_import/frontend/ActivityFeed.test.tsx",
+      "read": "partial",
+      "reason": "Read only the two added test cases in the diff."
+    },
+    {
+      "path": "addons/media_import/frontend/ActivityFeed.tsx",
+      "read": "partial",
+      "reason": "Read the diff hunks (`trimExtension` and its use) only."
+    },
+    {
+      "path": "backend/app/services/atomic_write.py",
+      "read": "full",
+      "reason": "Every changed hunk was read from the diff, including the four new functions whole."
+    },
+    {
+      "path": "backend/app/services/fileops.py",
+      "read": "full",
+      "reason": "Read the whole new block from the diff, plus lines 511-555 and 1446-1619 in the file (`_serves_subtitles`, `_sidecar_carry_plan`, the new helpers, `_replace_owner_changes`)."
+    },
+    {
+      "path": "backend/app/services/maintenance.py",
+      "read": "full",
+      "reason": "Read the only hunk (the scan write lock) from the diff."
+    },
+    {
+      "path": "backend/app/services/scanner.py",
+      "read": "full",
+      "reason": "Read the changed hunks from the diff: the import and `_serialized_scan` whole, with the decorator on `_scan_and_register`."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_196_converted_file.py",
+      "read": "full",
+      "reason": "New file, read in full from the diff, including the r1 additions."
+    },
+    {
+      "path": "addons/media_import/backend/tests/test_spec_addon_195_converted_file.py",
+      "read": "full",
+      "reason": "New file, read in full from the diff."
+    },
+    {
+      "path": "backend/tests/test_listing_call_inventory.py",
+      "read": "partial",
+      "reason": "Read only the one-line diff hunk."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_checks.py",
+      "read": "full",
+      "reason": "New file, read in full from the diff."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_disk.py",
+      "read": "full",
+      "reason": "New file, read in full from the diff."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_failures.py",
+      "read": "full",
+      "reason": "New file, read in full from the diff."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_locks.py",
+      "read": "full",
+      "reason": "New file, read in full from the diff."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_result.py",
+      "read": "full",
+      "reason": "New file, read in full from the diff."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_support.py",
+      "read": "full",
+      "reason": "New file, read in full from the diff."
+    }
+  ],
+  "confidence": 78,
+  "trajectory": "Yes, the design is being patched. Round r1's fixes repeat a pattern the original change already added. The original change put a `.loft` mime check plus a `_NoLongerALoft` raise into loft_media `_write`/`_write_candidates` and the whisper stores. Commit ab3417fc threads the same check through three more modules, as a `require_loft_mime` keyword on frame_scan, frame_ocr and clip, with a re-raise at every broad `except` on the way. It also adds a new state, JobRecord `skipped`/`NoLongerALoft`, for the path the first round's raise left open. The CLIP worker's own `.loft` storyboard leg is still unguarded (CR2-2), so the store-by-store predicate looks likely to need yet another round. Commit 932d5439 likewise adds a branch: a try/except around step 3 that maps every describe failure to `copy_failed`, and a `serves_old` condition in `_replace_owner_changes` whose neighbouring carried-name branch still misattributes ownership (CR2-1). One thing was removed: the duplicate `_NoLongerALoft`/`_skip_no_longer_loft` definitions in loft_media.py, now shared from whisper.py."
+}

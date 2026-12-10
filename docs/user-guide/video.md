@@ -95,11 +95,13 @@ you scroll.
 
 | Grouping | Shelves |
 |---|---|
-| **フォルダ** / **Folder** (default) | One per top-level folder. Videos at the root of the drive are under the drive's name. |
+| **フォルダ** / **Folder** (default) | One per folder. The shelf of videos directly in the folder the breadcrumb ends at is titled **このフォルダ** / **This folder**; other shelves are titled by their folder's last segment. |
 | **タグ** / **Tag** | One per tag, most videos first. A video with several tags is in each of them. Videos with no tag are in **タグなし** / **No tag**. |
 | **追加日** / **Date Added** | One per month, newest first. Months are counted in UTC, so a video added late in the evening can land in the next month. |
 | **長さ** / **Length** | Under 10 min, 10 to 30 min, 30 min or more. A video whose length is unknown is in none of them. |
 | **なし** / **None** | One grid of every video under the target, 60 at a time, loading as you scroll. |
+
+A grouping that yields a single shelf shows the **なし** / **None** grid instead of the shelf.
 
 The grouping and the sort are remembered for each target in this browser, so a Smart
 Collection can open grouped by tag while **All videos** opens grouped by folder. A target
@@ -125,11 +127,14 @@ starts with every collection unchecked.
 - A collection is always usable as a target: the page shows the videos it holds.
 - A Smart Collection that matches no videos (for example one limited to images) can still be
   chosen. Every tab then shows the empty state.
-- A Smart Collection whose query has search text (a word, or a condition written with `-`
-  or `!`) lists the videos among the files that Smart Collection's search page lists. One
-  whose search page matches more than 10,000 files cannot be used as a target: the page
-  shows **この対象は使えません** / **This target cannot be used** and asks the server for
-  nothing.
+- A Smart Collection whose query has search text (a word, or a spelling that is not an
+  operator, such as `-size:` or `!tag:`) lists the videos among the files that Smart
+  Collection's search page lists. One whose search page matches more than 10,000 files
+  cannot be used as a target: the page shows **この対象は使えません** / **This target
+  cannot be used** and asks the server for nothing.
+- A Smart Collection with no search text is applied directly: the page shows its first
+  videos as soon as one request answers, and the query's exclusions and `has:` / `-has:`
+  parts filter the videos like tag and folder do, at any size.
 - If a Smart Collection's files cannot be worked out, the page shows **Retry**.
 - A Smart Collection the page cannot use is listed disabled.
 - With a Target other than **All videos** in force, the menu has **ホームに置く** / **Put on

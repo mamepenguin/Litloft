@@ -1,14 +1,19 @@
 import concurrent.futures
+import errno
 import logging
+import math
 import os
 import re
 import shutil
+import threading
 import unicodedata
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import HTTPException
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 import app.config as config
@@ -17,21 +22,63 @@ from app.models import (
     CollectionItem,
     EmptyFolder,
     File,
+    FileChapter,
     FileExif,
     active_file_filter,
 )
 from app.nanoid import generate_nanoid
-from app.services.atomic_write import generating_file
-from app.services.diskpath import existing_or_409, name_taken, new_or_409, resolve_on_disk
-from app.services.heic import cleanup_heic_cache
+from app.services.atomic_write import (
+    generating_file,
+    publish_staged,
+    put_back,
+    set_aside,
+    stage_copy,
+)
+from app.services.chapters import normalise_chapters, replace_chapters
+from app.services.diskpath import (
+    AmbiguousPath,
+    existing_or_409,
+    name_taken,
+    new_or_409,
+    resolve_on_disk,
+    resolve_parent,
+)
+from app.services.exif import extract_exif
+from app.services.filetype import (
+    LOFT_MIME_TYPE,
+    classify,
+    is_probeable_media,
+    refine_classification_with_probe,
+)
+from app.services.hash import compute_file_hash
+from app.services.heic import cleanup_heic_cache, is_heic_file, is_heic_mime
+from app.services.image_dimensions import read_image_dimensions
+from app.services.maintenance import scan_write_lock
 from app.services.markdown_images import project_markdown_thumbnail
+from app.services import event_hooks
 from app.services import inbox as inbox_service
 from app.services.mtime import read_modified_at
-from app.services.subtitle import move_sidecar_subtitles
+from app.services import subtitle as subtitle_service
+from app.services.subtitle import (
+    FolderSidecars,
+    SidecarCarry,
+    delete_purged_sidecars_after_commit,
+    is_subtitle_file,
+    move_sidecar_subtitles,
+    owner_stem,
+    plan_sidecar_carry,
+    same_content,
+    sidecars_of_purged_row,
+    stem_of,
+)
 from app.services.thumbnail import (
+    get_media_chapters,
+    get_thumbnail_generator,
+    get_video_duration,
     prune_empty_dirs,
     remove_thumbnail_quietly,
     thumbnail_slot_rel,
+    write_thumbnail_atomically,
 )
 from app.services.tagops import (
     cleanup_orphan_tags,
@@ -206,28 +253,91 @@ def _rename_thumbnail_owner(db: Session, owner: File, thumb_rel: str) -> None:
         logger.warning("Wrote %s but could not record who owns it", thumb_rel)
 
 
-def _resolve_copy_filename(target_dir: Path, original_filename: str) -> str:
+def _copy_candidate_is_free(
+    own,
+    old_stem: str,
+    candidate: str,
+    dest_index: FolderSidecars,
+    dest_stems: list[str],
+) -> bool:
+    new_stem = stem_of(candidate)
+    stems_after = dest_stems + [new_stem]
+    for sidecar in own:
+        name = new_stem + sidecar.name[len(old_stem):]
+        existing = dest_index.files.get(name)
+        if existing is not None and not same_content(sidecar.path, existing):
+            return False
+        if owner_stem(name, stems_after) != new_stem:
+            return False
+    for other in dest_index.all():
+        after = owner_stem(other.name, stems_after)
+        if after is not None and after != other.stem:
+            return False
+    return True
+
+
+def _resolve_copy_filename(
+    target_dir: Path,
+    original_filename: str,
+    sidecar_ok=None,
+) -> str:
     """Generate a unique filename for copy, adding _copy, _copy_2, etc. on collision."""
-    if not name_taken(target_dir / original_filename):
+
+    def usable(candidate: str) -> bool:
+        if name_taken(target_dir / candidate):
+            return False
+        return sidecar_ok is None or sidecar_ok(candidate)
+
+    if usable(original_filename):
         return original_filename
 
     stem = Path(original_filename).stem
     ext = Path(original_filename).suffix
 
     candidate = f"{stem}_copy{ext}"
-    if not name_taken(target_dir / candidate):
+    if usable(candidate):
         return candidate
 
     counter = 2
     while counter <= 1000:
         candidate = f"{stem}_copy_{counter}{ext}"
-        if not name_taken(target_dir / candidate):
+        if usable(candidate):
             return candidate
         counter += 1
     raise HTTPException(status_code=409, detail="Too many copies of this file exist")
 
 
-def copy_file(db: Session, file_id: str, target_drive: str | None, target_folder: str) -> File:
+def _copy_sidecar_carries(
+    own, old_stem: str, new_stem: str, target_dir: Path, dest_index: FolderSidecars
+) -> list[SidecarCarry]:
+    carries = []
+    for sidecar in own:
+        name = new_stem + sidecar.name[len(old_stem):]
+        target = target_dir / name
+        existing = dest_index.files.get(name)
+        if target == sidecar.path:
+            continue
+        if existing is not None and same_content(sidecar.path, existing):
+            continue
+        carries.append(
+            SidecarCarry(
+                source=sidecar.path,
+                target=target,
+                target_name=name,
+                mode="copy",
+                language=sidecar.language,
+            )
+        )
+    return carries
+
+
+def copy_file(
+    db: Session,
+    file_id: str,
+    target_drive: str | None,
+    target_folder: str,
+    sidecar_errors: list[str] | None = None,
+) -> File:
     source = db.query(File).filter(File.id == file_id).first()
     if not source:
         raise HTTPException(status_code=404, detail="File not found")
@@ -247,9 +357,29 @@ def copy_file(db: Session, file_id: str, target_drive: str | None, target_folder
     validate_within_drive(target_dir, dst_drive_path)
     target_dir.mkdir(parents=True, exist_ok=True)
 
-    new_filename = _resolve_copy_filename(target_dir, source.filename)
+    own = (
+        subtitle_service.own_sidecars(db, src_drive, source.folder_path, stem_of(source.filename))
+        if _serves_subtitles(source)
+        else []
+    )
+    old_stem = stem_of(source.filename)
+    dest_index = FolderSidecars.load(db, dst_drive, target_folder)
+    dest_stems = list(dest_index.stem_counts.elements())
+    if _serves_subtitles(source):
+        new_filename = _resolve_copy_filename(
+            target_dir,
+            source.filename,
+            lambda candidate: _copy_candidate_is_free(
+                own, old_stem, candidate, dest_index, dest_stems
+            ),
+        )
+    else:
+        new_filename = _resolve_copy_filename(target_dir, source.filename)
     new_full = target_dir / new_filename
     validate_within_drive(new_full, dst_drive_path)
+    sidecar_carries = _copy_sidecar_carries(
+        own, old_stem, stem_of(new_filename), target_dir, dest_index
+    )
 
     new_id = generate_nanoid()
     new_rel = f"{target_folder}/{new_filename}" if target_folder else new_filename
@@ -372,6 +502,9 @@ def copy_file(db: Session, file_id: str, target_drive: str | None, target_folder
             _rename_thumbnail_owner(db, new_file, new_thumb_rel)
 
     db.refresh(new_file)
+    failed = _carry_sidecars(sidecar_carries)
+    if sidecar_errors is not None:
+        sidecar_errors.extend(failed)
     return new_file
 
 
@@ -379,22 +512,72 @@ def _serves_subtitles(file: File) -> bool:
     return file.file_type == "video" or file.mime_type == "application/vnd.litloft.loft+json"
 
 
-def _carry_sidecars(file: File, old_full: Path, new_full: Path) -> None:
-    """Best effort: a failure here never undoes the video's own change."""
+def _sidecar_carry_plan(
+    db: Session,
+    file: File,
+    old_full: Path,
+    new_full: Path,
+    dst_drive: str,
+    dst_folder: str,
+) -> list[SidecarCarry]:
+    """Plan a video's own sidecars onto its destination, or refuse before it moves."""
     if not _serves_subtitles(file):
-        return
-    try:
-        move_sidecar_subtitles(old_full, new_full)
-    except Exception:
-        logger.exception("sidecar subtitles: could not carry %s to %s", old_full, new_full)
+        return []
+    old_stem = stem_of(old_full.name)
+    new_stem = stem_of(new_full.name)
+    src_index = FolderSidecars.load(db, file.drive, file.folder_path)
+    own = src_index.own(old_stem)
+
+    same_folder = dst_drive == file.drive and dst_folder == file.folder_path
+    if same_folder:
+        dest_index = src_index
+        counts = src_index.stem_counts.copy()
+        counts[old_stem] -= 1
+        counts[new_stem] += 1
+        dest_stems = list(counts.elements())
+    else:
+        dest_index = FolderSidecars.load(db, dst_drive, dst_folder)
+        dest_stems = list(dest_index.stem_counts.elements()) + [new_stem]
+
+    carries, conflicts = plan_sidecar_carry(
+        own,
+        old_stem,
+        new_stem,
+        new_full.parent,
+        dest_index,
+        dest_stems,
+        dst_folder,
+    )
+    if conflicts:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": conflicts[0][0],
+                "names": [name for _code, name in conflicts],
+            },
+        )
+    return carries
 
 
-def rename_file(db: Session, file_id: str, new_filename: str) -> File:
+def _carry_sidecars(carries: list[SidecarCarry]) -> list[str]:
+    """Best effort: a failure here never undoes the video's own change."""
+    return move_sidecar_subtitles(carries)
+
+
+def rename_file(
+    db: Session, file_id: str, new_filename: str,
+    sidecar_errors: list[str] | None = None,
+) -> File:
     file = db.query(File).filter(File.id == file_id).first()
     if not file:
         raise HTTPException(status_code=404, detail="File not found")
 
     new_filename = validate_filename(new_filename)
+    if is_subtitle_file(new_filename):
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "subtitle_extension_reserved", "names": []},
+        )
     drive_path = resolve_drive_path(file.drive)
 
     # Capture pre-rename filename BEFORE mutation so we can
@@ -411,6 +594,10 @@ def rename_file(db: Session, file_id: str, new_filename: str) -> File:
         raise HTTPException(status_code=409, detail="File already exists")
     if not old_full.exists():
         raise HTTPException(status_code=404, detail="File not found on disk")
+
+    carries = _sidecar_carry_plan(
+        db, file, old_full, new_full, file.drive, file.folder_path
+    )
 
     ghost_picture = resolve_db_path_conflict(db, new_rel, file.drive)
 
@@ -433,7 +620,9 @@ def rename_file(db: Session, file_id: str, new_filename: str) -> File:
         ) from exc
 
     remove_thumbnail_quietly(ghost_picture)
-    _carry_sidecars(file, old_full, new_full)
+    failed = _carry_sidecars(carries)
+    if sidecar_errors is not None:
+        sidecar_errors.extend(failed)
 
     # Best-effort: a rewrite failure must NOT roll back the user-visible rename
     # (FS + DB row are already durable).
@@ -459,7 +648,10 @@ def rename_file(db: Session, file_id: str, new_filename: str) -> File:
     return file
 
 
-def move_file(db: Session, file_id: str, target_drive: str | None, target_folder: str) -> tuple[File, bool]:
+def move_file(
+    db: Session, file_id: str, target_drive: str | None, target_folder: str,
+    sidecar_errors: list[str] | None = None,
+) -> tuple[File, bool]:
     # A pure move preserves ``file.filename``, so the wiki-link basename never
     # changes and no rewrite hook is needed here.
     file = db.query(File).filter(File.id == file_id).first()
@@ -482,6 +674,10 @@ def move_file(db: Session, file_id: str, target_drive: str | None, target_folder
         raise HTTPException(status_code=409, detail="File already exists at target")
     if not old_full.exists():
         raise HTTPException(status_code=404, detail="File not found on disk")
+
+    carries = _sidecar_carry_plan(
+        db, file, old_full, new_full, dst_drive, target_folder
+    )
 
     ghost_picture = resolve_db_path_conflict(db, new_rel, dst_drive)
 
@@ -527,7 +723,9 @@ def move_file(db: Session, file_id: str, target_drive: str | None, target_folder
         ) from exc
 
     remove_thumbnail_quietly(ghost_picture)
-    _carry_sidecars(file, old_full, new_full)
+    failed = _carry_sidecars(carries)
+    if sidecar_errors is not None:
+        sidecar_errors.extend(failed)
 
     db.refresh(file)
     return file, inbox_changed
@@ -673,17 +871,18 @@ def physical_delete(db: Session, file: File) -> None:
     drive_path = config.get_drive_path(file.drive)
     full_path = existing_or_409(drive_path, file.file_path)
 
-    if full_path.exists():
-        full_path.unlink()
+    # A leftover subtitle row never owns the bytes at its path: the sidecar
+    # belongs to the video beside it, and purging the row must not delete it.
+    if not is_subtitle_file(file.filename):
+        if full_path.exists():
+            full_path.unlink()
+        cleanup_heic_cache(str(full_path.resolve()), config.CONVERTED_DIR)
 
     if file.thumbnail_path:
         thumb = config.THUMBNAILS_DIR / file.thumbnail_path
         if thumb.exists():
             thumb.unlink()
             prune_empty_dirs(thumb.parent, config.THUMBNAILS_DIR)
-
-    cleanup_heic_cache(str(full_path.resolve()), config.CONVERTED_DIR)
-
 
     drive = file.drive
     folder_path = file.folder_path
@@ -744,8 +943,10 @@ def purge_file(db: Session, file_id: str) -> None:
         raise HTTPException(status_code=404, detail="File not found in trash")
 
     resolve_drive_path(file.drive)
+    sidecars = sidecars_of_purged_row(db, file)
     physical_delete(db, file)
     db.commit()
+    delete_purged_sidecars_after_commit(db, sidecars)
 
 
 def purge_all_trash(db: Session, drive: str) -> list[str]:
@@ -757,10 +958,14 @@ def purge_all_trash(db: Session, drive: str) -> list[str]:
         .all()
     )
     purged_ids = []
+    sidecars = []
     for file in trashed:
         purged_ids.append(file.id)
+        sidecars.append(sidecars_of_purged_row(db, file))
         physical_delete(db, file)
     db.commit()
+    for plan in sidecars:
+        delete_purged_sidecars_after_commit(db, plan)
     return purged_ids
 
 
@@ -987,7 +1192,9 @@ def _fold_name(name: str) -> str:
     return unicodedata.normalize("NFC", name).lower()
 
 
-def _validate_no_duplicates(rename_plan: list[tuple[File, str]], drive_path: Path) -> None:
+def _validate_no_duplicates(
+    db: Session, rename_plan: list[tuple[File, str]], drive_path: Path
+) -> list[SidecarCarry]:
     new_names = [name for _, name in rename_plan]
     seen: set[str] = set()
     for name in new_names:
@@ -1001,19 +1208,32 @@ def _validate_no_duplicates(rename_plan: list[tuple[File, str]], drive_path: Pat
     # Replays the renames in the order batch_rename runs them, so a name freed
     # by an earlier rename may be taken by a later one, and nothing is ever
     # renamed onto a file that is still there.
-    held_by_folder: dict[str, set[str]] = {}
+    sims: dict[str, FolderSidecars] = {}
+    folders: dict[str, Path] = {}
+    carries: list[SidecarCarry] = []
+    conflicts: list[tuple[str, str]] = []
     for file, new_name in rename_plan:
         folder_key = unicodedata.normalize("NFC", file.folder_path or "")
-        if folder_key not in held_by_folder:
+        if folder_key not in sims:
             folder_dir = (
                 existing_or_409(drive_path, file.folder_path) if file.folder_path else drive_path
             )
-            held_by_folder[folder_key] = (
-                {_fold_name(p.name) for p in folder_dir.iterdir() if p.is_file()}
+            folders[folder_key] = folder_dir
+            entries = (
+                [
+                    (item, unicodedata.normalize("NFC", item.name))
+                    for item in folder_dir.iterdir()
+                    if item.is_file()
+                ]
                 if folder_dir.exists()
-                else set()
+                else []
             )
-        held = held_by_folder[folder_key]
+            sims[folder_key] = FolderSidecars(
+                subtitle_service.serving_stems(db, file.drive, file.folder_path),
+                entries,
+            )
+        sim = sims[folder_key]
+        held = sim.all_names
         old, new = _fold_name(file.filename), _fold_name(new_name)
         if new == old:
             continue
@@ -1024,6 +1244,38 @@ def _validate_no_duplicates(rename_plan: list[tuple[File, str]], drive_path: Pat
             )
         held.discard(old)
         held.add(new)
+
+        old_stem = stem_of(file.filename)
+        new_stem = stem_of(new_name)
+        if not _serves_subtitles(file):
+            continue
+        own = sim.own(old_stem)
+        counts = sim.stem_counts.copy()
+        counts[old_stem] -= 1
+        counts[new_stem] += 1
+        step_carries, step_conflicts = plan_sidecar_carry(
+            own,
+            old_stem,
+            new_stem,
+            folders[folder_key],
+            sim,
+            list(counts.elements()),
+            file.folder_path,
+        )
+        conflicts.extend(step_conflicts)
+        if not step_conflicts:
+            sim.apply(own, step_carries, old_stem, new_stem)
+            carries.extend(step_carries)
+
+    if conflicts:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "subtitle_conflict",
+                "names": [name for _code, name in conflicts],
+            },
+        )
+    return carries
 
 
 def _rollback_fs_renames(completed: list[tuple[Path, Path]]) -> None:
@@ -1038,6 +1290,7 @@ def batch_rename(
     db: Session,
     files: list[File],
     mode: str,
+    sidecar_errors: list[str] | None = None,
     **kwargs,
 ) -> list[dict]:
     if not files:
@@ -1057,9 +1310,14 @@ def batch_rename(
         index = kwargs.get("start_number", 1) + i
         new_name = _compute_new_filename(file, mode, index, **kwargs)
         new_name = validate_filename(new_name)
+        if is_subtitle_file(new_name):
+            raise HTTPException(
+                status_code=400,
+                detail={"code": "subtitle_extension_reserved", "names": []},
+            )
         rename_plan.append((file, new_name))
 
-    _validate_no_duplicates(rename_plan, drive_path)
+    carries = _validate_no_duplicates(db, rename_plan, drive_path)
 
     completed_fs: list[tuple[Path, Path]] = []
     results: list[dict] = []
@@ -1095,27 +1353,18 @@ def batch_rename(
         db.rollback()
         raise
 
-    _carry_batch_sidecars(db, rename_plan, completed_fs)
+    _carry_batch_sidecars(carries, sidecar_errors)
     return results
 
 
 def _carry_batch_sidecars(
-    db: Session,
-    rename_plan: list[tuple[File, str]],
-    completed_fs: list[tuple[Path, Path]],
+    carries: list[SidecarCarry], sidecar_errors: list[str] | None
 ) -> None:
-    """Carry sidecars in rename order, so a name freed by an earlier rename is
-    free again when a later one needs it.
-    """
-    by_new_path = {new: old for new, old in completed_fs}
-    for file, _ in rename_plan:
-        try:
-            new_full = new_or_409(resolve_drive_path(file.drive), file.file_path)
-            old_full = by_new_path.get(new_full)
-            if old_full is not None:
-                _carry_sidecars(file, old_full, new_full)
-        except Exception:
-            logger.exception("batch rename: could not carry sidecar subtitles of %s", file.id)
+    if not carries:
+        return
+    failed = move_sidecar_subtitles(carries)
+    if sidecar_errors is not None:
+        sidecar_errors.extend(failed)
 
 
 def _update_file_after_rename(
@@ -1124,3 +1373,605 @@ def _update_file_after_rename(
     file.filename = new_name
     file.file_path = new_rel
     file.title = _filename_to_title(new_name)
+
+
+_REPLACE_TMP_INFIX = ".litloft-replace-tmp-"
+_REPLACE_BACKUP_INFIX = ".litloft-replace-backup-"
+
+# A copy that failed for one of these never succeeds with the same arguments:
+# the name, permission, filesystem or free space needs a person.
+_COPY_REFUSED_ERRNOS = frozenset(
+    {
+        errno.ENAMETOOLONG,
+        errno.EACCES,
+        errno.EPERM,
+        errno.EROFS,
+        errno.ENOSPC,
+        errno.EDQUOT,
+    }
+)
+
+
+class ReplaceError(Exception):
+    """A content replace refused or failed.
+
+    `code` is what a caller decides on: some codes are worth retrying later
+    with the same arguments, some repeat until something else changes, and a
+    few mean a file was left behind that a person must look at.
+    """
+
+    def __init__(self, code: str, detail: str = "") -> None:
+        super().__init__(detail or code)
+        self.code = code
+        self.detail = detail
+
+
+class ReplaceTargetChanged(ReplaceError):
+    """The row is no longer the active file at the path the caller expected."""
+
+    def __init__(self, detail: str = "The file changed since it was read") -> None:
+        super().__init__("target_changed", detail)
+
+
+class ReplaceNameTaken(ReplaceError):
+    """A name the replace needs is held by a file or by an active row."""
+
+    def __init__(
+        self,
+        code: str = "name_taken",
+        names: list[str] | None = None,
+        detail: str = "",
+    ) -> None:
+        super().__init__(code, detail or "A name the replace needs is taken")
+        self.names = list(names or [])
+
+
+_file_locks: dict[str, threading.Lock] = {}
+_file_locks_guard = threading.Lock()
+
+
+@contextmanager
+def _file_id_lock(file_id: str):
+    """Serialize the calls made for one file id; other ids never wait on it."""
+    with _file_locks_guard:
+        lock = _file_locks.setdefault(file_id, threading.Lock())
+    with lock:
+        yield
+
+
+def _relative_name(folder_path: str, name: str) -> str:
+    return f"{folder_path}/{name}" if folder_path else name
+
+
+def _serves_subtitles_types(file_type: str, mime_type: str) -> bool:
+    return file_type == "video" or mime_type == LOFT_MIME_TYPE
+
+
+def _require_expected_target(row: File | None, expected_rel: str) -> None:
+    if (
+        row is None
+        or row.deleted_at is not None
+        or row.missing_since is not None
+        or unicodedata.normalize("NFC", row.file_path) != expected_rel
+    ):
+        raise ReplaceTargetChanged()
+
+
+def _require_drive_available(drive: str) -> Path:
+    try:
+        configured = drive in config.get_drive_names()
+    except (OSError, ValueError):
+        configured = False
+    if not configured:
+        raise ReplaceError("drive_unknown", f"Drive is not configured: {drive}")
+
+    drive_path = config.get_drive_path(drive)
+    if not drive_path.exists():
+        raise ReplaceError("drive_unavailable", f"Drive root is absent: {drive}")
+    try:
+        with os.scandir(drive_path):
+            pass
+    except OSError as exc:
+        raise ReplaceError(
+            "drive_unavailable", f"Drive root cannot be listed: {exc}"
+        ) from exc
+    return drive_path
+
+
+def _replacement_name(file: File, new_filename: str) -> str:
+    try:
+        name = validate_filename(new_filename)
+    except HTTPException as exc:
+        raise ReplaceError("invalid_name", str(exc.detail)) from None
+    if is_subtitle_file(name):
+        raise ReplaceError(
+            "subtitle_extension_reserved", f"'{name}' is a subtitle name"
+        )
+    if (
+        _is_markdown_file(file)
+        or name.lower().endswith(".md")
+        or classify(name)[1] == "text/markdown"
+    ):
+        raise ReplaceError(
+            "markdown_not_supported",
+            "Markdown is written through the content endpoint",
+        )
+    return name
+
+
+def _existing_file_on_disk(drive_path: Path, rel: str) -> Path:
+    try:
+        path = resolve_on_disk(drive_path, rel, strict=True)
+    except AmbiguousPath:
+        raise ReplaceError(
+            "ambiguous_path", f"Ambiguous file name on disk: {rel}"
+        ) from None
+    if not path.exists():
+        raise ReplaceTargetChanged("The old file is no longer on disk")
+    return path
+
+
+def _final_path(drive_path: Path, new_rel: str) -> Path:
+    try:
+        path = resolve_parent(drive_path, new_rel, strict=True)
+    except AmbiguousPath:
+        raise ReplaceError(
+            "ambiguous_path", f"Ambiguous path on disk: {new_rel}"
+        ) from None
+    try:
+        validate_within_drive(path, drive_path)
+    except HTTPException:
+        raise ReplaceError(
+            "outside_drive", f"The new path leaves the drive: {new_rel}"
+        ) from None
+    return path
+
+
+def _active_row_at(
+    db: Session, drive: str, rel: str, exclude_id: str
+) -> str | None:
+    row = (
+        db.query(File.id)
+        .filter(
+            File.drive == drive,
+            File.file_path == rel,
+            File.id != exclude_id,
+            active_file_filter(),
+        )
+        .first()
+    )
+    return row.id if row is not None else None
+
+
+def _require_free_final_path(
+    db: Session, file: File, new_full: Path, new_rel: str
+) -> None:
+    if name_taken(new_full):
+        raise ReplaceNameTaken(
+            "name_taken", [], f"A file holds the name: {new_rel}"
+        )
+    if _active_row_at(db, file.drive, new_rel, file.id) is not None:
+        raise ReplaceNameTaken(
+            "name_taken", [], f"An active row holds the path: {new_rel}"
+        )
+
+
+def _replace_owner_changes(
+    db: Session,
+    file: File,
+    new_filename: str,
+    new_file_type: str,
+    new_mime_type: str,
+) -> list[str]:
+    """Sidecars whose owning rows this replace would change.
+
+    The replace carries no sidecar: a stem change that involves one is refused
+    rather than planned, so every name stays under the stem that served it.
+    """
+    index = FolderSidecars.load(db, file.drive, file.folder_path)
+    old_stem = stem_of(file.filename)
+    new_stem = stem_of(new_filename)
+    serves_old = _serves_subtitles(file)
+    serves_new = _serves_subtitles_types(new_file_type, new_mime_type)
+
+    before = sorted(index.stem_counts.elements())
+    after = list(before)
+    # A row that serves no subtitles is not in the folder's serving stems, so
+    # it must not take one out; another row may share the stem and keep it.
+    if serves_old and old_stem in after:
+        after.remove(old_stem)
+    if serves_new:
+        after.append(new_stem)
+
+    names = sorted(name for name in index.files if is_subtitle_file(name))
+    owned_by_old = [
+        name for name in names if owner_stem(name, before) == old_stem
+    ]
+
+    if new_stem != old_stem and owned_by_old:
+        return [_relative_name(file.folder_path, name) for name in owned_by_old]
+
+    if serves_old and owned_by_old and not serves_new:
+        return [_relative_name(file.folder_path, name) for name in owned_by_old]
+
+    changed: list[str] = []
+    for name in names:
+        was_owned = serves_old and owner_stem(name, before) == old_stem
+        becomes_owned = serves_new and owner_stem(name, after) == new_stem
+        if becomes_owned and not was_owned:
+            changed.append(_relative_name(file.folder_path, name))
+    return changed
+
+
+def _require_sidecar_owners_unchanged(
+    db: Session,
+    file: File,
+    new_filename: str,
+    new_file_type: str,
+    new_mime_type: str,
+) -> None:
+    changed = _replace_owner_changes(
+        db, file, new_filename, new_file_type, new_mime_type
+    )
+    if changed:
+        raise ReplaceError(
+            "sidecar_owner_change",
+            f"Sidecars would change owner: {', '.join(changed)}",
+        )
+
+
+def _stage_new_content(source: Path, temporary: Path, mode_from: Path) -> None:
+    try:
+        temporary.unlink(missing_ok=True)
+        stage_copy(source, temporary, mode_from)
+    except FileNotFoundError as exc:
+        raise ReplaceError("source_not_file", f"The source is gone: {source}") from exc
+    except OSError as exc:
+        code = "copy_refused" if exc.errno in _COPY_REFUSED_ERRNOS else "copy_failed"
+        raise ReplaceError(code, f"The copy failed: {exc}") from exc
+
+
+def _row_has_chapters(db: Session, file_id: str) -> bool:
+    return (
+        db.query(FileChapter.id).filter(FileChapter.file_id == file_id).first()
+        is not None
+    )
+
+
+def _write_replaced_row(
+    db: Session,
+    *,
+    row: File,
+    new_filename: str,
+    new_rel: str,
+    new_file_type: str,
+    new_mime_type: str,
+    file_size: int,
+    file_hash: str | None,
+    duration: float | None,
+    image_width: int | None,
+    image_height: int | None,
+    exif: dict | None,
+    chapters: list[dict],
+    final_path: Path,
+) -> None:
+    if row.filename != new_filename:
+        row.title = _filename_to_title(new_filename)
+    row.filename = new_filename
+    row.file_path = new_rel
+    row.file_size = file_size
+    row.file_hash = file_hash
+    row.file_type = new_file_type
+    row.mime_type = new_mime_type
+    row.duration = duration
+    row.image_width = image_width
+    row.image_height = image_height
+    row.modified_at = read_modified_at(final_path)
+    row.chapters_probed_at = datetime.now(UTC)
+    if row.thumbnail_path and not (
+        config.THUMBNAILS_DIR / row.thumbnail_path
+    ).exists():
+        row.thumbnail_path = None
+
+    old_exif = db.get(FileExif, row.id)
+    if old_exif is not None:
+        db.delete(old_exif)
+    if exif is not None:
+        db.add(FileExif(file_id=row.id, **exif))
+
+    # Another writer may have added chapters during the copy; its set wins, as
+    # for a scan that finds them already stored.
+    if chapters and not _row_has_chapters(db, row.id):
+        replace_chapters(db, row.id, chapters, "extracted")
+
+
+def replace_file_content(
+    db: Session,
+    file_id: str,
+    expected_file_path: str,
+    source: str | Path,
+    new_filename: str,
+    sidecar_errors: list[str] | None = None,
+) -> File:
+    """Put `source`'s bytes at `new_filename` in the row's folder, keeping its id.
+
+    The call blocks — on the copy, the probes, every scan and the event hooks —
+    so an in-process addon runs it off the event loop, with a session of its
+    own and nothing pending on it.
+
+    `sidecar_errors` is accepted for compatibility and left empty: the call
+    never moves, renames, copies or deletes a sidecar.
+    """
+    db.rollback()
+    with _file_id_lock(file_id):
+        return _replace_file_content(
+            db, file_id, expected_file_path, source, new_filename, sidecar_errors
+        )
+
+
+def _replace_file_content(
+    db: Session,
+    file_id: str,
+    expected_file_path: str,
+    source: str | Path,
+    new_filename: str,
+    sidecar_errors: list[str] | None,
+) -> File:
+    expected_rel = unicodedata.normalize("NFC", expected_file_path)
+    file = db.query(File).filter(File.id == file_id).first()
+    _require_expected_target(file, expected_rel)
+
+    drive_path = _require_drive_available(file.drive)
+    new_filename = _replacement_name(file, new_filename)
+    source_path = Path(source)
+    if not source_path.is_file():
+        raise ReplaceError(
+            "source_not_file", f"The source is not a regular file: {source_path}"
+        )
+
+    old_full = _existing_file_on_disk(drive_path, file.file_path)
+    old_filename = file.filename
+    old_mime_type = file.mime_type
+    old_rel = unicodedata.normalize("NFC", file.file_path)
+    folder_path = file.folder_path
+    new_rel = unicodedata.normalize(
+        "NFC", f"{folder_path}/{new_filename}" if folder_path else new_filename
+    )
+    same_name = new_rel == old_rel
+    new_full = old_full if same_name else _final_path(drive_path, new_rel)
+
+    if not same_name:
+        _require_free_final_path(db, file, new_full, new_rel)
+
+    new_type, new_mime = classify(new_filename)
+    _require_sidecar_owners_unchanged(
+        db, file, new_filename, new_type, new_mime
+    )
+
+    temporary = new_full.parent / f".{new_filename}{_REPLACE_TMP_INFIX}{file_id}"
+    backup = old_full.parent / f".{old_filename}{_REPLACE_BACKUP_INFIX}{file_id}"
+    _stage_new_content(source_path, temporary, old_full)
+
+    described = False
+    try:
+        new_type, new_mime = refine_classification_with_probe(
+            temporary, new_type, new_mime
+        )
+        file_size = temporary.stat().st_size
+        file_hash = compute_file_hash(temporary)
+
+        duration = None
+        probeable = is_probeable_media(new_type, new_mime)
+        if probeable:
+            probed = get_video_duration(str(temporary))
+            if probed is not None and math.isfinite(probed) and probed > 0:
+                duration = probed
+
+        image_width = None
+        image_height = None
+        exif = None
+        if new_type == "image":
+            dimensions = read_image_dimensions(temporary)
+            if dimensions is not None:
+                image_width, image_height = dimensions
+            exif = extract_exif(temporary)
+
+        chapters = (
+            normalise_chapters(get_media_chapters(str(temporary)))
+            if probeable
+            else []
+        )
+        described = True
+    except Exception as exc:
+        if isinstance(exc, ReplaceError):
+            raise
+        if isinstance(exc, OSError):
+            raise ReplaceError(
+                "copy_failed", f"The staged copy could not be read: {exc}"
+            ) from exc
+        raise ReplaceError(
+            "unexpected", f"The staged copy could not be described: {exc}"
+        ) from exc
+    finally:
+        # An interrupt or a shutdown during the probes propagates, but only
+        # after the staged copy is gone.
+        if not described:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    scan_write_lock.acquire()
+    aside = False
+    published = False
+    committed = False
+    ghost_picture: str | None = None
+    current: File | None = None
+    try:
+        try:
+            try:
+                current = (
+                    db.query(File)
+                    .populate_existing()
+                    .filter(File.id == file_id)
+                    .first()
+                )
+            except SQLAlchemyError as exc:
+                raise ReplaceError(
+                    "commit_failed", f"The row could not be read again: {exc}"
+                ) from exc
+            _require_expected_target(current, expected_rel)
+            _require_drive_available(file.drive)
+            if not same_name:
+                _require_free_final_path(db, current, new_full, new_rel)
+            if not old_full.exists():
+                raise ReplaceTargetChanged("The old file is no longer on disk")
+            _require_sidecar_owners_unchanged(
+                db, current, new_filename, new_type, new_mime
+            )
+            if not same_name:
+                ghost_picture = resolve_db_path_conflict(db, new_rel, file.drive)
+        except ReplaceError:
+            raise
+        except HTTPException:
+            raise ReplaceNameTaken("name_taken", [], "The final path was taken") from None
+        except SQLAlchemyError as exc:
+            raise ReplaceError(
+                "commit_failed", f"The row could not be prepared: {exc}"
+            ) from exc
+
+        if same_name:
+            if backup.exists():
+                logger.warning(
+                    "Replace of %s refused: the backup %s already exists",
+                    file_id,
+                    _relative_name(folder_path, backup.name),
+                )
+                raise ReplaceError(
+                    "backup_exists", f"A leftover backup is in the way: {backup.name}"
+                )
+            try:
+                set_aside(old_full, backup)
+            except OSError as exc:
+                raise ReplaceError(
+                    "write_failed", f"The old file could not be set aside: {exc}"
+                ) from exc
+            aside = True
+
+        try:
+            publish_staged(temporary, new_full)
+        except OSError as exc:
+            raise ReplaceError(
+                "write_failed", f"The new content could not take the path: {exc}"
+            ) from exc
+        published = True
+
+        if probeable and duration is None:
+            duration = current.duration
+        try:
+            _write_replaced_row(
+                db,
+                row=current,
+                new_filename=new_filename,
+                new_rel=new_rel,
+                new_file_type=new_type,
+                new_mime_type=new_mime,
+                file_size=file_size,
+                file_hash=file_hash,
+                duration=duration,
+                image_width=image_width,
+                image_height=image_height,
+                exif=exif,
+                chapters=chapters,
+                final_path=new_full,
+            )
+            db.commit()
+        except SQLAlchemyError as exc:
+            raise ReplaceError(
+                "commit_failed", f"The row could not be committed: {exc}"
+            ) from exc
+        committed = True
+    except BaseException as exc:
+        db.rollback()
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+        if aside:
+            try:
+                put_back(backup, old_full)
+            except OSError:
+                logger.error(
+                    "Replace of %s left the old content in %s",
+                    file_id,
+                    _relative_name(folder_path, backup.name),
+                )
+                raise ReplaceError(
+                    "reversal_failed",
+                    "The old content is in the backup and could not be put back",
+                ) from exc
+        elif published:
+            try:
+                new_full.unlink()
+            except OSError:
+                logger.error(
+                    "Replace of %s left the new content at %s",
+                    file_id,
+                    new_rel,
+                )
+                raise ReplaceError(
+                    "reversal_failed",
+                    "The new content could not be removed from the final path",
+                ) from exc
+        raise
+    finally:
+        if committed:
+            if aside:
+                try:
+                    backup.unlink()
+                except OSError:
+                    logger.warning(
+                        "Replace of %s left its backup %s",
+                        file_id,
+                        _relative_name(folder_path, backup.name),
+                    )
+            else:
+                try:
+                    old_full.unlink()
+                except OSError:
+                    logger.error(
+                        "Replace of %s left the old file %s", file_id, old_rel
+                    )
+        scan_write_lock.release()
+
+    if ghost_picture:
+        remove_thumbnail_quietly(ghost_picture)
+    if is_heic_mime(old_mime_type) or is_heic_file(old_filename):
+        cleanup_heic_cache(str(old_full.resolve()), config.CONVERTED_DIR)
+
+    generator = get_thumbnail_generator(new_type, new_mime)
+    if current.thumbnail_path is None and generator is not None:
+        slot_rel = thumbnail_slot_rel(file_id)
+        try:
+            written = write_thumbnail_atomically(
+                generator, str(new_full), str(config.THUMBNAILS_DIR / slot_rel)
+            )
+        except Exception:  # noqa: BLE001 - a generator may raise anything
+            logger.warning("Replace of %s: thumbnail generation failed", file_id)
+            written = False
+        if written:
+            _rename_thumbnail_owner(db, current, slot_rel)
+
+    if not same_name:
+        event_hooks.emit_sync(
+            "files.moved", {"file_ids": [file_id]}, drives=[file.drive]
+        )
+    event_hooks.emit_sync(
+        "files.updated", {"file_ids": [file_id]}, drives=[file.drive]
+    )
+
+    db.refresh(current)
+    logger.info(
+        "Replaced content of %s: %s -> %s", file_id, old_filename, new_filename
+    )
+    return current

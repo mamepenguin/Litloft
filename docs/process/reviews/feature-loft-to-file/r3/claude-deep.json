@@ -1,0 +1,198 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-deep",
+  "role": "read",
+  "risk": "CRITICAL",
+  "findings": [],
+  "specification_compliance": [
+    "CR2-1 (I25) fix verified by trace. The setup is `Title.m4a` (audio, non-serving), `Title.mp4` (video) and `Title.ja.vtt`, replaced to `Title.ja.mp4`. before=['Title'] and after=['Title','Title.ja'] (fileops.py:1577-1584). owner_before for `Title.ja.vtt` is 'Title' through the language candidate (subtitle.py:97-116). serves_old is False, so carried_name stays `Title.ja.vtt` (fileops.py:1595-1602). owner_after is 'Title.ja' and stays_with_this_row is False (1604-1609), so the sidecar is listed and the call raises `sidecar_owner_change`. The new `_sidecar_of_another_row` parametrisation and `test_i25_another_rows_sidecar_keeps_its_owner_across_a_refused_replace` assert this, together with the unchanged trace.",
+    "The serving-old path is unchanged by the fix. Example: `Old.loft` → `New.mp4` with `Old.vtt`/`Old.ja.vtt`. `serves_old` is True, the carried names judge under 'New', and stays_with_this_row is True. `_sidecar_carry_plan` then plans the move as before (fileops.py:524-559; subtitle.py:319-398).",
+    "CD2-1 fix verified by reading. Step 3 now catches `Exception` only, and a `finally` guarded by `described` unlinks the temporary file on every exit that did not finish describing, including KeyboardInterrupt/SystemExit, which propagate. An OSError maps to `copy_failed` and any other exception to `unexpected`. The new tests `test_i33_an_interrupt_during_step_3_removes_the_temporary_and_propagates[interrupt|exit]` and the `unexpected` code assertion cover it. No database write or lock precedes step 3, so I3 still holds.",
+    "CR2-2 fix verified. `_index_youtube_storyboard` now passes `require_loft_mime=True` to `index_storyboard` (clip.py:1103-1105), and `_storyboard_definite` always calls `_close_scene_leg(..., require_loft_mime=True)` (clip.py:1051-1055). Its only callers are the two `.loft` paths in `_index_youtube_storyboard` (clip.py:1086, 1097), so no native path is affected. The absent-board path forwards the flag (clip.py:1131). In `index_storyboard` the guard runs inside the write transaction before `_remove_clip_embeddings` (clip.py:1139-1143), and `except Exception: rmtree; raise` removes the temporary tile directory and re-raises `_NoLongerALoft`. `_index_clip_loft` catches it and returns False (clip.py:1033-1038). The indexer treats False as 'will retry on next reconciliation' (indexer.py:2387-2393), which is harmless because the reopened `clip_indexed` is queued natively.",
+    "`_close_scene_leg` has no other caller that writes `clip_indexed` for a `.loft` without the guard (grep of clip.py).",
+    "I38: fileops.py still performs the publish through `publish_staged`/`put_back`; the fix commits add no `os.replace`.",
+    "Media Import, atomic_write, maintenance and scanner hunks are unchanged since r2."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Step 3 reports a non-OSError failure as `ReplaceError` code `unexpected`, a code absent from the spec's list of ReplaceError codes, while an unexpected exception inside the publish window still propagates as the raw exception rather than as `ReplaceError('unexpected')`.",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "It needs a probe or classification helper to raise a non-I/O exception. A caller that catches only ReplaceError handles the step-3 case but not the same kind of error one step later."
+    },
+    {
+      "behavior": "A probe helper that raises an OSError during step 3 makes the call fail with `copy_failed`, while the spec says a failing probe is not an error (classify's type, the row's duration, no chapters).",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "The real probe helpers mostly return None on failure. Only a raising helper makes the converting addon retry instead of converting with the row's previous duration."
+    },
+    {
+      "behavior": "A CLIP task's `.loft` leg overtaken by a conversion returns False, which the indexer logs as a WARNING 'CLIP indexing failed ... will retry on next reconciliation' for a file that is in fact fine.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "A conversion during an in-flight CLIP storyboard lookup. The log shows one misleading warning, and the reopened stage is then indexed natively."
+    },
+    {
+      "behavior": "Sidecar ownership is compared by stem string, so a renaming replace whose new stem equals another serving row's stem joins that row's sidecars as a shared owner without a refusal.",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "The converting addon keeps the `.loft`'s stem, so this needs another caller renaming onto a stem that a different video in the same folder already uses. Rename behaves the same way."
+    }
+  ],
+  "regression_risks": [
+    "Every broad `except Exception` between a guarded store and the task boundary must re-raise `_NoLongerALoft`. The CLIP leg now depends on `index_storyboard`'s `except Exception: rmtree; raise` keeping its re-raise.",
+    "`_storyboard_definite` now always requires the `.loft` mime. A future non-`.loft` caller of it would raise `_NoLongerALoft` on every native file.",
+    "Step 3 now lets BaseException subclasses propagate after cleanup. A caller that relied on r2's behaviour of getting a ReplaceError for an interrupt no longer does, which is the intended behaviour."
+  ],
+  "test_coverage": [
+    "The new I25 refusal (`sidecar-of-another-row`) would fail if the `serves_old` condition were removed from either the carried-name branch or `stays_with_this_row`. Removing it only from `stays_with_this_row` still refuses, because carried_name is then unchanged and owner_after differs. So that half alone is not pinned by a test.",
+    "The step-3 interrupt and exit tests would fail if the `finally` cleanup were removed or the except were widened back to BaseException. The `unexpected` code is asserted for a RuntimeError.",
+    "Three new CLIP-leg I37 tests cover a conversion after the lookup with a storyboard, after the lookup without one, and before any lookup (a vimeo reference). Each would fail if its guard were dropped.",
+    "No test covers a step-3 failure in a same-name replace; the step-3 tests use the renaming mode only."
+  ],
+  "not_verified": [
+    "No test was run; all conclusions come from reading the code.",
+    "Did not confirm that the checked-out addon trees are at the submodule pointers (intelligence e177aa5, media_import 95d1a6a), or that those SHAs are reachable on the addon remotes.",
+    "Did not read commit 8b51e093's own document changes (review records), which the diff here does not show.",
+    "Did not check that the `world`, `add_loft`, `run`, `flags_of` and `rows_of` fixtures imported from test_spec_addon_078_youtube_storyboard have the signatures the new CLIP-leg tests use.",
+    "Did not reread loft_media.py, frame_scan.py, frame_ocr.py or whisper.py this round, because the fix commits do not change them."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/indexer.py",
+      "read": "partial",
+      "reason": "Diff hunks only (`_reopen_empty_loft_stages`, the `_apply_moves` call site), plus a grep of the CLIP task result handling at 2381-2395. Unchanged by the fix commits."
+    },
+    {
+      "path": "addons/intelligence/app/workers/clip.py",
+      "read": "full",
+      "reason": "Read lines 700-749 (the `.loft` dispatch in `index_clip`) and 990-1239 (`_index_clip_loft`, `_close_scene_leg`, `_storyboard_definite`, `_index_youtube_storyboard`, `index_storyboard`, `_storyboard_failure`), which hold every changed hunk with its enclosing function. The import hunk was read in the diff."
+    },
+    {
+      "path": "addons/intelligence/app/workers/frame_ocr.py",
+      "read": "partial",
+      "reason": "Diff hunks only; unchanged by the fix commits."
+    },
+    {
+      "path": "addons/intelligence/app/workers/frame_scan.py",
+      "read": "partial",
+      "reason": "Diff hunks only; unchanged by the fix commits."
+    },
+    {
+      "path": "addons/intelligence/app/workers/loft_media.py",
+      "read": "partial",
+      "reason": "Diff hunks only; unchanged by the fix commits."
+    },
+    {
+      "path": "addons/intelligence/app/workers/whisper.py",
+      "read": "partial",
+      "reason": "Diff hunks only; unchanged by the fix commits."
+    },
+    {
+      "path": "addons/media_import/backend/router.py",
+      "read": "partial",
+      "reason": "Diff hunks only (`refresh_loft` mime check, `_title_from_filename`); unchanged since r1."
+    },
+    {
+      "path": "addons/media_import/backend/service.py",
+      "read": "partial",
+      "reason": "Diff hunks only (`_retry_failed_captions` query, `_fetch_and_update` guards); unchanged since r1."
+    },
+    {
+      "path": "addons/media_import/frontend/ActivityFeed.test.tsx",
+      "read": "partial",
+      "reason": "Diff hunk only (the two added tests)."
+    },
+    {
+      "path": "addons/media_import/frontend/ActivityFeed.tsx",
+      "read": "partial",
+      "reason": "Diff hunks only (`trimExtension` and its use)."
+    },
+    {
+      "path": "backend/app/services/atomic_write.py",
+      "read": "full",
+      "reason": "The diff shows every changed hunk, including the four new functions whole; unchanged by the fix commits."
+    },
+    {
+      "path": "backend/app/services/fileops.py",
+      "read": "full",
+      "reason": "The whole new block was read in the diff. Lines 505-564 (`_serves_subtitles`, `_sidecar_carry_plan`, `_carry_sidecars`) and 1555-1634 (`_replace_owner_changes`, the start of `_replace_sidecar_plan`) were read in the file. The step-3 hunk with its enclosing function was read in the diff, and subtitle.py 45-244 and 319-398 were read for the ownership rules."
+    },
+    {
+      "path": "backend/app/services/maintenance.py",
+      "read": "full",
+      "reason": "The only hunk (`scan_write_lock`) was read in the diff."
+    },
+    {
+      "path": "backend/app/services/scanner.py",
+      "read": "partial",
+      "reason": "Diff hunks only (the import, `_serialized_scan` whole, the decorator); the body of `_scan_and_register` was not read."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_196_converted_file.py",
+      "read": "full",
+      "reason": "Read in full in the diff, including the three CLIP-leg tests added by dfb10add."
+    },
+    {
+      "path": "addons/media_import/backend/tests/test_spec_addon_195_converted_file.py",
+      "read": "full",
+      "reason": "New file, read in full in the diff."
+    },
+    {
+      "path": "backend/tests/test_listing_call_inventory.py",
+      "read": "partial",
+      "reason": "Only the one-line diff hunk."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_checks.py",
+      "read": "full",
+      "reason": "Read in full in the diff, including the `sidecar-of-another-row` case and the new I25 test."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_disk.py",
+      "read": "full",
+      "reason": "New file, read in full in the diff."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_failures.py",
+      "read": "full",
+      "reason": "Read in full in the diff, including the new interrupt and exit tests and the `unexpected` assertion."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_locks.py",
+      "read": "full",
+      "reason": "New file, read in full in the diff."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_result.py",
+      "read": "full",
+      "reason": "New file, read in full in the diff."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_support.py",
+      "read": "full",
+      "reason": "New file, read in full in the diff."
+    }
+  ],
+  "perspectives": [
+    {
+      "name": "scope",
+      "notes": "The r2 fix (dfb10add) touches fileops `_replace_owner_changes` and step 3, the two core test modules, the ADDON-DEVELOPMENT error list, and clip.py's CLIP `.loft` leg plus its tests. 8b51e093 is review-record documentation and a pointer note. Nothing reaches outside the earlier footprint."
+    },
+    {
+      "name": "submodules",
+      "notes": "The intelligence pointer moves 3b115a7 → e177aa5 in dfb10add, and media_import is unchanged at 95d1a6a. I did not verify reachability."
+    },
+    {
+      "name": "persistence",
+      "notes": "The CLIP guard runs inside the same `get_search_db` transaction as the embedding delete and insert, so a raise rolls back. The tile temporary directory is removed before the re-raise. Core step 3 removes the temporary on every non-described exit."
+    },
+    {
+      "name": "concurrency",
+      "notes": "The CLIP leg holds `storyboard_lock` across its lookup and store. The mime check is in-transaction, so SQLite orders it against the sync's `_apply_moves` transaction in either order. A sync that commits after the store sees the content and does not reopen `clip_indexed`, which is the intended behaviour."
+    }
+  ],
+  "trajectory": "Yes, the design is still being patched, and each round repeats the predicate of the round before. In r1 the fix added a `serves_old` condition to the `after.remove(old_stem)` step of `_replace_owner_changes`. r2 (dfb10add) adds the same `serves_old` condition twice more, to the carried-name rewrite and to `stays_with_this_row`. In r1 the fix threaded `require_loft_mime` and an `except _NoLongerALoft` re-raise through the fetch's stores in frame_scan, frame_ocr and clip. r2 threads the same flag into the CLIP task's own `.loft` leg (`index_storyboard`, `_storyboard_definite`) and adds one more `except _NoLongerALoft` at `_index_clip_loft`. In r1 the fix wrapped step 3 in a catch-all. r2 narrows it to `Exception`, adds a new state variable (`described`) with a `finally` cleanup, and adds a new error code, `unexpected`. One branch was removed: the r1 behaviour of turning BaseException (interrupts) into `copy_failed`. The commit under review, 8b51e093, adds no code; it records r2 and the pointer.",
+  "confidence": 80
+}

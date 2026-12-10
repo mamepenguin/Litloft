@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 import {
   Check,
@@ -28,10 +28,20 @@ import {
 } from "@/lib/api";
 import { runChunked, type BatchAnswer } from "@/lib/batchChunks";
 import { useImeKeyGuard } from "@/lib/ime";
+import {
+  setSelectionBarHeight,
+  setSelectionBarShown,
+} from "@/lib/bottomChrome";
 import { ActionMenuItem } from "./ActionMenuItem";
 import { BatchRenameDialog } from "./BatchRenameDialog";
 import { Button } from "./Button";
 import { useClipboard } from "./ClipboardProvider";
+import { useToast } from "./ToastProvider";
+import {
+  isSubtitleRefusal,
+  sidecarErrorMessage,
+  subtitleFailure,
+} from "@/lib/subtitleErrors";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DismissScrim } from "./DismissScrim";
 import { MoveDialog } from "./MoveDialog";
@@ -116,7 +126,10 @@ export function SelectionBar({
   const tcb = useTranslations("clipboard");
   const tt = useTranslations("trash");
   const ti = useTranslations("inbox");
+  const ts = useTranslations("subtitles");
+  const te = useTranslations("subtitles.errors");
   const ime = useImeKeyGuard();
+  const toast = useToast();
   const clipboard = useClipboard();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
@@ -137,8 +150,34 @@ export function SelectionBar({
   const [runIsRetry, setRunIsRetry] = useState(false);
   const runningRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
+  const barRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => () => abortRef.current?.abort(), []);
+
+  const visible = count > 0;
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!visible || !bar) {
+      setSelectionBarShown(false);
+      return;
+    }
+    setSelectionBarShown(true);
+    const measure = () => setSelectionBarHeight(bar.getBoundingClientRect().height);
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      return () => {
+        setSelectionBarShown(false);
+        setSelectionBarHeight(0);
+      };
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      setSelectionBarShown(false);
+      setSelectionBarHeight(0);
+    };
+  }, [visible]);
 
   if (count === 0) return null;
 
@@ -232,17 +271,34 @@ export function SelectionBar({
 
   async function handleBatchMove(path: string) {
     try {
+      const errors = [];
+      const carried: string[] = [];
       if (isInboxView) {
         for (const batch of inBatches(ids, INBOX_BATCH_SIZE)) {
-          await batchMove(batch, path);
+          const answer = await batchMove(batch, path);
+          errors.push(...answer.errors);
+          carried.push(...(answer.sidecar_errors ?? []));
         }
       } else {
-        await batchMove(ids, path);
+        const answer = await batchMove(ids, path);
+        errors.push(...answer.errors);
+        carried.push(...(answer.sidecar_errors ?? []));
+      }
+      const skipped = errors.filter((entry) =>
+        isSubtitleRefusal(entry.error),
+      ).length;
+      if (skipped > 0) {
+        toast.error(ts("moveSkipped", { count: skipped }));
+      }
+      if (carried.length > 0) {
+        toast.error(sidecarErrorMessage(ts, carried));
       }
       setMoveOpen(false);
       onClear();
       onComplete();
-    } catch {
+    } catch (cause) {
+      const subtitle = subtitleFailure(cause, te);
+      if (subtitle) toast.error(subtitle);
       // keep dialog open
     }
   }
@@ -417,7 +473,7 @@ export function SelectionBar({
             which is what put this menu inside the clipping card. */}
         <div
           role="menu"
-          className="absolute bottom-full right-3 z-30 mb-2 min-w-[200px] rounded-2xl border border-bg-border bg-bg-primary py-1 shadow-lg animate-fade-in-scale sm:hidden"
+          className="absolute bottom-full right-3 z-30 mb-2 min-w-[200px] rounded-2xl border border-bg-border bg-bg-primary py-1 shadow-lg sm:hidden"
         >
           {inOverflow.map((action) => (
             <ActionMenuItem
@@ -461,6 +517,7 @@ export function SelectionBar({
   return (
     <>
       <div
+        ref={barRef}
         className="fixed bottom-0 left-0 right-0 z-50 animate-slide-up-bar"
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >

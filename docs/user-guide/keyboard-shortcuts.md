@@ -67,7 +67,7 @@ The inbox lists files that just arrived in the drive. See [inbox](inbox.md).
 
 | Gesture | Action |
 |---|---|
-| Swipe left past a third of the row | Mark the arrival done |
+| Swipe left past a third of the row, or flick left | Mark the arrival done |
 | Press and hold a row | Start selecting rows |
 
 With a mouse, hover a row to reveal **Done** and right-click for the file menu. On a touch screen 768 px wide or wider, the **Done** button stays visible.
@@ -110,6 +110,8 @@ Also works for YouTube videos imported with the media_import addon.
 
 Media keys on your keyboard and the lock screen also control playback.
 
+These keys act on the player while it is on its page. In the mini player box only `Space` and `←` / `→` act, as below; `↑`, `↓`, `M`, `F` and `P` do nothing there. See [viewers and players](viewers-and-players.md#video-player).
+
 ### Scenes timeline (intelligence addon)
 
 On a video's page, the ruler in the **Scenes** panel is one tab stop; these keys work while it has focus and stay out of the page's other shortcuts.
@@ -120,6 +122,18 @@ On a video's page, the ruler in the **Scenes** panel is one tab stop; these keys
 | `Home` / `End` | Move the point to the first / last frame |
 | `Enter` | Play from the ruler point; with none set, nothing happens |
 
+## Mini player
+
+Works on a file page and on any page while the mini player is shown; the box needs no focus of its own.
+
+| Key | Action |
+|---|---|
+| `I` | Send the video to the mini player, or return it to its page |
+| `Space` | Play / pause the box |
+| `←` / `→` | Back / forward 10 s |
+
+A text field, a dialog, a sheet or a menu keeps these keys. A control with keyboard focus keeps `Space`, which presses it instead. On a page that shows one file, `←` / `→` keep their page meaning (previous / next file, PDF pages, the spreadsheet grid).
+
 ## File navigation
 
 | Key | Action |
@@ -128,6 +142,8 @@ On a video's page, the ruler in the **Scenes** panel is one tab stop; these keys
 | `→` | Next file in the folder |
 
 On video and audio pages the arrows seek instead. On PDF and EPUB pages they turn pages; use the previous / next buttons to change file. On an Excel file, after you click the grid the arrows move the selected cell; click outside the grid to step files again.
+
+On a collection, folder or Smart Collection queue, `←` / `→` walk the queue on a file where they change file — images, Office and text files — exactly as the page row's previous / next do. On a player they still seek, and on a paged viewer they still turn pages.
 
 ## PDF viewer
 
@@ -273,7 +289,10 @@ On the video app's **Recommended** cards, right-click or long-press opens the ad
 | Double-tap the left or right half | Back / forward 10 s, and show the seek bar with its watched band |
 | Keep tapping the same side | Skip further (20 s, 30 s …) |
 | Press and hold | Play at 2x until you let go |
-| Swipe up or down, or pinch | Enter / leave full screen |
+| Swipe up or pinch | Enter full screen |
+| Swipe down | Leave full screen; outside full screen, minimize into the mini player |
+
+Turning the phone no longer enters or leaves full screen.
 
 **Mouse**
 

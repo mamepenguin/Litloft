@@ -24,6 +24,7 @@ import { FindProvider } from "./find/FindContext";
 import { useFindInFile } from "./find/useFindInFile";
 import { FileActionRow } from "./FileActionRow";
 import { FileMetaBlock } from "./FileMetaBlock";
+import SubtitlesSection from "./SubtitlesSection";
 import { useCompanionMetrics } from "./hooks/useCompanionMetrics";
 import { useFileDetailData } from "./hooks/useFileDetailData";
 import { FileDetailSkeleton } from "./FileDetailSkeleton";
@@ -45,7 +46,6 @@ export interface FileDetailContentProps {
   highlight?: string;
   initialFind?: string;
   onMediaController?: (mc: MediaController | null) => void;
-  miniPlayerRoot?: Element | null;
   onRequestImageGallery?: () => void;
   onAfterDelete?: () => void;
   onBack?: () => void;
@@ -63,7 +63,6 @@ export function FileDetailContainer({
   highlight,
   initialFind,
   onMediaController,
-  miniPlayerRoot,
   onRequestImageGallery,
   onAfterDelete,
   onBack,
@@ -89,8 +88,7 @@ export function FileDetailContainer({
   const lowerInspector = useLowerInspectorRegistry();
 
   const addonCatalogue = catalogueDrive === drive ? addons : {};
-  const findEnabled =
-    surface === "canonical" && Boolean(addonCatalogue["intelligence"]);
+  const findEnabled = Boolean(addonCatalogue["intelligence"]);
   const find = useFindInFile({
     fileId,
     drive,
@@ -125,15 +123,13 @@ export function FileDetailContainer({
     plainTextDocument,
   });
 
-  // The shell owns the element that scrolls the canvas, so on the shell
-  // it — not the host's wrapper — is what the mini player observes and
-  // what `--rail-avail` is measured against. The host's wrapper is
-  // still there and still has a height; it just never scrolls any more,
-  // so measuring it would report the whole page.
+  // The shell owns the element that scrolls the canvas, so it — not the
+  // host's wrapper — is what `--rail-avail` is measured against. The host's
+  // wrapper is still there and still has a height; it just never scrolls any
+  // more, so measuring it would report the whole page.
   const [shellScrollRoot, setShellScrollRoot] = useState<Element | null>(null);
-  const scrollRoot = ridesShell ? shellScrollRoot : (miniPlayerRoot ?? null);
 
-  const metrics = useCompanionMetrics(file?.id, scrollRoot);
+  const metrics = useCompanionMetrics(file?.id, shellScrollRoot);
 
   const handleMediaController = useCallback(
     (mc: MediaController | null) => {
@@ -155,7 +151,6 @@ export function FileDetailContainer({
     return (
       <FileDetailSkeleton
         drive={drive}
-        surface={surface}
         onBack={onBack}
         onScrollRootChange={setShellScrollRoot}
         resetKey={fileId}
@@ -214,6 +209,15 @@ export function FileDetailContainer({
           prev ? { ...prev, tags: nextTags } : prev,
         );
       }}
+    />
+  );
+
+  const subtitlesSection = (
+    <SubtitlesSection
+      file={file}
+      onSubtitlesChange={(subtitles) =>
+        setFile((prev) => (prev ? { ...prev, subtitles } : prev))
+      }
     />
   );
 
@@ -331,13 +335,12 @@ export function FileDetailContainer({
           fileId={fileId}
           drive={drive}
           isMobile={isMobile}
-          ridesShell={ridesShell}
           findEnabled={findEnabled}
         isHtmlPreview={isHtmlPreview}
         hasPlayer={hasPlayer}
         usesCanvasViewer={usesCanvasViewer}
         plainTextDocument={plainTextDocument}
-        hasInspector={surface === "canonical"}
+        hasInspector
         playerFramed={playerFramed}
         slotAvailability={slotAvailability}
         chaptersPresent={data.chaptersPresent}
@@ -355,7 +358,6 @@ export function FileDetailContainer({
         initialPage={initialPage}
         initialSection={initialSection}
         highlight={highlight}
-        miniPlayerRoot={scrollRoot}
         onScrollRootChange={setShellScrollRoot}
         onEnded={onEnded}
         autoPlay={autoPlay}
@@ -364,6 +366,7 @@ export function FileDetailContainer({
         onRename={data.rename}
         onBack={onBack}
         meta={meta}
+        subtitlesSection={subtitlesSection}
         sheetPeek={sheetPeek}
       />
       </LowerInspectorProvider>

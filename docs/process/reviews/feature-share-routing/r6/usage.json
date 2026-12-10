@@ -1,0 +1,19 @@
+{
+  "claude-read": {
+    "input_tokens": 28,
+    "output_tokens": 15922,
+    "cache_read_input_tokens": 1407092,
+    "cache_creation_input_tokens": 139380,
+    "cost_usd": 3.1620683999999994,
+    "seconds": 295
+  },
+  "claude-verify": {
+    "input_tokens": 34,
+    "output_tokens": 6951,
+    "cache_read_input_tokens": 564665,
+    "cache_creation_input_tokens": 37421,
+    "cost_usd": 0.551457,
+    "seconds": 74
+  },
+  "diff_truncated": false
+}

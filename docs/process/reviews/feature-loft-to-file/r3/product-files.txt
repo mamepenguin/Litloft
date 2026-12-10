@@ -1,0 +1,14 @@
+addons/intelligence/app/indexer.py
+addons/intelligence/app/workers/clip.py
+addons/intelligence/app/workers/frame_ocr.py
+addons/intelligence/app/workers/frame_scan.py
+addons/intelligence/app/workers/loft_media.py
+addons/intelligence/app/workers/whisper.py
+addons/media_import/backend/router.py
+addons/media_import/backend/service.py
+addons/media_import/frontend/ActivityFeed.test.tsx
+addons/media_import/frontend/ActivityFeed.tsx
+backend/app/services/atomic_write.py
+backend/app/services/fileops.py
+backend/app/services/maintenance.py
+backend/app/services/scanner.py

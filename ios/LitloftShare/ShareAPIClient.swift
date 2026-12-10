@@ -41,6 +41,11 @@ struct ShareAuthStatus: Equatable, Sendable {
     var unlockedGroups: [String]
 }
 
+struct ShareAddonStatus: Equatable, Sendable {
+    var mediaImport: Bool
+    var knowledge: Bool
+}
+
 /// Every request the extension makes. A response that reached the server is
 /// returned even when it is an error; only transport failures throw.
 @MainActor
@@ -88,15 +93,37 @@ final class ShareAPIClient {
         )
     }
 
-    func knowledgeAvailable(drive: String) async throws -> Bool {
+    /// The drive's installed addons, or nil when the answer is not usable.
+    func addonStatus(drive: String) async throws -> ShareAddonStatus? {
         let response = try await perform(
             path: "/api/addons/status",
             query: [URLQueryItem(name: "drive", value: drive)],
             timeout: timeouts.json
         )
-        let body = try JSONSerialization.jsonObject(with: response.data) as? [String: Any] ?? [:]
-        let addons = body["addons"] as? [String: Any] ?? [:]
-        return addons["knowledge"] != nil
+        guard (200...299).contains(response.status),
+              let body = try? JSONSerialization.jsonObject(with: response.data) as? [String: Any],
+              let addons = body["addons"] as? [String: Any]
+        else { return nil }
+        return ShareAddonStatus(mediaImport: addons["media_import"] != nil, knowledge: addons["knowledge"] != nil)
+    }
+
+    /// Whether the drive's policy lets Media Import take a URL, or nil when the
+    /// answer is not usable.
+    func policyAllowsURLImport(drive: String) async throws -> Bool? {
+        let response = try await perform(
+            path: "/api/drives/\(Self.encode(drive))/addon-policies",
+            timeout: timeouts.json
+        )
+        guard (200...299).contains(response.status),
+              let body = try? JSONSerialization.jsonObject(with: response.data) as? [String: Any],
+              let addons = body["addons"] as? [String: Any]
+        else { return nil }
+        guard let entry = addons["media_import"] else { return true }
+        guard let entry = entry as? [String: Any] else { return false }
+        if let features = entry["features"] as? [String: Any], features["url_import"] != nil {
+            return features["url_import"] as? Bool == true
+        }
+        return entry["default"] as? Bool == true
     }
 
     func folders(drive: String, root: String) async throws -> [String] {
@@ -198,6 +225,22 @@ final class ShareAPIClient {
             method: "POST",
             json: body,
             timeout: timeouts.create
+        )
+    }
+
+    func importLink(drive: String, folder: String, url: URL) async throws -> ShareResponse {
+        let body: [String: Any] = [
+            "url": url.absoluteString,
+            "drive": drive,
+            "folder_path": folder,
+            "arrival": ["source": "share", "i18n_key": "inbox.sourceShare"],
+        ]
+        return try await perform(
+            path: "/api/addons/media_import/link",
+            method: "POST",
+            json: body,
+            timeout: timeouts.create,
+            extraHeaders: ["X-Lit-Drive": Self.encode(drive)]
         )
     }
 
@@ -311,6 +354,7 @@ enum ShareLog {
             ("^/api/drives/[^/]+/upload/init$", "/api/drives/{drive}/upload/init"),
             ("^/api/drives/[^/]+/upload/[^/]+$", "/api/drives/{drive}/upload/{id}"),
             ("^/api/drives/[^/]+/files/by-path$", "/api/drives/{drive}/files/by-path"),
+            ("^/api/drives/[^/]+/addon-policies$", "/api/drives/{drive}/addon-policies"),
             ("^/api/drives/[^/]+/files$", "/api/drives/{drive}/files"),
             ("^/api/drives/[^/]+/folder-tree$", "/api/drives/{drive}/folder-tree"),
         ]

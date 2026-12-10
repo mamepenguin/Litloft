@@ -11,11 +11,13 @@ The temporary file sits in the destination's directory (so `rename(2)` stays on
 one filesystem), starts with a dot (so the scanner skips it), and keeps the
 destination's extension (ffmpeg infers the output format from it).
 
-Not durable across a power cut: nothing here calls `fsync`.
+Not durable across a power cut: `_atomic` does not call `fsync`. `stage_copy`
+does, for the content a replace publishes.
 """
 from __future__ import annotations
 
 import os
+import shutil
 import stat
 import tempfile
 from collections.abc import Iterator
@@ -89,3 +91,42 @@ def replace_file_contents(destination: Path | str, body: bytes) -> None:
 def write_generated_file(destination: Path | str, body: bytes) -> None:
     with _atomic(destination, preserve_mode=False) as temporary:
         temporary.write_bytes(body)
+
+
+def stage_copy(source: Path | str, temporary: Path | str, mode_from: Path | str) -> None:
+    """Copy `source` into a file the caller named, ready to be published later.
+
+    `temporary` is the caller's, not a sibling this module picked: a replace
+    keeps it for a window of its own. `mode_from` is the file whose permission
+    bits the copy takes, and its modification time is the copy's, not the
+    source's — a provider's publication date sorted a just-arrived file far
+    back in "modified" order.
+    """
+    target = Path(temporary)
+    try:
+        shutil.copyfile(source, target)
+        os.chmod(target, stat.S_IMODE(Path(mode_from).stat().st_mode))
+        with open(target, "rb") as staged:
+            os.fsync(staged.fileno())
+    except BaseException:
+        try:
+            target.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def publish_staged(temporary: Path | str, destination: Path | str) -> None:
+    os.replace(temporary, destination)
+
+
+def set_aside(path: Path | str, backup: Path | str) -> None:
+    """Rename `path` to `backup`, refusing to overwrite a leftover backup."""
+    target = Path(backup)
+    if target.exists():
+        raise FileExistsError(os.fspath(backup))
+    os.rename(path, target)
+
+
+def put_back(backup: Path | str, path: Path | str) -> None:
+    os.replace(backup, path)

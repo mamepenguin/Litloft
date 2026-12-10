@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import type { MediaController } from "@/lib/mediaController";
+import { MiniPlayerBoxContext } from "@/components/player/layer/MiniPlayerBoxContext";
 import MediaControls from "..";
 
 function makeMc(overrides: Partial<MediaController> = {}): MediaController {
@@ -67,6 +68,30 @@ function renderControls(mc: MediaController | null, durationHint?: number | null
   return render(
     <MediaControls mc={mc} frameRef={{ current: frame }} durationHint={durationHint} />,
   );
+}
+
+function renderInMiniBox(mc: MediaController | null) {
+  Object.defineProperty(frame, "getBoundingClientRect", {
+    configurable: true,
+    value: () => ({ width: 320, height: 180 }) as DOMRect,
+  });
+  return render(
+    <MiniPlayerBoxContext.Provider value={true}>
+      <MediaControls mc={mc} frameRef={{ current: frame }} />
+    </MiniPlayerBoxContext.Provider>,
+  );
+}
+
+function stubPointer(query: "coarse" | "fine") {
+  window.matchMedia = vi.fn().mockImplementation((value: string) => ({
+    matches: value.includes(`pointer: ${query}`),
+    media: value,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
 }
 
 /**
@@ -486,4 +511,15 @@ describe("MediaControlsContainer", () => {
       },
     );
   });
+});
+
+describe("SPEC-CORE-203 I1: no Litloft controls are drawn in any box", () => {
+  it.each(["coarse", "fine"] as const)(
+    "SPEC-CORE-203 I1: a %s pointer draws nothing in the box",
+    (mode) => {
+      stubPointer(mode);
+      const { container } = renderInMiniBox(makeMc());
+      expect(container.firstElementChild).toBeNull();
+    },
+  );
 });

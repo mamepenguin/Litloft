@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "MEDIUM",
+  "findings": [
+    {
+      "id": "CR-1",
+      "origin": "reviewer",
+      "claim": "No invariants file declares a touch-point list. Every place the diff reaches is therefore unlisted: image_scale_filter, both picture generators that call it through _run_image_ffmpeg (the JPEG path in generate_image_thumbnail and the WebP-with-alpha path in generate_webp_image_thumbnail), and, indirectly, the scanner's retry and regeneration decisions that rely on generator output matching image_thumbnail_size.",
+      "impact": "No behavioural defect. Every non-HEIC picture thumbnail, JPEG or WebP, passes through the changed filter, so the reach is wider than the one 'thin picture' case the branch name suggests. HEIC pictures, video, PDF and EPUB are not reached.",
+      "evidence": "backend/app/services/thumbnail.py:382-384 builds the new filter. backend/app/services/thumbnail.py:457 is the only caller (_run_image_ffmpeg), which generate_webp_image_thumbnail (:477) and generate_image_thumbnail (:494) use. backend/app/services/scanner.py:202 compares stored thumbnails with image_thumbnail_size, which this diff leaves unchanged. backend/app/services/scanner.py:560-570 regenerates a missing slot on each scan. CANDIDATE_SCALE_FILTER (:162) still uses force_original_aspect_ratio=decrease for video, but its box is a fixed 320x180, and video frames are not this case.",
+      "repro": "not_reproduced. I traced the callers with Grep for image_scale_filter, image_thumbnail_size and force_original_aspect_ratio.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "No invariant is declared, so bucket A is unavailable. This reports reach, not a broken rule.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "CR-2",
+      "origin": "reviewer",
+      "claim": "The new regression shapes (4000x6 and 6x4000) only tell the old filter from the new one when the test host's ffmpeg is 7.1.6 or later. On an older ffmpeg, reverting image_scale_filter to force_original_aspect_ratio=decrease still passes every parametrised case.",
+      "impact": "On a CI or developer machine with ffmpeg 7.1.5 or older, a revert of this fix stays green and only fails in the deployed container (7.1.6). In that container, thin pictures then silently get no thumbnail.",
+      "evidence": "backend/tests/test_thumbnail.py:498-499 and :510-526 run the real ffmpeg. docs/process/reviews/fix-thin-picture-thumbnail/decisions.md records that on 7.1.5 the old and new filters both give 320x6 and 6x320, and that only 7.1.6 rejects the old filter. test_the_filter_pads_nothing (:502-508) asserts only that 'min(320,iw)' and 'min(320,ih)' appear, and both filters contain them.",
+      "repro": "Mutation in my head: restore the old return value (min box plus force_original_aspect_ratio=decrease). With ffmpeg 7.1.5, every SHAPES case still produces the expected size, so the mutant survives. With 7.1.6, the 4000x6 and 6x4000 cases fail.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "This is a gap in the test that depends on the environment. The product code is correct.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Add a version-independent assertion that the filter string does not contain 'force_original_aspect_ratio'. Or pin or record the ffmpeg version used in CI."
+    }
+  ],
+  "specification_compliance": [
+    "The new expressions reproduce ffmpeg's decrease logic. fit_w = min(W, round(H*iw/ih)) and fit_h = min(H, round(W*ih/iw)), with W = min(box,iw) and H = min(box,ih). This matches av_rescale's round-half-up in scale_eval's FFMIN(tmp, w). H*iw is an exact integer product followed by one division, so a true half is represented exactly and floor(x+0.5) rounds it the same way.",
+    "For 4000x6: fit_w = min(320, 4000) = 320 and fit_h = min(6, floor(0.48+0.5)) = 0. The scale filter reads 0 as the input edge, so the output is 320x6, which matches image_thumbnail_size's `or height` rule (thumbnail.py:413-414).",
+    "I checked the existing SHAPES by hand against the new expressions, for example 640x361 giving 320x181 and 3000x1000 giving 320x107. They agree with the prediction."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "A picture whose thumbnail generation failed on ffmpeg 7.1.6 before this fix gets its thumbnail on the next scan, because the scanner regenerates any empty or missing slot.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "It needs a very thin picture (an edge under about 1/53 of the other) imported while the broken filter was deployed. The user sees a missing thumbnail until the next scan."
+    },
+    {
+      "behavior": "A very thin picture's thumbnail is not proportional: the short edge keeps its source size (for example 4000x6 becomes 320x6, not 320x0 or 320x1).",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Only extreme aspect ratios trigger it, and the user sees a strip a few pixels thicker than the true proportion. The existing prediction already models this, so it is not new."
+    }
+  ],
+  "regression_risks": [
+    "Every non-HEIC picture thumbnail, JPEG and WebP alike, now goes through the hand-written expression, not ffmpeg's built-in aspect fitting. A typo or rounding drift would change ordinary photo thumbnail sizes, and scanner.py:202, which compares sizes, would then disagree. The real-ffmpeg parity tests over 14 shapes guard against this.",
+    "The fix relies on scale's 'an expression value of 0 means the input edge' rule surviving future ffmpeg releases. If a later release rejects a 0 from an expression as well, thin pictures lose thumbnails again."
+  ],
+  "test_coverage": [
+    "test_ffmpeg_produces_the_size_the_arithmetic_predicts runs the real ffmpeg on 14 shapes, including half-rounding cases and both thin orientations. Swapping fit_w and fit_h, or dropping the outer min(W, ...), would be caught: 1920x1080 would become 569 wide.",
+    "The WebP path is only checked in test_transparent_thumbnails by comparing the -vf argument with image_scale_filter(), which is a tautology for this change. Its real output sizes go through the same filter, so the risk is low.",
+    "The ffmpeg-7.1.6-specific regression is only caught when the test host runs ffmpeg 7.1.6 or later (see CR-2)."
+  ],
+  "not_verified": [
+    "I did not run ffmpeg or the tests. I did not confirm from ffmpeg source that scale_eval in 7.1.6 still maps an expression result of 0 to the input edge; I took that from decisions.md.",
+    "I did not check which ffmpeg version CI uses.",
+    "I did not check whether Python's width*(min(box,h)/h) in image_thumbnail_size can differ from ffmpeg's exact half rounding for some shape. This is pre-existing and outside the diff.",
+    "I read only lines 440-640 of backend/tests/test_thumbnail.py, not the whole file."
+  ],
+  "coverage": [
+    {
+      "path": "backend/app/services/thumbnail.py",
+      "read": "full",
+      "reason": "Read the whole file (lines 1-697), including image_scale_filter and all of its callers."
+    },
+    {
+      "path": "backend/tests/test_thumbnail.py",
+      "read": "partial",
+      "reason": "Read lines 440-640, which cover the changed hunk and all of TestPictureThumbnailBox."
+    }
+  ],
+  "confidence": 85
+}

@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "The r6 fix for F3 also answers 502 to an upstream 416 when the browser sent no Range, but I4 says an upstream 416 returns 416 with its Content-Range and sets no Range condition. The new test case 416-to-a-request-without-range asserts the 502.",
+      "impact": "Not reachable with video.twimg.com in normal use, because a server does not answer 416 to a request without Range. The code and its test now disagree with the letter of I4 and §1.6. A later reader who aligns either one with the other could change the code in the wrong direction.",
+      "evidence": "addons/media_import/backend/x_stream.py relay(): `if status in (206, 416) and not range_header: ... _refuse(502, ...)`. tests/test_spec_addon_198_x_stream_relay.py _BAD_GATEWAY has param id=\"416-to-a-request-without-range\", which expects 502. I4 says: \"an upstream 416 returns 416 with its Content-Range\". The r6 claude-verify note on F3 already said this part of the claim was wrong, because the 416 rule is unconditional.",
+      "repro": "not_reproduced; by reading: with no Range header and an upstream 416, relay() reaches the new guard before the `status == 416` branch and refuses with 502.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "This contradicts I4's text only for an upstream behaviour that does not occur in ordinary use. No user can hit it, so a person should decide whether to drop 416 from the guard or keep it."
+      },
+      "severity": "INFO",
+      "proposed_fix": "Limit the guard to 206 (`if status == 206 and not range_header`) and delete the 416-to-a-request-without-range test case, or record that 416 is deliberately left out of I4."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "The F1 fix is a filter on the global 'httpx' logger, installed when x_stream is imported. It drops every httpx record whose message contains 'video.twimg.com', whatever code in the backend process logged it.",
+      "impact": "Harmless today. Another in-process component that fetches from video.twimg.com through httpx would lose its request and error lines from the backend log without any sign. I10 holds.",
+      "evidence": "addons/media_import/backend/x_stream.py:37-47 `_DropMediaHostRequests` is attached to `logging.getLogger(\"httpx\")` at module import. The filter checks only `MEDIA_HOST not in record.getMessage()`. It does not look at the client, the level or the logger name below 'httpx'. httpx 0.28 logs its request line directly on 'httpx', so the filter does take effect for that line.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "No invariant is broken. The suppression reaches further than the stream endpoint."
+      },
+      "severity": "INFO",
+      "proposed_fix": "Accept it as is, or limit the effect to the relay's own client, for example with a per-client logger or by raising the level only around the relay's requests."
+    }
+  ],
+  "specification_compliance": [
+    "I10 (r6 F1): fixed. The filter on the 'httpx' logger drops the request line that contains video.twimg.com before the record reaches any handler, because a logger-level filter runs in Logger.handle. The new test test_spec_addon_198_i10_httpx_logs_no_media_url_but_still_logs_other_hosts reads all of caplog.records, httpx records included. It would fail without the filter, and it also checks that other hosts are still logged. The relay's own WARNING lines carry only the file id and a reason or exception class.",
+    "I7 (r6 F2): fixed. With `asyncio.wait_for(asyncio.shield(asyncio.wrap_future(future)), remaining)`, a timeout cancels only the shield's outer future. The concurrent future keeps its place in the executor queue, and joined requests do not inherit the cancellation. shield marks the inner exception as retrieved. The new test test_spec_addon_198_i7_a_queued_resolution_survives_its_waiters_deadline holds four workers, lets two joined waiters of a fifth file time out at 504, and then expects extracts == 5 and a 206 with no further extract. The pre-fix code would have cancelled the fifth future, so the wait_until(extracts == 5) step would time out and the test would fail.",
+    "I4 (r6 F3): an upstream 206 to a request without Range is now 502, which matches 'every other upstream answer'. The same guard also turns an upstream 416 without Range into 502, which contradicts I4's unconditional 416 rule (F1, unreachable).",
+    "I3, I5, I6 and I11: unchanged by this round; the r6 assessments still hold."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Any httpx log record in the backend process whose message mentions video.twimg.com is suppressed, not only the X relay's own records.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "No other in-process component fetches from video.twimg.com today, so the user sees nothing."
+    },
+    {
+      "behavior": "An upstream 416 to a request without Range is answered 502 instead of being relayed as 416.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "video.twimg.com never sends 416 without a Range, so ordinary playback never reaches this path."
+    }
+  ],
+  "regression_risks": [
+    "The httpx filter is installed only when x_stream is imported. If the import chain changes (router.py or provider_registration.py stop importing it), the media URL is logged again. The new I10 test imports the module through the router, so it would still pass in that case.",
+    "The shield keeps a timed-out resolution queued. With many distinct files timing out, the 4-worker pool can fill with resolutions nobody waits for. Each still stores an entry, as I7 requires."
+  ],
+  "test_coverage": [
+    "The new I10 test checks unfiltered caplog records for MEDIA_A and checks that the filter does not drop other hosts.",
+    "The new I7 test kills the missing-shield mutant for a queued resolution with joined waiters.",
+    "The new _BAD_GATEWAY cases cover a 206 and a 416 to a request without Range. The get_stream call no longer sends `Range: None`.",
+    "The other tests still filter httpx/httpcore out through own_records, so only the one new test guards the logging filter."
+  ],
+  "not_verified": [
+    "I ran no tests. Both fixes and their tests were checked by reading the code and by what I know of asyncio.shield and httpx 0.28 logging behaviour.",
+    "I did not check whether httpcore's DEBUG traces include the media URL. They would be emitted only if the log level were lowered to DEBUG.",
+    "I did not re-check core VideoPlayer.tsx, server-routes.js or the frontend test runtime. This round did not change them."
+  ],
+  "coverage": [
+    {
+      "path": "addons/media_import/backend/provider_registration.py",
+      "read": "full",
+      "reason": "The whole changed hunk and function, read in the diff. Unchanged since r6."
+    },
+    {
+      "path": "addons/media_import/backend/router.py",
+      "read": "full",
+      "reason": "Every changed hunk, read in the diff: the docstring, the imports and the stream route. The route was re-read at lines 337-343."
+    },
+    {
+      "path": "addons/media_import/backend/x_stream.py",
+      "read": "full",
+      "reason": "The whole new file, read in the diff, plus the r7 fix hunks. Lines 30-59 were re-read in the worktree."
+    },
+    {
+      "path": "addons/media_import/frontend/messages/en.json",
+      "read": "full",
+      "reason": "The changed hunk, read in the diff."
+    },
+    {
+      "path": "addons/media_import/frontend/messages/ja.json",
+      "read": "full",
+      "reason": "The changed hunk, read in the diff."
+    },
+    {
+      "path": "addons/media_import/frontend/players/XPlayer.tsx",
+      "read": "full",
+      "reason": "The whole new file, read in the diff."
+    },
+    {
+      "path": "addons/media_import/frontend/players/registerMediaImportPlayers.ts",
+      "read": "full",
+      "reason": "The changed hunk, read in the diff."
+    },
+    {
+      "path": "addons/media_import/backend/tests/test_spec_addon_142_ytdlp_node_runtime.py",
+      "read": "partial",
+      "reason": "Only the changed hunks (the _stream_resolution and _stream_row functions and the PLACES row), read in the diff."
+    },
+    {
+      "path": "addons/media_import/backend/tests/test_spec_addon_197_x_provider.py",
+      "read": "full",
+      "reason": "The whole new file, read in the diff."
+    },
+    {
+      "path": "addons/media_import/backend/tests/test_spec_addon_198_x_stream_access.py",
+      "read": "full",
+      "reason": "The whole new file, read in the diff."
+    },
+    {
+      "path": "addons/media_import/backend/tests/test_spec_addon_198_x_stream_entries.py",
+      "read": "full",
+      "reason": "The whole new file, read in the diff, including the new queued-resolution test."
+    },
+    {
+      "path": "addons/media_import/backend/tests/test_spec_addon_198_x_stream_relay.py",
+      "read": "full",
+      "reason": "The whole new file, read in the diff, including the new _BAD_GATEWAY cases and the I10 test."
+    },
+    {
+      "path": "addons/media_import/backend/tests/x_stream_support.py",
+      "read": "full",
+      "reason": "The whole new file, read in the diff."
+    },
+    {
+      "path": "addons/media_import/frontend/players/__tests__/XPlayer.ja.test.tsx",
+      "read": "full",
+      "reason": "The whole new file, read in the diff."
+    },
+    {
+      "path": "addons/media_import/frontend/players/__tests__/XPlayer.test.tsx",
+      "read": "full",
+      "reason": "The whole new file, read in the diff."
+    },
+    {
+      "path": "addons/media_import/frontend/players/__tests__/registerMediaImportPlayers.x.test.ts",
+      "read": "full",
+      "reason": "The whole new file, read in the diff."
+    }
+  ],
+  "confidence": 80,
+  "trajectory": "There is one fix round since r6, so I cannot compare one round against an earlier one. This round adds two branches and one new piece of process-wide state. The branches are the 206/416-without-Range guard in relay(), which answers r6 F3, and the shield around the resolution wait, which answers r6 F2. The state is a global filter on the httpx logger, which answers r6 F1. Each change answers a distinct r6 finding, and no change repeats or patches an earlier fix. Nothing was removed. The 416 half of the new guard goes beyond what I4 asks."
+}

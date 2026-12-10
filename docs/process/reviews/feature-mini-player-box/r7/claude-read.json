@@ -1,0 +1,278 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "The retirement of a traversal mark for another location in noteRouteCommit (navigationKind.ts) is not exercised by any test, so removing it would leave every test green.",
+      "impact": "Without the retirement, a viewer could press Back to `?file=A&t=10`, leave for another page by a link, and later follow a link back to the identical `?file=A&t=10` while A is boxed. Attach would then read the old mark as a traversal and skip the seek that I7 requires ('also when it equals the earlier link's'). Today's code handles this. The gap is that nothing would catch a regression.",
+      "evidence": "navigationKind.ts:59-62 noteRouteCommit clears `landed` when it differs from the committing route. PlayerSession.test.ts 'a session started on a page reached by Back seeks a later t link' commits the same route the mark landed on, and then updates with a different t. takeRouteTraversal's own comparison (navigationKind.ts:49-55) already makes that update return false, so the test passes with or without the retirement. No e2e case dispatches a popstate: the fixture's __fixtureNavigate is always a push, so I7's Back / Forward clause has no real-browser test.",
+      "repro": "not_reproduced. Mutation reasoning: replace the body of noteRouteCommit with `internalSteps = 0;`. Every case in PlayerSession.test.ts still passes, because none of them commits a route different from the mark and then returns to the marked route by a link.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "The code satisfies I7 as written. This is a test gap that would let a regression through, not a broken invariant."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Add a unit case: traverse to R with t, commit a different route, then set the route back to R by a link and register a slot. Expect a seek."
+    }
+  ],
+  "specification_compliance": [
+    "r6 F1 (stale popstate flag suppressing `t` seeks, I7/I8): addressed by cb14792. The mark now records the landed pathname and query, and takeRouteTraversal (navigationKind.ts:49-55) returns true only when the committing route equals it. Every call clears the mark. noteRouteCommit retires a mark for another location, and useFullscreen.ts marks its own history.back() as internal, so an unrelated earlier Back or leaving pseudo full screen no longer suppresses a seek. Ordering is correct: the slot's layout effect (register/update → takeRouteTraversal) runs before the frame's route effect (resolve → commitRoute), because the frame is a later sibling of the page tree in PlayerLayerProvider.",
+    "The r6 unspecified stop item (leaving pseudo full screen by its button, then a same-file `t` link not seeking) is addressed by markInternalHistoryStep at useFullscreen.ts:204. The unit case 'leaving pseudo full screen does not make the next t link keep its time' covers it.",
+    "The r6 unspecified item (Restore landing elsewhere leaves `restoring` set): commitRoute clears session.restoring on every route change (PlayerLayerContext.ts commitRoute). A unit case covers it. Because the Restore URL strips `t`, attachExisting's else-branch gives the same result as the restoring branch, so clearing the flag early cannot cause a wrong seek.",
+    "r6 F2 (data-player-layer carried the file id, breaking readingAnchor.resolveLayerHit): addressed by 1b2bab2. PlayerLayer.tsx:523 writes the served slot's id while Attached, and PlayerLayer.tsx:524 moves the file id to data-player-file. readingAnchor.ts:63-71 again matches the slot while Attached. While Pending or Detached the attribute is the empty string. The `[data-player-layer]` CSS rule in globals.css:1416 is an attribute-presence selector, so it still applies `position: fixed` to the box. No other source reads the attribute's value.",
+    "Path encoding: Next's usePathname comes from `new URL(canonicalUrl).pathname` (node_modules/next/dist/client/components/app-router.js:165), so it is percent-encoded like window.location.pathname. Japanese folder names therefore compare equal in sameRoute."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "The traversal mark compares window.location.search byte for byte with Next's searchParams.toString(), so a Back / Forward to a URL whose query was not written in URLSearchParams form is not recognised as a traversal (SmartFolderSaveButton.tsx:375 writes `queue=smart:` with a raw colon).",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "It matters only when such a URL also carries `t`. No producer I found writes both (passage links go through the /files redirect, which canonicalises with URLSearchParams), so the boxed player would seek on Back only in a case that ordinary use does not create."
+    },
+    {
+      "behavior": "While the session is Pending or Detached the layer element keeps an empty data-player-layer attribute, so a reading-anchor probe that lands on the box resolves to an element inside the box instead of to a slot.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "The box sits at the bottom right and the probes run near the top of the content, so a focus-mode layout change would rarely, if ever, take its anchor from the box."
+    }
+  ],
+  "regression_risks": [
+    "navigationKind keeps module-global state (landed, internalSteps) that a popstate listener installed at import time feeds. Any other code that calls history.back() for its own state (DirtyBlocker, for example) is not marked internal and records a mark. That mark is harmless only because it equals the current route and is retired or mismatched at the next navigation.",
+    "takeRouteTraversal and noteRouteCommit both reset internalSteps to 0. If a route commit happened between markInternalHistoryStep and its popstate, the internal step would be read as a viewer's Back. The resulting mark would match only the current route, so it would have no visible effect.",
+    "An empty data-player-layer while Detached relies on the CSS selector being presence-only. A future value-based selector would stop matching the box."
+  ],
+  "test_coverage": [
+    "The new PlayerSession.test.ts cases cover an unrelated popstate, a Back to a same-file t URL, a session started after Back, leaving pseudo full screen, and a Restore that lands elsewhere. A mutation that drops markInternalHistoryStep's effect, or makes takeRouteTraversal ignore the route, would fail them.",
+    "No test covers noteRouteCommit retiring a mark for another location (F1).",
+    "No e2e case uses a real popstate. Back / Forward behaviour (I7) is covered only by jsdom unit tests with synthetic PopStateEvent.",
+    "PlayerLayer.test.tsx's new case checks data-player-layer equals data-player-slot while Attached. No test checks readingAnchor.resolveLayerHit end to end, or the attribute's value while Detached."
+  ],
+  "not_verified": [
+    "I ran no test, build or browser. All conclusions come from reading the code.",
+    "I did not confirm that the popstate listener in navigationKind runs before Next's router renders, in every Next version the project might use.",
+    "I did not read every product file in full. Most were reviewed through the diff hunks given in the prompt.",
+    "I did not check whether a queue page's autoPlay can be true on a Restore attach, which would play a paused boxed video (pre-existing in r6 if so).",
+    "I did not trace DirtyBlocker's history manipulation against the new mark."
+  ],
+  "coverage": [
+    {
+      "path": "frontend/e2e-components/fixtures/app.tsx",
+      "read": "partial",
+      "reason": "Only the two diff hunks (imports and ARRANGEMENTS spread)."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/miniPlayerBox.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/miniPlayerChrome.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-desktop.spec.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-keys-desktop.spec.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-requests-desktop.spec.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box.measure.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-chrome-desktop.spec.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/projects.ts",
+      "read": "partial",
+      "reason": "Only the DESKTOP_ONLY hunk."
+    },
+    {
+      "path": "frontend/e2e-components/spec-viewport.spec.ts",
+      "read": "partial",
+      "reason": "Only the AT_THE_DESKTOP_WIDTH hunk."
+    },
+    {
+      "path": "frontend/e2e-components/stubs/next-navigation.ts",
+      "read": "partial",
+      "reason": "The diff hunks for the header comment and useRouter."
+    },
+    {
+      "path": "frontend/src/components/AppShell.tsx",
+      "read": "partial",
+      "reason": "The diff hunks (route memo, navigate callback, provider props)."
+    },
+    {
+      "path": "frontend/src/components/FilePreview.tsx",
+      "read": "partial",
+      "reason": "The diff hunks (PlayerSlot props, usePlayerSessionBlocks for audio)."
+    },
+    {
+      "path": "frontend/src/components/SelectionBar.tsx",
+      "read": "partial",
+      "reason": "The diff hunks (the layout effect and the bar ref)."
+    },
+    {
+      "path": "frontend/src/components/ShortcutsProvider.tsx",
+      "read": "partial",
+      "reason": "The diff hunks (gate subscription, player-context skip, sheet filter)."
+    },
+    {
+      "path": "frontend/src/components/VideoPlayer.tsx",
+      "read": "partial",
+      "reason": "The diff hunks (double-click full screen in the box, browser-controls button hidden)."
+    },
+    {
+      "path": "frontend/src/components/folder/RightPaneFile.tsx",
+      "read": "partial",
+      "reason": "The diff hunk (noteFileRecord/noteFileRecordFailed), plus grep of the initialTime derivation at line 106."
+    },
+    {
+      "path": "frontend/src/components/player/MediaControls/hooks/usePlayerGestures.ts",
+      "read": "partial",
+      "reason": "The handleDoubleClick diff hunk."
+    },
+    {
+      "path": "frontend/src/components/player/hooks/useFullscreen.ts",
+      "read": "partial",
+      "reason": "The diff hunks: leaveAllFullscreen, leaver registration, markInternalHistoryStep in unwindHistoryEntry."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayer.tsx",
+      "read": "partial",
+      "reason": "All diff hunks, plus the file at lines 340-419 (route effect with commitRoute, gate and full-screen effects) and grep of line 523-524."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayerContext.ts",
+      "read": "partial",
+      "reason": "All diff hunks, which cover nearly the whole store (register, update, resolve, commitRoute, attachExisting, closeSession), plus the cb14792 fix diff."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerSlot.tsx",
+      "read": "partial",
+      "reason": "The diff hunks (props and registration fields)."
+    },
+    {
+      "path": "frontend/src/components/player/layer/index.ts",
+      "read": "full",
+      "reason": "A four-line file, seen whole in the diff."
+    },
+    {
+      "path": "frontend/src/hooks/useShortcuts.ts",
+      "read": "partial",
+      "reason": "The diff hunks only."
+    },
+    {
+      "path": "frontend/src/lib/api.ts",
+      "read": "partial",
+      "reason": "The diff hunks for deleteFile, deleteFolder, batchDelete, notifyAnsweredRemovals, purgeFile, batchPurge."
+    },
+    {
+      "path": "frontend/src/lib/bottomChrome.ts",
+      "read": "partial",
+      "reason": "The diff hunks, which cover most of the file."
+    },
+    {
+      "path": "frontend/src/lib/fileRecordStatus.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/src/lib/mediaClock.ts",
+      "read": "partial",
+      "reason": "Only the refreshMediaClock hunk."
+    },
+    {
+      "path": "frontend/src/lib/mediaSession.ts",
+      "read": "partial",
+      "reason": "The diff hunks (navigation suppression bindings and cleanup)."
+    },
+    {
+      "path": "frontend/src/lib/navigationKind.ts",
+      "read": "full",
+      "reason": "New file, read whole in the branch diff and in the cb14792 fix diff."
+    },
+    {
+      "path": "frontend/src/lib/playerKeyGate.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/src/lib/playerSessionEvents.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/src/lib/shortcuts.ts",
+      "read": "partial",
+      "reason": "Only the ShortcutContextDef hunk."
+    },
+    {
+      "path": "frontend/src/__tests__/row-action-reveal.test.ts",
+      "read": "partial",
+      "reason": "Only the count hunk."
+    },
+    {
+      "path": "frontend/src/__tests__/uploadDrawerPlacement.test.tsx",
+      "read": "partial",
+      "reason": "The diff hunks."
+    },
+    {
+      "path": "frontend/src/components/__tests__/MenuButton.test.tsx",
+      "read": "partial",
+      "reason": "Only the useRouter mock hunk."
+    },
+    {
+      "path": "frontend/src/components/__tests__/ShortcutsProvider.player.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/src/components/player/MediaControls/__tests__/MediaControlsContainer.test.tsx",
+      "read": "partial",
+      "reason": "The diff hunks."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/PlayerLayer.test.tsx",
+      "read": "partial",
+      "reason": "The new reading-anchor case from the 1b2bab2 diff, plus grep of line 94."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/PlayerSession.test.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff, plus the cb14792 changes."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/mediaSession.test.ts",
+      "read": "partial",
+      "reason": "The diff hunks."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/playerSessionHooks.test.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    }
+  ],
+  "confidence": 75,
+  "trajectory": "cb14792 swaps the boolean popstate flag for a route-tied mark, so it replaces the earlier mechanism rather than layering on it. It also adds new state and predictions on top of the same idea, inferring Back / Forward from popstate: an internalSteps counter with markInternalHistoryStep at useFullscreen's history.back(), a committedRoute field and a commitRoute step in the store, noteRouteCommit retirement, and a reset of the restoring flag on every route change. Each of these patches a case the previous guess about navigation kind got wrong. That is the design being patched, not simplified, and the next uncovered history.back() caller (DirtyBlocker, for example) is where the next patch would go. 1b2bab2 removes a branch: it reverts data-player-layer to the slot id that existed before this branch and moves the file id to a separate attribute. Only the r6 record is available, so I cannot say whether earlier rounds added the same kind of patch."
+}

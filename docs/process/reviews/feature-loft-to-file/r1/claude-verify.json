@@ -1,0 +1,202 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "CRITICAL",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR-1",
+      "status": "confirmed",
+      "note": "Confirmed at HEAD. index_loft_media's later writes are not guarded by the mime check. clip.py:1128-1142 index_storyboard deletes and stores clip embeddings and sets f.clip_indexed=True with no mime check. frame_scan.py:208-209 takes source_path first and skips the LOFT_MIME branch, and _store at frame_scan.py:159-180 checks only active=True before replacing VideoFrameScan and setting frame_scan_indexed=True. frame_ocr.py:528-550 does the same for VideoFrameText and frame_ocr_read. Only _write (loft_media.py:253-263) and _write_candidates raise _NoLongerALoft. Small correction: line 625 is not the last guarded write, because 669 (duration) and _write_candidates in _candidates_stage are also guarded. The unguarded window from the storyboard step (672) through the scan and OCR stores (756/768) still exists. This breaks I37."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR-2",
+      "status": "confirmed",
+      "note": "backend/tests/test_listing_call_inventory.py:27 holds the entry for ('app/services/fileops.py', '_require_drive_available', 'os.scandir'). _require_drive_available is new (fileops.py:1460-1478, os.scandir at 1472). The touch points (docs/specs/replace-file-content.md) do not list this test file. Checked at HEAD only, with no git diff."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR-3",
+      "status": "confirmed",
+      "note": "Glob finds backend/tests/test_spec_core_199_{checks,disk,result,support,failures,locks}.py and no test_spec_core_199_replace_file_content.py. The spec names that file at docs/specs/replace-file-content.md:711."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR-4",
+      "status": "confirmed",
+      "note": "The new code calls resolve_on_disk (fileops.py:1504), resolve_parent (1516), AmbiguousPath (1505/1517), LOFT_MIME_TYPE (1447), remove_thumbnail_quietly (1937) and is_heic_mime/is_heic_file (1938). resolve_db_path_conflict calls cleanup_orphan_tags (237). replace_file_content and its new helpers (1429-1970) call neither existing_or_409/new_or_409 nor _serves_subtitles; the new _serves_subtitles_types at 1446 is used instead. _serves_subtitles at 524 may be reached transitively through _sidecar_carry_plan, but I did not check which function holds line 524."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR-5",
+      "status": "confirmed",
+      "note": "whisper.py:1113-1119 (_do_transcribe_and_index), 1471-1477 (_persist_transcript) and 1645-1646 (_finish_without_segments) take a require_loft_mime keyword that defaults to False, so the native path behaves the same but its functions are touched. loft_media.py:830 pops _REQUESTED_DURING_RUN before the _write at 842, and index_loft_media at 568-570 turns _NoLongerALoft into requeue=False, so a recorded request is dropped. Whether this is out of scope or intended is a scope question. The code facts are as stated."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR-6",
+      "status": "confirmed",
+      "note": "fileops.py:1763 _stage_new_content creates the temporary file. Lines 1765-1791 (refine_classification_with_probe, temporary.stat(), compute_file_hash, the probes, read_image_dimensions, extract_exif) run before scan_write_lock.acquire() at 1793 and outside the try at 1799, whose except at 1883-1888 unlinks the temporary file. An OSError there leaves the hidden temporary file and escapes as a non-ReplaceError. The next call for the same id and name unlinks it at 1638. I did not check whether each probe helper swallows its own errors."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR-7",
+      "status": "confirmed",
+      "note": "fileops.py:1576-1579: before = index.stem_counts.elements(), which contains only serving rows (subtitle.py:226-236 serving_stems filters serves_subtitles), and after.remove(old_stem) runs unconditionally. Example: Title.jpg is replaced by Title.png, Title.mp4 serves, and Title.vtt exists. Then owner_before='Title' and owner_after=None (serves_new is False), stays_with_this_row is False, and Title.vtt is listed, so the call raises sidecar_owner_change (1614-1619). No caller in addons uses replace_file_content at HEAD, and the intended caller converts a .loft, which serves subtitles, so ordinary use does not hit this."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR-8",
+      "status": "confirmed",
+      "note": "whisper.py:1137 inserts a running JobRecord. _persist_transcript at 1520-1521 and _finish_without_segments at 1659-1660 raise _NoLongerALoft before any job update. index_whisper's except _NoLongerALoft: return False at 1044-1045 finishes no job. A startup reaper at whisper.py:1693-1706 turns orphaned running rows to failed, so the row stays running only until restart or a newer job."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "CD-1",
+      "status": "confirmed",
+      "note": "This is the same defect as CR-1, verified at clip.py:1128-1142, frame_scan.py:159-180/208-209 and frame_ocr.py:528-550. None of them checks the mime against LOFT_MIME before writing and closing the flag. This breaks I37."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "CD-2",
+      "status": "confirmed",
+      "note": "Same as CR-2. backend/tests/test_listing_call_inventory.py:27 adds the entry, and fileops.py:1471-1473 uses os.scandir only to detect an unlistable root."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "CD-3",
+      "status": "confirmed",
+      "note": "Same as CR-3. The spec names the file at docs/specs/replace-file-content.md:711, and the six differently named modules exist instead."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "CD-4",
+      "status": "confirmed",
+      "note": "Confirmed for _do_transcribe_and_index, _persist_transcript and _finish_without_segments, and for the JobRecord that stays running (whisper.py:1137, 1520-1521, 1044-1045; routers/files.py:137-138 reports state 'running'). A startup reaper exists at whisper.py:1693-1706. I did not read _flag_loft_indexed (whisper.py:1944) or diff it against base."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "CD-5",
+      "status": "confirmed",
+      "note": "fileops.py:1446-1447 _serves_subtitles_types repeats the rule of fileops.py:511 _serves_subtitles and subtitle.py:84 serves_subtitles / subtitle.py:92 serves_subtitles_name. _existing_file_on_disk (1502-1511) and _final_path (1514-1527) use resolve_on_disk/resolve_parent with strict=True, not existing_or_409/new_or_409."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "CD-6",
+      "status": "confirmed",
+      "note": "Same as CR-7, at fileops.py:1576-1581. The unconditional after.remove(old_stem) removes another serving row's stem when the replaced row does not serve, which leads to a spurious sidecar_owner_change."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 2,
+      "impact": 5,
+      "reason": "Converting a .loft while Intelligence is fetching its video leaves the converted file with scan, frame-read and storyboard rows taken from the downloaded rendition, and closes those stages, so the native-video reindex the user expects for those stages does not run."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "An I/O error while hashing or stat-ing the staged copy leaves a hidden temporary file and raises a raw exception; the next replace of the same file removes it."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "A regenerate request made during a .loft fetch is dropped when the file is converted, but the conversion reopens the empty stages anyway, so the user rarely notices."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 2,
+      "impact": 3,
+      "reason": "A .loft STT-temp transcription discarded because of conversion leaves the job shown as running until a newer job or a restart reaps it."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 4,
+      "frequency": 0,
+      "impact": 4,
+      "reason": "This needs a replace of a non-serving row that shares a stem with a serving row that owns a sidecar; the only intended caller converts a .loft, which always serves, so ordinary use does not reach it."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 5,
+      "frequency": 3,
+      "impact": 1,
+      "reason": "A replace that coincides with a scan waits a little longer while the scan's synchronous hook deliveries finish; the user sees nothing beyond a short delay."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 6,
+      "frequency": 0,
+      "impact": 4,
+      "reason": "_rename_thumbnail_owner and thumbnail generation swallow their errors (fileops.py:248-253, 1948-1954); only a rare raise from heic cache cleanup, the sidecar move or db.refresh would skip the events, which ordinary use does not trigger."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 7,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "The temporary name adds '.' plus 21 bytes of infix plus the 36-byte id (about 58 bytes), so a long multi-byte title near the 255-byte limit fails with copy_refused although a plain rename would succeed."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 0,
+      "frequency": 3,
+      "impact": 1,
+      "reason": "A replace waits for a concurrent scan's post-commit hook deliveries before publishing, which is only a short delay."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 1,
+      "frequency": 2,
+      "impact": 3,
+      "reason": "After a conversion during STT-temp transcription, the per-file processing view shows the transcript as running until a newer job or the startup reaper replaces the row."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 2,
+      "frequency": 0,
+      "impact": 4,
+      "reason": "The thumbnail and pointer steps already swallow errors; the other post-commit steps raise only on unusual I/O or database errors outside ordinary use."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 3,
+      "frequency": 10,
+      "impact": 1,
+      "reason": "Every replaced file id adds one small Lock that is never freed, which is harmless memory growth for a personal library."
+    }
+  ],
+  "specification_compliance": [
+    "I37 is not met: the frame scan store (frame_scan.py:_store), the frame read store (frame_ocr.py:_store_read) and the storyboard store (clip.py:index_storyboard), all reached from index_loft_media, write rows and close flags without the .loft mime guard.",
+    "I33/I10 for the publish window: the cleanup in fileops.py:1883-1934 rolls back, unlinks the temporary file, puts the backup back or removes the published file, and releases the lock in finally.",
+    "I13/I27: scanner.py:434-455 holds scan_write_lock around the scan and rolls back before releasing it, and skips the lock for an absent root.",
+    "Step 3 (fileops.py:1765-1791) runs outside the cleanup that removes the temporary file."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "Converted .loft files can keep stage flags closed with rendition-derived rows, so they are never indexed as native video for those stages.",
+    "_replace_owner_changes may refuse valid replaces of non-serving rows that share a stem with a serving row."
+  ],
+  "test_coverage": [
+    "I did not read or run any test; I make no claim about coverage."
+  ],
+  "not_verified": [
+    "No git access: all claims about what the diff changed rest on the state at HEAD of the worktree, not on a diff against origin/develop.",
+    "Whether the addon submodule checkouts match the commit's submodule pointers.",
+    "Whether compute_file_hash, refine_classification_with_probe, read_image_dimensions, extract_exif and the probe helpers raise or swallow errors.",
+    "_flag_loft_indexed in whisper.py was not read.",
+    "No test was run or read."
+  ],
+  "confidence": 82
+}

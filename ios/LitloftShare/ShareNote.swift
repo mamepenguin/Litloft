@@ -13,7 +13,7 @@ struct ShareNoteFile: Equatable {
 enum ShareNote {
     static func text(_ text: String, folder: String, now: Date) -> ShareNoteFile {
         let stem = QuickNoteFilename.stem(for: text, at: now)
-        return ShareNoteFile(path: path(stem: stem, folder: folder), content: text)
+        return ShareNoteFile(path: path(stem: stem, folder: folder, ext: "txt"), content: text)
     }
 
     static func link(_ url: URL, title: String?, folder: String, now: Date) -> ShareNoteFile {
@@ -22,10 +22,10 @@ enum ShareNote {
         let usable = stem.flatMap { $0 == "note-\(timestamp)" ? nil : $0 }
         let name = usable ?? "\(url.host() ?? "") \(timestamp)"
         let content = title.map { "\($0)\n\n\(url.absoluteString)\n" } ?? "\(url.absoluteString)\n"
-        return ShareNoteFile(path: path(stem: name, folder: folder), content: content)
+        return ShareNoteFile(path: path(stem: name, folder: folder, ext: "md"), content: content)
     }
 
-    private static func path(stem: String, folder: String) -> String {
-        folder.isEmpty ? "\(stem).md" : "\(folder)/\(stem).md"
+    private static func path(stem: String, folder: String, ext: String) -> String {
+        folder.isEmpty ? "\(stem).\(ext)" : "\(folder)/\(stem).\(ext)"
     }
 }

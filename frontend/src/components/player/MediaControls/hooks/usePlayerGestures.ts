@@ -324,8 +324,11 @@ export function usePlayerGestures({
     }, CLICK_RESOLVE_MS);
   }, []);
 
-  const handleDoubleClick = useCallback(() => {
+  const handleDoubleClick = useCallback((event: ReactMouseEvent<HTMLElement>) => {
     if (modeRef.current !== "fine" || !interactiveRef.current) return;
+    // The frame itself may treat a double click as full screen too; one
+    // gesture must not enter and leave it.
+    event.preventDefault();
     if (clickTimerRef.current) {
       clearTimeout(clickTimerRef.current);
       clickTimerRef.current = null;

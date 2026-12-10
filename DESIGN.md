@@ -935,6 +935,7 @@ higher than whatever it currently sits under.
 | Tier | `z` | What belongs here |
 |---|---|---|
 | In-flow chrome | `z-10` – `z-30` | Sticky bars, the header (`z-20`), the revealed focus header and its reveal strip and handle (`z-[25]`), an inspector covering the canvas (`z-20`), the raised mobile Bottom Sheet (`z-[25]`), anchored popovers, the sidebar backdrop (`z-30`) |
+| Attached player layer | `z-[15]` | the file page's video or `.loft` player, above page content, below every surface at `z-20` and above; its pseudo full screen keeps `z-50` / `z-[60]` |
 | Floating surfaces | `z-40` | Overlay sidebar, mini-player, upload progress, bottom-anchored mobile menus, the Bottom Sheet's resting strip |
 | Modal dialogs | `z-50` | Confirm / Rename / Move and anything that interrupts to ask, including addon dialogs |
 | Immersive viewers | `z-[60]` | Full-screen image gallery and archive viewer, which replace the page; a phone player's frame pinned to fill the screen |
@@ -1193,6 +1194,8 @@ row.
 - **Touch targets: 44px on a coarse pointer, 32px on a fine one.** 32px clears the
   24px minimum for repeated controls; 44px everywhere costs height long
   transcripts cannot spare.
+- **The collection queue's reorder and remove controls are 26 × 28 on a fine
+  pointer**; they still reach 44px on a coarse pointer.
 - **Every control in the row reaches the floor**, or the finger still lands on the
   small one.
 - **Several controls together are one group.** On a coarse pointer they sit with
@@ -1274,9 +1277,28 @@ The tag row in edit mode.
 |---|---|---|
 | `animate-fade-in` | 200ms fade | General element appearance |
 | `animate-fade-in-scale` | 200ms fade + scale 0.95→1 | Modals, dialogs |
-| `animate-slide-up` | 250ms slide (center-anchored) | Toasts |
+| `animate-backdrop-in` | 150ms fade | The dim behind a menu, a palette or an edge sheet |
+| `animate-slide-up` | 250ms slide (center-anchored) | — |
 | `animate-slide-up-bar` | 300ms cubic-bezier slide | Selection bar |
 | `animate-pop` | 250ms scale 1→1.25→1 | Heart / favorite icons |
+
+**Menus and palettes appear without animation**, however they are opened: the
+search palette, the shortcut cheat sheet, the quick note panel, the context menu and
+every dropdown menu of choices. Each is opened to type or choose in, many times a
+day; motion would only stand between the press and the input. **Modal dialogs**
+(confirm, rename, move, pick a collection) keep their fade, and **sheets that slide
+from an edge** (the overlay sidebar, the player settings sheet, the selection bar)
+keep their slide: they are not opened to pick at once, and the slide says where
+they came from.
+
+**The dim behind a menu, a palette or an edge sheet fades in over 150ms
+(`animate-backdrop-in`) and disappears at once.** Darkening the whole screen in one
+frame reads as a flash; brightening it does not, and a dim that lingers after its
+surface closes would swallow the next press. A modal dialog's dim follows its
+dialog.
+
+**A toast fades out, and the toasts that stay travel** to their new places over
+200ms `ease-out`.
 
 A box returning to where it belongs — a released pull on the Bottom Sheet, a
 listing cell moving — travels over **200ms `ease-out`**.
@@ -1346,7 +1368,8 @@ The stacked form is chosen by the row's width and by the file kind, never by
 whether the inspector is open: opening and closing it only turns the layout on
 and off, so a window drag cannot close what it opened.
 
-The two-pane route's left pane — the folder tree, or a collection's item list —
+The two-pane route's left pane — the folder tree, or a queue such as a
+collection's item list or a folder's or Smart Collection's playback queue —
 steps aside when it is what stops a player file's inspector fitting beside the
 player. The collapse belongs to the file page, not to the tree setting:
 `tree:enabled:{drive}` is not written, the tree button brings the pane back,
@@ -1446,6 +1469,11 @@ and a folder tree have already taken space the viewport does not know about.
   pane there already covers or owns the width, and a jump in place would move a
   page nobody can see. The width is an attribute on the pane and a stylesheet
   rule, with no transition, so nothing inside the pane re-renders for it.
+- **The PDF Pages rail is a grid of every page**: columns of at least 96px fill
+  the width; each page has a 1px `warm-silver/40` border and a white face in
+  both themes (the paper, not a surface); the current page has a 2px accent
+  outline on the picture and an accent number. Pages are drawn as they come
+  near the visible part.
 
 ### The primary pointer decides whether anything scrolls sideways
 

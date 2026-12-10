@@ -1,0 +1,198 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-deep",
+  "role": "read",
+  "risk": "CRITICAL",
+  "findings": [
+    {
+      "id": "CD5-1",
+      "origin": "reviewer",
+      "claim": "The body of docs/specs/replace-file-content.md still says the replace carries sidecars on a stem change. Step 1.7 plans a carry with `_sidecar_carry_plan` and maps `subtitle_name_taken` to `ReplaceNameTaken`, step 5.2 carries with `_carry_sidecars` into `sidecar_errors`, Failure cases has 'A sidecar carry fails', and §4 says 'moves sidecars when the stem changes'. The code no longer does any of this, and the r4 revision of I9/I24/I25/I36 forbids it.",
+      "impact": "Users are not affected. A maintainer who reads the spec body instead of invariants.md could put the carry back into `replace_file_content`, which reopens the r1-r4 sidecar ownership defects.",
+      "evidence": "docs/specs/replace-file-content.md step 1.7 ('when the stem changes, the row's own sidecars are planned as rename plans them'), step 5.2, §2 'A sidecar carry fails', §4 'moves sidecars when the stem changes', and the Terms entry for ReplaceNameTaken ('a name a carried sidecar would take'). The code is backend/app/services/fileops.py:1559-1620; no carry is planned or performed in `_replace_file_content`.",
+      "repro": "Read the spec body next to the r4 revisions in docs/process/reviews/feature-loft-to-file/invariants.md.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "The prose contradicts the r4 invariants and the code and could lead to a wrong code change. No invariant is broken by the code."
+      },
+      "severity": "INFO",
+      "proposed_fix": "Delete the carry sentences in step 1.7, step 5.2, the 'A sidecar carry fails' failure case, the §4 'moves sidecars' clause and the carried-sidecar part of the ReplaceNameTaken term, or point them at the r4 revision."
+    }
+  ],
+  "specification_compliance": [
+    "The r4 findings CR4-1/CD4-1 are resolved because the carry was removed. Example: `Old.loft`, which alone owns `Old.vtt`, replaced to `New.m4a`. owned_by_old is [Old.vtt] and the stem changes, so fileops.py:1591-1592 refuses with `sidecar_owner_change` before the copy. `New.mp4` that probes as audio is refused the same way. The refusal happens at the first check because the stem changes, so the probe does not matter.",
+    "CR4-2 is resolved as the spec now requires. I25 (r4)(a) refuses every stem change while any sidecar is owned under the old stem, including a shared one. The broader refusal is now specified rather than accidental.",
+    "CD4-2 is resolved. `names` and `before` are sorted (fileops.py:1577, 1586), and nothing in the function depends on `index.files` order. The chain case `Title.loft` with `Title.vtt`/`Title.ja.vtt` replaced to `Title.ja.mp4` is refused by rule (a) in either order. The test reverses `iterdir` and checks that the folder was actually listed.",
+    "I25 (r4)(b): `serves_old and owned_by_old and not serves_new` (1594-1595) covers a same-stem replace to a non-serving type. In the publish window `_require_sidecar_owners_unchanged` is called again with the probe-refined type, so `Title.loft` to an audio-only `Title.mp4` is refused there.",
+    "I25 (r4)(c): the loop at 1597-1602 lists a name that becomes owned by `new_stem` and was not owned by this row before. I traced four cases. Audio `Title.m4a` replaced to `Title.mkv` beside video `Title.mp4` and `Title.vtt` is refused, because the row becomes a co-owner of another row's track. `Old.loft` to `New.mp4` beside an unowned `New.vtt` is refused. `Old.loft` to `New.mp4` beside `New.loft` and `New.vtt` is refused. The normal path, `Title.loft` to `Title.mp4` with `Title.vtt`, is accepted because was_owned is True.",
+    "I9/I24 (r4): `_replace_file_content` no longer calls `_sidecar_carry_plan` or `_carry_sidecars`, and `sidecar_errors` is never written (grep at fileops.py:1694-1718). `_carry_sidecars` and `SidecarCarry` are still used by rename, move and batch, so the imports are not dead.",
+    "I36 (r4): `ReplaceNameTaken` is now raised only by `_require_free_final_path` and by the HTTPException from `resolve_db_path_conflict`. One wording tension remains: I36 says `sidecar_owner_change` is raised 'before any file is written', but the probe-refined case can only be decided after the staged copy exists. The code removes the temporary file on that exit (the publish-window except path), so no file is left. I recorded this as a note, not a defect.",
+    "The publish window, step 3, the scanner wrapper, atomic_write, the Intelligence guards and Media Import are unchanged since r3/r4."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "A same-stem replace whose new content the probe refines to a type that serves no subtitles is refused only in the publish window, after the whole source has been copied and probed, and every manual retry repeats the full copy before it is refused again.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Converting a `.loft` with captions into an `.mp4` that turns out to be audio-only. The user sees a `sidecar_owner_change` failure after a long copy, and nothing changes."
+    }
+  ],
+  "regression_risks": [
+    "Rule (a) now refuses every stem-changing replace beside any sidecar owned under the old stem. A future caller that renames while converting (not the current addon) will hit permanent refusals.",
+    "`_replace_owner_changes` compares stems, not row ids. If ownership rules in subtitle.py change (for example audio starting to serve), `_serves_subtitles_types` keeps the old rule and drifts from rename (noted in r1 as CD-5).",
+    "The `fake_move_sidecars` helper in test_spec_core_199_support.py is now unused. If anyone revives it for a test, it patches a function the replace no longer calls."
+  ],
+  "test_coverage": [
+    "REVISION_CASES cover every r1-r4 example: cr-7 audio-to-audio, cr2-1, cr3-1, cd4-1 audio and probed audio, cd4-2 in both listing orders with a check that listing happened, same stem allowed, same stem probed audio, no sidecars allowed, new stem claiming unowned and other-row sidecars. Each would fail if its rule were removed.",
+    "The success path now asserts that every sidecar's bytes and mtime are unchanged, and that other rows are unchanged.",
+    "The probed-audio cases need ffmpeg's lavfi `sine` source and AAC encoder (`audio_only_mp4`). If refine_classification_with_probe does not classify that file as audio, the cases would fail rather than pass silently.",
+    "No case covers a non-serving old row replaced, under the same stem, to a serving type beside another row's shared sidecar through the success-side assertion, though cr-7 and the r2 test cover neighbours."
+  ],
+  "not_verified": [
+    "No test was run; every conclusion comes from reading the code.",
+    "That `refine_classification_with_probe` classifies the ffmpeg sine-AAC `.mp4` as audio, which is needed by the probed-audio cases.",
+    "That `owner_stem` never moves a name to a stem other than the one added or removed. I relied on the r1-r4 traces of subtitle.py and did not re-read it this round.",
+    "That the checked-out addon trees match the submodule pointers.",
+    "Whether docs/process/reviews/feature-loft-to-file/invariants.md and the r4 record in 422a490c0 also amend the spec body. I only saw the spec diff against the base."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/indexer.py",
+      "read": "partial",
+      "reason": "Diff hunks only (`_reopen_empty_loft_stages` and its call site); unchanged since r3."
+    },
+    {
+      "path": "addons/intelligence/app/workers/clip.py",
+      "read": "partial",
+      "reason": "Diff hunks only; unchanged since r3."
+    },
+    {
+      "path": "addons/intelligence/app/workers/frame_ocr.py",
+      "read": "partial",
+      "reason": "Diff hunks only; unchanged since r3."
+    },
+    {
+      "path": "addons/intelligence/app/workers/frame_scan.py",
+      "read": "partial",
+      "reason": "Diff hunks only; unchanged since r3."
+    },
+    {
+      "path": "addons/intelligence/app/workers/loft_media.py",
+      "read": "partial",
+      "reason": "Diff hunks only; unchanged since r3."
+    },
+    {
+      "path": "addons/intelligence/app/workers/whisper.py",
+      "read": "partial",
+      "reason": "Diff hunks only; unchanged since r3."
+    },
+    {
+      "path": "addons/media_import/backend/router.py",
+      "read": "partial",
+      "reason": "Diff hunks only (`refresh_loft` mime check, `_title_from_filename`)."
+    },
+    {
+      "path": "addons/media_import/backend/service.py",
+      "read": "partial",
+      "reason": "Diff hunks only (`_retry_failed_captions` query, `_fetch_and_update` guards)."
+    },
+    {
+      "path": "addons/media_import/frontend/ActivityFeed.test.tsx",
+      "read": "partial",
+      "reason": "Diff hunk only (two added tests)."
+    },
+    {
+      "path": "addons/media_import/frontend/ActivityFeed.tsx",
+      "read": "partial",
+      "reason": "Diff hunks only (`trimExtension` and its use)."
+    },
+    {
+      "path": "backend/app/services/atomic_write.py",
+      "read": "full",
+      "reason": "Every changed hunk, with the four new functions whole, read in the diff."
+    },
+    {
+      "path": "backend/app/services/fileops.py",
+      "read": "full",
+      "reason": "The whole new block read in the diff. Lines 1555-1624 (`_replace_owner_changes`, `_require_sidecar_owners_unchanged`) read in the file. Grep of every carry and `sidecar_errors` use."
+    },
+    {
+      "path": "backend/app/services/maintenance.py",
+      "read": "full",
+      "reason": "The only hunk (`scan_write_lock`) read in the diff."
+    },
+    {
+      "path": "backend/app/services/scanner.py",
+      "read": "partial",
+      "reason": "Diff hunks only (import, `_serialized_scan` whole, decorator); the body of `_scan_and_register` was not read."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_196_converted_file.py",
+      "read": "full",
+      "reason": "Read in full in the diff."
+    },
+    {
+      "path": "addons/media_import/backend/tests/test_spec_addon_195_converted_file.py",
+      "read": "full",
+      "reason": "Read in full in the diff."
+    },
+    {
+      "path": "backend/tests/test_listing_call_inventory.py",
+      "read": "partial",
+      "reason": "Only the one-line diff hunk."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_checks.py",
+      "read": "full",
+      "reason": "Read in full in the diff, including REVISION_CASES and `_reverse_listing`."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_disk.py",
+      "read": "full",
+      "reason": "Read in full in the diff, including the revised I9/I24/I25 tests."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_failures.py",
+      "read": "full",
+      "reason": "Read in full in the diff."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_locks.py",
+      "read": "full",
+      "reason": "Read in full in the diff."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_result.py",
+      "read": "full",
+      "reason": "Read in full in the diff."
+    },
+    {
+      "path": "backend/tests/test_spec_core_199_support.py",
+      "read": "full",
+      "reason": "Read in full in the diff, including `audio_only_mp4`."
+    }
+  ],
+  "perspectives": [
+    {
+      "name": "scope",
+      "notes": "The fix commits touch only `_replace_owner_changes`, its caller sites, the post-commit carry, docs/ADDON-DEVELOPMENT.md and the core tests. The rest is review records."
+    },
+    {
+      "name": "submodules",
+      "notes": "No pointer moves since r4."
+    },
+    {
+      "name": "persistence",
+      "notes": "No sidecar file is written by the replace any more, and every refusal happens before the publish or inside the publish window's rollback path."
+    },
+    {
+      "name": "concurrency",
+      "notes": "The re-check in the publish window reads the folder's sidecars as they are now, under the scan write lock. Locking is unchanged."
+    }
+  ],
+  "trajectory": "This round removed branches and state instead of adding another one. r1 to r3 each added a predicate or simulation to `_replace_owner_changes`: `serves_old` on `after.remove`, then on the carried name and `stays_with_this_row`, then `names_after`, `moved_with_row`, `sole_owner` and a shared-stem branch. 71cb8e4fb deletes all of that, deletes the carry plan (`_replace_sidecar_plan`) and the post-commit `_carry_sidecars`, and replaces it with two early refusals and one plain loop that checks whether this row gains ownership of a sidecar. The owner approved the narrower spec (r4 revisions of I9/I24/I25/I36), so the design was changed rather than patched again. The Intelligence `.loft` mime guards and step 3 were not touched this round.",
+  "confidence": 82
+}

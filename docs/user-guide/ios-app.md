@@ -14,9 +14,12 @@ It is not on the App Store. You build it from `ios/` in this repository.
 
 Litloft appears in the iPhone share menu. What you share becomes:
 
-- a web page → a **Web クリップ** when the knowledge addon is installed and on for the drive, otherwise a **link note** (a Markdown file holding the title and the URL);
-- text → a Markdown note, named from its first line;
+- a single YouTube, Vimeo or X video → a `.loft` that plays in Litloft, labelled **動画** / **Video**, when the media_import addon is installed and **Import from URL** is on for the drive. A YouTube watch page is saved as the video alone, without its playlist or start time. An X post that turns out to have no video is saved as the web page below;
+- any other web page → a **Web クリップ** when the knowledge addon is installed and on for the drive, otherwise a **link note** (a Markdown file holding the title and the URL);
+- text → a plain-text `.txt` note, named from its first line, shown exactly as written;
 - photos, movies and files → uploads in their original format.
+
+When a video cannot be imported (private, removed, or the site refuses the server for now), the sheet says **この動画は取り込めませんでした** / **This video could not be imported** and offers to save it as a web clip or link note instead.
 
 Everything goes to the drive and folder shown in the sheet, by default the last pair you saved to, in that drive's `Inbox` folder. Change either before pressing **保存**. Keep the sheet open until it finishes: uploads run while the sheet is open, and closing it early abandons the items that have not been sent. A locked drive is not offered; unlock it in Litloft first. On the first share, iOS may ask for local network access — allow it, or the sheet says **ローカルネットワークへのアクセスが許可されていません** / **Local network access is off for Litloft** and offers **設定を開く** / **Open Settings**.
 
@@ -34,13 +37,14 @@ Resume, history and autoplay work as in a browser. See [Viewers and players](vie
 
 ## Watching video
 
-The controls, gestures and chapters are the same as in a browser.
+The controls, gestures and chapters are the same as in a browser, including the swipe down and `I` to minimize into the mini player.
 
-- Leaving the app moves the video into a picture-in-picture window, where it keeps playing. Coming back puts it back in the page.
+- Leaving a playing video's page, swiping it down or pressing `I` keeps it playing in a small box at the bottom right. Tap the box to return to the file's page; play / pause sits at the top left and Close at the top right, and a progress line runs along the bottom.
+- Leaving the app while the box is shown continues the video in a picture-in-picture window. With the sidebar or a menu over the box, only the sound continues.
 - **Picture-in-Picture** in the settings sheet opens that window without leaving the app.
 - **Full screen** on a landscape video turns the app sideways even when the phone's rotation lock is on, and keeps it sideways until you close full screen. Portrait videos and YouTube Shorts stay upright. A YouTube video (`.loft`) turns sideways only after it has started playing, because the app learns its shape from the picture.
 - Locking the screen keeps the sound but stops the picture.
-- The mini player is not used in the app; picture in picture takes its place.
+- The box hides while the sidebar, a menu, a dialog, a raised inspector sheet or a full-screen viewer is open, and keeps playing; notices at the bottom right move above it.
 
 ### Messages under the controls
 
@@ -49,7 +53,7 @@ The controls, gestures and chapters are the same as in a browser.
 
 ### When playback stops
 
-Leaving the file's page, or pressing **Lock** in the sidebar, stops playback. If iOS closes the page while the app is in the background, the audio keeps playing, but it stops when you return and the page reloads.
+Leaving an audio file's page, or pressing **Lock** in the sidebar, stops playback. A video in the mini player keeps playing while you move around the app; its Close button, or opening another video, `.loft` or audio file, stops it. If iOS closes the page while the app is in the background, the audio keeps playing, but it stops when you return and the page reloads.
 
 ## Links and downloads
 

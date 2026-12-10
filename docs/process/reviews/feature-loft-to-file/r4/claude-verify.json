@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "CRITICAL",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR4-1",
+      "status": "confirmed",
+      "note": "Traced Old.loft (sole owner of Old.vtt) replaced to New.m4a (audio). fileops.py:1582-1585 gives before=['Old'] and after=[]. The shared branch at 1591 is skipped because stem_counts[Old]==1. At 1614-1620, Old.vtt is discarded from names_after and New.vtt is added to moved_with_row. At 1626-1629, owner_stem('New.vtt',['Old']) is None and owner_stem('New.vtt',[]) is None, so the name is skipped and changed stays empty. _replace_sidecar_plan (1653-1658) calls _sidecar_carry_plan, which checks only the old row's _serves_subtitles (524) and puts New into dest_stems (534-537). subtitle.py:347 gives target_owned True, 369 gives mode 'move', and 390 skips carried names. The call succeeds and moves Old.vtt to an ownerless New.vtt. This breaks I25 (the refusal for 'owns a sidecar and the new type does not serve subtitles'; after success, every sidecar is owned by the same rows) and the spec step-1 example of an audio result beside the row's own sidecar. The existing tests cover only the same-stem audio case (test_spec_core_199_checks.py:183-187, 407-418)."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR4-2",
+      "status": "confirmed",
+      "note": "fileops.py:1591-1598 returns every subtitle owned by old_stem whenever serves_old is true, the stem changes and stem_counts[old_stem]>1. It never compares owner_before with owner_after. For example, Title.loft + Title.mp4 + Title.vtt replaced to Other.mp4 is refused, even though Title.vtt stays with Title. That contradicts spec step 1 (replace-file-content.md:160), which returns only names whose owner stem differs. It is a spurious refusal and violates no data invariant."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "CD4-1",
+      "status": "confirmed",
+      "note": "This is the same defect as CR4-1, reproduced by the same trace through fileops.py:1578-1635, 1653-1658, 524-537 and subtitle.py:347-390. The r3 code no longer judges the original name and only judges the carried name, which has no owner before or after."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "CD4-2",
+      "status": "confirmed",
+      "note": "Traced Title.loft as sole owner of Title.vtt and Title.ja.vtt, replaced to Title.ja.mp4. index.files is a dict in iterdir order (subtitle.py:138-157). Order Title.vtt then Title.ja.vtt: Title.ja.vtt is added at 1620 and then discarded at 1615 when processed as a source, only Title.ja.ja.vtt (in moved_with_row) is judged, and the call is accepted. Reverse order: Title.ja.vtt is discarded and then re-added at 1620 as Title.vtt's target, but it is not put into moved_with_row because it is in index.files (1618). It is then judged with before 'Title' and after 'Title.ja' and listed, so the call is refused. plan_sidecar_carry accepts the chain (subtitle.py:353-362: holder target Title.ja.ja.vtt differs, and the holder is not shared, so mode 'move'). The decision therefore depends on listing order."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 6,
+      "reason": "A .loft (or video) that owns its captions, converted into an audio file under a different name, succeeds and silently moves the captions to the new name, where no file serves them."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Replacing a .loft that shares its stem with a video beside it, under a new name, is refused with sidecar_owner_change when the folder has a caption for that stem, even though no ownership would change; the user sees an error and can rename first."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "When a carried caption would land on an existing unowned file, the user sees sidecar_owner_change instead of a name-taken error; the call is refused either way, and the spec intends this code."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 0,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Title.loft beside Title.mp4 and Title.vtt, replaced to Other.mp4, is refused even though rename would just copy the track; the user gets an avoidable error."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 1,
+      "frequency": 1,
+      "impact": 6,
+      "reason": "A sole-owner serving row replaced to a non-serving type under a new stem succeeds and leaves its captions under the new stem with no owner, silently hiding them."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 2,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Replacing Title.loft with captions Title.vtt and Title.ja.vtt by Title.ja.mp4 is accepted or refused depending on directory listing order; the user sees an inconsistent refusal but no data changes."
+    }
+  ],
+  "specification_compliance": [
+    "I25 broken: a stem-changing replace from a sole-owner serving row to a non-serving type is accepted and leaves its sidecars ownerless (CR4-1/CD4-1).",
+    "Spec step 1 says only names whose owner stem differs are returned; the shared-stem branch (fileops.py:1591-1598) returns names whose owner does not change (CR4-2)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The r3 rewrite of _replace_owner_changes lost the r2 refusal for a non-serving new type when the stem changes.",
+    "Ownership decisions in _replace_owner_changes depend on the iteration order of index.files."
+  ],
+  "test_coverage": [
+    "test_spec_core_199_checks.py covers the audio-result refusal only with the same stem (Title.m4a); no test covers a stem-changing replace to a non-serving type by a sole owner.",
+    "No test covers a chain carry among the row's own sidecars (Title.vtt -> Title.ja.vtt) or the listing-order dependence.",
+    "The shared-stem refusal is tested only with a new stem that does take ownership (Title.ja.mp4), not with a neutral new stem."
+  ],
+  "not_verified": [
+    "I did not run any test or execute the code; all traces are by reading.",
+    "I did not check the rest of replace_file_content (publish window, locks, events) or the addon changes.",
+    "I did not confirm the actual iterdir ordering on the user's filesystem (APFS) for CD4-2."
+  ],
+  "confidence": 88
+}

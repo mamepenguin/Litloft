@@ -39,6 +39,7 @@ import { MarkdownPreview } from "@/components/MarkdownPreview";
 import { SaveDot } from "@/components/markdown/SaveDot";
 import { ContextMenu } from "@/components/ContextMenu";
 import { TouchControlsPresenter } from "@/components/player/MediaControls/TouchControlsPresenter";
+import { PlayerLayerProvider, PlayerSlot } from "@/components/player/layer";
 import { VideoPlayer } from "@/components/VideoPlayer";
 import type { ArchiveEntry, FileKind, SubtitleInfo } from "@/types";
 import { ShortcutsProvider } from "@/components/ShortcutsProvider";
@@ -80,9 +81,6 @@ import { folderTransitionKind } from "@/lib/folderTransition";
 import { showOpenGhost } from "@/lib/openGhost";
 import { JustifiedHoldArrangement } from "./justifiedHold";
 import {
-  HeaderRowCollectionArrangement,
-  HeaderRowCollectionNoteArrangement,
-  HeaderRowCollectionSwapArrangement,
   HeaderRowLateArrangement,
   HeaderRowMissingArrangement,
   HeaderRowSwapArrangement,
@@ -125,19 +123,36 @@ import { FRAME_CROP_ARRANGEMENTS } from "./frameCrop";
 import { FRAME_OUTLINE_ARRANGEMENTS } from "./frameOutline";
 import { NAME_IN_USE_ARRANGEMENTS } from "./nameInUse";
 import { FILE_MENU_DIVIDER_ARRANGEMENTS } from "./fileMenuDivider";
+import { CONTEXT_MENU_EDGE_ARRANGEMENTS } from "./contextMenuEdge";
 import { BATCH_PROGRESS_ARRANGEMENTS } from "./batchProgress";
 import { FOCUS_MODE_ARRANGEMENTS } from "./focusMode";
+import { MINI_PLAYER_BOX_ARRANGEMENTS } from "./miniPlayerBox";
+import { MINI_PLAYER_CONTROLS_BOX_ARRANGEMENTS } from "./miniPlayerControlsBox";
+import { MINI_PLAYER_MENU_LAYER_ARRANGEMENTS } from "./miniPlayerMenuLayer";
+import { MINI_PLAYER_CHROME_ARRANGEMENTS } from "./miniPlayerChrome";
+import { MINI_PLAYER_CONTROLS_ARRANGEMENTS } from "./miniPlayerControls";
 import { TRANSCRIPT_TOUCH_ARRANGEMENTS } from "./transcriptTouch";
 import { APP_CARD_MENU_ARRANGEMENTS } from "./appCardMenu";
 import { FILE_GRID_APP_CARD_MENU_ARRANGEMENTS } from "./fileGridAppCardMenu";
+import { MOTION_ARRANGEMENTS } from "./motion";
+import { SubtitlesSectionPhoneArrangement } from "./subtitlesSection";
+import {
+  QueuePageVideoArrangement,
+  QueuePageNoteArrangement,
+  QueuePageLongArrangement,
+  QueuePageVideoFindArrangement,
+  QueuePageManyArrangement,
+  QueuePagePlayArrangement,
+  QueuePageOverlayArrangement,
+  QueuePageFolderArrangement,
+  QueuePageLateArrangement,
+} from "./queuePage";
 import {
   InspectorArchiveArrangement,
   InspectorPdfArrangement,
-  InspectorPdfCollectionArrangement,
   InspectorVideoArrangement,
   InspectorVideoSidebarArrangement,
   InspectorVideoTwoPaneArrangement,
-  InspectorVideoCollectionArrangement,
 } from "./inspectorResponsive";
 import AskTab from "../../src/addons/intelligence/AskTab";
 import { getAskThread } from "../../src/addons/intelligence/askStore";
@@ -2165,31 +2180,6 @@ function FileDetailChromePlainPhoneArrangement(): ReactElement {
 }
 
 /**
- * Playing a collection: the host supplies `onBack`, so the row draws the
- * back control *and* the trail above `md` — the one form where both are on
- * screen at once.
- */
-function FileDetailChromeCollectionArrangement(): ReactElement {
-  const noop = () => {};
-  return (
-    <NextIntlClientProvider locale="en" messages={enMessages}>
-      <div className="w-full bg-bg-primary">
-        <FileDetailChrome
-          drive="Household Archive"
-          folderPath={DEEP_FOLDER}
-          title={DEEP_LEAF}
-          titleNode={<EditableTitle title={DEEP_LEAF} onRename={async () => {}} />}
-          onBack={noop}
-          inspector={{ open: false, onToggle: noop }}
-        >
-          <RowControl />
-        </FileDetailChrome>
-      </div>
-    </NextIntlClientProvider>
-  );
-}
-
-/**
  * A note opened normally, above `md`: the trail has the whole row rather than
  * the half a collection's back control leaves it, and the rename control is
  * the trail's last segment.
@@ -2436,18 +2426,22 @@ function PlayerCaptions(): ReactElement {
   const [subtitles, setSubtitles] = useState<SubtitleInfo[]>([]);
   return (
     <NextIntlClientProvider locale="en" messages={enMessages}>
-      <VideoPlayer videoId="vid" subtitles={subtitles} />
-      <button
-        type="button"
-        id="subtitles-arrive"
-        onClick={() =>
-          setSubtitles([
-            { index: 0, language: "ja", label: "Japanese", format: "srt" },
-          ])
-        }
-      >
-        subtitles arrive
-      </button>
+      <PlayerLayerProvider>
+        <PlayerSlot>
+          <VideoPlayer videoId="vid" subtitles={subtitles} />
+        </PlayerSlot>
+        <button
+          type="button"
+          id="subtitles-arrive"
+          onClick={() =>
+            setSubtitles([
+              { index: 0, language: "ja", label: "Japanese", format: "srt" },
+            ])
+          }
+        >
+          subtitles arrive
+        </button>
+      </PlayerLayerProvider>
     </NextIntlClientProvider>
   );
 }
@@ -2462,7 +2456,8 @@ function TransitionPage({ children }: { children: ReactNode }): ReactElement {
   return (
     <NextIntlClientProvider locale="en" messages={enMessages}>
       <ShortcutsProvider>
-        <div data-sheet-snap="peek" className="absolute inset-0 flex flex-col">
+        <PlayerLayerProvider>
+          <div data-sheet-snap="peek" className="absolute inset-0 flex flex-col">
           <main id="page" className="flex min-h-0 flex-1 flex-col overflow-auto">
             <div
               id="page-header"
@@ -2473,14 +2468,15 @@ function TransitionPage({ children }: { children: ReactNode }): ReactElement {
             </div>
             <div className="media-detail-host shrink-0">
               <div id="player" className="media-detail-player">
-                {children}
+                <PlayerSlot>{children}</PlayerSlot>
               </div>
             </div>
             <div id="after-player" className="shrink-0" style={{ height: "2000px" }}>
               the description
             </div>
           </main>
-        </div>
+          </div>
+        </PlayerLayerProvider>
       </ShortcutsProvider>
     </NextIntlClientProvider>
   );
@@ -2776,7 +2772,6 @@ const ARRANGEMENTS: Record<string, () => ReactElement> = {
   "file-detail-chrome-note": FileDetailChromeNoteArrangement,
   "file-detail-chrome-plain-phone": FileDetailChromePlainPhoneArrangement,
   "plain-text-document": PlainTextDocumentArrangement,
-  "file-detail-chrome-collection": FileDetailChromeCollectionArrangement,
   "file-detail-chrome-note-deep": FileDetailChromeNoteDeepArrangement,
   "archive-toolbar-deep": ArchiveToolbarArrangement,
   "viewer-zoom": ViewerZoomFrame,
@@ -2926,10 +2921,8 @@ const ARRANGEMENTS: Record<string, () => ReactElement> = {
   "inspector-video": InspectorVideoArrangement,
   "inspector-video-sidebar": InspectorVideoSidebarArrangement,
   "inspector-pdf": InspectorPdfArrangement,
-  "inspector-pdf-collection": InspectorPdfCollectionArrangement,
   "inspector-archive": InspectorArchiveArrangement,
   "inspector-video-two-pane": InspectorVideoTwoPaneArrangement,
-  "inspector-video-collection": InspectorVideoCollectionArrangement,
   "header-row-ordinary": HeaderRowOrdinaryArrangement,
   "header-row-video": HeaderRowVideoArrangement,
   "header-row-note": HeaderRowNoteArrangement,
@@ -2939,9 +2932,6 @@ const ARRANGEMENTS: Record<string, () => ReactElement> = {
   "header-row-leave": HeaderRowLeaveArrangement,
   "header-row-text": HeaderRowTextArrangement,
   "header-row-two-pane": HeaderRowTwoPaneArrangement,
-  "header-row-collection": HeaderRowCollectionArrangement,
-  "header-row-collection-note": HeaderRowCollectionNoteArrangement,
-  "header-row-collection-swap": HeaderRowCollectionSwapArrangement,
   "header-row-late": HeaderRowLateArrangement,
   "header-row-missing": HeaderRowMissingArrangement,
   "header-row-swap": HeaderRowSwapArrangement,
@@ -2955,11 +2945,28 @@ const ARRANGEMENTS: Record<string, () => ReactElement> = {
   ...FRAME_OUTLINE_ARRANGEMENTS,
   ...NAME_IN_USE_ARRANGEMENTS,
   ...FILE_MENU_DIVIDER_ARRANGEMENTS,
+  ...CONTEXT_MENU_EDGE_ARRANGEMENTS,
   ...BATCH_PROGRESS_ARRANGEMENTS,
   ...FOCUS_MODE_ARRANGEMENTS,
+  ...MINI_PLAYER_BOX_ARRANGEMENTS,
+  ...MINI_PLAYER_CONTROLS_BOX_ARRANGEMENTS,
+  ...MINI_PLAYER_MENU_LAYER_ARRANGEMENTS,
+  ...MINI_PLAYER_CHROME_ARRANGEMENTS,
+  ...MINI_PLAYER_CONTROLS_ARRANGEMENTS,
   ...TRANSCRIPT_TOUCH_ARRANGEMENTS,
   ...APP_CARD_MENU_ARRANGEMENTS,
   ...FILE_GRID_APP_CARD_MENU_ARRANGEMENTS,
+  ...MOTION_ARRANGEMENTS,
+  "subtitles-section-phone": SubtitlesSectionPhoneArrangement,
+  "queue-page-video": QueuePageVideoArrangement,
+  "queue-page-note": QueuePageNoteArrangement,
+  "queue-page-long": QueuePageLongArrangement,
+  "queue-page-video-find": QueuePageVideoFindArrangement,
+  "queue-page-many": QueuePageManyArrangement,
+  "queue-page-play": QueuePagePlayArrangement,
+  "queue-page-overlay": QueuePageOverlayArrangement,
+  "queue-page-folder": QueuePageFolderArrangement,
+  "queue-page-late": QueuePageLateArrangement,
 };
 
 function App(): ReactElement {
@@ -2971,16 +2978,50 @@ function App(): ReactElement {
   return <Arrangement />;
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
 /**
  * An arrangement whose content is only ready once an asynchronous viewer has
  * painted (the PDF text layer) sets the attribute itself.
  */
 const DEFERRED_ARRANGEMENTS = new Set(["persistent-highlights"]);
+const fixtureParams = new URLSearchParams(location.search);
 const arrangement =
-  new URLSearchParams(location.search).get("arrangement") ??
-  (location.hash.slice(1) || "plain");
-if (!DEFERRED_ARRANGEMENTS.has(arrangement)) {
-  document.body.dataset.arrangement = arrangement;
+  fixtureParams.get("arrangement") ?? (location.hash.slice(1) || "plain");
+const documentRoot =
+  fixtureParams.get("root") === "document" ||
+  (window as unknown as { __fixtureDocumentRoot?: boolean })
+    .__fixtureDocumentRoot === true;
+
+/**
+ * Next.js hydrates React with the document as its container, so its delegated
+ * key listener and the app's own document listeners share one node. A case
+ * that depends on `stopPropagation` between them has to run the same way.
+ */
+function DocumentRoot(): ReactElement {
+  useEffect(() => {
+    if (DEFERRED_ARRANGEMENTS.has(arrangement)) return;
+    document.body.dataset.arrangement = arrangement;
+    document.body.dataset.ready = "1";
+  }, []);
+  return (
+    <html lang="en">
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>component fixture</title>
+      </head>
+      <body>
+        <App />
+      </body>
+    </html>
+  );
 }
-document.body.dataset.ready = "1";
+
+if (documentRoot) {
+  createRoot(document as unknown as Element).render(<DocumentRoot />);
+} else {
+  createRoot(document.getElementById("root")!).render(<App />);
+  if (!DEFERRED_ARRANGEMENTS.has(arrangement)) {
+    document.body.dataset.arrangement = arrangement;
+  }
+  document.body.dataset.ready = "1";
+}

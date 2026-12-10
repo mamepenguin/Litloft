@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "MEDIUM",
+  "findings": [],
+  "specification_compliance": [
+    "No invariants file was declared for this change, so it has no touch-point list to compare the diff against. The diff reaches only rememberableRoute in frontend/src/components/player/layer/PlayerLayerContext.ts:99-108 and its unit test. rememberableRoute has one production caller, AppShell.tsx:157-160, which records the swipe-down destination (minimizeHref). No unplanned place was found.",
+    "SPEC-CORE-200 I5 (as restated in docs/specs/mini-player-ios.md:384) says the swipe pushes the most recent committed route that was not the page of a video, .loft or audio file. frontend/src/app/files/[id]/page.tsx always calls a server redirect() (or notFound()), so a committed /files/{id} route is never a page the user stays on. Skipping it keeps the remembered destination at the previous real page, or at the page the redirect lands on. For a played file, the old behaviour would have pushed /files/{id} and reopened the file page that was just swiped away. This change is consistent with I5."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "A committed /files/{id} route is never remembered as the swipe destination, even when the file is a non-player kind such as a note; the page the server redirect lands on is remembered in its place.",
+      "frequency": 3,
+      "impact": 1,
+      "reason": "Opening a file from a search result or folder-browse link (searchPassages.ts:113, folderBrowse.ts:28) commits /files/{id} first. The later redirect target is remembered, so the user ends up on the same visible page either way."
+    }
+  ],
+  "regression_risks": [
+    "The check `route.pathname.startsWith(\"/files/\")` also matches any future client page added under /files/ that does not redirect (for example /files/foo/bar). Such a page would silently drop out of the swipe destinations. Today the only route under that path is app/files/[id]/page.tsx, which always redirects.",
+    "If the redirect from /files/{id} never commits a client route (for example notFound renders a 404), the remembered destination stays at the page before it. That is the intended fallback and was not reproduced."
+  ],
+  "test_coverage": [
+    "MiniPlayerMinimize.test.ts:244-251 asserts that rememberableRoute returns false for /files/played and /files/played/, with and without a t query. A note record is registered first, so the test proves the early pathname check runs before the record lookup: removing line 102 would make the function read the file=null branch and return true, and the test would fail.",
+    "No test covers the AppShell integration (AppShell.tsx:157-160), for example a sequence of list → /files/{id} → redirected video page, then a swipe, then asserting that the list URL is pushed. The unit test covers the predicate only."
+  ],
+  "not_verified": [
+    "I did not run the test suite, so I have not confirmed that the new test passes or that the mutation (removing line 102) kills it.",
+    "I did not check how Next.js 16 commits the client route during a server redirect() from app/files/[id]/page.tsx, that is, whether usePathname reports /files/{id} at all before the redirect lands. The premise of the change rests on that behaviour.",
+    "I did not read the full SPEC-CORE-200 spec (docs/specs/mini-player-phone.md) beyond the I5 text restated in mini-player-ios.md.",
+    "I did not check whether any other code path besides AppShell builds the minimize destination."
+  ],
+  "coverage": [
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayerContext.ts",
+      "read": "full",
+      "reason": "Read the whole file (lines 1-626), including the changed rememberableRoute and every store method that uses routes."
+    },
+    {
+      "path": "frontend/src/components/player/layer/__tests__/MiniPlayerMinimize.test.ts",
+      "read": "full",
+      "reason": "Read the whole file (lines 1-298), including the new it.each case at lines 244-251."
+    }
+  ],
+  "confidence": 82
+}

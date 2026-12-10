@@ -60,9 +60,11 @@ Below the folder rows:
   **Date Added** or **なし** / **None** (the default). None is one grid of every matching
   book, 60 at a time, loading as you scroll. Tag is one shelf per tag, each showing its
   first books with **See all**; books with no tag are in a last shelf **タグなし** / **No
-  tag**, and a book with several tags is in each of them. Folder is one shelf per folder,
-  titled by the folder's last segment (the drive name at the root). Date Added is one shelf
-  per month, newest first.
+  tag**, and a book with several tags is in each of them. Folder is one shelf per folder;
+  the shelf of books directly in the folder the breadcrumb ends at is titled **このフォルダ**
+  / **This folder**, and other shelves by the folder's last segment. Date Added is one shelf
+  per month, newest first. A grouping that yields a single shelf shows the **なし** /
+  **None** grid instead of the shelf.
 - **並び順** / **Sort By** is **追加日（新しい順）** / **Date Added (Newest First)** (the
   default), **追加日（古い順）** / **Date Added (Oldest First)**, **タイトル** / **Title**
   or **サイズ** / **Size**. It orders the books inside every shelf and in the grid.
@@ -99,14 +101,16 @@ own sort is not used here.
   collection or Smart Collection stays out of the menu until you tick it there; a shown set
   you saved before collections could be targets starts with every collection unchecked.
 - A collection is always usable as a target: the page shows the books it holds.
-- A Smart Collection whose query has search text (a word, or a condition written with `-`
-  or `!`) is a **member target**: the page lists the books among the files that Smart
-  Collection's search page lists. One whose search page matches more than 10,000 files
-  cannot be used as a target: the page shows **この対象は使えません** / **This target
-  cannot be used** and asks the server for nothing.
-- A Smart Collection without search text that the Reading page cannot use is listed
-  disabled. This includes one whose kinds are not books (images, for example) and one that
-  filters by length. It cannot be chosen.
+- A Smart Collection whose query has search text (a word, or a spelling that is not an
+  operator, such as `-size:` or `!tag:`) is a **member target**: the page lists the books
+  among the files that Smart Collection's search page lists. One whose search page matches
+  more than 10,000 files cannot be used as a target: the page shows **この対象は使えません**
+  / **This target cannot be used** and asks the server for nothing.
+- A Smart Collection with no search text is applied directly, at any size: the query's
+  exclusions and `has:` / `-has:` parts filter the books like tag and folder do.
+- A Smart Collection that filters by length and has no search text is a **member target**
+  when it also holds an exclusion or `has:`, and is then limited to 10,000 files. With
+  neither, the Reading page cannot use it and lists it disabled.
 - If a member target's files cannot be worked out, the page shows **Retry**.
 - A Smart Collection whose kinds miss every book shows **この対象は使えません** / **This
   target cannot be used**, and the page asks the server for nothing.
