@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "CRITICAL",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R1",
+      "status": "confirmed",
+      "note": "Traced by hand. Take the note '---\\ntags: [a]\\n---\\n﻿---\\nfoo: 1\\n---\\nbody' and remove 'a'. frontend/src/lib/frontmatter.ts:331-333 builds body='﻿---\\nfoo: 1\\n---\\nbody', and bodyFirstLine keeps the U+FEFF. onlyTags is true and keyLines is empty, so the guard at :335 passes and :336 returns that body. backend/app/services/frontmatter.py:146 lstrips the BOM, so core's parse now reads {foo: 1} as the block with body 'body'. Before the edit core's body was '﻿---\\nfoo: 1\\n---\\nbody', so I4 is broken. Reaching this needs a body that starts with a BOM and then '---'. The browser's own block creation cannot produce one: a single-BOM note opening with '---' is already a block or unreadable to splitBlock. So the input has to be hand-crafted, which the threat model leaves out."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R2",
+      "status": "confirmed",
+      "note": "backend/app/services/scanner.py:306 sets stamped=None for a CRLF block or a refused stamp, and :323 still assigns file_record.md_id = new_id. The CRLF case reaches this because read_text at :276 normalises newlines, so parse(content) succeeds while has_unreadable_frontmatter(exact) is true. backend/app/routers/files.py:1791-1793 returns (body, None) when the stamp is refused, and :1904 writes md_id only when it is not None. backend/tests/test_scanner_md_id.py:262-280 asserts row.md_id is not None for both the 'stamp refused' and 'crlf block' cases. The difference between the two paths is pinned by a test and not resolved. The spec (section 1, 'The id: stamp', items 1-4, and I9) does not say which md_id to record when nothing is stamped, so this breaks no declared invariant."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "E1",
+      "status": "confirmed",
+      "note": "frontend/src/lib/frontmatter.ts:69 strips at most one U+FEFF. With '﻿﻿---\\nfoo: 1\\n---\\nbody', the first line after that one BOM is '﻿---', so :72 returns kind 'none'. Adding a tag then goes through :302-315 and prepends a new block to the whole content. Core's parse (backend/app/services/frontmatter.py:146), has_unreadable_frontmatter (:193) and stamp_id (:91) all lstrip every BOM and read {foo: 1} as a block. After the add, core's body becomes the old block's text, which breaks I4, and I5's mirror of core no longer holds. A leading double BOM only comes from hand-edited or tool-mangled files, which is outside the threat model."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "A note that arrives with a CRLF frontmatter block (for example, written on Windows) is registered with a DB md_id that the file never holds. A wiki link by id can then resolve in the DB while the file has no id, and a later PUT stamps a different id or reuses this one. The user rarely notices."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Adding a first tag to a BOM-prefixed note with no frontmatter leaves an invisible U+FEFF at the start of the body, after the new block. Rendering hides it and core reads the same body, so the user almost never sees a difference."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 0,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "This is the same as claude-read index 0. Registering a note with a CRLF block or an unstampable id key records a generated md_id that the file never holds, while PUT records none. The user sees this only as an id mismatch in rare link cases."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 1,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "This is the same as claude-read index 1. A chip added to a BOM-prefixed buffer with no block leaves the BOM mid-file, between the block and the body. It is invisible in the editor and in rendering, and core's parse keeps the same body."
+    }
+  ],
+  "specification_compliance": [
+    "I4 (second sentence, keep the block when the body opens with '---') is mirrored only for a body without a leading BOM. A body opening with BOM+'---' is dropped to (R1). This needs hand-crafted input.",
+    "I5's mirror of core's BOM handling is partial: the browser strips one leading BOM and core strips all of them (E1). This also needs hand-crafted input.",
+    "I9: the scanner and PUT paths store bytes unchanged when the stamp is refused, as stated. The DB md_id recorded in that case is not specified."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The browser and core BOM handling now differ in three places: splitBlock strips one BOM, the drop guard does not strip at all, and core lstrips every BOM. A future change to either side can widen the gap unless the shared fixture table covers BOM cases."
+  ],
+  "test_coverage": [
+    "backend/tests/test_scanner_md_id.py:262-280 pins that the scanner records an md_id for unstamped notes. No test I found covers a body opening with BOM+'---' on the drop path, or a note with a leading double BOM."
+  ],
+  "not_verified": [
+    "I did not run vitest or pytest. Every claim was traced by reading the code.",
+    "I did not inspect the shared fixture table for BOM cases.",
+    "I did not check whether js-yaml's load tolerates or strips a leading U+FEFF inside the block text.",
+    "I did not verify the hosts' or the editor's handling of BOM in content mode."
+  ],
+  "confidence": 85
+}

@@ -43,3 +43,8 @@ author_resolutions:
 - r7 unspecified 2 fix: same change as r7 claude-read:R1.
 - r7 unspecified 4 accept: the browser loaders strip a BOM before a buffer exists.
 - R-5 not re-run for 31863c169: it changes only a BOM-prefixed buffer, which no loader produces (fileContent.ts and the Knowledge editor both decode with res.text()).
+- r8 claude-deep:E1 accept: needs two or more leading BOMs, which only hand-made text has; the browser loaders strip one before editTags sees it.
+- r8 claude-read:R1 accept: needs a BOM in mid-file right after the closing line, which only hand-made text has.
+- r8 claude-read:R2 accept: same as r7 claude-deep:D1; the next web save reuses the recorded id.
+- r8 unspecified 1, 3 accept: same as r7 claude-deep:D1.
+- r8 unspecified 2, 4 accept: needs a BOM-prefixed buffer, which no loader produces; core reads the same body.

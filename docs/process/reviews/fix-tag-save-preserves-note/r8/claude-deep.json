@@ -1,0 +1,197 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-deep",
+  "role": "read",
+  "risk": "CRITICAL",
+  "findings": [
+    {
+      "id": "E1",
+      "origin": "reviewer",
+      "claim": "The browser's `splitBlock` strips only one leading U+FEFF, but core's `parse`, `has_unreadable_frontmatter` and `stamp_id` strip all of them with `lstrip`. A note that starts with two or more BOMs before a readable block is therefore 'no block' to the browser and a readable block to core.",
+      "impact": "If such a note were edited, adding a chip would put a new block in front of the original one. Core would then read only the new block and treat the original frontmatter as body text, so other keys and tags would stop being projected. This needs a hand-made text with repeated BOMs, and the standalone read strips one BOM through `Response.text()`, so ordinary notes do not reach it.",
+      "evidence": "frontend/src/lib/frontmatter.ts (splitBlock): `content.startsWith(\"﻿\") ? \"﻿\" : \"\"` strips one BOM. frontend/src/lib/frontmatter.ts:302-315: the no-block path returns `front + content`. backend/app/services/frontmatter.py:146 (`content.lstrip(\"﻿\")`), :193 and :91 strip every leading BOM.",
+      "repro": "not_reproduced. Traced by hand: `editTags('﻿﻿---\\ntags: [a]\\n---\\nbody\\n', [], ['b'])` takes the `block.kind === 'none'` path and returns '---\\ntags:\\n  - b\\n---\\n\\n﻿﻿---\\ntags: [a]\\n---\\nbody\\n'. Core's parse body changes from 'body\\n' to the whole original text.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Under the threat model this needs crafted input, a note with repeated BOMs. Formally the edit breaks I4/I5, but no ordinary use reaches it.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Strip leading BOMs in `splitBlock` the same way core's `lstrip` does, or refuse when more than one leading BOM is present."
+    }
+  ],
+  "specification_compliance": [
+    "Commit 4c8c4124f under review only adds the r7 review records under docs/process/reviews; it changes no product file. The only code fix since r7 is 31863c1.",
+    "r7 R1 (I4, BOM on block creation): frontend/src/lib/frontmatter.ts:307 is now `front + content`, so the BOM stays at the start of the body. Core's `parse` of the input '﻿body\\n' returns body '﻿body\\n' (frontmatter.py:146-148). For the output '---\\ntags:\\n  - a\\n---\\n\\n﻿body\\n' it reads the new block and, after stripping one LF, returns body '﻿body\\n'. The bodies are equal, so I4 holds for creation. The drop path (frontmatter.ts:335-337) still returns `body` without `block.bom`, so both halves of I4 now agree.",
+    "frontmatter.ts:308-314 still runs `splitBlock` and `blockCheckPasses` on the created result. splitBlock sees no BOM because the result starts with `---`, so the check is unchanged.",
+    "r7 D1/R2 (scanner records a DB-only md_id when the stamp is skipped): 31863c1 adds `assert row.md_id is not None` to test_scanner_md_id.py:280. That pins the scanner's choice to record md_id. `_inject_md_id` (files.py) still records nothing on refusal, so the two paths still disagree. The test now makes that a deliberate state, but nothing records a decision on the PUT side.",
+    "I9: stamp_id, `_inject_md_id` and `_ensure_md_id_for_new_file` (scanner.py:306-331) are unchanged since r7. Stored bytes are kept, mtime is restored, and aliases are projected on a skipped stamp.",
+    "I1-I3 and I5-I8: tags.ts, EditableTagChips.tsx and SelectionBar.tsx are unchanged since r6/r7. No new branch reaches them."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "When registration skips the id stamp (a CRLF block or a refused check), the scanner records a generated File.md_id that the file never holds, and a test now pins this, while PUT /content in the same situation records none.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "A Windows-written note with frontmatter gets a database-only id. Links resolve, but the id is lost on an index rebuild, and the user sees no difference."
+    },
+    {
+      "behavior": "Adding a chip to a content-mode buffer that starts with a BOM and has no block leaves the BOM mid-file, between the new block and the body, instead of at the start of the file.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "Needs a BOM to survive into the editor buffer, which the res.text() loaders strip. The only result is an invisible character at the start of the body."
+    }
+  ],
+  "regression_risks": [
+    "The scanner's md_id-on-skipped-stamp behaviour is now locked in by a test, while `_inject_md_id` keeps the opposite behaviour. A later change that unifies the two paths in either direction will need to revisit test_scanner_md_id.py:280.",
+    "BOM handling differs between the browser (one BOM) and core (any number of BOMs) (E1)."
+  ],
+  "test_coverage": [
+    "frontmatter.test.ts:117-122 now covers both BOM halves directly. Reverting 31863c1 (`bom + front + content.slice(bom.length)`) fails the second row, so that mutant is killed.",
+    "The shared fixture table has no BOM-on-creation row. Such a row would not exercise the branch through the parity suite anyway, because `Response.text()` strips the BOM (r7 D2 still applies).",
+    "test_scanner_md_id.py:280 kills a mutant that skips md_id on a skipped stamp. No test pins `_inject_md_id`'s None-on-refusal projection for md_id.",
+    "Removing `has_unreadable_frontmatter(exact)` at scanner.py:306 still survives every test, because stamp_id refuses a CRLF block itself.",
+    "No test covers a note with multiple leading BOMs (E1)."
+  ],
+  "not_verified": [
+    "I ran no tests. Every result comes from tracing the code by reading it.",
+    "I did not confirm that core's `parse` and js-yaml behave as traced for the BOM-in-body output beyond reading frontmatter.py:146-183.",
+    "I did not re-read the chip hosts, tags.ts, EditableTagChips.tsx or SelectionBar.tsx from disk in this round. They are unchanged since r7, and I relied on the diff and the earlier records.",
+    "I did not check whether any content-mode host can hand editTags a buffer with a leading BOM, or with more than one.",
+    "I did not read the repository rules beyond the design-decisions hunk in the diff."
+  ],
+  "coverage": [
+    {
+      "path": "backend/app/routers/files.py",
+      "read": "partial",
+      "reason": "Unchanged since r7. I read the import and `_inject_md_id` hunks in the diff only, not from disk."
+    },
+    {
+      "path": "backend/app/services/frontmatter.py",
+      "read": "full",
+      "reason": "I read the whole file from disk."
+    },
+    {
+      "path": "backend/app/services/scanner.py",
+      "read": "full",
+      "reason": "I read the import hunk in the diff and the whole of `_ensure_md_id_for_new_file` (250-339) from disk."
+    },
+    {
+      "path": "frontend/package.json",
+      "read": "partial",
+      "reason": "I read only the one-line js-yaml hunk in the diff."
+    },
+    {
+      "path": "frontend/pnpm-lock.yaml",
+      "read": "partial",
+      "reason": "I read only the importer hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/EditableTagChips.tsx",
+      "read": "partial",
+      "reason": "Unchanged since r7. I read every changed hunk in the diff, not the file from disk."
+    },
+    {
+      "path": "frontend/src/components/SelectionBar.tsx",
+      "read": "partial",
+      "reason": "I read only the handleBatchTag hunk in the diff."
+    },
+    {
+      "path": "frontend/src/lib/frontmatter.ts",
+      "read": "full",
+      "reason": "I read editTags (255-404) from disk and the rest of the new code in the diff."
+    },
+    {
+      "path": "frontend/src/lib/tags.ts",
+      "read": "full",
+      "reason": "I read every changed hunk in the diff: saveFileTags, saveMarkdownTags and the whole of createDebouncedTagSaver."
+    },
+    {
+      "path": "frontend/src/messages-core/en.json",
+      "read": "partial",
+      "reason": "I read only the two added keys in the diff."
+    },
+    {
+      "path": "frontend/src/messages-core/ja.json",
+      "read": "partial",
+      "reason": "I read only the two added keys in the diff."
+    },
+    {
+      "path": "frontend/src/types/js-yaml.d.ts",
+      "read": "full",
+      "reason": "I read the whole 7-line new file in the diff."
+    },
+    {
+      "path": "backend/tests/fixtures/tag_edit_cases.json",
+      "read": "full",
+      "reason": "I read the whole file in the diff."
+    },
+    {
+      "path": "backend/tests/test_md_id_text_stamp.py",
+      "read": "full",
+      "reason": "I read the whole new file in the diff."
+    },
+    {
+      "path": "backend/tests/test_scanner_md_id.py",
+      "read": "partial",
+      "reason": "I read only the added tests (236-280), including the md_id assertion that 31863c1 added."
+    },
+    {
+      "path": "backend/tests/test_tag_edit_parity.py",
+      "read": "full",
+      "reason": "I read the whole new file in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/EditableTagChips.tagEdit.test.tsx",
+      "read": "full",
+      "reason": "I read the whole new file in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/SelectionBar.tagSkipped.test.tsx",
+      "read": "full",
+      "reason": "I read the whole new file in the diff."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/frontmatter.test.ts",
+      "read": "partial",
+      "reason": "I read lines 60-139 (the editTags describe block) from disk."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/tagEdit.parity.test.ts",
+      "read": "full",
+      "reason": "I read the whole new file in the diff."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/tags.test.ts",
+      "read": "partial",
+      "reason": "I read only the two rewritten .md hunks in the diff."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/tags.twoArgument.test.ts",
+      "read": "full",
+      "reason": "I read the whole new file in the diff."
+    }
+  ],
+  "perspectives": [
+    {
+      "name": "scope",
+      "notes": "4c8c4124f is docs-only (r7 records). 31863c1 touches only frontmatter.ts (one line), frontmatter.test.ts and test_scanner_md_id.py, all of them listed touch points."
+    },
+    {
+      "name": "submodules",
+      "notes": "No addon code changed. The r6 V1 Knowledge-fill 412 on unstamped CRLF notes is unchanged."
+    },
+    {
+      "name": "persistence",
+      "notes": "Creating a block on a BOM note now keeps core's parsed body equal (I4). The scanner's md_id on a skipped stamp is now pinned by a test. Core and the browser differ on repeated BOMs (E1)."
+    },
+    {
+      "name": "concurrency",
+      "notes": "The saver is unchanged since r6. Nothing new to trace."
+    }
+  ],
+  "trajectory": "31863c1 is the only code round since r7; 4c8c4124f is a review record. It removes a branch: the BOM prefix on block creation (`bom + ... + content.slice(bom.length)`) becomes plain `front + content`. The earlier round, 911de7c, removed the same kind of special case on the drop side. Both halves now leave the BOM to the body rather than tying it to the block. No new branch, state or prediction was added. The test change pins the scanner's md_id-on-skipped-stamp behaviour, which 911de7c introduced, rather than reconciling it with the PUT path. That is a decision by assertion, not a new patch. The BOM fixes in two successive rounds each followed a single finding (drop, then create), but the end state is simpler than before, so this is convergence rather than piling on patches.",
+  "confidence": 80
+}
