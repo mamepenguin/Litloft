@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "CR-1",
+      "origin": "reviewer",
+      "claim": "Only ASCII spaces and tabs at the start of a line become no-break spaces. A leading ideographic space (U+3000), the usual Japanese paragraph indent, is left as it is, and markdown-it drops it whenever the line opens a paragraph.",
+      "impact": "A Japanese post that indents its first line, or the first line after a blank line, with 全角スペース shows that line without the indent in the preview. The author's leading space is lost, which goes against I8 ('leading spaces survive'). The same indent on a continuation line survives, so indentation is kept on some lines and not others.",
+      "evidence": "x.py:184 `line.lstrip(\" \\t\")` and x.py:188-193 build the NBSP or &nbsp; indent only from U+0020 and U+0009. The comment at x.py:191-192 already notes that markdown-it trims whitespace from the start of a paragraph. The paragraph rule takes getLines(...).strip(), and Python's str.strip (JS .trim in the core preview) also strips U+3000. The newline rule skips only space and tab, so U+3000 survives on continuation lines. _LITERAL_TEXTS and the new cases (test_x_extractor.py, '  先頭の字下げ', '本文\\n\\n  段落頭の字下げ') use only ASCII spaces.",
+      "repro": "not_reproduced (read-only). Add \"　先頭の字下げ\\n次の行\" to _LITERAL_TEXTS. Expected: _visible gives \"先頭の字下げ\\n次の行\", without the leading U+3000, which differs from _normalised(text).",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "invariant_ref": "I8",
+        "reason": "Under the preview configuration a leading space the author typed does not survive. Whether U+3000 counts as a 'space' under I8 is for a person to confirm."
+      },
+      "severity": "LOW",
+      "proposed_fix": "At the start of a paragraph, also protect a leading U+3000 (and other Unicode whitespace), for example by writing the first such character as an entity (&#x3000;) as is already done with &nbsp;. Add a U+3000 case to _LITERAL_TEXTS."
+    }
+  ],
+  "specification_compliance": [
+    "r6 CR-2 (space-only line): fixed. x.py:184-187 now writes a whitespace-only line as \"\", and x.py:201 joins next to it with a plain newline, so it is a real blank line and a paragraph break. The case \"行1\\n \\n行2\" is added to _LITERAL_TEXTS.",
+    "r6 CR-3 (tab indent): fixed. x.py:184 strips tabs too, x.py:188 counts each tab as 4 NBSP, and the new test test_spec_addon_205_i8_tab_indent_is_text_not_a_code_block covers the after-blank-line case.",
+    "The fix adds a new behaviour: an indent at the start of a paragraph is written as '&nbsp;' plus NBSPs (x.py:190-193), because markdown-it trims a leading NBSP from the paragraph. The spec says leading spaces are written as U+00A0, so the raw .md now holds an entity at those positions. It renders the same.",
+    "I8 still has a gap for leading U+3000 at paragraph start (CR-1).",
+    "I1-I7, I9 and I10: no change in this round. extractor.py:63-67 and worker.py:209-212 still return or publish only vouched, non-empty bodies below the floor."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "An indent at the start of a paragraph is stored as the literal entity '&nbsp;' followed by U+00A0 characters, not as U+00A0 only.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "When a post's paragraph starts with spaces, the raw .md (search, Ask, external editors) shows '&nbsp;' in the text, while the preview renders it as a space."
+    },
+    {
+      "behavior": "A leading ideographic space (U+3000) on a paragraph's first line is dropped in the preview, but kept on continuation lines.",
+      "frequency": 2,
+      "impact": 2,
+      "reason": "When a Japanese post indents a paragraph with 全角スペース, the preview loses that indent on the paragraph's first line."
+    },
+    {
+      "behavior": "Each leading tab counts as exactly 4 no-break spaces, with no tab stops, so a mix such as ' \\t' becomes 5.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "Mixed space and tab indentation essentially never appears in posts typed on X, and the difference is one column."
+    }
+  ],
+  "regression_risks": [
+    "The blank-line test now relies on the sentinel \"\" (x.py:201). Any later change that writes something non-empty for a blank line, for example an NBSP filler to keep extra blank lines, would silently turn those joins into hard breaks.",
+    "The paragraph-start test `not lines or lines[-1] == \"\"` (x.py:190) assumes the body's text is always the start of a paragraph. That holds today, because images are appended after a blank line, but it is coupled to how extract() assembles the body."
+  ],
+  "test_coverage": [
+    "New cases cover a space-only line, a leading indent on the first line, an indent at the start of a paragraph after a blank line, and a tab indent after a blank line. These are the r6 CR-2 and CR-3 cases.",
+    "Mutation by reading: replacing '&nbsp;' with U+00A0 at x.py:193 would be killed by '  先頭の字下げ' and '本文\\n\\n  段落頭の字下げ', because markdown-it trims the NBSP. Reverting lstrip to \" \" would be killed by the tab test. Dropping the `if not stripped` branch would be killed by '行1\\n \\n行2'.",
+    "Gap: no case with a leading tab on a continuation line (after a non-blank line), and no case with U+3000 or other non-ASCII whitespace at line start (CR-1)."
+  ],
+  "not_verified": [
+    "I did not run the tests or markdown-it-py. The claim that the paragraph rule strips U+3000 rests on my reading of markdown-it-py (getLines(...).strip()) and on Python's str.isspace, not on execution.",
+    "I did not check whether the core MarkdownPreview (JS markdown-it) trims exactly as markdown-it-py does for U+3000. JS .trim() also removes U+3000, so I expect the same result.",
+    "I did not read the generic pipeline (generic.py, preprocess.py) or the helpers _insert_job and _get_job in test_worker.py.",
+    "I did not check whether X keeps a leading U+3000 in full_text and note text."
+  ],
+  "coverage": [
+    {
+      "path": "addons/knowledge/app/services/extractor.py",
+      "read": "full",
+      "reason": "I read the whole file."
+    },
+    {
+      "path": "addons/knowledge/app/services/extractors/__init__.py",
+      "read": "full",
+      "reason": "I read the whole file."
+    },
+    {
+      "path": "addons/knowledge/app/services/extractors/base.py",
+      "read": "full",
+      "reason": "I read the whole file."
+    },
+    {
+      "path": "addons/knowledge/app/services/extractors/sites/x.py",
+      "read": "full",
+      "reason": "I read the whole file at HEAD, including the fixed _render_text."
+    },
+    {
+      "path": "addons/knowledge/app/services/worker.py",
+      "read": "full",
+      "reason": "I read lines 170-229: the changed hunk and its whole enclosing function, _process."
+    },
+    {
+      "path": "addons/knowledge/requirements-test.txt",
+      "read": "full",
+      "reason": "I read the whole file."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_article.html",
+      "read": "partial",
+      "reason": "I scanned it in the diff for the article key, the copies of the focal post and the url_entities. I did not read every serialized block."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_long.html",
+      "read": "partial",
+      "reason": "I scanned it in the diff for the focal post, the thread post 2111437355303551260, note_tweet and media_entities2."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_long.md",
+      "read": "full",
+      "reason": "I read the whole golden in the diff."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_long_thread.md",
+      "read": "full",
+      "reason": "I read the whole golden in the diff."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_one.html",
+      "read": "partial",
+      "reason": "I scanned it in the diff for the three copies of the focal post and their fields."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_one.md",
+      "read": "full",
+      "reason": "I read the whole golden in the diff."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_reply.html",
+      "read": "partial",
+      "reason": "I scanned it in the diff for the reply and parent copies and display_text_range."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_reply.md",
+      "read": "full",
+      "reason": "I read the whole golden in the diff."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_two.html",
+      "read": "partial",
+      "reason": "I scanned it in the diff for the focal post copies and media_entities2."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_two.md",
+      "read": "full",
+      "reason": "I read the whole golden in the diff."
+    },
+    {
+      "path": "addons/knowledge/tests/test_worker.py",
+      "read": "partial",
+      "reason": "I read only the added hunk: _run_one and the two I7 tests."
+    },
+    {
+      "path": "addons/knowledge/tests/test_x_extractor.py",
+      "read": "full",
+      "reason": "I read the whole new file in the diff and the fix-commit hunk."
+    }
+  ],
+  "confidence": 78,
+  "trajectory": "Only one fix commit (7f3eb6d) is shown since r6. It removed one rule: the strip('  ') blank-line test became an explicit '' sentinel, which is simpler. It added a new branch and a new prediction about the renderer: at the start of a paragraph, the indent is written as '&nbsp;' because markdown-it trims a leading U+00A0. The indentation handling from the earlier round (spaces to U+00A0, so they never form a code block) also rested on predictions about how markdown-it treats whitespace. This round adds another prediction in the same area, and the U+3000 gap (CR-1) shows the list is still incomplete. So the whitespace part of the design is being patched case by case, not settled. The rest of the extractor did not change."
+}

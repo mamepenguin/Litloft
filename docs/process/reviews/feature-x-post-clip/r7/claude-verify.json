@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR-1",
+      "status": "confirmed",
+      "note": "Confirmed by reading the code. In _render_text, x.py:184 strips only U+0020 and U+0009 (`line.lstrip(\" \\t\")`), and x.py:188-193 build the NBSP or &nbsp; indent from those characters alone. A line such as '　本文' therefore has an empty indent and is written as-is through _escape_line, which does not touch U+3000 because it is not in _ESCAPE_CHARS (x.py:39). In markdown-it, block line starts (tShift) skip only space and tab, so the line opens a paragraph. The paragraph rule then applies trim() in JS, or str.strip() in markdown-it-py, and both remove U+3000 (category Zs), so the paragraph-leading indent is lost in the preview. The code's own comment at x.py:191-192 records that the paragraph trim affects U+00A0, which shows the same mechanism. On continuation lines, the inline newline rule skips only space and tab, so U+3000 survives there. The I8 cases in test_x_extractor.py:592-597 and :618-625 use only ASCII spaces and tabs, and no case contains U+3000. This is a gap against I8's 'leading spaces survive'."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 3,
+      "impact": 2,
+      "reason": "Any post whose paragraph starts with an indented line is stored with a literal '&nbsp;' in the Markdown, which the preview renders correctly but which shows up raw in the stored or exported note text."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 3,
+      "impact": 3,
+      "reason": "A Japanese post that indents a paragraph with a full-width space loses that indent in the preview on the paragraph's first line but keeps it on later lines, so the indentation is silently inconsistent, though the text itself is intact."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "A post with a leading tab, which is rare on X, gets a fixed 4-space indent (and a space-plus-tab mix gets 5) instead of tab-stop alignment, a trivial visual difference."
+    }
+  ],
+  "specification_compliance": [
+    "I8: partially met. ASCII spaces and tabs at the start of a line are preserved as NBSP (or &nbsp; at the start of a paragraph), but a leading U+3000 at the start of a paragraph is dropped by the preview (CR-1 confirmed)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "A line that holds only U+3000 is not treated as blank by the extractor (x.py:184-187), so it does not produce a paragraph break the way a whitespace-only ASCII line does. It is written as a text line with hard breaks around it.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "A post that separates paragraphs with a line containing only a full-width space renders as one paragraph with an empty-looking line, instead of as a paragraph break, which is a minor layout difference."
+    }
+  ],
+  "regression_risks": [
+    "Fixing CR-1 by adding U+3000 to lstrip would turn the full-width space into NBSP and change the indent width; an alternative is to keep U+3000 and prefix it with an entity at the start of a paragraph. Either change needs I8 golden updates."
+  ],
+  "test_coverage": [
+    "The I8 literal-text table (test_x_extractor.py:561-598) has no case with U+3000 or other non-ASCII leading whitespace."
+  ],
+  "not_verified": [
+    "Did not run markdown-it-py to observe the rendered output; the trim behaviour comes from what I know of markdown-it's paragraph rule.",
+    "Did not check whether extract_article or the worker strips U+3000 at the very start of the body before storage.",
+    "Did not review the rest of the diff (worker, dispatcher, docs) beyond the CR-1 code path."
+  ],
+  "confidence": 85
+}
