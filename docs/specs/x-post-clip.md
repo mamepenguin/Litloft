@@ -25,38 +25,70 @@ the post.
    either with any query string) as today.
 2. `extract_article` tries the registry. The X extractor matches hosts `x.com`
    and `twitter.com` (subdomains included, through `host_matches`) and only
-   paths of the form `/<user>/status/<id>` or `/i/status/<id>`, optionally
-   followed by `/photo/<n>` or `/video/<n>`.
+   paths of the form `/<user>/status/<id>`, `/i/status/<id>` or
+   `/i/web/status/<id>`, optionally followed by `/photo/<n>` or `/video/<n>`.
+   It matches on the URL the job was given; `twitter.com` and `/i/web/status`
+   URLs redirect to `x.com/<user>/status/<id>`, whose page was measured to
+   embed the same results.
 3. The extractor finds, in the page's inline scripts, the serialized GraphQL
-   results the page embeds, and among the post objects in them takes the one
-   whose `rest_id` equals `<id>` from the URL. A reply page also embeds the
-   parent post; the URL's id decides which one is clipped.
+   results the page embeds (a JSON document carried as a JS string literal).
+   A post object is a mapping with `__typename` `Tweet`, a `rest_id` and a
+   `details` mapping; a `TweetWithVisibilityResults` wrapper is unwrapped
+   through its `tweet` key. Only post objects whose `rest_id` equals `<id>`
+   from the URL are used. A reply page also embeds the parent post and a
+   thread page the author's other posts; the URL's id decides which one is
+   clipped. The same post can appear more than once: the text comes from the
+   first copy that has `note_tweet` text, else the first copy's `full_text`;
+   the media list comes from the copy with the most `media_entities2`
+   entries; the author from the first copy that has one.
 4. If that post carries an `article` key (an X article), the extractor returns
    `None` and the generic pipeline runs as today.
 5. Text: `note_tweet.note_tweet_results.result.text` when present (a long
-   post), otherwise `details.full_text`. In that text:
-   - each `t.co` link that appears in the post's URL entities
+   post), otherwise `details.full_text` cut to `details.display_text_range`.
+   - The range counts Unicode code points (measured on posts with emoji
+     outside the BMP: the code-point cut lands exactly before the media link,
+     a UTF-16 cut does not). What the range leaves out is, at the start, the
+     reply's leading `@mention`s and, at the end, the `t.co` link X appends for
+     attached media. The cut is applied only when the part before the range
+     consists of `@name` tokens and whitespace, and the part after it of
+     `t.co` links and whitespace; otherwise the whole `full_text` is used.
+     A long post's `note_tweet` text carries neither and is used whole.
+   - `&amp;`, `&lt;` and `&gt;` in the text are decoded to `&`, `<`, `>`
+     (X's text fields have historically carried these escaped; no measured
+     post contained them).
+   - Each `t.co` link that appears in the post's URL entities
      (`entity_set.urls` for a long post, `url_entities` otherwise) is replaced
-     by its `expanded_url`;
-   - a `t.co` link that is the last token of the text and is not in the URL
-     entities is removed when the post has media (it is the link X appends for
-     the attached media);
-   - any other `t.co` link is left as written.
-   The text is then written as Markdown that renders as the post reads: every
-   line break of the post is a line break in the preview, blank lines stay
-   paragraph breaks, and characters Markdown would interpret (`\ * _ ` [ ] < >`,
-   and `#`, `-`, `+`, `>`, `1.` style markers at the start of a line) are
-   escaped so the text renders literally. Expanded URLs are written bare, so
-   the preview's linkify makes them links.
+     by its `expanded_url`, written as an autolink `<url>` so the link ends
+     exactly where the URL ends, even when Japanese text follows with no
+     space. The URL is not escaped. Any other `t.co` link is written the same
+     way, unexpanded.
+   - Everything else is written as literal text: every construct the preview
+     renderer (markdown-it, default preset, `html: false`, `linkify: true`,
+     task lists) would interpret is neutralised with a backslash escape
+     (`\`, `` ` ``, `*`, `_`, `[`, `]`, `<`, `>`, `~`, `|`, `&` before an
+     entity-like sequence; and at the start of a line `#` headings, `-` `+`
+     `*` list markers, `1.` / `1)` markers, `>` quotes, and lines of only
+     `=`, `-`, `_` or `*` that would make a setext heading or a rule). Bare
+     URLs and `@`/`#` words that are not at the start of a line are left as
+     they are; linkify may still link a bare `http(s)` URL, which is the
+     post's own text.
+   - Leading spaces of a line are written as no-break spaces (U+00A0), so
+     indentation the author typed survives and never becomes a code block.
+   - Every single line break of the post is a hard break, written as two
+     trailing spaces; a blank line stays a paragraph break.
 6. Images: for each entry of `media_entities2` in order, its `media_url_https`
    as `![](<url>)`. A photo gives the photo; a video or animated GIF gives its
    poster frame, the still X shows before playback. The image lines follow
    the text after one blank line, on adjacent lines with no blank line between
    them, so the preview lays them out side by side.
-7. Title: `<name> (@<screen_name>) on X` from the post's author, the same form
-   the generic path produces today, so filenames do not change shape.
-8. The article is returned as definitive: the dispatcher and the worker accept
-   it without the 100-byte floor, as long as the body is not empty.
+7. Title: `<name> (@<screen_name>) on X` from the post's author
+   (`core.user_results.result.core.name` and `.screen_name`), the same form
+   the generic path produces today, so filenames do not change shape. A post
+   without both is treated as not found (the extractor returns `None`).
+8. The article is returned as vouched for: the dispatcher returns it without
+   comparing it to the 100-byte floor (and does not run the generic pipeline
+   after it), and the worker publishes it without its own 100-byte check, as
+   long as the body is not empty.
 
 ### 2. Failure cases
 
@@ -66,6 +98,7 @@ the post.
   the extractor raised.
 - The post has neither text nor media (cannot happen for a real post): the
   extractor returns `None`.
+- The author is missing: the extractor returns `None` (step 7).
 - An expanded URL or an image URL that is not `http(s)`: that link is left as
   its `t.co` form / that image is skipped.
 - X serves a login wall or an error page: same as the first case.
@@ -99,10 +132,16 @@ None new. Web Clip's existing drive and caller checks apply.
 - Every other host: unchanged. The registry is first-match, and the X
   hostnames are disjoint from cookien and zenn.
 - `ExtractedArticle` gains a field saying the extractor vouches for the body.
-  It defaults to not vouching, so cookien, zenn, generic and the paste-HTML
-  path keep the 100-byte floor exactly as today.
-- Clip covers read the first image of the body, so an X clip with images now
-  gets a cover; a text-only post has none, as today.
+  It defaults to not vouching, so cookien, zenn and generic articles meet the
+  dispatcher's and the worker's 100-byte floor exactly as today.
+- The paste-HTML route (`create_clip_from_html`) is unchanged: it has no floor
+  of its own today, and the HTML it receives is sanitized, so it holds no
+  script for the X extractor to read and the extractor returns `None`.
+- Clip covers read the first image within the first 4096 bytes of the file,
+  so an X clip with images now gets a cover. A long post whose frontmatter and
+  text pass 4096 bytes (roughly 1,300 Japanese characters) gets none; this is
+  accepted, since such posts are rare and X shows the text before the images.
+  A text-only post has none, as today.
 - iOS share routing (SPEC-IOS-005/006, SPEC-ADDON-201) is unchanged: it still
   sends a video post to Media Import and the rest to Web Clip.
 - Already-saved X clips are not rewritten.
@@ -116,8 +155,10 @@ output silently. A post the extractor reads is never failed for being short.
 
 In the clipped note of an X post:
 
-- The body is the post's text, with its line breaks, its links expanded to
-  their real destinations, and its hashtags and mentions as plain text.
+- The body is the post's text as X shows it, with its line breaks, its links
+  expanded to their real destinations, and its hashtags and mentions as plain
+  text. A reply starts at its own words: the leading `@mention`s X shows as
+  "Replying to" are not in the body.
 - No timestamp, view count, "Views", "Show translation", duplicated text,
   script source or JSON follows it.
 - Every image of the post follows the text, in the post's order, side by side
@@ -139,6 +180,8 @@ In the clipped note of an X post:
 - `addons/knowledge/app/services/extractor.py` (`extract_article` size floor)
 - `addons/knowledge/app/services/worker.py` (`_MIN_EXTRACTED_BODY_BYTES` check)
 - `addons/knowledge/tests/test_extractor.py` or a new `addons/knowledge/tests/test_x_extractor.py`
+- `addons/knowledge/tests/test_worker.py` (the worker half of I7)
+- `addons/knowledge/requirements-test.txt` (`markdown-it-py` with linkify, test only, to render goldens for I8)
 - `addons/knowledge/tests/fixtures/` (new X fixtures and goldens)
 - `docs/addons/knowledge.md` (Web Clip: X posts)
 - The core gitlink `addons/knowledge`
@@ -146,13 +189,13 @@ In the clipped note of an X post:
 ## Invariants
 
 I1. Clipping an X post URL whose page embeds that post writes a body that contains no text from outside the post: no timestamp, view count, "Show translation", script source or JSON.
-I2. Every media entry of the clipped post appears in the body as an image line, in the post's order, and the image lines are adjacent with no blank line between them.
+I2. Every media entry of the clipped post whose `media_url_https` is `http(s)` appears in the body as an image line, in the post's order, and the image lines are adjacent with no blank line between them.
 I3. On a page that embeds several posts (a reply and its parent), the clipped text and images are those of the post whose id is in the URL.
-I4. Every `t.co` link listed in the post's URL entities is replaced by its `http(s)` expanded URL, and the trailing media link is removed; no other part of the post's text is dropped.
+I4. Every `t.co` link listed in the post's URL entities is replaced by its `http(s)` expanded URL, and the link ends where that URL ends; only the parts outside `display_text_range` (leading reply mentions, trailing media link) are dropped, and nothing else of the post's text.
 I5. An X article (a post with an `article` key) produces the same body as before this change.
 I6. A page where the post cannot be found produces the same body as before this change, and the clip does not fail because of the X extractor.
-I7. A post the X extractor read is published even when its body is under 100 bytes; every other extraction path still fails below 100 bytes.
-I8. Each line break of the post's text renders as a line break in the Markdown preview, and Markdown syntax in the post's text renders as the literal characters.
+I7. A post the X extractor read is published even when its body is under 100 bytes. An article from any other extractor or from the generic pipeline is still passed over by the dispatcher and failed by the worker below 100 bytes, as today.
+I8. Rendered with markdown-it configured as the preview is (default preset, `html: false`, `linkify: true`), each line break of the post's text is a line break, leading spaces survive, and every Markdown construct in the post's text renders as its literal characters.
 I9. Every URL the X extractor writes into the body, as a link or an image, is `http` or `https`.
 
 ## Checked, no action
@@ -170,5 +213,12 @@ I9. Every URL the X extractor writes into the body, as a link or an image, is `h
 - Image size variant (`?name=large` / `orig`): `media_url_https` as given.
 - Rewriting already-saved X clips: not requested; a user can re-clip.
 - A thread (several posts by the same author): only the URL's post is clipped.
+- Escaping the text in the raw `.md` makes it differ slightly from the post
+  (`\*`, `\_` etc.) for search and Ask. Only characters that would otherwise
+  change the rendering are escaped; ordinary punctuation such as `.` and `(`
+  is not.
+- Rendering with the real `MarkdownPreview` in a core vitest: the addon's
+  tests render with `markdown-it-py` in the same configuration instead, so the
+  goldens are checked in the repository that produces them.
 - X changing its embedded JSON: the extractor returns `None` and today's
   output comes back (I6); no alerting beyond the dispatcher's existing log.
