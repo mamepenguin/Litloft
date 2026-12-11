@@ -416,3 +416,4 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-ADDON-204 | implemented | docs/specs/clip-drive-partition.md | sha256:2af65d7c1be121aadbafc55dfcfd93090d783c2c8ab7db1c710da7ea9335eba4 |
 | SPEC-CORE-204 | draft | docs/specs/tag-save-preserves-note.md | |
 | SPEC-CORE-205 | draft | docs/specs/tag-save-preserves-note.md | |
+| SPEC-CORE-206 | draft | docs/specs/tag-save-preserves-note.md | |
