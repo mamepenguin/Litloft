@@ -1,0 +1,145 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [],
+  "specification_compliance": [
+    "r7 CR-1 (a leading U+3000 dropped at the start of a paragraph) is fixed. At x.py:184, `line.lstrip()` now strips every Unicode whitespace character. At x.py:190-193, spaces become U+00A0, tabs become four U+00A0, and any other whitespace (U+3000) is kept as typed. At x.py:194-198, the first indent character at the start of a paragraph is written as a numeric entity (`&#x3000;`, `&#xA0;`). markdown-it trims whitespace at the start of a paragraph before it decodes entities, so the indent survives. On continuation lines, the newline rule skips only space and tab, so a raw U+3000 survives there.",
+    "The r7 unspecified case of a line holding only U+3000 is also resolved. Such a line now strips to empty and becomes the blank sentinel `\"\"`, so it is a paragraph break, the same as a line of only ASCII whitespace. This matches the test's `_normalised`, because `str.rstrip` removes U+3000.",
+    "I8: by reading, spaces, tabs and U+3000 at the start of a line now survive the preview configuration both at the start of a paragraph and on continuation lines. A U+3000 indent cannot form an indented code block, because markdown-it measures indentation only from space and tab. New table cases cover a U+3000 indent on the first line, U+3000 at the start of a paragraph followed by a U+3000 continuation line, and a line of only U+3000.",
+    "Spec prose (step 5) says leading spaces are written as U+00A0. At the start of a paragraph the code writes a numeric entity instead (`&#xA0;` / `&#x3000;`). The rendering is the same; the raw .md differs. The code is authoritative, so this is recorded as unspecified behavior, not as a defect.",
+    "I1-I7, I9 and I10 did not change in this round. extractor.py:63-67 and worker.py:209-212 still exempt only vouched bodies that are not empty from the 100-byte floor."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "When the first line of a paragraph is indented, the first indent character is stored in the raw .md as a numeric character reference (`&#xA0;` or `&#x3000;`), not as the character itself.",
+      "frequency": 3,
+      "impact": 2,
+      "reason": "Japanese posts often indent paragraphs with a full-width space, so the raw note text that search, Ask and external editors such as Obsidian see shows `&#x3000;` at each paragraph start, while the preview shows a space."
+    },
+    {
+      "behavior": "A line of the post that holds only Unicode whitespace (for example a single U+3000 used as a spacer) is turned into a blank line, so it renders as a paragraph break, and several such lines collapse into one break.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "A post that uses full-width-space lines for extra vertical spacing shows a single paragraph gap in the preview instead of the taller gap it has on X."
+    },
+    {
+      "behavior": "Leading whitespace other than space, tab and U+3000 that Python counts as whitespace (U+00A0, U+2000-U+200A, control separators) is kept as typed. Only the first such character at the start of a paragraph is turned into an entity.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "Posts typed on X almost never start a line with these characters, and when one does, the only visible effect is a slightly different indent width."
+    }
+  ],
+  "regression_risks": [
+    "The entity trick depends on markdown-it trimming paragraph content before entity decoding. That holds in both markdown-it-py and the JS markdown-it the preview uses, but a renderer or plugin change that decodes entities earlier, or that trims after decoding, would silently drop paragraph-start indents again.",
+    "Paragraph start is still inferred from `not lines or lines[-1] == \"\"` (x.py:194). Any future change to how blank lines are represented, or to how the body is assembled around the text, would misplace the entity, leaving a raw U+00A0 or U+3000 that gets trimmed, or an entity in the middle of a paragraph, which is harmless."
+  ],
+  "test_coverage": [
+    "The _LITERAL_TEXTS table now covers ASCII space indents (first line, start of a paragraph, continuation lines), tab indent after a blank line, a line of only spaces, U+3000 indent on the first line, U+3000 at the start of a paragraph with a U+3000 continuation line, and a line of only U+3000.",
+    "Mutations considered by reading: reverting `lstrip()` to `lstrip(\" \\t\")` is killed by '　先頭の全角字下げ', because the U+3000 is then raw at the paragraph start and trimmed. Mapping U+3000 to U+00A0 is killed, because `_visible` maps only U+00A0 to a space while `_normalised` keeps U+3000. Dropping the entity branch at x.py:194-198 is killed by both paragraph-start cases. Using `lines[-1]` without the `not lines` guard would raise IndexError and kill every test.",
+    "Gap: no case with a leading tab on a continuation line (after a line that is not blank), and no case mixing U+3000 with spaces or tabs, for example '　  x' at the start of a paragraph."
+  ],
+  "not_verified": [
+    "I did not run the tests or markdown-it-py. The claims that the paragraph rule trims before entity decoding, and that the newline rule skips only space and tab, come from reading and from what I know of markdown-it, not from execution.",
+    "I did not check that the core JS MarkdownPreview decodes `&#x3000;` and handles a U+3000 at the start of a continuation line the same way markdown-it-py does.",
+    "I did not read `_publish` or the drive write path to confirm that the body is written unchanged and that leading or trailing whitespace is not stripped again.",
+    "I did not check whether X actually keeps a leading U+3000 or tab in full_text and note text.",
+    "I did not read the generic pipeline (generic.py, preprocess.py) or the test_worker.py helpers _insert_job and _get_job."
+  ],
+  "coverage": [
+    {
+      "path": "addons/knowledge/app/services/extractor.py",
+      "read": "full",
+      "reason": "Read the whole file at HEAD."
+    },
+    {
+      "path": "addons/knowledge/app/services/extractors/__init__.py",
+      "read": "full",
+      "reason": "The diff hunk covers the whole module body, the imports and the REGISTRY."
+    },
+    {
+      "path": "addons/knowledge/app/services/extractors/base.py",
+      "read": "full",
+      "reason": "Read the changed hunk, the ExtractedArticle dataclass with its new `vouched` field, in the diff together with the enclosing class. The rest of the file did not change in this commit."
+    },
+    {
+      "path": "addons/knowledge/app/services/extractors/sites/x.py",
+      "read": "full",
+      "reason": "Read the whole new file in the diff, and re-read lines 140-229 at HEAD, including the fixed _render_text and _escape_line."
+    },
+    {
+      "path": "addons/knowledge/app/services/worker.py",
+      "read": "full",
+      "reason": "Read lines 180-219 at HEAD: the changed hunk and its whole enclosing function, _process."
+    },
+    {
+      "path": "addons/knowledge/requirements-test.txt",
+      "read": "full",
+      "reason": "The changed hunk, an appended block of three pins, is the whole change; read in the diff."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_article.html",
+      "read": "partial",
+      "reason": "Scanned in the diff for the article key, the copies of the focal post and url_entities; did not read every serialized block."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_long.html",
+      "read": "partial",
+      "reason": "Scanned in the diff for the focal post, the thread post, note_tweet and media_entities2."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_long.md",
+      "read": "full",
+      "reason": "Read the whole golden in the diff."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_long_thread.md",
+      "read": "full",
+      "reason": "Read the whole golden in the diff."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_one.html",
+      "read": "partial",
+      "reason": "Scanned in the diff for the three copies of the focal post and their fields."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_one.md",
+      "read": "full",
+      "reason": "Read the whole golden in the diff."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_reply.html",
+      "read": "partial",
+      "reason": "Scanned in the diff for the reply and parent copies and display_text_range."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_reply.md",
+      "read": "full",
+      "reason": "Read the whole golden in the diff."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_two.html",
+      "read": "partial",
+      "reason": "Scanned in the diff for the focal post copies and media_entities2."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_two.md",
+      "read": "full",
+      "reason": "Read the whole golden in the diff."
+    },
+    {
+      "path": "addons/knowledge/tests/test_worker.py",
+      "read": "partial",
+      "reason": "Read only the added hunk: _run_one and the two I7 tests."
+    },
+    {
+      "path": "addons/knowledge/tests/test_x_extractor.py",
+      "read": "full",
+      "reason": "Read the whole new file in the diff and the fix-commit hunk that adds three U+3000 cases."
+    }
+  ],
+  "confidence": 80,
+  "trajectory": "Read in order, the whitespace fixes run r6 → 7f3eb6d → fede86b. 7f3eb6d (after r6) added a blank-line sentinel, tab-to-NBSP mapping, and a branch with a new renderer prediction: markdown-it trims a leading U+00A0 at paragraph start, so write '&nbsp;'. fede86b (after r7) changes the same area again, but it generalises rather than adding a parallel case. The ASCII-only `lstrip(\\\" \\\\t\\\")` becomes `lstrip()`, and the hard-coded '&nbsp;' becomes a numeric entity for whatever the first indent character is. Its prediction is a widened form of the previous round's (markdown-it trims every Unicode whitespace character at paragraph start and decodes entities only afterwards). It also adds a small three-way per-character mapping: space, tab, or keep. So each round has again added a prediction about markdown-it's whitespace handling in the same place, which means the design is still being patched, but this round replaced a special case with a general rule and removed the constant. This round raised no new defect."
+}

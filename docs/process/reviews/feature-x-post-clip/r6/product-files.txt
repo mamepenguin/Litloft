@@ -1,0 +1,6 @@
+addons/knowledge/app/services/extractor.py
+addons/knowledge/app/services/extractors/__init__.py
+addons/knowledge/app/services/extractors/base.py
+addons/knowledge/app/services/extractors/sites/x.py
+addons/knowledge/app/services/worker.py
+addons/knowledge/requirements-test.txt

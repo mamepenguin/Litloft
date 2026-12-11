@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "CR-1",
+      "origin": "reviewer",
+      "claim": "The diff rewrites addons/knowledge/README.md, a place that is not in the touch-point list of the declared invariants.",
+      "impact": "The addon README loses its quick start, configuration table and secret setup instructions and now only links to the core docs. The links point to docs/addons/knowledge.md, which does hold the secrets (9 matches for CORE_INTERNAL_SECRET / KNOWLEDGE_WEBHOOK_SECRET). Nothing a user runs changes, but the submodule bump ships an unplanned documentation change under a feature commit.",
+      "evidence": "In the diff, the hunk `addons/knowledge/README.md @@ -1,111 +1,17 @@` falls inside the submodule range f53c024..497dda8. The spec's touch points list x.py, extractors/__init__.py, base.py, extractor.py, worker.py, tests, requirements-test.txt, tests/fixtures/, docs/addons/knowledge.md and the gitlink. README.md is not among them. The current addons/knowledge/README.md:1-18 is the 18-line pointer version. docs/process/reviews/feature-x-post-clip/*.md never mentions README.",
+      "repro": "Compare the touch-point list in docs/specs/x-post-clip.md with the file headers in the submodule part of the diff. README.md is the only path in neither the list nor the implicit spec, INDEX or review set.",
+      "introduced": "unverified",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "It breaks no invariant. It is an unplanned place the change reaches, and it may be an unrelated submodule commit picked up by the gitlink bump. A person should decide whether to keep it or move it to its own change."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Either add `addons/knowledge/README.md` to the spec's touch points with a one-line reason, or move the README rewrite into a separate submodule commit and change outside this feature."
+    },
+    {
+      "id": "CR-2",
+      "origin": "reviewer",
+      "claim": "A post line that holds only ASCII spaces becomes a line of only U+00A0. markdown-it does not treat that line as blank, but _render_text joins it with plain newlines, so the line breaks around it render as soft breaks and the lines run together.",
+      "impact": "A post such as \"行1\\n \\n行2\" is stored as \"行1\\n \\n行2\". The preview shows one paragraph, 行1 and 行2 on one line separated by spaces. The paragraph break and line breaks the author typed are lost, against I8.",
+      "evidence": "x.py:184-185 turns the leading spaces of a space-only line into U+00A0. x.py:193 then treats that line as blank because of strip(\"  \") and appends \"\\n\" instead of \"  \\n\" on both sides. markdown-it counts only space and tab when it decides whether a line is empty, so the NBSP line continues the paragraph and the joins are softbreaks. No entry in _LITERAL_TEXTS in test_x_extractor.py has a whitespace-only line, so _visible would not show the `<softbreak>` marker in any test.",
+      "repro": "not_reproduced (read-only). Add \"行1\\n \\n行2\" to _LITERAL_TEXTS. Expected: _visible shows `行1<softbreak> <softbreak>行2` or similar and does not equal _normalised(text) == \"行1\\n\\n行2\".",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "invariant_ref": "I8",
+        "reason": "Under the preview configuration, a line break in the post's text does not render as a line break."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Treat a line whose stripped content is empty as truly empty: write \"\" instead of NBSPs. Add a whitespace-only-line case to _LITERAL_TEXTS."
+    },
+    {
+      "id": "CR-3",
+      "origin": "reviewer",
+      "claim": "Only leading ASCII spaces become no-break spaces. A line indented with a tab keeps the tab, so after a blank line it renders as an indented code block.",
+      "impact": "A post whose paragraph starts with a tab-indented line, for example pasted code or a list, renders in the preview as a code block instead of literal text, against I8.",
+      "evidence": "x.py:184 `line.lstrip(\" \")` strips only U+0020. _escape_line (x.py:201-219) does not handle a leading \\t. _LITERAL_TEXTS covers only space indentation (\"本文\\n    四字下げ\\n  二字下げ\").",
+      "repro": "not_reproduced. Add \"本文\\n\\n\\tタブ下げ\" to _LITERAL_TEXTS. Expected: _visible contains `<code_block>`.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "invariant_ref": "I8",
+        "reason": "A Markdown construct, an indented code block, forms from the post's text instead of rendering literally."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Also convert leading tabs, for example lstrip(\" \\t\") with each tab mapped to NBSPs, and add a tab case to the I8 table."
+    }
+  ],
+  "specification_compliance": [
+    "Touch points: every product path in the diff is listed, except addons/knowledge/README.md (CR-1). The docs/specs, INDEX and review records are implicit.",
+    "I1/I2/I3/I4/I5/I6/I7/I9/I10: the code in x.py and the dispatcher and worker changes matches the spec text on a read. The copy rules (first note_tweet copy, else copies[0] full_text with that copy's range and url_entities, most media_entities2, first author) are implemented as written.",
+    "I7: extractor.py:63-67 returns a vouched non-empty article before the floor. worker.py:209-212 skips the floor only for vouched non-empty bodies. Non-vouched articles keep both floors.",
+    "I8: escaping covers the listed characters, except that mid-line `>` is not escaped. That is harmless while `<` is escaped and html is off. Whitespace-only lines (CR-2) and tab indentation (CR-3) are gaps.",
+    "The ceiling: enforce_size_ceiling raises inside XExtractor.extract. The dispatcher catches it and falls back to the generic pipeline, which applies its own ceiling, as the test expects."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "A line of only ASCII spaces in a post becomes NBSPs and merges the lines around it into one rendered line.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "When a post contains a space-only line, the preview loses the paragraph break and the line breaks around it."
+    },
+    {
+      "behavior": "Tab-indented lines are not converted to no-break spaces and can render as a code block.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "When a post has a line that starts with a tab after a blank line, the preview shows it as a monospace code block."
+    },
+    {
+      "behavior": "A bare http(s) URL in the post text is protected greedily up to whitespace or < >, so Markdown characters directly after it (Japanese text with *, _, [ ]) are not escaped.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "A rare non-t.co URL written with no following space could have the text after it rendered as emphasis or a link."
+    },
+    {
+      "behavior": "When the X body exceeds the clip ceiling, the X extractor raises, the dispatcher logs it and falls back to the generic pipeline instead of failing the clip.",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "It needs a post larger than CLIP_MAX_BODY_BYTES, which no ordinary post reaches."
+    },
+    {
+      "behavior": "If the first embedded copy of the post lacks display_text_range while a later copy has it, the trailing media t.co link is written into the body as an autolink.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "It depends on X's order of embedded results. The measured pages put the full copy first, but a reorder would add a stray https://t.co link above the images."
+    }
+  ],
+  "regression_risks": [
+    "The copy rule uses copies[0] for full_text and display_text_range. If X reorders the embedded results so that a pruned copy (no display_text_range, as in tweet_result_by_rest_id inside TweetDetail) comes first, the cut is skipped silently.",
+    "_RESULT_LITERAL_RE depends on X's serializer writing `value:\"...\"`. A serializer change silently drops every X clip back to the generic body (I6 covers this, but no alert fires because nothing raises).",
+    "The vouched flag is a new dataclass field with a default. Any other code that constructs ExtractedArticle positionally is unaffected, but code that copies articles field by field could drop it."
+  ],
+  "test_coverage": [
+    "Tests cover the real fixtures against goldens via markdown-it rendering, id selection on reply and thread pages, URL matching, the visibility wrapper, the copy rules, range cuts including astral code points, t.co expansion, entity decode order, 33 literal-text cases, images and the non-http filters, article and not-found fallbacks, and both worker halves of I7.",
+    "Gap: no I8 case with a whitespace-only line or tab indentation (CR-2, CR-3).",
+    "Gap: no test that a vouched article with an empty or whitespace-only body falls through at the dispatcher or the worker. The guard is unreachable from XExtractor, so it is low value.",
+    "Mutation by reading: dropping '|' from _ESCAPE_CHARS would likely survive, because the table case's delimiter row is already broken by the leading '-' escape. The rendering stays literal either way, so the mutant is harmless."
+  ],
+  "not_verified": [
+    "I did not run the test suite, so I did not confirm that markdown-it-py 4.3.0, linkify-it-py 2.2.0 and mdit-py-plugins 0.7.0 exist and install.",
+    "I did not verify that markdown-it-py treats an NBSP-only line as non-blank (CR-2); this is from my knowledge of the parser.",
+    "I did not check whether the README rewrite comes from this feature's submodule commit or from an earlier, unrelated submodule commit picked up by the gitlink bump.",
+    "I did not read the generic pipeline (generic.py, preprocess.py) or the test helpers _insert_job and _get_job in test_worker.py."
+  ],
+  "coverage": [
+    {
+      "path": "addons/knowledge/app/services/extractor.py",
+      "read": "full",
+      "reason": "I read the whole file."
+    },
+    {
+      "path": "addons/knowledge/app/services/extractors/__init__.py",
+      "read": "full",
+      "reason": "The diff hunk covers the whole registry module body."
+    },
+    {
+      "path": "addons/knowledge/app/services/extractors/base.py",
+      "read": "full",
+      "reason": "I read the whole file."
+    },
+    {
+      "path": "addons/knowledge/app/services/extractors/sites/x.py",
+      "read": "full",
+      "reason": "I read the whole file."
+    },
+    {
+      "path": "addons/knowledge/app/services/worker.py",
+      "read": "full",
+      "reason": "I read lines 170-229, which hold the changed hunk and its whole enclosing function, _process."
+    },
+    {
+      "path": "addons/knowledge/requirements-test.txt",
+      "read": "full",
+      "reason": "The changed hunk is the whole change, an appended block of three pins, read in the diff."
+    }
+  ],
+  "confidence": 78
+}

@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 3,
+      "impact": 2,
+      "reason": "Any post whose paragraph starts with an indent, which is common in Japanese posts that use a full-width space, gets `&#x3000;` or `&#xA0;` in the raw .md (x.py:194-198); the preview renders correctly, but anyone reading or editing the raw file sees an entity instead of the space."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 2,
+      "impact": 2,
+      "reason": "A post that uses a U+3000-only line as a spacer has that line turned into an empty line (x.py:184-186), and the consecutive empty lines render as a single paragraph break, so the user sees less vertical space than in the original post, while the text stays intact."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Leading U+00A0 or U+2000-U+200A in a post is copied through unchanged, except that the first character at the start of a paragraph becomes an entity (x.py:190-198); the user sees the rendered indent as typed, so the only effect is a small inconsistency in the raw file."
+    }
+  ],
+  "specification_compliance": [
+    "Checked _render_text in addons/knowledge/app/services/extractors/sites/x.py:148-211 against I8. A space becomes U+00A0 and a tab becomes four U+00A0. Other Unicode whitespace is kept. The first indent character at the start of a paragraph is written as a numeric entity so that markdown-it's paragraph trim does not remove it, which keeps leading spaces as I8 requires.",
+    "A whitespace-only line becomes an empty line, and the newline next to it is a plain newline rather than a hard break (x.py:204-209), so it still renders as a break and does not visibly conflict with I8."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The entity handling depends on markdown-it trimming Unicode whitespace before it decodes entities at the start of a paragraph. A change in markdown-it-py or in the preview renderer could make the indent show twice or show as a literal entity."
+  ],
+  "test_coverage": [
+    "I did not inspect whether golden tests cover the whitespace-only spacer line or the non-ASCII leading whitespace cases."
+  ],
+  "not_verified": [
+    "I did not run the markdown-it-py rendering, because I cannot execute code; the rendering behavior is inferred by reading the code.",
+    "I did not re-check invariants I1-I7, I9 or I10 in depth, since no findings were submitted against them.",
+    "I did not read the test files or the fixtures and goldens."
+  ],
+  "confidence": 80
+}
