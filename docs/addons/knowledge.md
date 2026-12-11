@@ -221,6 +221,7 @@ Litloft creates the note at once and fetches the page in the background. It keep
 - If a URL was clipped before, Litloft asks: **Open existing**, **Create new** or **Cancel**. A URL whose earlier clips all failed is clipped again without asking.
 - A clip from the **Add** menu saves into the folder the menu was opened in. When it is ready, a notice says **Clipped: {title}**, or **A web page could not be clipped**.
 - If Litloft cannot fetch a page, for example one behind a login, you can paste the page's HTML instead. Nothing is fetched then.
+- A post on X (`x.com` or `twitter.com`) is saved as the post's text and every image of the post, side by side below the text, and a reply starts at its own words. Images stay on X's servers. An X article is clipped like any other page.
 
 ### Clips are unverified
 
