@@ -8,3 +8,6 @@ evidence: Stack built from this worktree (knowledge pinned at 497dda8) on a clon
 pending: none
 author_resolutions:
 - claude-read:CR-1 accept: the README rewrite is addon PR #90 (7c4c6b1, already merged on the addon's main before this branch); the gitlink bump carries it, this feature did not write it.
+- claude-read:unspecified-1 accept: a paragraph-opening indent is stored as one numeric entity so markdown-it keeps it; the preview is right and the raw text differs by one escape per indented paragraph (F3 x I2, under the fix threshold).
+- claude-read:unspecified-2 accept: a whitespace-only line is a blank line, and runs of blank lines collapse to one paragraph break as the spec's Checked, no action already accepts.
+- claude-read:unspecified-3 accept: other leading Unicode whitespace is kept as typed and renders as typed; only the raw file carries one entity (F1 x I1).

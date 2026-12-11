@@ -414,4 +414,4 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-ADDON-201 | implemented | docs/specs/share-routing.md | sha256:5ec3e393601e3ffed7601e84cd73a423ee075ece84cbdba0ef09f5403d71ba79 |
 | SPEC-ADDON-203 | implemented | docs/specs/frame-text-partition.md | sha256:82bd579620b138b02a90ce2523232938b77fe8ef93cace2b2213b5dbe90fb2a0 |
 | SPEC-ADDON-204 | implemented | docs/specs/clip-drive-partition.md | sha256:2af65d7c1be121aadbafc55dfcfd93090d783c2c8ab7db1c710da7ea9335eba4 |
-| SPEC-ADDON-205 | approved | docs/specs/x-post-clip.md | sha256:903e5245b3f86b7a697f478f99e4632049cb3c90945c0c5af45f431624839543 |
+| SPEC-ADDON-205 | implemented | docs/specs/x-post-clip.md | sha256:903e5245b3f86b7a697f478f99e4632049cb3c90945c0c5af45f431624839543 |
