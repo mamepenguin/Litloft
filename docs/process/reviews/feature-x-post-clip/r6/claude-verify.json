@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR-1",
+      "status": "confirmed",
+      "note": "The worktree file addons/knowledge/README.md:1-18 is the short pointer version, and the main checkout at /Users/libre/Sources/video_share/addons/knowledge/README.md still holds the long 'Litloft Knowledge Addon' quick-start version. The submodule reflog moves from f53c024 to 497dda8, so the README rewrite arrives with the gitlink bump. README.md is not listed in r6/product-files.txt or among the spec touch points, and no file under docs/process/reviews/feature-x-post-clip mentions README. It looks like documentation churn carried in by the submodule range, not a behaviour defect, so it breaks no invariant (bucket B scope note). I could not decompress the git objects to view the hunk itself."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR-2",
+      "status": "confirmed",
+      "note": "Reproduced by reading the code. In x.py:183-185 a line of only U+0020 gives stripped=='' and becomes all U+00A0. x.py:193 treats it as blank via strip('  ') and joins the lines before and after it with plain '\\n', not '  \\n'. markdown-it's block state counts only 0x20 and 0x09 when it decides a line is empty, so the NBSP line continues the paragraph and both joins become softbreaks. With breaks off (js-default), 'a', the NBSP line and 'b' render as one run-on line. This breaks I8 ('each line break of the post's text is a line break'). _LITERAL_TEXTS in tests/test_x_extractor.py:561-595 has no whitespace-only line."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR-3",
+      "status": "confirmed",
+      "note": "x.py:184 uses line.lstrip(' '), so a leading tab is kept, and _escape_line (x.py:201-219) has no rule for a leading \\t. After a blank-line join (x.py:193-194), a line starting with a tab counts as 4 columns of indent, and markdown-it opens an indented code block. Inside that block the backslash escapes that _escape_line added show literally, and the line shows as code, not as the post's text. This breaks I8's literal-rendering clause. When the tab line follows a non-blank line, it is a paragraph continuation and markdown-it strips the tab, so the indent is lost. The tests cover only space indentation (test_x_extractor.py:592, :615-617)."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "A post that uses an ASCII-space-only line as a spacer has the lines around it merged into one rendered line in the preview, which is visibly wrong but easy to fix by hand."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "A post with a tab-indented line after a blank line shows that line as a code block with stray backslashes; tabs are rare in posts typed on X."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "X wraps almost all URLs in t.co, which are handled separately, so a bare http(s) URL followed directly by Markdown characters is rare; when it happens, the following *, _ or [ ] can render as formatting."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 0,
+      "impact": 3,
+      "reason": "A single post, even a long note post, does not reach the clip size ceiling in ordinary use, so the fallback to the generic pipeline does not happen."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 4,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Embedded copies of the same post from X's GraphQL normally carry the same fields, so a trailing media t.co autolink would appear only in an unusual page shape and only adds one stray link line."
+    }
+  ],
+  "specification_compliance": [
+    "I8 is broken for whitespace-only lines (CR-2) and for tab-indented lines (CR-3).",
+    "CR-1: the gitlink bump carries a README rewrite outside the declared touch points; no invariant is affected."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "A fix for CR-2 that changes the blank-line join must keep the 'line1\\n\\nline2' paragraph separation tests passing."
+  ],
+  "test_coverage": [
+    "_LITERAL_TEXTS has no whitespace-only line and no tab-indented line, so CR-2 and CR-3 are not exercised."
+  ],
+  "not_verified": [
+    "I did not run markdown-it-py; the rendering behaviour comes from reading the code, based on its known blank-line and indent rules.",
+    "I could not view the README hunk in the submodule diff (packed git objects); I inferred it by comparing the worktree README with the main checkout's README.",
+    "I did not check whether X actually keeps space-only or tab-indented lines in full_text or note text."
+  ],
+  "confidence": 82
+}

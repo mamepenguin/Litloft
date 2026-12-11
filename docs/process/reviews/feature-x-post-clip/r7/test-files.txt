@@ -1,0 +1,12 @@
+addons/knowledge/tests/fixtures/x_article.html
+addons/knowledge/tests/fixtures/x_long.html
+addons/knowledge/tests/fixtures/x_long.md
+addons/knowledge/tests/fixtures/x_long_thread.md
+addons/knowledge/tests/fixtures/x_one.html
+addons/knowledge/tests/fixtures/x_one.md
+addons/knowledge/tests/fixtures/x_reply.html
+addons/knowledge/tests/fixtures/x_reply.md
+addons/knowledge/tests/fixtures/x_two.html
+addons/knowledge/tests/fixtures/x_two.md
+addons/knowledge/tests/test_worker.py
+addons/knowledge/tests/test_x_extractor.py
