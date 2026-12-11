@@ -332,8 +332,9 @@ export function editTags(
     const rawAfterClose = lines.slice(newClose + 1).join("\n");
     const body = rawAfterClose.startsWith("\n") ? rawAfterClose.slice(1) : rawAfterClose;
     const bodyFirstLine = body.split("\n")[0].replace(/\r$/, "");
-    if (keyLines.every(isBlank) && bodyFirstLine !== BLOCK_DELIM) {
-      return block.bom + body;
+    const onlyTags = Object.keys(metadata).every((key) => key === "tags");
+    if (onlyTags && keyLines.every(isBlank) && bodyFirstLine !== BLOCK_DELIM) {
+      return body;
     }
     if (!blockCheckPasses(lines, newClose, metadata, intended)) {
       throw new TagEditRefusedError();

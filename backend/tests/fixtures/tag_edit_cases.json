@@ -533,5 +533,24 @@
     ],
     "add": [],
     "refused": "duplicate_tags"
+  },
+  {
+    "name": "dropping the block of a note with a BOM drops the BOM with it",
+    "note": "﻿---\ntags: [a]\n---\nbody\n",
+    "remove": [
+      "a"
+    ],
+    "add": [],
+    "expected": "body\n",
+    "core_tags": []
+  },
+  {
+    "name": "a key starting with a hyphen after the tags list is not dropped with the block",
+    "note": "---\ntags: [a]\n-x: y\n---\nbody\n",
+    "remove": [
+      "a"
+    ],
+    "add": [],
+    "refused": "check"
   }
 ]

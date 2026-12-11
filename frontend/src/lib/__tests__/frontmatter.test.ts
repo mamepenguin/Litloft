@@ -114,6 +114,12 @@ describe("editTags", () => {
     expect(out.trim()).toBe("body");
   });
 
+  it.each([
+    ["a leading BOM goes with the block", "\ufeff---\ntags: [a]\n---\nbody\n", "body\n"],
+  ])("I4 [SPEC-CORE-204] %s", (_name, note, expected) => {
+    expect(editTags(note, ["a"], [])).toBe(expected);
+  });
+
   it("quotes a tag both YAML versions would read as another type", () => {
     const out = editTags("---\ntags: [a]\n---\nbody\n", [], ["on"]);
     expect(out).toBe("---\ntags: [a, 'on']\n---\nbody\n");

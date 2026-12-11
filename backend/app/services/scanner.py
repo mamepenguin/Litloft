@@ -303,10 +303,8 @@ def _ensure_md_id_for_new_file(
         if collision is not None:
             new_id = f"{new_id}{(now.microsecond // 1000):03d}"
 
-        if not has_unreadable_frontmatter(exact):
-            stamped = stamp_id(exact, new_id)
-            if stamped is None:
-                return
+        stamped = None if has_unreadable_frontmatter(exact) else stamp_id(exact, new_id)
+        if stamped is not None:
             try:
                 replace_file_contents(file_path, stamped.encode("utf-8"))
             except OSError:
