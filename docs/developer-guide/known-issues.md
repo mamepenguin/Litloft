@@ -94,6 +94,12 @@ The addon's `_maybe_fill_frontmatter_id` writes the block through PyYAML, so the
 scan after a note created in Litloft gains properties in another editor drops comments
 and changes dates and quoting. Reached with the knowledge addon running and such a note.
 
+**The Knowledge editor saves a note written with Windows line endings with LF endings.**
+The editor turns CRLF into LF when it loads the text, so any save from it, a tag chip
+edit on the file page included, rewrites every line ending of the file. Without the
+editor, a chip edit on a note whose frontmatter uses CRLF is refused instead. Reached by
+opening such a note on a drive where the knowledge addon is on and editing it.
+
 **Some addon dialogs opened from the raised file sheet appear below the screen.** Saving a detailed summary to Knowledge and the Knowledge file-link picker draw in place inside the sheet instead of over the page.
 
 **A focused field on a file page lifts the raised sheet above the keyboard.** On a phone, typing into the page (a note, the title) while the file sheet is raised moves the sheet up with the keyboard instead of leaving it where it was.
