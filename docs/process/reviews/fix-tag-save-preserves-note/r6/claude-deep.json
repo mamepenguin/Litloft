@@ -1,0 +1,282 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-deep",
+  "role": "read",
+  "risk": "CRITICAL",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "Core's scanner no longer converts a new note's CRLF frontmatter to LF with an id. The Knowledge scanner's `_maybe_fill_frontmatter_id`, which the touch points do not list, then reads that note as having no frontmatter and puts a second LF block in front of the original CRLF block.",
+      "impact": "With the knowledge addon running, a new note whose frontmatter uses Windows line endings gets an `---\\nid: '…'\\n---\\n\\n` block written in front of its real frontmatter on the first knowledge pass. Core then projects tags from the new block, which has none. The note's chips disappear and its original frontmatter shows as body text. This happens silently and has to be repaired by hand.",
+      "evidence": "backend/app/services/scanner.py:276-277,306-309: `content` comes from `read_text`, which converts newlines, so the CRLF block parses. Before this change `compose` wrote that LF text back with an id. Now `has_unreadable_frontmatter(exact)` is true, so the file is left as found; the new test `test_i9_spec_core_206_crlf_block_is_left_as_found_and_tags_projected` asserts exactly this. addons/knowledge/app/services/note_scanner.py:384-397 calls `_maybe_fill_frontmatter_id` for every fetched note. The content comes from internal_client.py:305 `r.text`, which keeps CRLF. addons/knowledge/app/services/frontmatter.py:110-111 returns `metadata={}` and `body=content` for a CRLF block. note_scanner.py:70,77-84 then sees no `id`, calls `compose({'id':…}, parsed_body)` and PUTs the result, so the result is the new block plus the whole original text.",
+      "repro": "not_reproduced. Steps from reading the code: with the knowledge addon on, drop `---\\r\\ntags: [a, b]\\r\\n---\\r\\nbody\\r\\n` into a drive and let core register it. The file stays as written, and File.tags is [a, b] because tags are projected from the LF-normalised text. On the next knowledge pass `tags_synced_at` is null, so the note is fetched and `compose` prepends a block. Core's PUT then projects tags from the new block, so File.tags becomes empty.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "C",
+        "reason": "I9, as specified, requires core to leave a CRLF-block note byte for byte. The behaviour that fails, the knowledge id fill stacking a block, is pre-existing code. The change newly routes every new CRLF note to it, and the spec's 'Checked, no action' entry on the knowledge id fill assumes only notes that gained frontmatter outside Litloft reach it.",
+        "invariant_ref": null
+      },
+      "severity": "HIGH",
+      "proposed_fix": "Either keep core's registration-time CRLF→LF id stamp for notes whose block is unreadable only because of CRLF, or have the knowledge fill skip notes where `has_unreadable_frontmatter` is true (an addon change and a submodule bump). Add a known-issues row until one of these lands."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "The change adds a runtime dependency (`js-yaml` ^4.3.2 in frontend/package.json and frontend/pnpm-lock.yaml) and a hand-written ambient type module (frontend/src/types/js-yaml.d.ts). None of these three files is in the touch-point list.",
+      "impact": "The browser now holds two js-yaml versions. gray-matter still pulls js-yaml 3.15.2 for `parseNote`, which seeds content-mode chips and the chips restored after a refusal. `editTags` and its step-6 check use js-yaml 4. A scalar the two versions read differently would show chips that disagree with what the edit matches. The local d.ts also hides the real js-yaml API, so a later `@types/js-yaml` install would conflict with it.",
+      "evidence": "frontend/package.json:28 has gray-matter ^4.0.3 and :32 has js-yaml ^4.3.2. frontend/pnpm-lock.yaml:3166 has js-yaml@3.15.2 and :3170 has js-yaml@4.3.2. frontend/src/lib/frontmatter.ts:1-2 imports both `matter` and `{dump, load}` from js-yaml. frontend/src/types/js-yaml.d.ts:1-7 types `load` options as `{json?: boolean}` only.",
+      "repro": "not_reproduced. This is a scope observation from the diff.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "This is unplanned scope (a new dependency and a type shim). It breaks no declared invariant.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Add the dependency and the type shim to the touch points. Optionally seed content-mode chips with the same js-yaml 4 loader that `editTags` uses."
+    },
+    {
+      "id": "F3",
+      "origin": "reviewer",
+      "claim": "When the last tag is removed and the block is dropped, a leading BOM is kept in front of the body. Core's `parse` of the result then returns a body that starts with U+FEFF, while before the edit it returned the body without it.",
+      "impact": "This applies in content mode with a buffer that starts with a BOM. Core's parsed body gains a BOM character after the edit, which is almost invisible. Standalone mode never reaches it, because `Response.text()` strips the BOM.",
+      "evidence": "frontend/src/lib/frontmatter.ts:335-336 returns `block.bom + body`. backend/app/services/frontmatter.py:146-148: when the BOM-stripped text does not start with `---`, `parse` returns `body=content`, BOM included. No fixture row in backend/tests/fixtures/tag_edit_cases.json covers a BOM note whose block is dropped.",
+      "repro": "not_reproduced. Mentally run `editTags('﻿---\\ntags: [a]\\n---\\nbody\\n', ['a'], [])`: it returns '﻿body\\n'. Core's parse of the input gives body 'body\\n' and of the output gives '﻿body\\n'.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "reason": "I4 requires core's `parse` to return the same body before and after a drop. Here the two bodies differ by the BOM.",
+        "invariant_ref": "I4"
+      },
+      "severity": "LOW",
+      "proposed_fix": "Drop the BOM together with the block, or add a BOM row to the shared fixture table and decide which behaviour is wanted."
+    },
+    {
+      "id": "F4",
+      "origin": "reviewer",
+      "claim": "The block-drop path of `editTags` has no step-6 check. A column-0 key that begins with `-` (for example `-x: y`) right after `tags:` is counted inside the tags span and deleted with it when the last tag is removed.",
+      "impact": "A frontmatter key is silently lost. This needs a key name that starts with a hyphen, which is outside ordinary use.",
+      "evidence": "frontend/src/lib/frontmatter.ts:109: `spanEndFor` keeps any line whose first character is `-`. Lines 326-336 then splice the span and return the body when `keyLines.every(isBlank)`, without calling `blockCheckPasses`. The non-drop paths call `blockCheckPasses`, and `sameOtherKeys` would refuse there.",
+      "repro": "not_reproduced. Mentally run `editTags('---\\ntags: [a]\\n-x: y\\n---\\nbody\\n', ['a'], [])`: it returns 'body\\n'.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "The spec's span definition and its step 6 for a dropped block allow this. It needs hand-crafted keys, which the threat model puts out of scope.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "F5",
+      "origin": "reviewer",
+      "claim": "In `_ensure_md_id_for_new_file`, when `stamp_id` returns None the function returns before it projects `File.md_id` and `File.md_aliases`, although the tags were already projected.",
+      "impact": "A new note whose block fails the stamp's check (a quoted `\"id\"` key, a `.nan` value, lone-CR line endings) is registered with no aliases. Its wiki-link aliases do not resolve until another path projects them.",
+      "evidence": "backend/app/services/scanner.py:307-309 has `if stamped is None: return`. The aliases projection is at lines 327-333. The new tests in backend/tests/test_md_id_text_stamp.py for `_UNSTAMPED` assert only the file bytes and mtime.",
+      "repro": "not_reproduced. Register `---\\n\"id\": nope\\naliases: [x]\\n---\\nbody\\n`. `md_aliases` stays None.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "I9 is about the stored bytes only and still holds. Skipping the projection looks wrong, but it is reached only with hand-written odd keys.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Skip only the write when the stamp is refused, and keep the aliases projection, leaving md_id unset."
+    }
+  ],
+  "specification_compliance": [
+    "Touch-point question: the diff reaches frontend/package.json, frontend/pnpm-lock.yaml (js-yaml 4.3.2) and frontend/src/types/js-yaml.d.ts, none of which is listed (F2). Through behaviour, it also reaches the Knowledge scanner's `_maybe_fill_frontmatter_id` for new CRLF notes, which is listed only as an unchanged re-serialisation case (F1). The new test files are covered by the fixture-table and section 7 bullets. The extra known-issues row and the longer user-guide sentence follow the R-5 revision of I5.",
+    "I1/I2/I3: I traced `editTags` (frontend/src/lib/frontmatter.ts:261-404) for block form, one-line flow form, the other-list rewrite, the no-span insert and block creation. Block-form item lines are copied by slice, and appended tags pass TAG_RE and the YAML 1.1 and 1.2 quoting rules (lines 148-187). Every write path except the block drop runs `blockCheckPasses`.",
+    "I4: the block-drop path matches core's one-LF strip and keeps the block when the body opens with `---`. A BOM buffer breaks body equality (F3).",
+    "I5: `splitBlock` matches `has_unreadable_frontmatter` for CRLF, a missing close and non-mapping blocks. Duplicate column-0 `tags:` lines are refused at line 276, and a non-list `tags` at line 281. The refusal message and its clearing match section 3 in EditableTagChips.tsx:169-183, 221-246 and 319-345. Closing the input field calls only `setError(null)`, so the refusal message survives.",
+    "I6: the saver (frontend/src/lib/tags.ts:86-198) serialises saves through `inflight`/`waitingTags`. On failure it resets to the base and drops pending and waiting bursts. `setBase` applies only while idle, and EditableTagChips ignores handed-in lists while the saver is not idle (lines 205-218).",
+    "I7: with two arguments the code removes nothing and adds only tags that match no `file.tags` entry, ignoring case (tags.ts:52-65). A refusal throws `TagEditRefusedError`, which is not `ConflictError`.",
+    "I8: SelectionBar.handleBatchTag sums `errors[]` over batches, shows one toast, narrows the selection, closes the field and calls onComplete. Without `onSelectOnly` it clears as before.",
+    "I9: `stamp_id` inserts at the top or replaces the id span and re-checks with `parse`. `_inject_md_id` returns the body unchanged with None on refusal. The scanner stamps from the exact bytes and restores mtime."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "When a new CRLF-frontmatter note is left unstamped, the scanner still writes a freshly generated `File.md_id` that the file does not hold.",
+      "frequency": 2,
+      "impact": 3,
+      "reason": "A note created in a Windows editor gets a database id with no `id:` line in the file. The id is written only later, by an editor save or by the knowledge fill (see F1)."
+    },
+    {
+      "behavior": "New CRLF-frontmatter notes are no longer converted to LF at registration, so the Knowledge scanner's id fill stacks a second block in front of them.",
+      "frequency": 2,
+      "impact": 8,
+      "reason": "With the knowledge addon on, such a note loses its chips and shows its frontmatter as body text after the next knowledge pass (F1)."
+    },
+    {
+      "behavior": "In content mode, adding a chip that matches an entry the chips never show (a numeric entry such as 42) leaves the buffer unchanged but keeps the new chip on screen.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "The chip stays until the buffer changes, then disappears, with no message."
+    },
+    {
+      "behavior": "A standalone burst that ends equal to the base, or an edit that leaves the note unchanged, is treated as a success: `onSaveSuccess` fires and the refusal message clears.",
+      "frequency": 3,
+      "impact": 1,
+      "reason": "Hosts such as the properties panel reload their source after a save that sent nothing. This is harmless and adds an extra request."
+    },
+    {
+      "behavior": "An untouched integer beyond JavaScript's safe range in a one-line flow tags list is rewritten from js-yaml's rounded value.",
+      "frequency": 0,
+      "impact": 5,
+      "reason": "Core would read a different integer afterwards. This needs a 17+ digit number as a tag in a flow list."
+    }
+  ],
+  "regression_risks": [
+    "Knowledge-addon id fill on new CRLF notes (F1). The stacked block clears File.tags.",
+    "Two js-yaml versions in the browser, gray-matter's 3.x for chip seeding and 4.x for edits, can disagree on unusual scalars.",
+    "The saver is recreated when filename, mime_type or drive changes, which drops a pending burst. The new saver's base is taken from the host's `initialTags`, which the inspector echoes from unsaved chips, so a burst dropped by a rename shows neither a failure nor a save.",
+    "`stamp_id` now runs on every `.md` PUT content (editor autosave, MCP tools, clips). A refused check leaves `File.md_id` unprojected for that save."
+  ],
+  "test_coverage": [
+    "The shared fixture table drives both the vitest parity suite and the pytest parity suite. The pytest side skips block-form rewrite cases and does not check the browser output.",
+    "No fixture covers a BOM note whose block is dropped (F3), a key starting with `-` next to `tags:` (F4), or `tags: # comment` on the key line.",
+    "test_md_id_text_stamp.py covers the PUT, register and scan stamps, and the check refusal for the stored bytes only. It does not assert `md_aliases` or `md_id` after a refused stamp (F5).",
+    "test_scanner_md_id.py's new CRLF test asserts that the file is left as found. No test covers the knowledge scanner's next pass over that file (F1).",
+    "EditableTagChips.tagEdit.test.tsx covers I5 clearing events, the I6 base, idle and in-flight cases, and the content-mode span edit. A file switch during an in-flight save is not covered.",
+    "SelectionBar.tagSkipped.test.tsx covers the toast, narrowing and inbox batching. The no-`onSelectOnly` branch and a throwing request are not covered in the new file."
+  ],
+  "not_verified": [
+    "I did not run any test or reproduce F1. The knowledge-scanner interaction is inferred from reading note_scanner.py, internal_client.py and knowledge frontmatter.py. I did not open the endpoint behind `put_file_content`.",
+    "I did not check that js-yaml 4.3.2 exists on the registry, or its exact `load`/`dump` behaviour for the `json` option and Date values.",
+    "I did not read the chip hosts (PropertiesPanel, FileDetailContainer, useFileDetailData, MarkdownAwareTagChips and the others) to confirm their echo and refetch timing against the idle rule.",
+    "I did not read the existing EditableTagChips.test.tsx or the rest of tags.test.ts beyond the diff hunks.",
+    "I did not check whether the Knowledge editor keeps a BOM in its buffer (which F3 needs)."
+  ],
+  "coverage": [
+    {
+      "path": "backend/app/routers/files.py",
+      "read": "full",
+      "reason": "I read the import hunk in the diff and the whole of `_inject_md_id` (lines 1742-1794), plus its call site at 1863-1909."
+    },
+    {
+      "path": "backend/app/services/frontmatter.py",
+      "read": "full",
+      "reason": "I read the whole file."
+    },
+    {
+      "path": "backend/app/services/scanner.py",
+      "read": "full",
+      "reason": "I read the import hunk and the whole of `_ensure_md_id_for_new_file` (lines 254-333)."
+    },
+    {
+      "path": "frontend/package.json",
+      "read": "full",
+      "reason": "I read the changed dependency hunk and grepped the gray-matter and js-yaml entries."
+    },
+    {
+      "path": "frontend/pnpm-lock.yaml",
+      "read": "partial",
+      "reason": "I read the importer hunk and the js-yaml@3.15.2 and @4.3.2 package entries (around lines 3166-3173 and 7460-7468)."
+    },
+    {
+      "path": "frontend/src/components/EditableTagChips.tsx",
+      "read": "full",
+      "reason": "I read lines 40-370 covering every changed hunk except the render hunk, which I read in the diff."
+    },
+    {
+      "path": "frontend/src/components/SelectionBar.tsx",
+      "read": "full",
+      "reason": "I read the whole of handleBatchTag (lines 306-338) and checked the `batchTag` type in api.ts."
+    },
+    {
+      "path": "frontend/src/lib/frontmatter.ts",
+      "read": "full",
+      "reason": "I read the whole file."
+    },
+    {
+      "path": "frontend/src/lib/tags.ts",
+      "read": "full",
+      "reason": "I read the whole file."
+    },
+    {
+      "path": "frontend/src/messages-core/en.json",
+      "read": "full",
+      "reason": "I read both changed hunks in the diff."
+    },
+    {
+      "path": "frontend/src/messages-core/ja.json",
+      "read": "full",
+      "reason": "I read both changed hunks in the diff."
+    },
+    {
+      "path": "frontend/src/types/js-yaml.d.ts",
+      "read": "full",
+      "reason": "I read the whole file."
+    },
+    {
+      "path": "backend/tests/fixtures/tag_edit_cases.json",
+      "read": "full",
+      "reason": "I read the whole new file in the diff."
+    },
+    {
+      "path": "backend/tests/test_md_id_text_stamp.py",
+      "read": "full",
+      "reason": "I read the whole new file in the diff."
+    },
+    {
+      "path": "backend/tests/test_scanner_md_id.py",
+      "read": "partial",
+      "reason": "I read only the added hunk (the new CRLF test at the end of the file)."
+    },
+    {
+      "path": "backend/tests/test_tag_edit_parity.py",
+      "read": "full",
+      "reason": "I read the whole new file in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/EditableTagChips.tagEdit.test.tsx",
+      "read": "full",
+      "reason": "I read the whole new file in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/SelectionBar.tagSkipped.test.tsx",
+      "read": "full",
+      "reason": "I read the whole new file in the diff."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/frontmatter.test.ts",
+      "read": "partial",
+      "reason": "I read only the changed hunks (the editTags describe block)."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/tagEdit.parity.test.ts",
+      "read": "full",
+      "reason": "I read the whole new file in the diff."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/tags.test.ts",
+      "read": "partial",
+      "reason": "I read only the changed hunks (two rewritten .md cases)."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/tags.twoArgument.test.ts",
+      "read": "full",
+      "reason": "I read the whole new file in the diff."
+    }
+  ],
+  "perspectives": [
+    {
+      "name": "scope",
+      "notes": "Unlisted reach: js-yaml dependency, lockfile, type shim (F2), and the Knowledge scanner's id fill for CRLF notes (F1). Hosts and addons are not edited."
+    },
+    {
+      "name": "submodules",
+      "notes": "addons/intelligence and addons/knowledge are not edited. The behaviour reached through the knowledge note_scanner is F1."
+    },
+    {
+      "name": "persistence",
+      "notes": "I checked the stamp's byte preservation, the check, mtime restore and md_id projection on both paths. Findings F1 and F5."
+    },
+    {
+      "name": "concurrency",
+      "notes": "I traced the saver state machine: one save in flight, waiting bursts, failure reset, flush loop, and cancel. I found no double in-flight save."
+    }
+  ],
+  "confidence": 75
+}

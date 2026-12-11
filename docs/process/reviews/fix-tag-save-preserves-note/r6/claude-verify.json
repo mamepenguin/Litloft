@@ -1,0 +1,174 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "CRITICAL",
+  "findings": [
+    {
+      "id": "V1",
+      "origin": "verifier",
+      "claim": "A new note whose frontmatter block uses CRLF is now left unstamped at registration. The Knowledge scanner's id fill then sends an If-Match computed over LF-converted text, so core answers 412, the fill is logged as an etag conflict, and the file never gains an `id:` line. Core's `File.md_id` meanwhile holds a generated id that appears nowhere in the file.",
+      "impact": "Wiki-link resolution depends on an id that exists only in the database. Every Knowledge pass that refetches the note logs a spurious etag-conflict warning. No data is lost and no block is stacked.",
+      "evidence": "backend/app/services/scanner.py:306 skips the stamp when has_unreadable_frontmatter(exact) is true, then :325 still assigns md_id = new_id. backend/app/routers/internal.py:298 serves read_text, which converts CRLF to LF. addons/knowledge/app/services/note_scanner.py:81 hashes that LF text for If-Match. backend/app/routers/files.py:1852-1858 hashes the raw CRLF bytes from disk and returns 412 on mismatch. note_scanner.py:86-92 treats a 412 as a soft retry.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "I9 says a note with no readable block is stored byte for byte, which is what happens. The DB-only md_id and the endless 412 retry are not covered by any invariant, but they read wrong.",
+        "invariant_ref": null
+      },
+      "severity": "LOW"
+    }
+  ],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R1",
+      "status": "confirmed",
+      "note": "frontend/package.json:32 declares \"js-yaml\": \"^4.3.2\". frontend/pnpm-lock.yaml:55-57 has an importer specifier ^4.3.2 for version 4.3.2. The package entries are at :3170 and :7465, next to js-yaml@3.15.2 at :3166 and :7460, which gray-matter pulls in (:7164). Neither file is in the touch points. I could not check with Read/Glob/Grep that the base lacked the dependency."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R2",
+      "status": "confirmed",
+      "note": "frontend/src/types/js-yaml.d.ts:1-7 types load options as { json?: boolean } and dump options as Record<string, unknown>. frontend/src/lib/frontmatter.ts:191 passes { flowLevel: 0, lineWidth: -1, noRefs: true }, which that declaration does not check. The file is not in the touch points. Whether the file is new relative to the base was not checked."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R3",
+      "status": "confirmed",
+      "note": "backend/app/services/scanner.py:307-309: `stamped = stamp_id(exact, new_id)`, then `if stamped is None: return`. This skips the md_id assignment at :325 and the md_aliases projection at :327-333. Tags and origin were already projected at :285-286. stamp_id returns None for a quoted or duplicate id key (frontmatter.py:111). backend/tests/test_md_id_text_stamp.py:155-162 asserts only the bytes and mtime for _UNSTAMPED, not md_id or md_aliases. That the pre-change code always assigned both is inferred from the claim; I did not see the base."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R4",
+      "status": "confirmed",
+      "note": "Glob finds frontend/src/components/__tests__/EditableTagChips.tagEdit.test.tsx, frontend/src/components/__tests__/SelectionBar.tagSkipped.test.tsx and frontend/src/lib/__tests__/tags.twoArgument.test.ts. None is named in the touch points. Whether EditableTagChips.test.tsx is untouched by the diff was not checked."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "F1",
+      "status": "rejected_with_evidence",
+      "note": "The first half holds: scanner.py:306 leaves a CRLF-block note unstamped, and backend/tests/test_scanner_md_id.py:242-257 asserts the bytes are unchanged. The stacking does not follow, because the Knowledge scanner does not receive CRLF. internal_client.py:280-305 get_file_text_content calls /api/internal/files/{id}/content, and backend/app/routers/internal.py:298 serves `file_path.read_text(encoding=\"utf-8\")`, which converts newlines to LF. Knowledge's parse (addons/knowledge/app/services/frontmatter.py:104-129) therefore reads the block, so metadata is not {} and body is not the whole text. compose(new_meta, parsed_body) would re-serialise one block and would not stack a second. Even that PUT fails: note_scanner.py:81 computes If-Match over the LF text, while backend/app/routers/files.py:1852-1858 hashes the raw CRLF bytes and raises 412, which note_scanner.py:86-92 treats as a soft retry. The real consequence is an unstamped file plus repeated 412 warnings, reported as V1."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "Same facts as R1 and R2: frontend/package.json:28 has gray-matter ^4.0.3 and :32 has js-yaml ^4.3.2. pnpm-lock.yaml:3166 has js-yaml@3.15.2 and :3170 has 4.3.2. frontmatter.ts:1-2 imports matter and { dump, load }. js-yaml.d.ts:4 types load options as { json?: boolean }. None of the three files is in the touch points. The base was not compared."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "F3",
+      "status": "confirmed",
+      "note": "frontmatter.ts:335-336 returns block.bom + body when the block is dropped. backend/app/services/frontmatter.py:146-148 returns body=content, BOM included, when the stripped text does not start with ---. So for input ﻿---\\ntags:\\n  - a\\n---\\n\\nbody with remove [a], parse gives body 'body' before and '﻿body' after, which breaks I4 as worded at function level. In normal use this is not reachable: getFileTextContent (frontend/src/lib/fileContent.ts:60) and Knowledge's getFileContent (addons/knowledge/frontend/api.ts:223) both use res.text(), which strips the BOM. No BOM row exists in backend/tests/fixtures/tag_edit_cases.json (grep for U+FEFF and ﻿ found none)."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "F4",
+      "status": "confirmed",
+      "note": "frontmatter.ts:109: spanEndFor keeps any line whose first character is '-'. For a block 'tags:\\n  - a\\n-x: y', removing 'a' gives intended=[], and :328 splices both lines. keyLines is then empty, so :335-336 returns the body without calling blockCheckPasses, and the key '-x' is lost. The non-drop paths call blockCheckPasses, whose sameOtherKeys would refuse. This follows the spec's key-span rule (spec lines 66-70) and the drop-path check of body equality only (spec lines 134-135), so it is a spec-level gap."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "F5",
+      "status": "confirmed",
+      "note": "Duplicate of R3: scanner.py:307-309 returns before md_id (:325) and md_aliases (:327-333), after tags and origin were projected at :285-286. The test_md_id_text_stamp.py:155-162 _UNSTAMPED tests assert only the bytes and mtime."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "When a CRLF note from a Windows editor is registered, File.md_id holds an id the file does not contain, so links and tools that read the file see no id, while core resolves one."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 0,
+      "impact": 3,
+      "reason": "This needs a quoted `\"id\":` key or a duplicate id key, which is unusual hand-written frontmatter. The note then has no md_id or aliases projected, so alias links do not resolve."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 2,
+      "impact": 1,
+      "reason": "When the user adds and removes a chip within 500 ms, the burst ends equal to the base and the host refetches the file and sidebar for nothing. Nothing visible changes."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "In the Knowledge editor, adding a chip such as `2024` when the note has `tags: [2024]` shows the chip while the buffer stays the same. Core already counts that integer as the tag, so the mismatch is only on screen."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 0,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "When a CRLF-frontmatter note is registered, core records a generated md_id that is never written into the file."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 1,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "No stacking happens: Knowledge receives LF text from read_text. Its id-fill PUT gets a 412 because the If-Match hashes the LF text, not the CRLF bytes, so the user sees only a note that never gains an id line and repeated log warnings."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 2,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Adding a chip that matches a numeric entry the chips hide, in content mode, leaves the buffer unchanged and the chip on screen until the buffer next changes."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 3,
+      "frequency": 2,
+      "impact": 1,
+      "reason": "When a burst ends equal to the base, or the edit is a no-op, onSaveSuccess fires and the refusal message clears without any write. The only visible effect is a host refresh."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 4,
+      "frequency": 0,
+      "impact": 3,
+      "reason": "This needs an integer tag above 2^53 in a one-line flow list while another tag is edited, which does not occur in ordinary notes. If it did, the number would be rewritten rounded."
+    }
+  ],
+  "specification_compliance": [
+    "The tags edit in frontmatter.ts follows the spec's span, flow, block and drop rules as written. F4 is a consequence of the spec's own span rule, not a deviation from it.",
+    "At function level, editTags breaks I4 for BOM-prefixed input when the block is dropped (F3). The browser loaders strip the BOM, so normal use never reaches it.",
+    "scanner.py follows I9 for byte preservation. It assigns md_id without a stamp for an unreadable (CRLF) block, and it skips md_id and aliases when the stamp's check fails, neither of which I9 covers."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "After a CRLF-block note is registered unstamped, the Knowledge scanner's id fill fails with 412 on each pass that refetches it, because its If-Match hashes LF-converted text, so the note never gains an id line.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Triggered by a CRLF note dropped into a Knowledge-scanned folder; the user sees no id in the file and only log warnings."
+    }
+  ],
+  "regression_risks": [
+    "CRLF notes registered after this change hold a DB-only md_id that the file lacks, which may diverge from an id stamped later by an editor save.",
+    "The drop path of editTags lacks the step-6 load check, so a column-0 key beginning with '-' inside the tags span is lost when the last tag is removed."
+  ],
+  "test_coverage": [
+    "backend/tests/test_md_id_text_stamp.py _UNSTAMPED asserts only bytes and mtime, not md_id or md_aliases.",
+    "backend/tests/fixtures/tag_edit_cases.json has no BOM row and no row where a '-'-prefixed key follows tags in a block that is dropped.",
+    "No test covers the Knowledge scanner's id fill against an unstamped CRLF note."
+  ],
+  "not_verified": [
+    "The base (origin/develop) contents: whether js-yaml, the .d.ts file and the new test files are additions, and whether the pre-change scanner always assigned md_id and aliases.",
+    "I ran no tests. All traces are by reading code.",
+    "Whether js-yaml actually loads `-x: y` at column 0 after an indented sequence as a mapping key (assumed from YAML grammar).",
+    "How often the Knowledge scanner refetches a note after the first 412, which depends on the metadata_stale and tags_synced_at gating."
+  ],
+  "confidence": 84
+}
