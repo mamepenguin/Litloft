@@ -1,3 +1,5 @@
 spec: docs/specs/tag-save-preserves-note.md
 
 ## Revisions
+
+I5. (owner, 2026-12-11, acceptance-test questions) The browser refuses a tags edit exactly when core's `has_unreadable_frontmatter` is true for the note, js-yaml cannot load the block, the block has a `tags` key whose value is neither a list, null nor `""`, the block has more than one line starting at column 0 with `tags:`, or the step 6 check fails. In step 6 the intended list is the `tags` value js-yaml loads from the block before the edit (an empty list when absent, null or `""`), with the edit's removals and additions applied; so a key the span rule cannot see, such as `"tags": [a]`, makes the check fail and the edit is refused. A block with no `tags` key is not refused. A refused chip edit sends no `PUT` (standalone) or leaves the editor buffer unchanged (content mode), shows `tag.frontmatterUnreadable` until one of the clearing events in section 3, and puts the chips back to the base (standalone) or the buffer's tags (content mode). A note whose only CRLF is in its body is edited.

@@ -1,0 +1,537 @@
+[
+  {
+    "name": "block form: removing an item keeps the other item lines",
+    "note": "---\ntitle: x\ntags:\n  - a\n  - drop\n  - b\n---\nbody\n",
+    "remove": [
+      "drop"
+    ],
+    "add": [],
+    "expected": "---\ntitle: x\ntags:\n  - a\n  - b\n---\nbody\n",
+    "core_tags": [
+      "a",
+      "b"
+    ]
+  },
+  {
+    "name": "block form: an added item copies the existing marker and indentation",
+    "note": "---\ntags:\n- a\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "b"
+    ],
+    "expected": "---\ntags:\n- a\n- b\n---\nbody\n",
+    "core_tags": [
+      "a",
+      "b"
+    ]
+  },
+  {
+    "name": "block form: comments, dates, quoting and the blank line before the body are untouched",
+    "note": "---\n# owner note\ndate: 2024-01-01\ntags:\n  - a\ntitle: 'Quoted'\n---\n\nbody\n",
+    "remove": [],
+    "add": [
+      "b"
+    ],
+    "expected": "---\n# owner note\ndate: 2024-01-01\ntags:\n  - a\n  - b\ntitle: 'Quoted'\n---\n\nbody\n",
+    "core_tags": [
+      "a",
+      "b"
+    ]
+  },
+  {
+    "name": "block form: entries the tag rules reject and non-string entries survive",
+    "note": "---\ntags:\n  - has space\n  - a\n  - xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n  - 42\n---\nbody\n",
+    "remove": [
+      "a"
+    ],
+    "add": [
+      "new"
+    ],
+    "expected": "---\ntags:\n  - has space\n  - xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n  - 42\n  - new\n---\nbody\n",
+    "core_tags": [
+      "has space",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      42,
+      "new"
+    ]
+  },
+  {
+    "name": "block form: entries past the tenth valid tag survive a removal",
+    "note": "---\ntags:\n  - t0\n  - t1\n  - t2\n  - t3\n  - t4\n  - t5\n  - t6\n  - t7\n  - t8\n  - t9\n  - t10\n  - t11\n---\nbody\n",
+    "remove": [
+      "t0"
+    ],
+    "add": [],
+    "expected": "---\ntags:\n  - t1\n  - t2\n  - t3\n  - t4\n  - t5\n  - t6\n  - t7\n  - t8\n  - t9\n  - t10\n  - t11\n---\nbody\n",
+    "core_tags": [
+      "t1",
+      "t2",
+      "t3",
+      "t4",
+      "t5",
+      "t6",
+      "t7",
+      "t8",
+      "t9",
+      "t10",
+      "t11"
+    ]
+  },
+  {
+    "name": "block form: a removed item takes its continuation lines with it",
+    "note": "---\ntags:\n  - a\n  - >-\n    long\n  - b\n---\nbody\n",
+    "remove": [
+      "long"
+    ],
+    "add": [],
+    "expected": "---\ntags:\n  - a\n  - b\n---\nbody\n",
+    "core_tags": [
+      "a",
+      "b"
+    ]
+  },
+  {
+    "name": "block form: an inline comment on a kept item is kept",
+    "note": "---\ntags:\n  - a  # first\n  - b\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "c"
+    ],
+    "expected": "---\ntags:\n  - a  # first\n  - b\n  - c\n---\nbody\n",
+    "core_tags": [
+      "a",
+      "b",
+      "c"
+    ]
+  },
+  {
+    "name": "block form: a change of case removes the tag and appends it last",
+    "note": "---\ntags:\n  - Foo\n  - bar\n---\nbody\n",
+    "remove": [
+      "Foo"
+    ],
+    "add": [
+      "foo"
+    ],
+    "expected": "---\ntags:\n  - bar\n  - foo\n---\nbody\n",
+    "core_tags": [
+      "bar",
+      "foo"
+    ]
+  },
+  {
+    "name": "block form: a removal deletes every entry that matches ignoring case",
+    "note": "---\ntags:\n  - Cook\n  - cook\n  - x\n---\nbody\n",
+    "remove": [
+      "COOK"
+    ],
+    "add": [],
+    "expected": "---\ntags:\n  - x\n---\nbody\n",
+    "core_tags": [
+      "x"
+    ]
+  },
+  {
+    "name": "block form: a number entry matches its text",
+    "note": "---\ntags:\n  - 42\n  - a\n---\nbody\n",
+    "remove": [
+      "42"
+    ],
+    "add": [],
+    "expected": "---\ntags:\n  - a\n---\nbody\n",
+    "core_tags": [
+      "a"
+    ]
+  },
+  {
+    "name": "block form: a boolean entry never matches, so nothing changes",
+    "note": "---\ntags:\n  - true\n  - a\n---\nbody\n",
+    "remove": [
+      "true"
+    ],
+    "add": [],
+    "expected": "---\ntags:\n  - true\n  - a\n---\nbody\n",
+    "core_tags": [
+      true,
+      "a"
+    ]
+  },
+  {
+    "name": "an addition that already matches an entry ignoring case appends nothing",
+    "note": "---\ntags: [Cook]\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "cook"
+    ],
+    "expected": "---\ntags: [Cook]\n---\nbody\n",
+    "core_tags": [
+      "Cook"
+    ]
+  },
+  {
+    "name": "additions the tag rules reject are dropped",
+    "note": "---\ntags: [a]\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "has space",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ],
+    "expected": "---\ntags: [a]\n---\nbody\n",
+    "core_tags": [
+      "a"
+    ]
+  },
+  {
+    "name": "block form: added tags that YAML 1.1 or 1.2 would not read as that string are single-quoted",
+    "note": "---\ntags:\n  - a\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "on",
+      "yes",
+      "null",
+      "001",
+      "1e3",
+      "日本語"
+    ],
+    "expected": "---\ntags:\n  - a\n  - 'on'\n  - 'yes'\n  - 'null'\n  - '001'\n  - '1e3'\n  - 日本語\n---\nbody\n",
+    "core_tags": [
+      "a",
+      "on",
+      "yes",
+      "null",
+      "001",
+      "1e3",
+      "日本語"
+    ]
+  },
+  {
+    "name": "block form: a blank line after the list stays outside the span",
+    "note": "---\ntags:\n  - a\n\ntitle: x\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "b"
+    ],
+    "expected": "---\ntags:\n  - a\n  - b\n\ntitle: x\n---\nbody\n",
+    "core_tags": [
+      "a",
+      "b"
+    ]
+  },
+  {
+    "name": "flow form on one line: an addition is written into the same line",
+    "note": "---\ntags: [a, b]\ntitle: x\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "c"
+    ],
+    "expected": "---\ntags: [a, b, c]\ntitle: x\n---\nbody\n",
+    "core_tags": [
+      "a",
+      "b",
+      "c"
+    ]
+  },
+  {
+    "name": "flow form on one line: a removal rewrites the line",
+    "note": "---\ntags: [a, b, c]\n---\nbody\n",
+    "remove": [
+      "b"
+    ],
+    "add": [],
+    "expected": "---\ntags: [a, c]\n---\nbody\n",
+    "core_tags": [
+      "a",
+      "c"
+    ]
+  },
+  {
+    "name": "flow form on one line: an untouched string is written as a safe scalar",
+    "note": "---\ntags: ['yes', a]\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "b"
+    ],
+    "expected": "---\ntags: ['yes', a, b]\n---\nbody\n",
+    "core_tags": [
+      "yes",
+      "a",
+      "b"
+    ]
+  },
+  {
+    "name": "bare tags: is block form with no items",
+    "note": "---\ntags:\ndate: 2024-01-01\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "a"
+    ],
+    "expected": "---\ntags:\n  - a\ndate: 2024-01-01\n---\nbody\n",
+    "core_tags": [
+      "a"
+    ]
+  },
+  {
+    "name": "no tags key: the list is inserted just before the closing line",
+    "note": "---\n# c\ntitle: x\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "a"
+    ],
+    "expected": "---\n# c\ntitle: x\ntags:\n  - a\n---\nbody\n",
+    "core_tags": [
+      "a"
+    ]
+  },
+  {
+    "name": "an empty block gains the list",
+    "note": "---\n\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "a"
+    ],
+    "expected": "---\n\ntags:\n  - a\n---\nbody\n",
+    "core_tags": [
+      "a"
+    ]
+  },
+  {
+    "name": "no block: a new block and one empty line go in front of the unchanged note",
+    "note": "body\n",
+    "remove": [],
+    "add": [
+      "a"
+    ],
+    "expected": "---\ntags:\n  - a\n---\n\nbody\n",
+    "core_tags": [
+      "a"
+    ]
+  },
+  {
+    "name": "no block and CRLF body: edited, the body keeps its line endings",
+    "note": "line1\r\nline2\r\n",
+    "remove": [],
+    "add": [
+      "a"
+    ],
+    "expected": "---\ntags:\n  - a\n---\n\nline1\r\nline2\r\n",
+    "core_tags": [
+      "a"
+    ]
+  },
+  {
+    "name": "LF block with CRLF only in the body: edited",
+    "note": "---\ntags: [a]\n---\nbody\r\nmore\r\n",
+    "remove": [],
+    "add": [
+      "b"
+    ],
+    "expected": "---\ntags: [a, b]\n---\nbody\r\nmore\r\n",
+    "core_tags": [
+      "a",
+      "b"
+    ]
+  },
+  {
+    "name": "removing the last tag of a tags-only note drops the block",
+    "note": "---\ntags: [a]\n---\n\n\nbody\n",
+    "remove": [
+      "a"
+    ],
+    "add": [],
+    "expected": "\nbody\n",
+    "core_tags": []
+  },
+  {
+    "name": "dropping the block also drops the one LF core strips after it",
+    "note": "---\ntags:\n  - a\n---\n\nbody\n",
+    "remove": [
+      "a"
+    ],
+    "add": [],
+    "expected": "body\n",
+    "core_tags": []
+  },
+  {
+    "name": "a block left holding only blank lines is dropped",
+    "note": "---\n\ntags: [a]\n\n---\n\n\n  body\n",
+    "remove": [
+      "a"
+    ],
+    "add": [],
+    "expected": "\n  body\n",
+    "core_tags": []
+  },
+  {
+    "name": "removing the last tag keeps the block when the body opens with ---",
+    "note": "---\ntags: [a]\n---\n---\nx\n",
+    "remove": [
+      "a"
+    ],
+    "add": [],
+    "expected": "---\n---\n---\nx\n",
+    "core_tags": []
+  },
+  {
+    "name": "removing the last tag keeps the block when another key remains",
+    "note": "---\ndate: 2024-01-01\ntags: [a]\n---\nbody\n",
+    "remove": [
+      "a"
+    ],
+    "add": [],
+    "expected": "---\ndate: 2024-01-01\n---\nbody\n",
+    "core_tags": []
+  },
+  {
+    "name": "removing the last tag keeps the block when a comment remains",
+    "note": "---\n# c\ntags: [a]\n---\nbody\n",
+    "remove": [
+      "a"
+    ],
+    "add": [],
+    "expected": "---\n# c\n---\nbody\n",
+    "core_tags": []
+  },
+  {
+    "name": "other list form: a flow list over several lines is rewritten in block form",
+    "note": "---\ntags: [a,\n  b]\ntitle: x\ndate: 2024-01-01\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "c"
+    ],
+    "expected_block_form": true,
+    "core_tags": [
+      "a",
+      "b",
+      "c"
+    ]
+  },
+  {
+    "name": "other list form: tags: \"\" counts as empty and is rewritten in block form",
+    "note": "---\ntags: \"\"\ntitle: x\ndate: 2024-01-01\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "a"
+    ],
+    "expected_block_form": true,
+    "core_tags": [
+      "a"
+    ]
+  },
+  {
+    "name": "a CRLF block is refused",
+    "note": "---\r\ntags: [a]\r\n---\r\nbody\r\n",
+    "remove": [],
+    "add": [
+      "b"
+    ],
+    "refused": "unreadable"
+  },
+  {
+    "name": "a block with no closing line is refused",
+    "note": "---\ntags: [a]\nbody\n",
+    "remove": [],
+    "add": [
+      "b"
+    ],
+    "refused": "unreadable"
+  },
+  {
+    "name": "a block that is not YAML is refused",
+    "note": "---\ntags: [a\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "b"
+    ],
+    "refused": "unreadable"
+  },
+  {
+    "name": "a block that is not a mapping is refused",
+    "note": "---\n- a\n- b\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "c"
+    ],
+    "refused": "unreadable"
+  },
+  {
+    "name": "tags: foo is refused on an addition",
+    "note": "---\ntags: foo\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "b"
+    ],
+    "refused": "non_list"
+  },
+  {
+    "name": "tags: foo is refused on a removal",
+    "note": "---\ntags: foo\n---\nbody\n",
+    "remove": [
+      "foo"
+    ],
+    "add": [],
+    "refused": "non_list"
+  },
+  {
+    "name": "tags: false is refused",
+    "note": "---\ntags: false\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "b"
+    ],
+    "refused": "non_list"
+  },
+  {
+    "name": "a tags mapping is refused",
+    "note": "---\ntags:\n  a: 1\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "b"
+    ],
+    "refused": "non_list"
+  },
+  {
+    "name": "a column-0 comment that splits the list fails the post-edit check",
+    "note": "---\ntags:\n  - a\n# split\n  - b\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "c"
+    ],
+    "refused": "check"
+  },
+  {
+    "name": "an indented top-level mapping fails the post-edit check",
+    "note": "---\n  title: x\n  tags: [a]\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "b"
+    ],
+    "refused": "check"
+  },
+  {
+    "name": "a quoted \"tags\" key the span rule cannot see fails the post-edit check",
+    "note": "---\n\"tags\": [a]\ntitle: x\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "b"
+    ],
+    "refused": "check"
+  },
+  {
+    "name": "two column-0 tags: lines are refused on an addition",
+    "note": "---\ntags: [a]\ntitle: x\ntags: [b]\n---\nbody\n",
+    "remove": [],
+    "add": [
+      "c"
+    ],
+    "refused": "duplicate_tags"
+  },
+  {
+    "name": "two column-0 tags: lines are refused on a removal",
+    "note": "---\ntags: [a]\ntitle: x\ntags: [b]\n---\nbody\n",
+    "remove": [
+      "a"
+    ],
+    "add": [],
+    "refused": "duplicate_tags"
+  }
+]
