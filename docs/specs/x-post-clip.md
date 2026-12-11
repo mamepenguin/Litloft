@@ -30,19 +30,23 @@ the post.
    It matches on the URL the job was given; `twitter.com` and `/i/web/status`
    URLs redirect to `x.com/<user>/status/<id>`, whose page was measured to
    embed the same results.
-3. The extractor finds, in the page's inline scripts, the serialized GraphQL
-   results the page embeds (a JSON document carried as a JS string literal).
+3. The extractor reads the text of the page's `<script>` elements (parsed as
+   HTML, not by searching the raw string) and finds in them the serialized
+   GraphQL results the page embeds (a JSON document carried as a JS string
+   literal).
    A post object is a mapping with `__typename` `Tweet`, a `rest_id` and a
    `details` mapping; a `TweetWithVisibilityResults` wrapper is unwrapped
    through its `tweet` key. Only post objects whose `rest_id` equals `<id>`
    from the URL are used. A reply page also embeds the parent post and a
    thread page the author's other posts; the URL's id decides which one is
    clipped. The same post can appear more than once: the text comes from the
-   first copy that has `note_tweet` text, else the first copy's `full_text`;
-   the media list comes from the copy with the most `media_entities2`
-   entries; the author from the first copy that has one.
-4. If that post carries an `article` key (an X article), the extractor returns
-   `None` and the generic pipeline runs as today.
+   first copy that has `note_tweet` text (with that copy's `entity_set.urls`),
+   else from the first copy's `full_text` (with that same copy's
+   `display_text_range` and `url_entities`); the media list comes from the
+   copy with the most `media_entities2` entries; the author from the first
+   copy that has one.
+4. If any copy of that post carries an `article` key (an X article), the
+   extractor returns `None` and the generic pipeline runs as today.
 5. Text: `note_tweet.note_tweet_results.result.text` when present (a long
    post), otherwise `details.full_text` cut to `details.display_text_range`.
    - The range counts Unicode code points (measured on posts with emoji
@@ -51,11 +55,17 @@ the post.
      reply's leading `@mention`s and, at the end, the `t.co` link X appends for
      attached media. The cut is applied only when the part before the range
      consists of `@name` tokens and whitespace, and the part after it of
-     `t.co` links and whitespace; otherwise the whole `full_text` is used.
+     whitespace and `t.co` links none of which is in the URL entities;
+     otherwise the whole `full_text` is used. So a trailing link that X lists
+     as a URL entity (a quoted post's permalink, for one) is never dropped.
      A long post's `note_tweet` text carries neither and is used whole.
-   - `&amp;`, `&lt;` and `&gt;` in the text are decoded to `&`, `<`, `>`
-     (X's text fields have historically carried these escaped; no measured
-     post contained them).
+   - The steps run in this order: the cut above, on the text as stored; then
+     the `t.co` replacement below; then a single pass that decodes `&amp;`,
+     `&lt;` and `&gt;` to `&`, `<`, `>` (so a stored `&amp;lt;` becomes
+     `&lt;`, not `<`); then the Markdown escaping. X's text fields have
+     historically carried these entities; no measured post contained one, so
+     a synthetic fixture pins the order. If the range's count disagrees with
+     the stored entities, the guard fails and the whole text is used.
    - Each `t.co` link that appears in the post's URL entities
      (`entity_set.urls` for a long post, `url_entities` otherwise) is replaced
      by its `expanded_url`, written as an autolink `<url>` so the link ends
@@ -75,9 +85,10 @@ the post.
    - Leading spaces of a line are written as no-break spaces (U+00A0), so
      indentation the author typed survives and never becomes a code block.
    - Every single line break of the post is a hard break, written as two
-     trailing spaces; a blank line stays a paragraph break.
+     trailing spaces; a blank line stays a paragraph break, and a run of
+     blank lines renders as one paragraph break.
 6. Images: for each entry of `media_entities2` in order, its `media_url_https`
-   as `![](<url>)`. A photo gives the photo; a video or animated GIF gives its
+   as `![](https://…)` (no angle brackets, empty alt). A photo gives the photo; a video or animated GIF gives its
    poster frame, the still X shows before playback. The image lines follow
    the text after one blank line, on adjacent lines with no blank line between
    them, so the preview lays them out side by side.
@@ -170,7 +181,10 @@ In the clipped note of an X post:
 
 - Pure parsing of HTML already in memory; no extra network request.
 - The existing body ceiling (`enforce_size_ceiling`) applies.
-- Fixtures are pruned to the scripts the extractor reads, with one post each.
+- Fixtures are pruned to the `<script>` elements the extractor reads and the
+  `<title>`/`og:title` the generic path reads, but keep every post object and
+  every copy the page embeds, so the id selection (reply and parent, thread)
+  and the copy rules are exercised.
 
 ## Touch points
 
@@ -181,7 +195,7 @@ In the clipped note of an X post:
 - `addons/knowledge/app/services/worker.py` (`_MIN_EXTRACTED_BODY_BYTES` check)
 - `addons/knowledge/tests/test_extractor.py` or a new `addons/knowledge/tests/test_x_extractor.py`
 - `addons/knowledge/tests/test_worker.py` (the worker half of I7)
-- `addons/knowledge/requirements-test.txt` (`markdown-it-py` with linkify, test only, to render goldens for I8)
+- `addons/knowledge/requirements-test.txt` (`markdown-it-py`, `linkify-it-py`, `mdit-py-plugins`, test only, to render goldens for I8 with `MarkdownIt("js-default", {"html": False, "linkify": True})`, linkify enabled and the tasklists plugin, mirroring `MarkdownPreview`)
 - `addons/knowledge/tests/fixtures/` (new X fixtures and goldens)
 - `docs/addons/knowledge.md` (Web Clip: X posts)
 - The core gitlink `addons/knowledge`
@@ -195,8 +209,9 @@ I4. Every `t.co` link listed in the post's URL entities is replaced by its `http
 I5. An X article (a post with an `article` key) produces the same body as before this change.
 I6. A page where the post cannot be found produces the same body as before this change, and the clip does not fail because of the X extractor.
 I7. A post the X extractor read is published even when its body is under 100 bytes. An article from any other extractor or from the generic pipeline is still passed over by the dispatcher and failed by the worker below 100 bytes, as today.
-I8. Rendered with markdown-it configured as the preview is (default preset, `html: false`, `linkify: true`), each line break of the post's text is a line break, leading spaces survive, and every Markdown construct in the post's text renders as its literal characters.
+I8. Rendered with markdown-it-py `js-default` with `html` off, linkify on and task lists (the preview's configuration), each line break of the post's text is a line break, leading spaces survive, and every Markdown construct in the post's text renders as its literal characters.
 I9. Every URL the X extractor writes into the body, as a link or an image, is `http` or `https`.
+I10. An X clip's title is `<name> (@<screen_name>) on X` from the clipped post's author; a post found without an author produces the same body and title as before this change.
 
 ## Checked, no action
 
@@ -217,6 +232,11 @@ I9. Every URL the X extractor writes into the body, as a link or an image, is `h
   (`\*`, `\_` etc.) for search and Ask. Only characters that would otherwise
   change the rendering are escaped; ordinary punctuation such as `.` and `(`
   is not.
+- A run of several blank lines collapses to one paragraph break in the
+  preview, as any Markdown note does; keeping the extra space would need
+  filler lines in the stored text.
+- The preview's own wiki-link and image-group rules have no Python
+  counterpart; `[` and `]` are escaped, so no wiki link can form.
 - Rendering with the real `MarkdownPreview` in a core vitest: the addon's
   tests render with `markdown-it-py` in the same configuration instead, so the
   goldens are checked in the repository that produces them.
