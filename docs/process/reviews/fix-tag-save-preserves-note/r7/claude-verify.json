@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "CRITICAL",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R1",
+      "status": "confirmed",
+      "note": "frontend/src/lib/frontmatter.ts:302-316 creates the block as `bom + front + content.slice(bom.length)`. For input '﻿body\\n', core parse (backend/app/services/frontmatter.py:146-148) returns body=content, BOM included. For the output it strips the BOM, reads the block and returns 'body\\n'. The bodies differ, so I4 fails at function level. The fixture table has a BOM row only for the drop case (tag_edit_cases.json:538). Reachability is very low: getFileTextContent uses Response.text() (fileContent.ts:60), which strips the BOM, and the spec (line 515) already records that web saves drop the BOM. So no ordinary path hands editTags a BOM buffer."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R2",
+      "status": "confirmed",
+      "note": "scanner.py:306-323 assigns `file_record.md_id = new_id` unconditionally after `stamped is None`. files.py:1791-1793 returns (body, None) when stamp_id refuses, and files.py:1904 projects only a non-None id. The two paths do disagree. I did not confirm from the diff that 911de7c introduced this; I only checked the code at the commit. test_scanner_md_id.py:260-279 does not assert md_id."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "D1",
+      "status": "confirmed",
+      "note": "Same code as R2: scanner.py:306 skips the stamp when has_unreadable_frontmatter(exact) is true or stamp_id returns None, then line 323 records the generated md_id anyway. files.py:1791-1793 and :1904-1906 leave md_id unchanged in the same situation. The test at test_scanner_md_id.py:268-279 checks bytes and md_aliases only. I did not verify the pre-911de7c early return."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "D2",
+      "status": "confirmed",
+      "note": "tagEdit.parity.test.ts:40 serves the note through `new Response(note)`. saveFileTags reads it via getFileTextContent, whose `res.text()` (fileContent.ts:60) strips a leading BOM. editTags then gets '---\\ntags: [a]\\n---\\nbody\\n' and returns 'body\\n' whether or not the BOM branch at frontmatter.ts:335-337 exists, so the parity row cannot tell the two apart. Only the direct unit test in frontmatter.test.ts covers the branch."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "A note arriving with a CRLF block or a quoted id key is registered with a DB md_id that the file never holds, so the id is not durable across a rebuild, but nothing visibly breaks."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 0,
+      "impact": 1,
+      "reason": "Content-mode buffers are loaded through BOM-stripping decoders, so a BOM-prefixed buffer with no frontmatter does not reach editTags in ordinary use."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 0,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Registering a note with a CRLF block or a refused stamp records an md_id absent from the file, which PUT /content would not record; the user sees no difference unless the index is rebuilt."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 1,
+      "frequency": 0,
+      "impact": 1,
+      "reason": "The browser loaders already strip the BOM before the buffer exists, so dropping the block of a BOM buffer does not occur in ordinary use, and the web save drops the BOM anyway as the spec records."
+    }
+  ],
+  "specification_compliance": [
+    "I4: editTags creates a block after a BOM and changes core's parsed body (R1). This holds at function level only; the standard loaders strip the BOM first.",
+    "I9 does not state what File.md_id holds when the stamp is skipped. The scanner and PUT /content differ on it (R2/D1)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The scanner records an md_id for unstamped notes, so a later DB rebuild generates a different id for the same note."
+  ],
+  "test_coverage": [
+    "The parity suite cannot exercise any BOM branch, because Response.text() strips the BOM (D2).",
+    "No test asserts File.md_id after a refused or skipped scanner stamp.",
+    "No fixture row covers creating a block on a BOM-prefixed note."
+  ],
+  "not_verified": [
+    "Whether 911de7c introduced the unconditional md_id assignment in the scanner, or whether it was there before (no git diff available).",
+    "Whether any content-mode host besides the Knowledge Editor could hand editTags a BOM-prefixed buffer.",
+    "That has_unreadable_frontmatter returns true for every CRLF block."
+  ],
+  "confidence": 82
+}

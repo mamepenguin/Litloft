@@ -71,7 +71,7 @@ Rules:
 - The content write and the tag projection commit separately. If the projection fails, the content write must still be durable.
 - Content PUTs from chip editing are coalesced with a 500 ms debounce (2 s is too long; under 100 ms is wasteful).
 - Auto_tags Approve also goes through `saveFileTags`. Retry on `ConflictError` exactly once.
-- The frontmatter parser exists as two independent implementations — `backend/app/services/frontmatter.py` and `addons/knowledge/app/services/frontmatter.py` — because they live in different containers and cannot share code. Drift is caught in PR review.
+- The frontmatter parser exists as three independent implementations — `backend/app/services/frontmatter.py`, `addons/knowledge/app/services/frontmatter.py` and the browser reader in `frontend/src/lib/frontmatter.ts` — because they live in different containers and cannot share code. Core and the browser reader are kept in step by the shared fixture table `backend/tests/fixtures/tag_edit_cases.json`, which both test suites read; drift between core's and knowledge's is caught in PR review.
 - `POST /api/internal/files/{id}/tags` (gated by `CORE_INTERNAL_SECRET`) is exclusively for the knowledge scanner. The frontend must not call it.
 
 ## File relations

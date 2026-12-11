@@ -75,6 +75,44 @@ def ensure_id(
     return new_metadata, new_id
 
 
+def stamp_id(content: str, id_value: str) -> str | None:
+    """Give the frontmatter a valid ``id`` by editing one line of ``content``.
+
+    Returns a copy with ``id: '<id_value>'`` inserted after the opening ``---``
+    line, or put in place of the existing ``id`` key's span, every other byte
+    unchanged. Returns ``None`` when there is no readable block with a key, or
+    when the edited block does not load as the old metadata plus that ``id`` —
+    an ``id`` key the span rule cannot reach (``"id":``, a duplicate).
+    """
+    parsed = parse(content)
+    if not parsed.metadata:
+        return None
+
+    bom_len = len(content) - len(content.lstrip("\ufeff"))
+    head = content[:bom_len]
+    lines = content[bom_len:].split("\n")
+    close = next(i for i in range(1, len(lines)) if lines[i].strip() == _DELIM)
+    keys = lines[1:close]
+
+    id_line = f"id: '{id_value}'"
+    at = next((i for i, line in enumerate(keys) if line.startswith("id:")), None)
+    if at is None:
+        keys.insert(0, id_line)
+    else:
+        end = at + 1
+        while end < len(keys) and keys[end][:1] in ("", "-", " ", "\t"):
+            end += 1
+        # A blank line belongs to the span only when a later span line follows it.
+        while end > at + 1 and not keys[end - 1].strip():
+            end -= 1
+        keys[at:end] = [id_line]
+
+    edited = head + "\n".join([_DELIM, *keys, *lines[close:]])
+    if parse(edited).metadata != {**parsed.metadata, "id": id_value}:
+        return None
+    return edited
+
+
 def compose(metadata: dict[str, Any], body: str) -> str:
     """Join frontmatter and body.
 

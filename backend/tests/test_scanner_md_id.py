@@ -236,3 +236,45 @@ def test_scan_shares_new_tag_row_across_notes(db_session, drive_env):
     rows = db_session.query(Tag).filter(Tag.drive == "test-drive").all()
     assert len(rows) == 1
     assert _tag_names(db_session, "a.md") == _tag_names(db_session, "b.md") == [rows[0].name]
+
+
+@pytest.mark.parametrize("how", ["scan", "single"])
+def test_i9_spec_core_206_crlf_block_is_left_as_found_and_tags_projected(
+    db_session, drive_env, how
+):
+    text = "---\r\ntags: [a, b]\r\n---\r\nbody line\r\n"
+    note = drive_env / "n.md"
+    note.write_bytes(text.encode("utf-8"))
+    original = note.read_bytes()
+
+    if how == "scan":
+        _scan_and_register(db_session, "test-drive")
+    else:
+        register_single_file(db_session, "test-drive", note)
+    db_session.commit()
+
+    assert note.read_bytes() == original
+    assert _tag_names(db_session, "n.md") == ["a", "b"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '---\n"id": nope\naliases: [Foo]\n---\nbody\n',
+        "---\r\naliases: [Foo]\r\n---\r\nbody\r\n",
+    ],
+    ids=["stamp refused", "crlf block"],
+)
+def test_i9_spec_core_206_a_note_left_unstamped_still_projects_its_aliases(
+    db_session, drive_env, text
+):
+    note = drive_env / "n.md"
+    note.write_bytes(text.encode("utf-8"))
+
+    register_single_file(db_session, "test-drive", note)
+    db_session.commit()
+
+    row = db_session.query(File).filter(File.file_path == "n.md").one()
+    assert note.read_bytes() == text.encode("utf-8")
+    assert json.loads(row.md_aliases) == ["Foo"]
+    assert row.md_id is not None

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { extractValidTags, parseNote, withTags } from "@/lib/frontmatter";
+import { extractValidTags, editTags, parseNote } from "@/lib/frontmatter";
 
 describe("parseNote", () => {
   it("returns empty metadata for plain body", () => {
@@ -62,30 +62,32 @@ describe("extractValidTags", () => {
   });
 });
 
-describe("withTags", () => {
+describe("editTags", () => {
   it("adds tags to a note without frontmatter", () => {
-    const out = withTags("body line 1\nbody line 2\n", ["a", "b"]);
+    const out = editTags("body line 1\nbody line 2\n", [], ["a", "b"]);
     const parsed = parseNote(out);
     expect(parsed.metadata).toEqual({ tags: ["a", "b"] });
     expect(parsed.body.trim()).toBe("body line 1\nbody line 2");
   });
 
-  it("replaces existing tags while preserving other metadata", () => {
-    const out = withTags(
+  it("adds to the existing list while keeping other metadata", () => {
+    const out = editTags(
       "---\nurl: https://example.com\ntags: [old]\n---\nbody\n",
+      [],
       ["new1", "new2"]
     );
     const parsed = parseNote(out);
     expect(parsed.metadata).toEqual({
       url: "https://example.com",
-      tags: ["new1", "new2"],
+      tags: ["old", "new1", "new2"],
     });
-    expect(parsed.body.trim()).toBe("body");
+    expect(parsed.body).toBe("body\n");
   });
 
-  it("removes the tags key when newTags is empty", () => {
-    const out = withTags(
+  it("removes the tags key when the removed tag was the last one", () => {
+    const out = editTags(
       "---\nurl: https://example.com\ntags: [old]\n---\nbody\n",
+      ["old"],
       []
     );
     expect(out).not.toContain("tags:");
@@ -95,33 +97,42 @@ describe("withTags", () => {
     expect(out).toContain("https://example.com");
   });
 
-  it("is a no-op when the note has no frontmatter and newTags is empty", () => {
+  it("is a no-op when there is nothing to remove or add", () => {
     const original = "plain body, no frontmatter\n";
-    expect(withTags(original, [])).toBe(original);
+    expect(editTags(original, [], [])).toBe(original);
   });
 
   it("filters invalid tag names before writing", () => {
-    const out = withTags("body\n", ["ok", "has space"]);
+    const out = editTags("body\n", [], ["ok", "has space"]);
     const parsed = parseNote(out);
     expect(parsed.metadata.tags).toEqual(["ok"]);
   });
 
   it("strips the frontmatter block when removing the only key", () => {
-    const out = withTags("---\ntags: [only]\n---\nbody\n", []);
+    const out = editTags("---\ntags: [only]\n---\nbody\n", ["only"], []);
     expect(out.startsWith("---")).toBe(false);
     expect(out.trim()).toBe("body");
   });
 
-  it("strips __proto__ / constructor from frontmatter on write", () => {
-    // Defence in depth against a malicious upstream ``.md`` carrying
-    // a prototype-polluting key. gray-matter's js-yaml 4 defends by
-    // default, but withTags removes these explicitly.
+  it.each([
+    ["a leading BOM goes with the block", "\ufeff---\ntags: [a]\n---\nbody\n", ["a"], [], "body\n"],
+    ["a new block goes after a leading BOM's body", "\ufeffbody\n", [], ["a"], "---\ntags:\n  - a\n---\n\n\ufeffbody\n"],
+  ])("I4 [SPEC-CORE-204] %s", (_name, note, remove, add, expected) => {
+    expect(editTags(note, remove, add)).toBe(expected);
+  });
+
+  it("quotes a tag both YAML versions would read as another type", () => {
+    const out = editTags("---\ntags: [a]\n---\nbody\n", [], ["on"]);
+    expect(out).toBe("---\ntags: [a, 'on']\n---\nbody\n");
+  });
+
+  it("keeps every other key's text as it was", () => {
     const malicious =
       "---\n__proto__: {admin: true}\nconstructor: hack\nfoo: bar\n---\nbody\n";
-    const out = withTags(malicious, ["ok"]);
-    expect(out).not.toContain("__proto__");
-    expect(out).not.toContain("constructor:");
-    expect(out).toContain("foo:");
+    const out = editTags(malicious, [], ["ok"]);
+    expect(out).toContain("__proto__: {admin: true}");
+    expect(out).toContain("constructor: hack");
+    expect(out).toContain("foo: bar");
     expect(out).toContain("ok");
   });
 });

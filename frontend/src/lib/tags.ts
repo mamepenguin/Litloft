@@ -15,11 +15,16 @@ import {
   getFileTextContent,
   putFileTextContent,
 } from "@/lib/fileContent";
-import { extractValidTags, parseNote, withTags } from "@/lib/frontmatter";
+import { editTags, extractValidTags } from "@/lib/frontmatter";
 
 export { ConflictError } from "@/lib/fileContent";
+export { TagEditRefusedError } from "@/lib/frontmatter";
 
 export const TAG_SAVE_DEBOUNCE_MS = 500;
+
+type TagSaveFile = Pick<FileItem, "id" | "mime_type" | "filename"> & {
+  tags?: string[];
+};
 
 function isMarkdown(file: Pick<FileItem, "mime_type" | "filename">): boolean {
   if (file.mime_type === "text/markdown") return true;
@@ -29,44 +34,47 @@ function isMarkdown(file: Pick<FileItem, "mime_type" | "filename">): boolean {
 }
 
 export async function saveFileTags(
-  file: Pick<FileItem, "id" | "mime_type" | "filename">,
-  tags: string[]
+  file: TagSaveFile,
+  tags: string[],
+  base?: string[]
 ): Promise<void> {
-  // Filter here for symmetry with the .md path (which goes through
-  // extractValidTags inside withTags). Without this, a caller that
-  // forgot to pre-filter would get a 422 from core for non-.md files
-  // instead of the silent-drop semantics the UI expects.
+  // Non-.md files keep `File.tags` canonical, so a caller that forgot to
+  // pre-filter would get a 422 from core instead of the silent-drop
+  // semantics the UI expects.
   const cleaned = extractValidTags({ tags });
   if (isMarkdown(file)) {
-    await saveMarkdownTags(file.id, cleaned);
+    await saveMarkdownTags(file, tags, base);
     return;
   }
   await updateFileTagsFlat(file.id, cleaned);
 }
 
-function tagsEqual(a: string[], b: string[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
+function twoArgumentAdditions(tags: string[], known: string[] | undefined): string[] {
+  if (known === undefined) return [...tags];
+  const seen = new Set(known.map((tag) => tag.toLowerCase()));
+  return tags.filter((tag) => !seen.has(tag.toLowerCase()));
 }
 
-async function saveMarkdownTags(fileId: string, tags: string[]): Promise<void> {
-  const { content, etag } = await getFileTextContent(fileId);
-  // Compare against semantic tags rather than string-equality on the
-  // rewritten body: gray-matter may reformat YAML on write (block vs
-  // inline list, quoting changes) even when tags haven't semantically
-  // changed.
-  const currentTags = extractValidTags(parseNote(content).metadata);
-  const desired = extractValidTags({ tags });
-  if (tagsEqual(currentTags, desired)) return;
-  const next = withTags(content, tags);
-  await putFileTextContent(fileId, next, etag);
+async function saveMarkdownTags(
+  file: TagSaveFile,
+  tags: string[],
+  base: string[] | undefined
+): Promise<void> {
+  const remove = base ? base.filter((tag) => !tags.includes(tag)) : [];
+  const add = base ? tags.filter((tag) => !base.includes(tag)) : twoArgumentAdditions(tags, file.tags);
+  if (remove.length === 0 && add.length === 0) return;
+  const { content, etag } = await getFileTextContent(file.id);
+  const next = editTags(content, remove, add);
+  if (next === content) return;
+  await putFileTextContent(file.id, next, etag);
 }
 
 export interface DebouncedTagSaver {
   schedule(tags: string[]): void;
   flush(): Promise<void>;
   cancel(): void;
+  isIdle(): boolean;
+  setBase(tags: string[]): void;
 }
 
 /**
@@ -76,54 +84,115 @@ export interface DebouncedTagSaver {
  * user has already navigated away from the file.
  */
 export function createDebouncedTagSaver(
-  file: Pick<FileItem, "id" | "mime_type" | "filename">,
+  file: TagSaveFile,
   opts: {
-    onError?: (err: Error) => void;
+    initialBase?: string[];
+    onError?: (err: Error, base: string[]) => void;
     onSaveSuccess?: (tags: string[]) => void;
     delayMs?: number;
   } = {}
 ): DebouncedTagSaver {
   const delayMs = opts.delayMs ?? TAG_SAVE_DEBOUNCE_MS;
+  let base = [...(opts.initialBase ?? [])];
   let timer: ReturnType<typeof setTimeout> | null = null;
   let pendingTags: string[] | null = null;
+  let waitingTags: string[] | null = null;
   let inflight: Promise<void> | null = null;
+  let cancelled = false;
 
-  async function run(tags: string[]): Promise<void> {
-    try {
-      await saveFileTags(file, tags);
-      opts.onSaveSuccess?.(tags);
-    } catch (err) {
-      opts.onError?.(err as Error);
-    }
+  function isIdle(): boolean {
+    return timer === null && inflight === null;
   }
 
-  return {
-    schedule(tags: string[]) {
-      pendingTags = tags;
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
-        timer = null;
-        const t = pendingTags ?? [];
-        pendingTags = null;
-        inflight = run(t);
-      }, delayMs);
-    },
-    async flush() {
-      if (timer) {
-        clearTimeout(timer);
-        timer = null;
-        const t = pendingTags ?? [];
-        pendingTags = null;
-        inflight = run(t);
-      }
-      if (inflight) await inflight;
-    },
-    cancel() {
+  function hasDifference(screen: readonly string[]): boolean {
+    return (
+      base.some((tag) => !screen.includes(tag)) ||
+      screen.some((tag) => !base.includes(tag))
+    );
+  }
+
+  function succeed(screen: string[]) {
+    base = [...screen];
+    opts.onSaveSuccess?.(screen);
+  }
+
+  function start(screen: string[]) {
+    inflight = execute(screen);
+  }
+
+  async function execute(screen: string[]) {
+    let failure: Error | null = null;
+    try {
+      await saveFileTags(file, screen, base);
+    } catch (err) {
+      failure = err as Error;
+    }
+    inflight = null;
+    if (cancelled) return;
+    if (failure) {
       if (timer) {
         clearTimeout(timer);
         timer = null;
       }
       pendingTags = null;
+      waitingTags = null;
+      opts.onError?.(failure, [...base]);
+      return;
+    }
+    succeed(screen);
+    if (waitingTags !== null) {
+      const next = waitingTags;
+      waitingTags = null;
+      // The queued burst starts without its own delay, as if its timer had
+      // fired against the base this save just set.
+      if (hasDifference(next)) start(next);
+      else succeed(next);
+    }
+  }
+
+  function fire() {
+    timer = null;
+    const screen = pendingTags ?? [];
+    pendingTags = null;
+    if (inflight) {
+      waitingTags = screen;
+      return;
+    }
+    if (hasDifference(screen)) start(screen);
+    else succeed(screen);
+  }
+
+  return {
+    schedule(tags: string[]) {
+      cancelled = false;
+      pendingTags = tags;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(fire, delayMs);
+    },
+    async flush() {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+        const screen = pendingTags ?? [];
+        pendingTags = null;
+        if (inflight) waitingTags = screen;
+        else if (hasDifference(screen)) start(screen);
+        else succeed(screen);
+      }
+      while (inflight) await inflight;
+    },
+    cancel() {
+      cancelled = true;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      pendingTags = null;
+      waitingTags = null;
+    },
+    isIdle,
+    setBase(tags: string[]) {
+      if (isIdle()) base = [...tags];
     },
   };
 }

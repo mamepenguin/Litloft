@@ -1,0 +1,241 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "CRITICAL",
+  "findings": [
+    {
+      "id": "R1",
+      "origin": "reviewer",
+      "claim": "The change adds a new runtime dependency, js-yaml ^4.3.2, to frontend/package.json and frontend/pnpm-lock.yaml. Neither file is in the declared touch-point list.",
+      "impact": "The browser bundle gains a direct dependency on js-yaml 4 alongside gray-matter's bundled js-yaml 3. Neither the spec nor the approval mentions this dependency or how it should be upgraded. The browser readability check and the step 6 check depend on js-yaml 4 behaviour, such as the `json: true` duplicate-key handling, so a major upgrade would change refusals without any planned review point.",
+      "evidence": "frontend/package.json:32 adds \"js-yaml\": \"^4.3.2\". The importers section of frontend/pnpm-lock.yaml gains a js-yaml specifier for version 4.3.2. The js-yaml@4.3.2 package entries already existed at lines 3170 and 7465, next to js-yaml@3.15.2 at 3166 and 7460. The spec's Touch points name neither file.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "This is a place the diff reaches that the planned touch points do not list. It breaks no invariant.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Add frontend/package.json and frontend/pnpm-lock.yaml (the js-yaml dependency) to the spec's touch points."
+    },
+    {
+      "id": "R2",
+      "origin": "reviewer",
+      "claim": "The change adds a hand-written ambient module declaration, frontend/src/types/js-yaml.d.ts, which is not in the touch-point list. It types `load` options as only `{ json?: boolean }` and `dump` options as `Record<string, unknown>`.",
+      "impact": "Type checking no longer protects calls to js-yaml. A misspelled dump option (for example the `flowLevel` / `lineWidth` / `noRefs` passed in writeValue) compiles silently, and this shim would shadow any `@types/js-yaml` added later. The file is a new place the change reaches that the approved plan does not list.",
+      "evidence": "frontend/src/types/js-yaml.d.ts:1-7 is the new file. frontend/src/lib/frontmatter.ts:191 calls dump with `{ flowLevel: 0, lineWidth: -1, noRefs: true }`, which is unchecked against `Record<string, unknown>`.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "This is an unplanned touch point. It breaks no invariant.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "List the shim in the touch points, or replace it with @types/js-yaml as a devDependency."
+    },
+    {
+      "id": "R3",
+      "origin": "reviewer",
+      "claim": "The scanner's `_ensure_md_id_for_new_file` returns early when `stamp_id` refuses, before it assigns `md_id` and projects `md_aliases`. Before this change, that path always assigned both.",
+      "impact": "A newly registered note whose `id` key the span rule cannot reach (for example a quoted `\"id\":` key or a duplicate `id:`), or whose metadata does not compare equal to itself after a re-parse (for example a `.nan` value), gets no File.md_id and no md_aliases projection. Wiki links that use its aliases do not resolve until another path projects them. Nothing tells the user.",
+      "evidence": "backend/app/services/scanner.py:306-309: `stamped = stamp_id(exact, new_id)`, then `if stamped is None: return`. This skips `file_record.md_id = new_id` at :325 and the aliases projection at :327-333. Before the change, `compose_frontmatter` could not refuse, so only an OSError skipped them. backend/tests/test_md_id_text_stamp.py `_UNSTAMPED` asserts only the file bytes and mtime, not md_aliases or md_id.",
+      "repro": "Register a note whose text is `---\\n\"id\": nope\\naliases: [Foo]\\n---\\nbody\\n` through register_single_file. Reading the code, File.md_aliases stays None (not executed).",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "I9 only requires that the file stays byte-for-byte unchanged, and it does. Skipping the alias projection is outside every declared invariant, but in normal use it gives a silently wrong projection for odd frontmatter.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "When the stamp refuses, skip only the file write and still run the md_aliases projection (and decide whether md_id is recorded)."
+    },
+    {
+      "id": "R4",
+      "origin": "reviewer",
+      "claim": "New acceptance test files that the touch-point list does not name: EditableTagChips.tagEdit.test.tsx, SelectionBar.tagSkipped.test.tsx and tags.twoArgument.test.ts. The list names only the existing frontmatter/tags/EditableTagChips tests and the shared fixture suite.",
+      "impact": "None at runtime. The planned test locations differ from where the tests landed: EditableTagChips.test.tsx, a listed touch point, is unchanged.",
+      "evidence": "The diff creates frontend/src/components/__tests__/EditableTagChips.tagEdit.test.tsx, frontend/src/components/__tests__/SelectionBar.tagSkipped.test.tsx and frontend/src/lib/__tests__/tags.twoArgument.test.ts. The spec's Touch points list frontend/src/components/__tests__/EditableTagChips.test.tsx, which the diff does not touch.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Unplanned test locations. They break no invariant.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    }
+  ],
+  "specification_compliance": [
+    "Answer to the first-review question: the diff reaches frontend/package.json and frontend/pnpm-lock.yaml (the new js-yaml dependency), frontend/src/types/js-yaml.d.ts (a hand-written type shim), and three new test files, none of which are in the touch-point list (R1, R2, R4). Every other product file in the diff is a declared touch point.",
+    "I5 (R-5 revision): editTags refuses on an unreadable block (splitBlock mirrors has_unreadable_frontmatter, including the CRLF first line, a missing close and a non-mapping block), on a non-list tags value, on more than one column-0 `tags:` line, and on a failed post-edit load check. Content mode edits the LF-normalised buffer as the revision states.",
+    "I6: the saver serialises saves (waitingTags), resets chips and host to the base on failure, ignores host lists unless isIdle(), and sends nothing when the screen equals the base.",
+    "I7: with two arguments, removals are empty and additions are filtered case-insensitively against file.tags (FileItem.tags is typed string[]). A refusal throws TagEditRefusedError, which is not ConflictError, so SuggestedTagsSection rethrows without retrying.",
+    "I8: SelectionBar sums errors[] across inbox batches, shows one toast, narrows the selection through onSelectOnly and closes the field. With no onSelectOnly it falls through to the old clear path. If a request throws, the catch keeps the field open.",
+    "I9: stamp_id inserts `id: '<id>'` after the opening line, or replaces the id span, and refuses when the re-parse differs. _inject_md_id returns the body unchanged with md_id None on refusal. The scanner uses the exact bytes and leaves a CRLF block untouched, and os.utime restores mtime."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "When the scanner registers a note whose frontmatter block uses CRLF, it records a freshly generated File.md_id in the database but does not write that id into the file.",
+      "frequency": 2,
+      "impact": 3,
+      "reason": "Triggered by a Windows-written note with frontmatter that has no id. The database holds an md_id that the file does not carry until the next PUT content reuses it, so tools that read the file's id see none."
+    },
+    {
+      "behavior": "When stamp_id refuses at registration, md_id and the md_aliases projection are skipped entirely, not just the file write.",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "Needs a quoted or duplicate id key or an unequal-to-itself value such as .nan. The note's aliases then do not resolve for wiki links."
+    },
+    {
+      "behavior": "A debounced burst that ends with the chips equal to the base calls onSaveSuccess without sending anything, so the inspector host refetches the file and refreshes the sidebar.",
+      "frequency": 2,
+      "impact": 1,
+      "reason": "Triggered by an add followed by a removal within 500 ms. The user sees nothing beyond a redundant refetch."
+    },
+    {
+      "behavior": "In content mode, adding a chip that matches an existing non-string entry (for example `tags: [42]` with a chip `42`) shows the chip but leaves the buffer unchanged, because editTags appends nothing.",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "Needs a numeric tag in the frontmatter. The chip appears, but core never projects it, because the entry stays a number."
+    }
+  ],
+  "regression_risks": [
+    "The scanner no longer rewrites CRLF-block notes at registration, so such notes get no id in the file (intended by the test, but md_id handling is undecided).",
+    "A refused stamp in the scanner now skips the md_aliases projection (R3).",
+    "js-yaml 4 is now a direct dependency whose duplicate-key and json-mode semantics the refusal logic relies on; an upgrade could change which notes are refused (R1).",
+    "EditableTagChips host lists handed in while a save is pending are dropped and their key is recorded, so the same list handed in again after the save is not re-applied."
+  ],
+  "test_coverage": [
+    "Scanner CRLF guard: removing `if not has_unreadable_frontmatter(exact)` survives test_i9_spec_core_206_crlf_block_is_left_as_found_and_tags_projected, because stamp_id(exact) returns None on a CRLF block anyway. md_id is not asserted there.",
+    "Passing `content` instead of `exact` to stamp_id survives: no registration case has an LF block with a CRLF body, so the CRLF-to-LF body rewrite would go undetected.",
+    "tagEdit.parity refusal cases accept any Error that is not ConflictError, so a TypeError thrown from editTags would pass.",
+    "I9's `modified_at` half is not asserted; only st_mtime is.",
+    "_UNSTAMPED tests do not assert md_id or md_aliases after a refused stamp (R3 survives).",
+    "SelectionBar.tagSkipped covers only the with-onSelectOnly path. The no-onSelectOnly and throw branches of I8 are not covered by this diff; existing tests may cover them (unverified).",
+    "No test covers the saver's no-difference path calling onSaveSuccess."
+  ],
+  "not_verified": [
+    "No tests or type checks were run; all conclusions come from reading the code.",
+    "I did not check whether existing SelectionBar tests cover I8's no-onSelectOnly and request-throws branches.",
+    "I did not check whether the Knowledge addon's _maybe_fill_frontmatter_id writes a different id for a CRLF note whose File.md_id was recorded without a file stamp.",
+    "I did not verify js-yaml 4.3.2 behaviour for `load(..., { json: true })` with duplicate keys, or for dump flowLevel 0, beyond what the code assumes.",
+    "The full contents of tests that existed before this change (frontmatter.test.ts, tags.test.ts, test_scanner_md_id.py) were not read beyond the diff hunks."
+  ],
+  "coverage": [
+    {
+      "path": "backend/app/routers/files.py",
+      "read": "full",
+      "reason": "Read the whole of _inject_md_id (1742-1794) and its caller in put_file_content (1806-1907); the import hunk was read in the diff."
+    },
+    {
+      "path": "backend/app/services/frontmatter.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "backend/app/services/scanner.py",
+      "read": "full",
+      "reason": "Read the whole of _ensure_md_id_for_new_file (254-333); the import hunk was read in the diff."
+    },
+    {
+      "path": "frontend/package.json",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/pnpm-lock.yaml",
+      "read": "partial",
+      "reason": "Read the importer hunk in the diff and grepped the js-yaml package entries at lines 3166, 3170, 7460 and 7465; the rest was not read."
+    },
+    {
+      "path": "frontend/src/components/EditableTagChips.tsx",
+      "read": "full",
+      "reason": "Read the whole file (1-496)."
+    },
+    {
+      "path": "frontend/src/components/SelectionBar.tsx",
+      "read": "full",
+      "reason": "Read the whole of handleBatchTag (306-338), the changed hunk; the rest of the file was only grepped."
+    },
+    {
+      "path": "frontend/src/lib/frontmatter.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/lib/tags.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/messages-core/en.json",
+      "read": "partial",
+      "reason": "Read the diff hunks and grepped the two new keys at lines 453 and 477; the rest of the file was not read."
+    },
+    {
+      "path": "frontend/src/messages-core/ja.json",
+      "read": "partial",
+      "reason": "Read the diff hunks and grepped the two new keys at lines 453 and 477; the rest of the file was not read."
+    },
+    {
+      "path": "frontend/src/types/js-yaml.d.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "backend/tests/fixtures/tag_edit_cases.json",
+      "read": "full",
+      "reason": "New file; read in full in the diff, not opened with a tool."
+    },
+    {
+      "path": "backend/tests/test_md_id_text_stamp.py",
+      "read": "full",
+      "reason": "New file; read in full in the diff, not opened with a tool."
+    },
+    {
+      "path": "backend/tests/test_scanner_md_id.py",
+      "read": "partial",
+      "reason": "Read only the added test hunk (lines 236-257) in the diff."
+    },
+    {
+      "path": "backend/tests/test_tag_edit_parity.py",
+      "read": "full",
+      "reason": "New file; read in full in the diff, not opened with a tool."
+    },
+    {
+      "path": "frontend/src/components/__tests__/EditableTagChips.tagEdit.test.tsx",
+      "read": "full",
+      "reason": "New file; read in full in the diff, not opened with a tool."
+    },
+    {
+      "path": "frontend/src/components/__tests__/SelectionBar.tagSkipped.test.tsx",
+      "read": "full",
+      "reason": "New file; read in full in the diff, not opened with a tool."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/frontmatter.test.ts",
+      "read": "partial",
+      "reason": "Read only the changed editTags hunks in the diff."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/tagEdit.parity.test.ts",
+      "read": "full",
+      "reason": "New file; read in full in the diff, not opened with a tool."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/tags.test.ts",
+      "read": "partial",
+      "reason": "Read only the two changed .md test hunks in the diff."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/tags.twoArgument.test.ts",
+      "read": "full",
+      "reason": "New file; read in full in the diff, not opened with a tool."
+    }
+  ],
+  "confidence": 78
+}

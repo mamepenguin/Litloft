@@ -1,0 +1,213 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-deep",
+  "role": "read",
+  "risk": "CRITICAL",
+  "findings": [
+    {
+      "id": "D1",
+      "origin": "reviewer",
+      "claim": "Since 911de7c, `_ensure_md_id_for_new_file` records a freshly generated `File.md_id` that the file does not hold whenever the stamp is skipped, for a CRLF block or a refused check. The `PUT /content` path in the same situation leaves `File.md_id` unchanged, so the two stamp paths now disagree on what a refused stamp projects.",
+      "impact": "A new note with a CRLF frontmatter block is common for notes written in a Windows editor. After registration it has a database-only id. Tools that read the file see no `id:`, and the Knowledge id fill keeps failing with 412 (r6 V1), so the id never reaches the file. Nothing is lost, and the user cannot tell the id exists only in the database.",
+      "evidence": "backend/app/services/scanner.py:306-323: `stamped = None if has_unreadable_frontmatter(exact) else stamp_id(exact, new_id)`. When `stamped is None` it falls through to `file_record.md_id = new_id`. Before 911de7c a refused stamp returned early, and a CRLF block skipped the stamp but still assigned md_id. backend/app/routers/files.py:1791-1793 returns `(body, None)` on refusal, and the caller (files.py:1904-1906) assigns md_id only when it is not None. The new test `test_i9_spec_core_206_a_note_left_unstamped_still_projects_its_aliases` asserts the bytes and md_aliases but not md_id, so either md_id behaviour passes.",
+      "repro": "not_reproduced. Traced from the code: register `---\\r\\naliases: [Foo]\\r\\n---\\r\\nbody\\r\\n`. The file stays the same, md_aliases is [\"Foo\"], and md_id is a 14-digit id that appears nowhere in the file.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "I9 covers only the stored bytes and mtime, and both hold. Projecting a database-only id is outside every declared invariant, but it reads as inconsistent with the PUT path.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Decide whether a skipped stamp records md_id, make the scanner and `_inject_md_id` agree, and assert md_id in the unstamped tests."
+    },
+    {
+      "id": "D2",
+      "origin": "reviewer",
+      "claim": "The new shared-fixture row 'dropping the block of a note with a BOM drops the BOM with it' cannot reach the BOM branch in the browser parity suite. That suite feeds the note through `new Response(note).text()`, whose UTF-8 decode strips a leading BOM, so `editTags` never sees the BOM there.",
+      "impact": "The parity table appears to guard I4 for a BOM buffer, but a revert to `return block.bom + body` passes tagEdit.parity.test.ts. Only the direct `editTags` case added to frontmatter.test.ts would catch it. The fixture table is the declared drift guard between core and the browser (design-decisions.md), so a reader may trust it for a case it does not exercise.",
+      "evidence": "frontend/src/lib/__tests__/tagEdit.parity.test.ts: stubServer returns `new Response(note, …)`, and saveFileTags reads it through getFileTextContent, which calls `Response.text()`. The fixture row is in backend/tests/fixtures/tag_edit_cases.json (last two entries). The direct check is frontend/src/lib/__tests__/frontmatter.test.ts:117-121. The fix is at frontend/src/lib/frontmatter.ts:335-337.",
+      "repro": "Mutation in my head: change frontmatter.ts:337 back to `return block.bom + body`. The parity row still passes, because its input has no BOM after decoding. The frontmatter.test.ts I4 case fails, so the mutant is killed by that suite only.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "This is a test-strength gap. The code meets I4 and the direct unit test kills the revert.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Keep the direct unit case, and note in the parity suite or the fixture that BOM rows are only meaningful for content mode. Alternatively, drive the parity table through `editTags` directly as well as through `saveFileTags`."
+    }
+  ],
+  "specification_compliance": [
+    "r6 F3 (I4, BOM): frontend/src/lib/frontmatter.ts:337 now returns `body` without `block.bom` when the block is dropped. Core's `parse` strips the BOM only to find the block, and for the dropped result it returns the body as-is, so the body before and after the edit is equal. I4 holds. The fix is covered directly by frontmatter.test.ts:117-121 and by a new fixture row (see D2 for the limit of that row).",
+    "r6 F4 (hyphen-led key under the span): the drop path now requires `onlyTags` (frontmatter.ts:335). Every key in the loaded metadata must be `tags`, otherwise the code falls through to `blockCheckPasses`, whose `sameOtherKeys` refuses when `-x` disappears. A new fixture row marks this note `refused: check`, and the pytest side confirms core reads the note (not unreadable). A drop now happens only when the block held nothing but `tags` and blank lines, which is what spec step 5 describes.",
+    "r6 F5/R3 (aliases skipped on a refused stamp): scanner.py:306-321 no longer returns early. A refused or skipped stamp skips only the write, and md_aliases is projected (scanner.py:325-331). A new parametrised test covers the refused-check and CRLF cases. md_id is now also assigned in those cases (D1).",
+    "I9: stamp_id (backend/app/services/frontmatter.py:78-113) inserts after the opening line or replaces the id span, then re-checks with `parse`. `_inject_md_id` (files.py:1791-1794) stores the body as sent on refusal. The scanner stamps from the exact bytes and restores the original mtime. The `has_unreadable_frontmatter(exact)` guard is redundant with stamp_id's own refusal on a CRLF block, which is harmless.",
+    "I1-I3 and I5: no code on these paths changed in 911de7c beyond the drop branch. The non-drop write paths (frontmatter.ts:345-404) all still run `blockCheckPasses`.",
+    "Commit 9718c3c itself only adds review records under docs/process/reviews (R-5 re-run and r6 resolutions); it changes no product file."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "When registration skips the id stamp (a CRLF block or a refused check), the scanner still records a generated File.md_id that the file never holds, while PUT /content in the same situation leaves File.md_id untouched.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Triggered by registering a Windows-written note that has frontmatter: core resolves links by an id that the file and external tools never see, and the Knowledge id fill cannot write it (412)."
+    },
+    {
+      "behavior": "Removing the last tag of a note whose block holds only `tags` and blank lines drops the block, including a leading BOM in content mode, so the saved buffer loses its BOM.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "Needs a BOM to survive into the Knowledge editor buffer, which res.text() normally strips; the only visible effect is the missing invisible BOM."
+    }
+  ],
+  "regression_risks": [
+    "The `onlyTags` predicate in the drop path depends on js-yaml's reading of the block. A block where js-yaml sees a key that PyYAML does not, or the reverse, now decides drop versus refusal.",
+    "The scanner's md_id assignment on a skipped stamp is a behaviour change from the r6 code (which returned early on a refused check). No test pins either choice."
+  ],
+  "test_coverage": [
+    "frontmatter.test.ts:117-121 kills a revert of the BOM fix. The matching fixture row does not, because the parity suite decodes through Response.text() (D2).",
+    "The fixture row for the hyphen-led key kills removal of the `onlyTags` predicate: the vitest parity case would then see a PUT of 'body\\n' where it expects a refusal.",
+    "test_scanner_md_id.py's new aliases test kills a restored early return, but asserts nothing about md_id (D1).",
+    "Removing `has_unreadable_frontmatter(exact)` from scanner.py:306 survives every test, because stamp_id already returns None for a CRLF block.",
+    "No test covers the Knowledge scanner's later pass over an unstamped CRLF note."
+  ],
+  "not_verified": [
+    "I ran no tests. Every mutation result comes from tracing the code by reading it.",
+    "I did not confirm that undici's Response.text() strips a leading BOM in the vitest environment (jsdom or node). D2 relies on the Fetch spec's 'UTF-8 decode'.",
+    "I did not re-read the chip hosts, the Knowledge addon or the repository rules files in this round. I relied on the r6 record for those.",
+    "I did not read frontmatter.ts lines 1-254 from disk in this round. I relied on the branch diff, which shows that code in full.",
+    "I did not check that js-yaml 4 loads `-x: y` after `tags: [a]` as a mapping key, which the `onlyTags` refusal relies on."
+  ],
+  "coverage": [
+    {
+      "path": "backend/app/routers/files.py",
+      "read": "full",
+      "reason": "I read the whole of `_inject_md_id` (1742-1795) from disk, grepped the md_id assignment at its caller (1864-1906), and read the import hunk in the diff."
+    },
+    {
+      "path": "backend/app/services/frontmatter.py",
+      "read": "full",
+      "reason": "I read the whole file from disk."
+    },
+    {
+      "path": "backend/app/services/scanner.py",
+      "read": "full",
+      "reason": "I read the whole of `_ensure_md_id_for_new_file` (254-332) from disk and the import hunk in the diff."
+    },
+    {
+      "path": "frontend/package.json",
+      "read": "partial",
+      "reason": "I read only the one-line dependency hunk in the diff."
+    },
+    {
+      "path": "frontend/pnpm-lock.yaml",
+      "read": "partial",
+      "reason": "I read only the importer hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/EditableTagChips.tsx",
+      "read": "partial",
+      "reason": "I read every changed hunk in the diff with its surrounding context (saver creation, seed effects, commit, addTag/removeTag, render), not the whole file from disk. 911de7c did not change this file."
+    },
+    {
+      "path": "frontend/src/components/SelectionBar.tsx",
+      "read": "partial",
+      "reason": "I read only the handleBatchTag hunk in the diff."
+    },
+    {
+      "path": "frontend/src/lib/frontmatter.ts",
+      "read": "full",
+      "reason": "I read lines 255-404 (editTags) from disk and the rest of the new code in the diff, which shows the whole changed file."
+    },
+    {
+      "path": "frontend/src/lib/tags.ts",
+      "read": "full",
+      "reason": "I read every changed hunk in the diff, including the whole of saveFileTags, saveMarkdownTags and createDebouncedTagSaver."
+    },
+    {
+      "path": "frontend/src/messages-core/en.json",
+      "read": "partial",
+      "reason": "I read only the two added keys in the diff."
+    },
+    {
+      "path": "frontend/src/messages-core/ja.json",
+      "read": "partial",
+      "reason": "I read only the two added keys in the diff."
+    },
+    {
+      "path": "frontend/src/types/js-yaml.d.ts",
+      "read": "full",
+      "reason": "I read the whole new file in the diff."
+    },
+    {
+      "path": "backend/tests/fixtures/tag_edit_cases.json",
+      "read": "full",
+      "reason": "I read the whole file in the diff, including the two rows 911de7c added."
+    },
+    {
+      "path": "backend/tests/test_md_id_text_stamp.py",
+      "read": "full",
+      "reason": "I read the whole new file in the diff."
+    },
+    {
+      "path": "backend/tests/test_scanner_md_id.py",
+      "read": "partial",
+      "reason": "I read only the added tests at the end (the CRLF test and the aliases test)."
+    },
+    {
+      "path": "backend/tests/test_tag_edit_parity.py",
+      "read": "full",
+      "reason": "I read the whole new file in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/EditableTagChips.tagEdit.test.tsx",
+      "read": "full",
+      "reason": "I read the whole new file in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/SelectionBar.tagSkipped.test.tsx",
+      "read": "full",
+      "reason": "I read the whole new file in the diff."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/frontmatter.test.ts",
+      "read": "partial",
+      "reason": "I read only the editTags describe block hunks in the diff."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/tagEdit.parity.test.ts",
+      "read": "full",
+      "reason": "I read the whole new file in the diff."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/tags.test.ts",
+      "read": "partial",
+      "reason": "I read only the two rewritten .md cases in the diff."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/tags.twoArgument.test.ts",
+      "read": "full",
+      "reason": "I read the whole new file in the diff."
+    }
+  ],
+  "perspectives": [
+    {
+      "name": "scope",
+      "notes": "9718c3c itself is docs-only. The fix round 911de7c touched frontmatter.ts (drop path), scanner.py, the fixture table and two tests, all of them listed touch points."
+    },
+    {
+      "name": "submodules",
+      "notes": "No addon code changed. The Knowledge id-fill interaction for unstamped CRLF notes (r6 V1) is unchanged. D1 makes the database-only id now explicit."
+    },
+    {
+      "name": "persistence",
+      "notes": "I checked that the BOM drop keeps the parsed body equal (I4), that a hyphen-led key now refuses instead of being lost, and that the scanner projects aliases on a skipped stamp while the file bytes and mtime stay as found."
+    },
+    {
+      "name": "concurrency",
+      "notes": "The saver state machine is unchanged since r6, which found no double in-flight save. Nothing new to trace."
+    }
+  ],
+  "trajectory": "Round 911de7c (the only code round; 607934c and 9718c3c are review records) adds one predicate, `onlyTags`, to editTags' block-drop branch. It turns a path that had no step-6 check into one that falls through to `blockCheckPasses` unless the block held nothing but `tags`. The same round removes a branch from the scanner: the early `return` on a refused stamp is gone, and the stamp/no-stamp decision is folded into one expression. It also removes the special case that kept the BOM on a drop. The round before it (0aecc22) added the `exact` read and the `has_unreadable_frontmatter(exact)` guard. 911de7c keeps that guard and adds no new state on top of it. So this round removed two special cases and added one predicate that routes an edge case into the existing check. I see no sign of the design being patched through repeated new branches, though the redundant CRLF guard remains.",
+  "confidence": 80
+}

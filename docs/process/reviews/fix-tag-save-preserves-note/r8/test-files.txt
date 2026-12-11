@@ -1,0 +1,10 @@
+backend/tests/fixtures/tag_edit_cases.json
+backend/tests/test_md_id_text_stamp.py
+backend/tests/test_scanner_md_id.py
+backend/tests/test_tag_edit_parity.py
+frontend/src/components/__tests__/EditableTagChips.tagEdit.test.tsx
+frontend/src/components/__tests__/SelectionBar.tagSkipped.test.tsx
+frontend/src/lib/__tests__/frontmatter.test.ts
+frontend/src/lib/__tests__/tagEdit.parity.test.ts
+frontend/src/lib/__tests__/tags.test.ts
+frontend/src/lib/__tests__/tags.twoArgument.test.ts

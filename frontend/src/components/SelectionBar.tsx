@@ -310,12 +310,23 @@ export function SelectionBar({
       .filter(Boolean);
     if (tags.length === 0) return;
     try {
+      const errors: { id: string; error: string }[] = [];
       if (isInboxView) {
         for (const batch of inBatches(ids, INBOX_BATCH_SIZE)) {
-          await batchTag(batch, tags);
+          const answer = await batchTag(batch, tags);
+          errors.push(...answer.errors);
         }
       } else {
-        await batchTag(ids, tags);
+        const answer = await batchTag(ids, tags);
+        errors.push(...answer.errors);
+      }
+      if (errors.length > 0 && onSelectOnly) {
+        toast.error(t("tagSkipped", { count: errors.length }));
+        onSelectOnly(errors.map((entry) => entry.id));
+        setTagInput("");
+        setTagging(false);
+        onComplete();
+        return;
       }
       setTagInput("");
       setTagging(false);

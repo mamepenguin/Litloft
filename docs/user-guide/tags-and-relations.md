@@ -18,7 +18,7 @@ To tag several files at once, select them and choose **Tag** in the selection ba
 
 ### Tags on Markdown files
 
-On a Markdown file, the tags are the `tags:` list in the file's frontmatter. Editing tags in Litloft rewrites that list. With the [Knowledge addon](../addons/knowledge.md), tags you add in another editor, such as Obsidian, appear in Litloft too. On every other kind of file, Litloft keeps the tags itself and the file is not changed.
+On a Markdown file, the tags are the `tags:` list in the file's frontmatter. Editing a note's tag chips changes only that `tags:` list, and Litloft cannot change the tags of a note whose frontmatter it cannot read; such a note shows a message saying so. Frontmatter with Windows line endings is one example, unless the note is open in the Knowledge editor, which saves the whole note with standard line endings. With the [Knowledge addon](../addons/knowledge.md), tags you add in another editor, such as Obsidian, appear in Litloft too. On every other kind of file, Litloft keeps the tags itself and the file is not changed.
 
 ### Tag filtering and scope
 

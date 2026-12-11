@@ -50,7 +50,7 @@ describe("saveFileTags dispatcher", () => {
     expect(JSON.parse(init.body)).toEqual({ tags: ["keep"] });
   });
 
-  it(".md files round-trip content → rewrite frontmatter → PUT content", async () => {
+  it("I7 [SPEC-CORE-204] .md: two arguments with no file.tags append every tag and keep the rest of the note", async () => {
     fetchSpy
       .mockResolvedValueOnce(textResponse("---\ntags: [old]\n---\nbody\n"))
       .mockResolvedValueOnce(new Response("", { status: 200, headers: { etag: '"new"' } }));
@@ -61,11 +61,7 @@ describe("saveFileTags dispatcher", () => {
     const [, putInit] = fetchSpy.mock.calls[1];
     expect(putInit.method).toBe("PUT");
     expect(putInit.headers["If-Match"]).toBe('"abc"');
-    const body = putInit.body as string;
-    expect(body).toContain("tags:");
-    expect(body).toContain("new1");
-    expect(body).toContain("new2");
-    expect(body).not.toContain("old");
+    expect(putInit.body).toBe("---\ntags: [old, new1, new2]\n---\nbody\n");
   });
 
   it(".md: does not call the knowledge resync endpoint", async () => {
@@ -82,11 +78,11 @@ describe("saveFileTags dispatcher", () => {
     expect(urls.some((u) => u.includes("/api/addons/knowledge/"))).toBe(false);
   });
 
-  it(".md: no-op when the new frontmatter matches current content", async () => {
+  it("I2 [SPEC-CORE-204] .md: no PUT when every added tag already matches an entry ignoring case", async () => {
     fetchSpy.mockResolvedValueOnce(
       textResponse("---\ntags: [a, b]\n---\nbody\n")
     );
-    await saveFileTags(mdFile(), ["a", "b"]);
+    await saveFileTags(mdFile(), ["A", "b"]);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
