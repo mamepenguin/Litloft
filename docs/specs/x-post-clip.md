@@ -2,7 +2,7 @@
 
 SPEC-ID: SPEC-ADDON-205
 
-Approval:
+Approval: sha256:903e5245b3f86b7a697f478f99e4632049cb3c90945c0c5af45f431624839543 Yuichi Senga 2026-12-11
 
 ## Summary
 
