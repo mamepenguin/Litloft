@@ -69,18 +69,23 @@ These follow core's parser (`backend/app/services/frontmatter.py`, `parse` and
   The closing line is never part of a span. A blank line belongs to the span only when a
   later line of the span follows it.
 - **`tags:` value**: the `tags` span loaded as YAML.
-  - A missing key or a null value (bare `tags:`) counts as an empty list.
+  - A missing key, a null value (bare `tags:`) or an empty string (`tags: ""`) counts as
+    an empty list (decided 2026-12-11).
   - A list is a list.
-  - Anything else (`tags: foo`, a mapping) is a **non-list `tags:`**.
+  - Anything else (`tags: foo`, `tags: false`, a mapping) is a **non-list `tags:`**.
 - **Flow form on one line**: the text after `tags:` on its own line, trimmed, starts with
   `[` and ends with `]`, and the span is that one line.
-- **Block form**: the `tags:` line holds nothing after the colon, and the list is made of
-  items, each an item line that starts with `-` (after the list's indentation) plus any
-  continuation lines.
-- **Other list form**: any other list, such as a flow list spread over several lines.
-- **Entry text**: for a string or number entry, its loaded value as text with surrounding
-  whitespace removed. Other entries (booleans, mappings, nulls) have no entry text and
-  never match.
+- **Block form**: the `tags:` line holds nothing after the colon (a bare `tags:` is block
+  form with no items). The list is made of items. An item is an item line, which starts
+  with `-` after the list's indentation, plus the lines after it that are indented further
+  than its `-`, comment lines included, up to the next item line or the end of the span.
+- **Other list form**: any other list, such as a flow list spread over several lines, or
+  `tags: ""`.
+- **Entry text**: for a string or number entry, its value as js-yaml loads it, as text
+  with surrounding whitespace removed. Other entries (booleans, mappings, nulls, dates)
+  have no entry text and never match. Where YAML 1.1 and 1.2 read a plain scalar
+  differently (`yes`, `010`, `1e3`), the js-yaml reading is the one used; see Checked, no
+  action.
 - **Matches T**: an entry whose entry text equals T, ignoring case.
 - **Safe scalar**: a tag written plain (unquoted) when both YAML 1.1 (PyYAML) and YAML 1.2
   (js-yaml) read the plain text as that same string. Otherwise it is written in single
@@ -101,13 +106,14 @@ note's text, a list of tags to remove and a list of tags to add:
    characters) are dropped. The list is not capped.
 4. If nothing was deleted or appended, the note is returned unchanged.
 5. Otherwise the result is written back into the text:
-   - **Block form, span exists**: deleted entries' item lines are removed. Each appended
+   - **Block form, span exists**: each deleted entry's item (its item line and the lines
+     that belong to it) is removed. Each appended
      tag is a new item line placed after the last item, with the same indentation and
      marker as the existing items (`  - ` when there are none), written as a safe scalar.
      Every other item line is kept byte for byte.
    - **Flow form on one line**: the line is rewritten as `tags: [e1, e2, …]`. Untouched
-     entries are written from their loaded value: a string as a safe scalar, a number as
-     the number. Added tags are written as safe scalars.
+     entries are written from their loaded value: a string as a safe scalar, anything else
+     as js-yaml writes that value in flow style. Added tags are written as safe scalars.
    - **Other list form**: the span is rewritten in block form from the loaded values,
      written the same way as the flow form's entries.
    - **No span, block exists**: the lines `tags:` and `  - <tag>` (safe scalars) are
@@ -121,6 +127,12 @@ note's text, a list of tags to remove and a list of tags to add:
      line and the one LF core strips after it. In every other case the block stays.
    - In every case, every byte outside the span is unchanged, apart from dropping or
      creating the block as stated, and then the body is unchanged.
+6. Check before returning: the new block is loaded again. Unless it loads as a mapping
+   whose keys other than `tags` hold the same values as before, and whose `tags` is the
+   intended list (or absent when the list became empty), the edit is refused as in
+   step 1. This catches a key the span rule cannot see (`"tags":`, an indented block, a
+   duplicate key), a column-0 comment that splits a list, and any edit that would break
+   the YAML.
 
 **Chip edit, standalone mode** (the file inspector, or the properties panel, on a `.md`
 file, with the chips saving on their own):
@@ -130,9 +142,12 @@ file, with the chips saving on their own):
 2. The debounced saver keeps a **base**: the last tag list known to be in the file.
    - It starts as the chips' first list for the file.
    - After each successful save it becomes the saved list.
-   - While the saver is idle (nothing pending, nothing in flight), a list the host hands
-     in that differs from the one the chips last reported through `onTagsChange` replaces
-     both the chips and the base. This is a refresh from the server.
+   - A host **hands in** a list when the value of `initialTags` changes, compared by
+     content as today, not on every render. While the saver is idle (nothing pending,
+     nothing in flight), a handed-in list that differs from what the chips show replaces
+     both the chips and the base. This is a refresh from the server. A host that never
+     changes `initialTags` (the properties panel, which reloads its source instead) hands
+     nothing in, and its chips keep what they show.
    - While a save is pending or in flight, lists the host hands in are ignored: the chips
      keep the user's edits. The host refetches after that save succeeds, which lands
      when the saver is idle.
@@ -143,14 +158,16 @@ file, with the chips saving on their own):
 4. If there are neither additions nor removals, nothing is sent.
 5. Otherwise `saveFileTags` reads the note through `getFileTextContent`
    (`GET /api/files/{id}/stream`, with its ETag) and applies the tags edit. If the edit
-   returns the note unchanged, nothing is sent. If not, the result is written with
+   returns the note unchanged, nothing is sent, and this counts as a success (step 7). If
+   not, the result is written with
    `PUT /api/files/{id}/content` and that ETag. Core stamps `id:` if needed (SPEC-CORE-206)
    and projects `File.tags` from the new frontmatter, as today.
 6. Saves of one saver never overlap. A debounce that fires while a save is in flight
-   waits until that save has answered and then compares against the base as it stands
-   then.
-7. On success the base becomes the list that was saved, and `onSaveSuccess` is called with
-   it, as today.
+   waits until that save has answered. Then, if the answer was a success, the waiting save
+   starts at once (no new 500 ms wait) and compares against the base as it stands then.
+   A burst whose timer has not fired yet keeps its timer.
+7. On success the base becomes the list on screen when the save started,
+   `onSaveSuccess` is called with it as today, and a refusal message is cleared.
 
 **Chip edit, content mode** (the Knowledge editor holds the note and the chips edit its
 buffer): each chip action applies the tags edit at once to the editor's current buffer,
@@ -189,8 +206,10 @@ unchanged.
    - the tag field closes, and `onComplete` refreshes the listing.
 4. A bar given no `onSelectOnly` behaves as today: it clears and closes, with no toast.
 
-**The `id:` stamp** (SPEC-CORE-206; `PUT /api/files/{id}/content` on a `.md`, and the
-scanner registering a new `.md`):
+**The `id:` stamp** (SPEC-CORE-206; `PUT /api/files/{id}/content` on a `.md`, and
+`_ensure_md_id_for_new_file`, which runs for a new `.md` from the scan and from
+`register_single_file`, the latter used by markdown image import, media import and
+addons):
 
 1. When to stamp is unchanged:
    - not when the text has no readable block with at least one key;
@@ -204,6 +223,10 @@ scanner registering a new `.md`):
    - **An `id` key with a value that is not a valid id**: the `id` span is replaced by
      that one line, as today's re-serialisation also replaces it.
    - Every other byte of the text is unchanged.
+   - Check: the stamped block is parsed again with core's `parse`. Unless the metadata is
+     the old metadata with `id` set to the new id, nothing is stamped and the text is
+     stored or left as it was (as today when the block cannot be read). This covers an
+     `id` key the span rule cannot see.
 4. The rest of the `PUT` (size check after the stamp, write, projections) and of the
    scanner's write (atomic replace, original mtime restored) is unchanged.
 
@@ -271,9 +294,18 @@ Transitions:
 Not allowed: two saves of one saver in flight at once, and a save whose base is anything
 but the last success or a host refresh taken while idle.
 
-**The refusal message**: shown on a refusal. It is cleared by the next chip action, by a
-successful save, or by a switch to another file. Closing the add field does not clear it.
-This holds in both modes.
+**The refusal message** (`tag.frontmatterUnreadable`): shown on a refusal, in the same
+inline slot as the other chip messages. It is cleared by:
+
+- the next chip action, which is adding or removing a chip (opening the add field or
+  typing is not one);
+- a local validation message (`maxLength`, `invalidChars`, `maxCount`) replacing it in the
+  slot;
+- in standalone mode, a successful save;
+- a switch to another file.
+
+Closing the add field does not clear it. `tag.updateFailed` and the validation messages
+keep today's lifecycle, including being cleared when the field closes.
 
 ### 4. Data read and written
 
@@ -414,14 +446,21 @@ access. The frontend adds no check.
 - `backend/app/routers/files.py`: `_inject_md_id` (the `PUT /api/files/{id}/content` path)
   uses the text-level stamp. `_write_md_tags` is not changed.
 - `backend/app/services/scanner.py`: `_ensure_md_id_for_new_file` uses the text-level
-  stamp
+  stamp, for the scan and for `register_single_file`
 - `backend/tests/`: any test asserting the re-serialised stamp layout (section 7)
 - `addons/intelligence/frontend/SuggestedTagsSection.tsx`: reached as a caller, not edited
 - `addons/knowledge/frontend/Editor.tsx`: reached through content mode, not edited
 - `GET /api/files/{id}/stream`, `PUT /api/files/{id}/content`, `PUT /api/files/batch/tags`:
   their request and response shapes do not change
 - `.claude/rules/design-decisions.md`, Tag editing: `saveFileTags` stays the only save path,
-  and the 500 ms debounce and Approve's single retry stay
+  and the 500 ms debounce and Approve's single retry stay. The frontmatter parser bullet
+  gains the browser's readability check and span reader as a third copy, kept in step with
+  core's by the shared fixture table below rather than by review alone
+- A shared fixture table of tag-edit cases (input note, removals, additions, expected
+  output or "refused"), read by both a vitest suite (the browser edit gives the expected
+  output) and a backend pytest (core's `parse`, `extract_valid_tags` and
+  `has_unreadable_frontmatter` agree with each expected output and with each refusal).
+  Its path is chosen at implementation; both suites cite SPEC-CORE-204
 - `docs/user-guide/tags-and-relations.md`: one sentence (section 9)
 - `docs/developer-guide/known-issues.md`:
   - remove the rows for problems 1, 3 and 4;
@@ -430,15 +469,17 @@ access. The frontend adds no check.
 
 ## Invariants
 
-I1. After a chip edit or an Approve on a `.md` note, every `tags:` entry that matches no removed tag is still in the list with the same value as core reads it and in the same relative order. This includes entries the tag rules reject, entries past the tenth valid one, number entries and entries never shown as chips. In block form its item lines are byte-identical.
-I2. After an edit that removes T and adds no tag matching T, no entry matches T. After an edit that adds T, at least one entry matches T, and nothing was appended for T when an entry already matched it before the edit. Core reads every appended entry as the string that was added.
+All of I1 to I5 are stated on the text the tags edit returns: the `PUT` body in standalone mode, the new buffer in content mode. The stored file is that text with, at most, the one `id:` line of I9.
+
+I1. After a chip edit or an Approve on a `.md` note, every `tags:` entry that matches no removed tag is still in the list, in the same relative order, with the same value as js-yaml reads it. This includes entries the tag rules reject, entries past the tenth valid one, non-string entries and entries never shown as chips. In block form its item lines are byte-identical.
+I2. After an edit that removes T and adds no tag matching T, no entry matches T. After an edit that removes T and adds a tag U matching T, exactly one entry matches T, its text is U, and it is last. After an edit that adds a tag T the tag rules accept and removes nothing matching T, at least one entry matches T, and nothing was appended when an entry already matched T before the edit. Both js-yaml and core's PyYAML read every appended entry as the string that was added.
 I3. When a tags edit neither creates nor drops the block, every byte outside the `tags:` span is unchanged, including the BOM, the other keys' lines, comments, both delimiters and the body.
 I4. When a tags edit creates or drops the block, core's `parse` returns the same body before and after. Removing the last tag of a tags-only note whose body's first line is `---` keeps the block.
-I5. A chip edit on a note with an unreadable block or a non-list `tags:` sends no `PUT` (standalone) or leaves the editor buffer unchanged (content mode). It shows `tag.frontmatterUnreadable` until the next chip action, a successful save or a file switch, and the chips go back to what they showed before the edit. A null `tags:` is edited as an empty list, and a note whose only CRLF is in its body is edited.
-I6. One standalone saver never has two saves in flight. A save sends no `PUT` when the screen equals the base or when the tags edit leaves the note unchanged. After a failed save, the chips and the host show the base, and a later save carries every difference between the screen and that base. A host list received while idle replaces the base; one received while a save is pending or in flight changes neither the chips nor the base.
+I5. The browser refuses a tags edit exactly when core's `has_unreadable_frontmatter` is true for the note, its `tags:` is neither a list, null nor `""`, or the step 6 check fails. A refused chip edit sends no `PUT` (standalone) or leaves the editor buffer unchanged (content mode), shows `tag.frontmatterUnreadable` until one of the clearing events in section 3, and puts the chips back to the base (standalone) or the buffer's tags (content mode). A note whose only CRLF is in its body is edited.
+I6. One standalone saver never has two saves in flight. A save sends no `PUT` when the screen equals the base or when the tags edit leaves the note unchanged. After a failed save, the chips and the host show the base, and a later save carries every difference between the screen and that base. A changed `initialTags` that arrives while idle replaces the chips and the base; one that arrives while a save is pending or in flight changes neither.
 I7. On a `.md`, `saveFileTags(file, tags)` with two arguments removes no entry, and adds only tags that match no entry of `file.tags`. On a refused note it sends nothing and throws an error that is not `ConflictError`. On a non-`.md` file, `saveFileTags` sends its `tags` argument whole to `PUT /api/files/{id}/tags` with either arity, as before.
 I8. After a bulk tag whose responses list N > 0 refused files in total, and given `onSelectOnly`, exactly one toast reports N, the selection is exactly those N files, and the tag field is closed. With no refused file, or with no `onSelectOnly`, no toast is shown and the selection is cleared. When a request throws, the field stays open and the selection is unchanged.
-I9. When `PUT /api/files/{id}/content` or the scanner stamps `id:` on a `.md` note, the stored file equals the text before the stamp with exactly one change: the line `id: '<id>'` inserted after the opening `---` line, or, when an invalid `id` key was present, put in place of that key's span. A note that already holds a valid `id:`, or has no readable block with a key, is stored byte for byte as sent or found.
+I9. When `PUT /api/files/{id}/content` or `_ensure_md_id_for_new_file` (from the scan or from `register_single_file`) stamps `id:` on a `.md` note, the stored file equals the text before the stamp with exactly one change: the line `id: '<id>'` inserted after the opening `---` line, or, when an invalid `id` key was present, put in place of that key's span. A note that already holds a valid `id:`, has no readable block with a key, or fails the stamp's check, is stored byte for byte as sent or found. A note stamped at registration keeps the `st_mtime` and `modified_at` it had before the stamp (SPEC-CORE-137 I14).
 
 ## Revises
 
@@ -477,10 +518,13 @@ SPEC-CORE-020 I7. A `.md` file keeps the Markdown editor, Split, wiki links, for
 - **CRLF.** Only a block written with CRLF is refused (decided 2026-12-11). Core cannot read
   such a block, so a write would not show as chips anyway. A CRLF note without a block
   gets an LF block, which core reads; the line endings in that file are then mixed.
-- **YAML 1.1 versus 1.2 on untouched entries.** An untouched plain `yes` loads as a string
-  in js-yaml but as `True` in PyYAML. In block form its line is kept as it is, so nothing
-  changes. In a one-line flow list it is rewritten as the safe scalar `'yes'`, which core
-  then reads as the string. That only adds a tag core had been ignoring. Rare.
+- **Where js-yaml and PyYAML disagree on an untouched entry** (`yes`, `010`, `1e3`). In
+  block form the item line is kept byte for byte, so nothing changes in the file. In a
+  one-line flow list or other list form the entry is rewritten from the js-yaml value, so
+  core may read a different value afterwards (`yes` becomes the string `'yes'`, `010`
+  becomes `10`). A removal is matched against the js-yaml reading, so a chip showing core's
+  reading of such an entry may not remove it. All need such a scalar in a flow list in a
+  note's tags. Odd input; accepted.
 - **Why a bulk file was refused.** `errors[].error` is the backend detail (unreadable
   frontmatter, `tags` not a list, not UTF-8, too large). The toast gives only the count.
   The refused files stay selected, and a chip edit on one shows the specific message.
