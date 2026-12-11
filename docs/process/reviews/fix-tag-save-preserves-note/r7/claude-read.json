@@ -1,0 +1,194 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "CRITICAL",
+  "findings": [
+    {
+      "id": "R1",
+      "origin": "reviewer",
+      "claim": "When `editTags` creates a block on a note that starts with a BOM and has no block, it writes the BOM in front of the new block. Core's `parse` then returns a body without the BOM, while before the edit it returned the whole note with the BOM. This is the creation-side mirror of r6 F3, which the fix in 911de7c only closed for the drop side.",
+      "impact": "In content mode, when a buffer starts with U+FEFF and has no frontmatter, adding a chip makes core's parsed body lose the BOM. I4 does not hold for the returned text. Standalone mode does not reach this, because `getFileTextContent` decodes with `res.text()` (frontend/src/lib/fileContent.ts:60), which strips the BOM.",
+      "evidence": "frontend/src/lib/frontmatter.ts:307-308: `const bom = ...; const result = bom + front + content.slice(bom.length)`. backend/app/services/frontmatter.py:146-148: for the input `﻿body\\n`, the stripped text does not start with `---`, so `body=content` keeps the BOM. For the output `﻿---\\ntags:\\n  - a\\n---\\n\\nbody\\n`, `parse` strips the BOM, reads the block and returns `body\\n`. backend/tests/fixtures/tag_edit_cases.json has a BOM row only for the drop case, and frontend/src/lib/__tests__/frontmatter.test.ts:117-121 also covers only the drop case.",
+      "repro": "not_reproduced. Traced by hand: `editTags('﻿body\\n', [], ['a'])` returns '﻿---\\ntags:\\n  - a\\n---\\n\\nbody\\n'. Core's `parse` gives body '﻿body\\n' before the edit and 'body\\n' after.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "reason": "I4 requires core's `parse` to return the same body before and after an edit that creates the block. The two bodies differ by the BOM. As with r6 F3, normal use probably cannot reach this because the loaders strip the BOM.",
+        "invariant_ref": "I4"
+      },
+      "severity": "LOW",
+      "proposed_fix": "Leave the BOM in the body (`front + content`), which keeps core's parsed body identical. Add a fixture row for a BOM note with no block, plus an `editTags` unit case, since the vitest parity path strips the BOM through `Response.text()`."
+    },
+    {
+      "id": "R2",
+      "origin": "reviewer",
+      "claim": "After 911de7c, `_ensure_md_id_for_new_file` assigns `File.md_id = new_id` even when `stamp_id` refused. For the same refused note, `_inject_md_id` on `PUT` content returns None and records nothing. The two paths now disagree on whether an id that is not in the file is projected.",
+      "impact": "A note registered by the scanner whose stamp is refused (a quoted `\"id\":` key, or a CRLF block) holds a DB-only `md_id` that wiki links resolve against, although the file never carries it. The same note first saved through `PUT` content gets no `md_id`. This is harmless in practice but inconsistent. The new aliases test does not assert `md_id`.",
+      "evidence": "backend/app/services/scanner.py:306-323: `stamped = None if ... else stamp_id(...)`; `if stamped is not None:` write; then `file_record.md_id = new_id` runs unconditionally. backend/app/routers/files.py:1791-1793 returns `(body, None)` on refusal, and :1904 skips the projection when the value is None. backend/tests/test_scanner_md_id.py:260-279 asserts only the bytes and `md_aliases`.",
+      "repro": "not_reproduced. Register `---\\n\"id\": nope\\naliases: [Foo]\\n---\\nbody\\n`: md_id becomes a generated 14-digit id, and the file is unchanged.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "I9 is about stored bytes only, and those hold. Which `md_id` gets projected is not covered by any invariant. The refused-stamp trigger needs hand-written odd keys, while the CRLF trigger is ordinary.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Decide whether a refused stamp records `md_id`, make the scanner and `_inject_md_id` agree, and assert `md_id` in the new aliases test."
+    }
+  ],
+  "specification_compliance": [
+    "The r6 F3 fix holds. The drop path (frontend/src/lib/frontmatter.ts:335-337) now returns `body` without the BOM, and frontmatter.test.ts:117-121 would catch a revert to `block.bom + body`. The create path still keeps the BOM in front of the new block, which breaks I4 for that half (R1).",
+    "The r6 F4 fix holds. The `onlyTags` guard at frontmatter.ts:335 sends a block whose js-yaml metadata has keys other than `tags` through `blockCheckPasses`. `sameOtherKeys` then refuses when the span swallowed `-x: y`. The new fixture row `refused: check` would fail on the old code because a PUT would be sent.",
+    "The r6 F5/R3 fix holds for aliases. scanner.py:306-331 skips only the write, and still projects `md_aliases`, which test_scanner_md_id.py:260-279 checks. It now also records a generated `md_id` that the file lacks (R2).",
+    "I9: `stamp_id` and `_inject_md_id` are unchanged since r6. Byte preservation, the mtime restore and storing a refused stamp as found still hold.",
+    "I5, I6, I7 and I8: tags.ts, EditableTagChips.tsx and SelectionBar.tsx are unchanged by the fix commits. I re-read them and they match the r6 analysis: serialised saves, failure reset to the base, host lists ignored unless idle, the two-argument additions-only rule, and the errors[] toast with narrowing."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "When the scanner's id stamp is refused or skipped (a CRLF block, a quoted id key), core still records a generated File.md_id that the file does not contain, while PUT content records none in the same situation.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Triggered by a new note with Windows line endings in its frontmatter. Core resolves links through an id that exists only in the database, and that id never appears in the file."
+    },
+    {
+      "behavior": "In content mode, adding a chip to a BOM-prefixed buffer with no frontmatter puts the BOM before the new block, so core's parsed body loses the BOM.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "Needs an editor buffer that starts with U+FEFF, which the res.text() loaders strip. If reached, the difference is invisible."
+    }
+  ],
+  "regression_risks": [
+    "The `onlyTags` guard uses js-yaml metadata. If js-yaml reads a key that the span rule does not see, the block is now kept and checked rather than dropped. This is fail-safe: it refuses or keeps the block.",
+    "The scanner now always assigns md_id after a refused stamp. That is a behaviour change from r6, where it returned early, and from the PUT path, where it records nothing (R2)."
+  ],
+  "test_coverage": [
+    "The fixture row 'dropping the block of a note with a BOM' does not exercise the BOM in the vitest parity suite. stubServer serves it through `new Response(note)`, and `getFileTextContent` calls `res.text()`, which strips the BOM. Only frontmatter.test.ts:117-121 tests the BOM drop directly.",
+    "No test covers BOM plus no-block creation (R1).",
+    "test_scanner_md_id.py's new aliases test does not assert md_id, so neither recording md_id nor skipping it is checked (R2).",
+    "Reverting `onlyTags` is killed by the vitest parity row 'a key starting with a hyphen ...'. The pytest side asserts only that core finds the note readable.",
+    "Reverting the scanner to `if stamped is None: return` is killed by test_i9_spec_core_206_a_note_left_unstamped_still_projects_its_aliases[stamp refused]."
+  ],
+  "not_verified": [
+    "I ran no tests. All traces come from reading the code.",
+    "I did not confirm that the Knowledge editor buffer can ever start with U+FEFF, which is needed to reach R1.",
+    "I did not confirm that js-yaml 4 loads `-x: y` at column 0 as a mapping key, which the fixture row assumes.",
+    "I did not read the chip hosts or the earlier test files beyond their diff hunks.",
+    "I did not check the review history before r6 for the trajectory question."
+  ],
+  "coverage": [
+    {
+      "path": "backend/app/routers/files.py",
+      "read": "full",
+      "reason": "Read `_inject_md_id` and the `put_file_content` md_id projection (1742-1914); the import hunk was read in the diff."
+    },
+    {
+      "path": "backend/app/services/frontmatter.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "backend/app/services/scanner.py",
+      "read": "full",
+      "reason": "Read the whole of `_ensure_md_id_for_new_file` (254-331); the import hunk was read in the diff."
+    },
+    {
+      "path": "frontend/package.json",
+      "read": "full",
+      "reason": "Read the single changed hunk (js-yaml dependency) in the diff; unchanged since r6."
+    },
+    {
+      "path": "frontend/pnpm-lock.yaml",
+      "read": "partial",
+      "reason": "Read only the importer hunk in the diff; the package entries were not opened."
+    },
+    {
+      "path": "frontend/src/components/EditableTagChips.tsx",
+      "read": "full",
+      "reason": "Read lines 80-359 with a tool, covering the saver, the seed effects, commit, submitTag and removeTag; the render hunk was read in the diff."
+    },
+    {
+      "path": "frontend/src/components/SelectionBar.tsx",
+      "read": "full",
+      "reason": "Read the whole of handleBatchTag (306-338)."
+    },
+    {
+      "path": "frontend/src/lib/frontmatter.ts",
+      "read": "full",
+      "reason": "Read editTags (255-404) with a tool and the rest of the file (splitBlock, span, scalar writer, check) in the diff."
+    },
+    {
+      "path": "frontend/src/lib/tags.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/messages-core/en.json",
+      "read": "full",
+      "reason": "Read both changed hunks in the diff."
+    },
+    {
+      "path": "frontend/src/messages-core/ja.json",
+      "read": "full",
+      "reason": "Read both changed hunks in the diff."
+    },
+    {
+      "path": "frontend/src/types/js-yaml.d.ts",
+      "read": "full",
+      "reason": "Read the whole 7-line file in the diff."
+    },
+    {
+      "path": "backend/tests/fixtures/tag_edit_cases.json",
+      "read": "full",
+      "reason": "Read the whole file in the diff, including the two rows added in 911de7c."
+    },
+    {
+      "path": "backend/tests/test_md_id_text_stamp.py",
+      "read": "full",
+      "reason": "Read the whole new file in the diff."
+    },
+    {
+      "path": "backend/tests/test_scanner_md_id.py",
+      "read": "partial",
+      "reason": "Read only the added hunks (the CRLF test and the aliases test, 236-279)."
+    },
+    {
+      "path": "backend/tests/test_tag_edit_parity.py",
+      "read": "full",
+      "reason": "Read the whole new file in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/EditableTagChips.tagEdit.test.tsx",
+      "read": "full",
+      "reason": "Read the whole new file in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/SelectionBar.tagSkipped.test.tsx",
+      "read": "full",
+      "reason": "Read the whole new file in the diff."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/frontmatter.test.ts",
+      "read": "partial",
+      "reason": "Read only the changed editTags hunks in the diff."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/tagEdit.parity.test.ts",
+      "read": "full",
+      "reason": "Read the whole new file in the diff."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/tags.test.ts",
+      "read": "partial",
+      "reason": "Read only the two changed .md hunks in the diff."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/tags.twoArgument.test.ts",
+      "read": "full",
+      "reason": "Read the whole new file in the diff."
+    }
+  ],
+  "trajectory": "Only 911de7c changes code; 607934c and 9718c3c are review records. 911de7c adds one more condition (`onlyTags`) to the block-drop branch of `editTags`. That branch already carries special cases: blank key lines, a body opening with `---`, and dropping the one stripped LF. The new condition is a prediction of the same kind (when it is safe to drop without the step-6 check), so the drop path is being patched case by case. The same round removed a branch: the BOM re-prefix in the drop path, and in the scanner the early return on a refused stamp, which collapsed two nested conditionals into one. The BOM fix was applied to the drop half only, and the creation half has the same defect (R1). This is a sign the fixes follow individual findings rather than the invariant.",
+  "confidence": 78
+}

@@ -1,0 +1,12 @@
+backend/app/routers/files.py
+backend/app/services/frontmatter.py
+backend/app/services/scanner.py
+frontend/package.json
+frontend/pnpm-lock.yaml
+frontend/src/components/EditableTagChips.tsx
+frontend/src/components/SelectionBar.tsx
+frontend/src/lib/frontmatter.ts
+frontend/src/lib/tags.ts
+frontend/src/messages-core/en.json
+frontend/src/messages-core/ja.json
+frontend/src/types/js-yaml.d.ts

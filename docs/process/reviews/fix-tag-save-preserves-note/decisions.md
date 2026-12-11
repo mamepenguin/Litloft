@@ -35,3 +35,11 @@ author_resolutions:
 - unspecified 4, 7 (numeric tag entry in content mode) accept: needs a numeric tag; the chip goes on the next buffer change.
 - unspecified 5 (412 on Knowledge id fill) accept: same owner decision as claude-deep:F1.
 - unspecified 9 (integer beyond 2^53 in a flow list) accept: does not occur in ordinary notes.
+- r7 claude-read:R1 fix: 31863c169 leaves the BOM in the body when a block is created (editTags unit case).
+- r7 claude-deep:D1 accept: a skipped stamp keeps recording md_id, as registration did before this branch (it always assigned one); the owner accepted the database-only id under claude-deep:F1. test_scanner_md_id.py now asserts it. PUT content keeps its own rule.
+- r7 claude-read:R2 accept: same as r7 claude-deep:D1.
+- r7 claude-deep:D2 accept: the direct editTags cases in frontmatter.test.ts guard the BOM rows; the parity table stays as the core/browser drift guard.
+- r7 unspecified 1, 3 accept: same as r7 claude-deep:D1.
+- r7 unspecified 2 fix: same change as r7 claude-read:R1.
+- r7 unspecified 4 accept: the browser loaders strip a BOM before a buffer exists.
+- R-5 not re-run for 31863c169: it changes only a BOM-prefixed buffer, which no loader produces (fileContent.ts and the Knowledge editor both decode with res.text()).
