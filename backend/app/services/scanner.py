@@ -28,6 +28,7 @@ from app.services.filetype import (
 from app.services.frontmatter import (
     ensure_id,
     extract_valid_aliases,
+    has_unreadable_frontmatter,
     parse as parse_frontmatter,
     stamp_id,
 )
@@ -260,8 +261,8 @@ def _ensure_md_id_for_new_file(
     ``File.tags``.
 
     No-op when the file is not markdown, has no frontmatter, or is too
-    large to safely parse. When the frontmatter has no valid ``id:``, generate
-    one and write the file back atomically.
+    large to safely parse. When the frontmatter has no valid ``id:`` and its
+    block is readable, generate one and write the file back atomically.
 
     Failures (read errors, malformed YAML, write errors) are swallowed so
     a hostile file cannot break scan / upload registration.
@@ -273,6 +274,7 @@ def _ensure_md_id_for_new_file(
         if stat.st_size > _MD_READ_MAX_BYTES:
             return
         content = file_path.read_text(encoding="utf-8")
+        exact = file_path.read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError):
         return
 
@@ -301,23 +303,24 @@ def _ensure_md_id_for_new_file(
         if collision is not None:
             new_id = f"{new_id}{(now.microsecond // 1000):03d}"
 
-        stamped = stamp_id(content, new_id)
-        if stamped is None:
-            return
-        try:
-            replace_file_contents(file_path, stamped.encode("utf-8"))
-        except OSError:
-            return
-        # The stamp is not a modification, so a note keeps the times it
-        # arrived with; a failure here leaves the write standing.
-        try:
-            os.utime(file_path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
-        except OSError:
-            pass
-        try:
-            file_record.file_size = file_path.stat().st_size
-        except OSError:
-            return
+        if not has_unreadable_frontmatter(exact):
+            stamped = stamp_id(exact, new_id)
+            if stamped is None:
+                return
+            try:
+                replace_file_contents(file_path, stamped.encode("utf-8"))
+            except OSError:
+                return
+            # The stamp is not a modification, so a note keeps the times it
+            # arrived with; a failure here leaves the write standing.
+            try:
+                os.utime(file_path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+            except OSError:
+                pass
+            try:
+                file_record.file_size = file_path.stat().st_size
+            except OSError:
+                return
 
     file_record.md_id = new_id
 
