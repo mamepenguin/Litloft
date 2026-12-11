@@ -115,9 +115,10 @@ describe("editTags", () => {
   });
 
   it.each([
-    ["a leading BOM goes with the block", "\ufeff---\ntags: [a]\n---\nbody\n", "body\n"],
-  ])("I4 [SPEC-CORE-204] %s", (_name, note, expected) => {
-    expect(editTags(note, ["a"], [])).toBe(expected);
+    ["a leading BOM goes with the block", "\ufeff---\ntags: [a]\n---\nbody\n", ["a"], [], "body\n"],
+    ["a new block goes after a leading BOM's body", "\ufeffbody\n", [], ["a"], "---\ntags:\n  - a\n---\n\n\ufeffbody\n"],
+  ])("I4 [SPEC-CORE-204] %s", (_name, note, remove, add, expected) => {
+    expect(editTags(note, remove, add)).toBe(expected);
   });
 
   it("quotes a tag both YAML versions would read as another type", () => {

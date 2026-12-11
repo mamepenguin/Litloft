@@ -304,8 +304,7 @@ export function editTags(
       `${BLOCK_DELIM}\ntags:\n` +
       appended.map((tag) => `  - ${writeScalar(tag, "block")}`).join("\n") +
       `\n${BLOCK_DELIM}\n\n`;
-    const bom = content.startsWith("\ufeff") ? "\ufeff" : "";
-    const result = bom + front + content.slice(bom.length);
+    const result = front + content;
     const created = splitBlock(result);
     if (
       created.kind !== "block" ||

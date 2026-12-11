@@ -277,3 +277,4 @@ def test_i9_spec_core_206_a_note_left_unstamped_still_projects_its_aliases(
     row = db_session.query(File).filter(File.file_path == "n.md").one()
     assert note.read_bytes() == text.encode("utf-8")
     assert json.loads(row.md_aliases) == ["Foo"]
+    assert row.md_id is not None
