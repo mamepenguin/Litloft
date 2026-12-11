@@ -78,6 +78,7 @@ from app.services.frontmatter import (
     extract_valid_tags,
     has_unreadable_frontmatter,
     parse as parse_frontmatter,
+    stamp_id,
 )
 from app.services.markdown_relations import (
     ResolveDiagnostic,
@@ -1746,9 +1747,9 @@ def _inject_md_id(
     """Inject a frontmatter ``id:`` into ``body`` if missing.
 
     Returns ``(possibly_rewritten_body, new_md_id)``. ``new_md_id`` is
-    ``None`` when no injection happened (malformed UTF-8/YAML, or the
-    body already had a valid id — in which case ``new_md_id`` is still
-    returned for projection so ``File.md_id`` stays in sync).
+    ``None`` when the body keeps no valid id (malformed UTF-8/YAML, or
+    the stamp refused); when the body already had a valid id, that id is
+    returned for projection so ``File.md_id`` stays in sync.
     """
     try:
         body_str = body.decode("utf-8")
@@ -1761,7 +1762,7 @@ def _inject_md_id(
 
     fm_id_raw = parsed.metadata.get("id")
     now = datetime.now(UTC)
-    new_meta, new_id = ensure_id(
+    _, new_id = ensure_id(
         parsed.metadata, existing_id=file.md_id, now=now
     )
 
@@ -1783,13 +1784,14 @@ def _inject_md_id(
         )
         if collision is not None:
             new_id = f"{new_id}{(now.microsecond // 1000):03d}"
-            new_meta = {"id": new_id, **{k: v for k, v in new_meta.items() if k != "id"}}
 
     if str(parsed.metadata.get("id", "")) == new_id and "id" in parsed.metadata:
         return body, new_id
 
-    new_body_str = compose_frontmatter(new_meta, parsed.body)
-    return new_body_str.encode("utf-8"), new_id
+    stamped = stamp_id(body_str, new_id)
+    if stamped is None:
+        return body, None
+    return stamped.encode("utf-8"), new_id
 
 
 def _strip_etag_quotes(value: str) -> str:

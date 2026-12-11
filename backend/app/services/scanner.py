@@ -25,11 +25,11 @@ from app.services.filetype import (
     probe_outcomes,
     refine_classification_with_probe,
 )
-from app.services.frontmatter import compose as compose_frontmatter
 from app.services.frontmatter import (
     ensure_id,
     extract_valid_aliases,
     parse as parse_frontmatter,
+    stamp_id,
 )
 from app.services.hash import compute_file_hash
 from app.services.tagops import cleanup_orphan_tags, project_frontmatter_tags
@@ -260,7 +260,7 @@ def _ensure_md_id_for_new_file(
     ``File.tags``.
 
     No-op when the file is not markdown, has no frontmatter, or is too
-    large to safely parse. When the frontmatter has no ``id:``, generate
+    large to safely parse. When the frontmatter has no valid ``id:``, generate
     one and write the file back atomically.
 
     Failures (read errors, malformed YAML, write errors) are swallowed so
@@ -285,7 +285,7 @@ def _ensure_md_id_for_new_file(
 
     fm_id_raw = parsed.metadata.get("id")
     now = datetime.now(UTC)
-    new_meta, new_id = ensure_id(parsed.metadata, existing_id=None, now=now)
+    _, new_id = ensure_id(parsed.metadata, existing_id=None, now=now)
 
     came_from_fm = isinstance(fm_id_raw, (str, int)) and str(fm_id_raw) == new_id
     if not came_from_fm:
@@ -300,11 +300,12 @@ def _ensure_md_id_for_new_file(
         )
         if collision is not None:
             new_id = f"{new_id}{(now.microsecond // 1000):03d}"
-            new_meta = {"id": new_id, **{k: v for k, v in new_meta.items() if k != "id"}}
 
-        new_content = compose_frontmatter(new_meta, parsed.body)
+        stamped = stamp_id(content, new_id)
+        if stamped is None:
+            return
         try:
-            replace_file_contents(file_path, new_content.encode("utf-8"))
+            replace_file_contents(file_path, stamped.encode("utf-8"))
         except OSError:
             return
         # The stamp is not a modification, so a note keeps the times it
