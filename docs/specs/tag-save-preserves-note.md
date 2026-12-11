@@ -127,10 +127,12 @@ note's text, a list of tags to remove and a list of tags to add:
      line and the one LF core strips after it. In every other case the block stays.
    - In every case, every byte outside the span is unchanged, apart from dropping or
      creating the block as stated, and then the body is unchanged.
-6. Check before returning: the new block is loaded again. Unless it loads as a mapping
-   whose keys other than `tags` hold the same values as before, and whose `tags` is the
-   intended list (or absent when the list became empty), the edit is refused as in
-   step 1. This catches a key the span rule cannot see (`"tags":`, an indented block, a
+6. Check before returning, when the result still has a block: the new block is loaded
+   again, an empty block counting as an empty mapping. Unless it loads as a mapping whose
+   keys other than `tags` hold the same values as before, and whose `tags` is the intended
+   list (or absent when the list became empty), the edit is refused as in step 1. When
+   the block was dropped there is nothing to load, and the check is that core's `parse`
+   gives the same body (I4). This catches a key the span rule cannot see (`"tags":`, an indented block, a
    duplicate key), a column-0 comment that splits a list, and any edit that would break
    the YAML.
 
@@ -145,9 +147,11 @@ file, with the chips saving on their own):
    - A host **hands in** a list when the value of `initialTags` changes, compared by
      content as today, not on every render. While the saver is idle (nothing pending,
      nothing in flight), a handed-in list that differs from what the chips show replaces
-     both the chips and the base. This is a refresh from the server. A host that never
-     changes `initialTags` (the properties panel, which reloads its source instead) hands
-     nothing in, and its chips keep what they show.
+     both the chips and the base. This is a refresh from the server. The properties
+     panel hands in a new list when it reloads its source after a save; that arrives while
+     idle and is applied. The inspector echoes the chips' own `onTagsChange` back as
+     `initialTags`; an edit takes the saver out of idle before that echo can be handed in,
+     so the echo is ignored.
    - While a save is pending or in flight, lists the host hands in are ignored: the chips
      keep the user's edits. The host refetches after that save succeeds, which lands
      when the saver is idle.
@@ -189,8 +193,8 @@ unchanged.
 
 **Non-`.md` files**: `File.tags` is canonical and is what the chips show.
 
-- `saveFileTags` sends its `tags` argument whole to `PUT /api/files/{id}/tags`, with
-  either arity, as today.
+- `saveFileTags` sends its `tags` argument, filtered through `extractValidTags` as
+  today, to `PUT /api/files/{id}/tags`, with either arity.
 - The standalone saver behaves as in steps 2–4, 6 and 7, including "nothing sent" when
   there are no additions or removals. When it sends, it sends the whole chip list.
 
@@ -274,17 +278,20 @@ in the state it was in.
 | idle | Nothing pending, nothing in flight |
 | pending | A debounce timer is running |
 | in flight | A save has been sent and has not answered |
-| in flight + pending | A save is in flight, and a newer burst waits for it |
+| in flight + pending | A save is in flight, and a newer burst's timer is still running |
+| in flight + waiting | A save is in flight, and a newer burst's timer has fired |
 
 Transitions:
 
 - An edit: idle → pending; pending → pending (timer restarted); in flight → in flight +
-  pending.
-- The timer fires: pending → in flight, or pending → idle when there is nothing to send.
-  In "in flight + pending", firing waits for the answer.
+  pending; in flight + pending → in flight + pending (timer restarted); in flight +
+  waiting → in flight + pending (timer started again).
+- The timer fires: pending → in flight, or pending → idle when there is nothing to send;
+  in flight + pending → in flight + waiting.
 - The answer arrives:
-  - success → the base is updated, then idle, or pending if a burst waits;
-  - failure → the base is unchanged, any waiting burst is dropped, and the chips reset;
+  - success → the base is updated; then in flight + waiting → in flight at once (or idle
+    when there is nothing to send), in flight + pending → pending, in flight → idle;
+  - failure → the base is unchanged, any newer burst is dropped, and the chips reset;
     then idle.
 - A host list: applied in idle (step 2), ignored otherwise.
 - `flush()` fires a pending timer at once and resolves when every save has answered.
@@ -386,9 +393,11 @@ access. The frontend adds no check.
 - Chips look and behave as today.
 - Unseen frontmatter tags (spaces, too long, past the tenth) and tags not yet projected
   survive chip edits and Approve.
-- Other frontmatter keys keep their exact text: dates stay `2024-01-01`, and comments,
-  quoting and key order stay. This also holds for the first save of a note without
-  `id:`, where core adds one `id:` line at the top of the block.
+- On a chip edit or an Approve, other frontmatter keys keep their exact text: dates stay
+  `2024-01-01`, and comments, quoting and key order stay. This also holds for the first
+  save of a note without `id:`, where core adds one `id:` line at the top of the block.
+  Bulk tagging, the backend tag endpoints and the Knowledge scanner's own `id:` fill still
+  re-serialise the block (see Checked, no action).
 - An added tag goes to the end of the frontmatter list, written in the list's own style.
   A change of case (`Foo` → `foo`) also moves the tag to the end. A flow list spread over
   several lines is rewritten in block form.
@@ -401,7 +410,8 @@ access. The frontend adds no check.
 - Bulk tag with refused files: a toast with the count, and the refused files stay
   selected.
 - `docs/user-guide/tags-and-relations.md`, "Tags on Markdown files", gains one sentence:
-  Litloft changes only the `tags:` list, and it cannot change the tags of a note whose
+  editing a note's tag chips changes only its `tags:` list, and Litloft cannot change the
+  tags of a note whose
   frontmatter it cannot read (for example frontmatter with Windows line endings); such a
   note shows a message saying so.
 
@@ -466,18 +476,22 @@ access. The frontend adds no check.
   - remove the rows for problems 1, 3 and 4;
   - reword the row for problem 2 to its remaining display-only symptom;
   - add one row: Approve on a refused note fails with no on-screen message
+  - add one row: bulk tagging and the tag endpoints (MCP `add_tags` / `update_tags`)
+    re-serialise the whole frontmatter block, dropping comments and changing quoting
+  - add one row: the Knowledge scanner's `id:` fill re-serialises the whole frontmatter
+    block of a note that gained frontmatter outside Litloft
 
 ## Invariants
 
 All of I1 to I5 are stated on the text the tags edit returns: the `PUT` body in standalone mode, the new buffer in content mode. The stored file is that text with, at most, the one `id:` line of I9.
 
 I1. After a chip edit or an Approve on a `.md` note, every `tags:` entry that matches no removed tag is still in the list, in the same relative order, with the same value as js-yaml reads it. This includes entries the tag rules reject, entries past the tenth valid one, non-string entries and entries never shown as chips. In block form its item lines are byte-identical.
-I2. After an edit that removes T and adds no tag matching T, no entry matches T. After an edit that removes T and adds a tag U matching T, exactly one entry matches T, its text is U, and it is last. After an edit that adds a tag T the tag rules accept and removes nothing matching T, at least one entry matches T, and nothing was appended when an entry already matched T before the edit. Both js-yaml and core's PyYAML read every appended entry as the string that was added.
+I2. After an edit that removes T and adds no tag matching T, no entry matches T. After an edit that removes T and adds a tag U matching T that the tag rules accept, exactly one entry matches T, its text is U, and it is last. After an edit that adds a tag T the tag rules accept and removes nothing matching T, at least one entry matches T, and nothing was appended when an entry already matched T before the edit. Both js-yaml and core's PyYAML read every appended entry as the string that was added.
 I3. When a tags edit neither creates nor drops the block, every byte outside the `tags:` span is unchanged, including the BOM, the other keys' lines, comments, both delimiters and the body.
 I4. When a tags edit creates or drops the block, core's `parse` returns the same body before and after. Removing the last tag of a tags-only note whose body's first line is `---` keeps the block.
-I5. The browser refuses a tags edit exactly when core's `has_unreadable_frontmatter` is true for the note, its `tags:` is neither a list, null nor `""`, or the step 6 check fails. A refused chip edit sends no `PUT` (standalone) or leaves the editor buffer unchanged (content mode), shows `tag.frontmatterUnreadable` until one of the clearing events in section 3, and puts the chips back to the base (standalone) or the buffer's tags (content mode). A note whose only CRLF is in its body is edited.
+I5. The browser refuses a tags edit exactly when core's `has_unreadable_frontmatter` is true for the note, js-yaml cannot load the block, the block has a `tags` key whose value is neither a list, null nor `""`, or the step 6 check fails. A block with no `tags` key is not refused. A refused chip edit sends no `PUT` (standalone) or leaves the editor buffer unchanged (content mode), shows `tag.frontmatterUnreadable` until one of the clearing events in section 3, and puts the chips back to the base (standalone) or the buffer's tags (content mode). A note whose only CRLF is in its body is edited.
 I6. One standalone saver never has two saves in flight. A save sends no `PUT` when the screen equals the base or when the tags edit leaves the note unchanged. After a failed save, the chips and the host show the base, and a later save carries every difference between the screen and that base. A changed `initialTags` that arrives while idle replaces the chips and the base; one that arrives while a save is pending or in flight changes neither.
-I7. On a `.md`, `saveFileTags(file, tags)` with two arguments removes no entry, and adds only tags that match no entry of `file.tags`. On a refused note it sends nothing and throws an error that is not `ConflictError`. On a non-`.md` file, `saveFileTags` sends its `tags` argument whole to `PUT /api/files/{id}/tags` with either arity, as before.
+I7. On a `.md`, `saveFileTags(file, tags)` with two arguments removes no entry, and adds only tags that match no entry of `file.tags`. On a refused note it sends nothing and throws an error that is not `ConflictError`. On a non-`.md` file, `saveFileTags` sends `extractValidTags` of its `tags` argument to `PUT /api/files/{id}/tags` with either arity, as before.
 I8. After a bulk tag whose responses list N > 0 refused files in total, and given `onSelectOnly`, exactly one toast reports N, the selection is exactly those N files, and the tag field is closed. With no refused file, or with no `onSelectOnly`, no toast is shown and the selection is cleared. When a request throws, the field stays open and the selection is unchanged.
 I9. When `PUT /api/files/{id}/content` or `_ensure_md_id_for_new_file` (from the scan or from `register_single_file`) stamps `id:` on a `.md` note, the stored file equals the text before the stamp with exactly one change: the line `id: '<id>'` inserted after the opening `---` line, or, when an invalid `id` key was present, put in place of that key's span. A note that already holds a valid `id:`, has no readable block with a key, or fails the stamp's check, is stored byte for byte as sent or found. A note stamped at registration keeps the `st_mtime` and `modified_at` it had before the stamp (SPEC-CORE-137 I14).
 
@@ -494,8 +508,10 @@ SPEC-CORE-020 I7. A `.md` file keeps the Markdown editor, Split, wiki links, for
   writer or the second chip group, and the failure path handles it.
 - **The backend tag endpoints still re-serialise the block through PyYAML** (`compose` in
   `_write_md_tags`), dropping comments. They back bulk tagging, MCP tag tools and other
-  API clients, not the chip edit. Making them text-level means porting the tags edit to
-  Python, which is a separate change.
+  API clients, not the chip edit. They keep entries the tag rules reject
+  (`_merged_tag_list` appends), so problem 1 does not occur there. Making them text-level
+  means porting the tags edit to Python, a separate change with a known-issues row
+  (decided 2026-12-11).
 - **The BOM on a web save.** `getFileTextContent` decodes with `Response.text()`, which
   strips a leading BOM. Every web save of such a note, the editor's included, already
   drops it today. The tags edit keeps whatever the text it is handed starts with. The
@@ -540,6 +556,11 @@ SPEC-CORE-020 I7. A `.md` file keeps the Markdown editor, Split, wiki links, for
 - **Coordinating the two chip groups on one note.** A per-file lock across components
   adds shared state for a case that needs edits in both panels within half a second. The
   412 and failure path already keep the file correct.
+- **The Knowledge scanner's `id:` fill** (`addons/knowledge/app/services/note_scanner.py`,
+  `_maybe_fill_frontmatter_id`) re-serialises the block through PyYAML and writes it with
+  `PUT` content. A note created in Litloft without frontmatter and later given properties
+  in Obsidian reaches it. Fixing it is an addon change and a submodule bump, so it is a
+  separate change with a known-issues row (decided 2026-12-11).
 - **The second frontmatter parser in knowledge** (`addons/knowledge/app/services/frontmatter.py`)
   is not touched. It reads what this writes, and its block rules are the same as core's.
 - **SPEC-CORE-020 I7** said `.md` tag handling stays "exactly as before". It was written to
