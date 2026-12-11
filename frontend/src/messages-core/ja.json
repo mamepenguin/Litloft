@@ -449,7 +449,8 @@
     "stopped": "{done} 件を処理したあと止まりました。{remaining} 件は選択に残しています。",
     "retryNote": "前回の処理で処理済みの file が含まれることがあります。",
     "processRemaining": "残りを処理",
-    "retryMessage": "{remaining} 件を処理しますか？"
+    "retryMessage": "{remaining} 件を処理しますか？",
+    "tagSkipped": "{count} 件にはタグを付けられませんでした"
   },
   "favorite": {
     "add": "お気に入りに追加",
@@ -473,6 +474,7 @@
     "invalidChars": "使用できない文字が含まれています",
     "maxCount": "タグは最大10個までです",
     "updateFailed": "タグの更新に失敗しました",
+    "frontmatterUnreadable": "frontmatter を読み取れないため、このノートのタグは変更できません",
     "removeFailed": "タグの削除に失敗しました",
     "removeTag": "{tag}を削除"
   },

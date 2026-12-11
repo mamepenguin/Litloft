@@ -71,31 +71,28 @@ Filtering by that name on its current drive still lists it, so that drive's coun
 and listing can disagree. There is no data migration. Reached only on a database that had such moves; the next move of
 the file between drives sweeps the old rows.
 
-**Adding a tag to a note whose frontmatter tags were never projected replaces them.**
+**A note whose frontmatter tags were never projected shows no chips for them until the knowledge scanner runs.**
 The tag chips are built from `File.tags`. A note registered before its frontmatter
 tags were projected, or changed on disk, keeps no chips until the knowledge scanner has
-run or the note has been saved; adding a tag then writes only that tag. Seen with the
-knowledge addon not running.
+run or the note has been saved; a chip edit keeps those tags in the file but does not
+show them. Seen with the knowledge addon not running.
 
-**Editing a chip removes a frontmatter tag the tag rules reject.**
-A tag such as `machine learning` (it has a space) is not projected, so it shows no
-chip. The chip list is what the web UI saves, so the next chip edit on that note drops
-the tag from the file: `tags: [machine learning, ok]` plus a chip `more` leaves
-`[ok, more]`. Tags past the tenth valid one are dropped the same way.
+**Approve on a note whose frontmatter cannot be read fails with no message on screen.**
+The intelligence addon's Suggest tags calls `saveFileTags`, which refuses the write; the
+addon only logs the error to the console and re-enables its button. Reached by approving a
+suggested tag on a Markdown note whose frontmatter uses CRLF line endings or whose
+`tags:` is not a list.
 
+**Bulk tagging and the tag endpoints re-serialise a Markdown note's whole frontmatter block.**
+`PUT /api/files/batch/tags`, and the MCP tag tools built on
+`PUT /api/files/{id}/tags` (`add_tags` / `update_tags`), write the block through PyYAML,
+dropping comments and changing dates and quoting. Reached by tagging Markdown files from
+the selection bar or through MCP, rather than by editing their chips.
 
-**Bulk tagging skips a Markdown file it cannot rewrite without saying so.**
-For `.md` the tags live in the frontmatter, so a note whose frontmatter uses CRLF
-line endings, does not parse, or has a `tags:` that is not a list is refused and
-listed in the response's `errors[]`, which the selection bar does not show.
-Reached by selecting such a note with others and adding a tag: the others get
-it, that note does not.
-
-**Removing a note's last tag in the tag chips can turn the top of its body into frontmatter.**
-When `tags:` is the only frontmatter key, the web editor writes the body back
-without a frontmatter block, so a body that opens with a `---` line is read as a
-new block: its text disappears from the preview and any `tags:` in it become the
-note's tags. Reached by clearing all tags on such a note in the web UI.
+**The Knowledge scanner's `id:` fill re-serialises the whole frontmatter block of a note that gained frontmatter outside Litloft.**
+The addon's `_maybe_fill_frontmatter_id` writes the block through PyYAML, so the first
+scan after a note created in Litloft gains properties in another editor drops comments
+and changes dates and quoting. Reached with the knowledge addon running and such a note.
 
 **Some addon dialogs opened from the raised file sheet appear below the screen.** Saving a detailed summary to Knowledge and the Knowledge file-link picker draw in place inside the sheet instead of over the page.
 

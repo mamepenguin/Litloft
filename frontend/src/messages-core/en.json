@@ -449,7 +449,8 @@
     "stopped": "Stopped after {done} processed. {remaining} files remain selected.",
     "retryNote": "Some files may have been processed by an earlier attempt.",
     "processRemaining": "Process remaining",
-    "retryMessage": "Process {remaining} files?"
+    "retryMessage": "Process {remaining} files?",
+    "tagSkipped": "{count} files were not tagged"
   },
   "favorite": {
     "add": "Add to favorites",
@@ -473,6 +474,7 @@
     "invalidChars": "Contains invalid characters",
     "maxCount": "Maximum 10 tags allowed",
     "updateFailed": "Failed to update tags",
+    "frontmatterUnreadable": "This note's frontmatter can't be read, so its tags can't be changed here",
     "removeFailed": "Failed to remove tag",
     "removeTag": "Remove {tag}"
   },

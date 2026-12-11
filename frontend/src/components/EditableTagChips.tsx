@@ -11,7 +11,7 @@ import {
 } from "@/hooks/useAnchoredDirection";
 import { getDriveTags } from "@/lib/api";
 import { useImeKeyGuard } from "@/lib/ime";
-import { extractValidTags, parseNote, withTags } from "@/lib/frontmatter";
+import { extractValidTags, editTags, parseNote, TagEditRefusedError } from "@/lib/frontmatter";
 import { readRecentTags, recordRecentTag } from "@/lib/recentTags";
 import {
   createDebouncedTagSaver,
@@ -80,6 +80,7 @@ export function EditableTagChips(props: EditableTagChipsProps) {
   } | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const [error, setError] = useState<string | null>(null);
+  const [refused, setRefused] = useState(false);
   const ime = useImeKeyGuard();
   const inputRef = useRef<HTMLInputElement>(null);
   const fieldRef = useRef<HTMLDivElement>(null);
@@ -87,7 +88,7 @@ export function EditableTagChips(props: EditableTagChipsProps) {
   // Track the latest ``content`` so ``commit`` can read the current
   // value at click time rather than the value captured by its
   // useCallback closure. Without this, a chip click that races a
-  // keystroke in the parent's textarea would run withTags on
+  // keystroke in the parent's textarea would apply the tags edit to
   // pre-keystroke content and overwrite the typed chars via
   // onContentChange. Ref is assigned during render so the click
   // handler always sees the most recent prop.
@@ -114,24 +115,6 @@ export function EditableTagChips(props: EditableTagChipsProps) {
   // between commit() and the debounced save landing, so compare the
   // serialised values instead.
   const lastSeedKey = useRef(JSON.stringify(seedTags));
-
-  useEffect(() => {
-    const key = JSON.stringify(seedTags);
-    if (key !== lastSeedKey.current) {
-      lastSeedKey.current = key;
-      setTags(seedTags);
-    }
-    // seedTags is derived from props every render; depending on it via
-    // JSON.stringify equality keeps the effect stable even when the
-    // parent reformats frontmatter (gray-matter reserialisation).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(seedTags)]);
-
-  useEffect(() => {
-    lastSeedKey.current = JSON.stringify(seedTags);
-    setTags(seedTags);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [file.id]);
 
   useEffect(() => {
     // Fetched when the field opens, which is both the only moment the
@@ -182,16 +165,28 @@ export function EditableTagChips(props: EditableTagChipsProps) {
         ? null
         : createDebouncedTagSaver(file, {
             delayMs: TAG_SAVE_DEBOUNCE_MS,
-            onError: () => {
-              setError(tRef.current("updateFailed"));
-              setTags(seedTagsRef.current);
-              onTagsChangeRef.current?.(seedTagsRef.current);
+            initialBase: seedTagsRef.current,
+            onError: (err, base) => {
+              if (err instanceof TagEditRefusedError) {
+                setRefused(true);
+                setError(null);
+              } else {
+                setRefused(false);
+                setError(tRef.current("updateFailed"));
+              }
+              setTags(base);
+              onTagsChangeRef.current?.(base);
             },
-            onSaveSuccess: (tags) => onSaveSuccessRef.current?.(tags),
+            onSaveSuccess: (tags) => {
+              setRefused(false);
+              onSaveSuccessRef.current?.(tags);
+            },
           }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [contentMode, file.id, file.mime_type, file.filename, file.drive],
   );
+  const saverRef = useRef(saver);
+  saverRef.current = saver;
 
   useEffect(() => {
     return () => {
@@ -199,9 +194,33 @@ export function EditableTagChips(props: EditableTagChipsProps) {
     };
   }, [saver]);
 
+  useEffect(() => {
+    lastSeedKey.current = JSON.stringify(seedTags);
+    setTags(seedTags);
+    setError(null);
+    setRefused(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file.id]);
+
+  useEffect(() => {
+    const key = JSON.stringify(seedTags);
+    if (key === lastSeedKey.current) return;
+    lastSeedKey.current = key;
+    // A list handed in while a save is pending or in flight is the host's
+    // stale view of the file; applying it would discard the user's edits.
+    if (saverRef.current && !saverRef.current.isIdle()) return;
+    setTags(seedTags);
+    saverRef.current?.setBase(seedTags);
+    // seedTags is derived from props every render; depending on it via
+    // JSON.stringify equality keeps the effect stable even when the
+    // parent reformats frontmatter (gray-matter reserialisation).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(seedTags)]);
+
   const commit = useCallback(
-    (next: string[]) => {
+    (next: string[], edit: { remove: string[]; add: string[] }) => {
       setTags(next);
+      setRefused(false);
       setError(null);
       onTagsChange?.(next);
       setTagPool((prev) => {
@@ -212,8 +231,19 @@ export function EditableTagChips(props: EditableTagChipsProps) {
       });
       if (contentMode) {
         const latest = contentRef.current ?? "";
-        const nextContent = withTags(latest, next);
-        onContentChange!(nextContent);
+        try {
+          const nextContent = editTags(latest, edit.remove, edit.add);
+          if (nextContent !== latest) onContentChange!(nextContent);
+        } catch (err) {
+          if (err instanceof TagEditRefusedError) {
+            const bufferTags = extractValidTags(parseNote(latest).metadata);
+            setRefused(true);
+            setTags(bufferTags);
+            onTagsChangeRef.current?.(bufferTags);
+          } else {
+            setError(t("updateFailed"));
+          }
+        }
       } else {
         saver!.schedule(next);
       }
@@ -221,8 +251,7 @@ export function EditableTagChips(props: EditableTagChipsProps) {
     // ``content`` intentionally excluded from deps: we read its
     // latest value via contentRef.current to avoid the TOCTOU where
     // a stale closure overwrites concurrent parent-side edits.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [contentMode, onContentChange, onTagsChange, saver],
+    [contentMode, onContentChange, onTagsChange, saver, t],
   );
 
   const pool = useMemo(
@@ -292,10 +321,12 @@ export function EditableTagChips(props: EditableTagChipsProps) {
       const trimmed = raw.trim();
       if (!trimmed) return;
       if (trimmed.length > MAX_TAG_LEN) {
+        setRefused(false);
         setError(t("maxLength"));
         return;
       }
       if (!TAG_RE.test(trimmed)) {
+        setRefused(false);
         setError(t("invalidChars"));
         return;
       }
@@ -304,10 +335,11 @@ export function EditableTagChips(props: EditableTagChipsProps) {
         return;
       }
       if (tags.length >= MAX_TAGS) {
+        setRefused(false);
         setError(t("maxCount"));
         return;
       }
-      commit([...tags, trimmed]);
+      commit([...tags, trimmed], { remove: [], add: [trimmed] });
       // After the commit: a refused write must not cost the tag add.
       recordRecentTag(file.drive, trimmed);
       closeInput();
@@ -317,7 +349,10 @@ export function EditableTagChips(props: EditableTagChipsProps) {
 
   const removeTag = useCallback(
     (tagToRemove: string) => {
-      commit(tags.filter((x) => x !== tagToRemove));
+      commit(tags.filter((x) => x !== tagToRemove), {
+        remove: [tagToRemove],
+        add: [],
+      });
     },
     [commit, tags],
   );
@@ -451,7 +486,11 @@ export function EditableTagChips(props: EditableTagChipsProps) {
           </button>
         )}
       </div>
-      {error && <p className="mt-1 text-xs text-danger">{error}</p>}
+      {(refused || error) && (
+        <p className="mt-1 text-xs text-danger">
+          {refused ? t("frontmatterUnreadable") : error}
+        </p>
+      )}
     </div>
   );
 }
