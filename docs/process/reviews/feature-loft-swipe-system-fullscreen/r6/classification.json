@@ -1,0 +1,56 @@
+{
+  "risk": "HIGH",
+  "score": 6,
+  "base": 2,
+  "zone_max": "MEDIUM",
+  "modifiers": [],
+  "promotions": [],
+  "zones_touched": [
+    {
+      "path": "addons/media_import",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "docs/addons/media-import.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/specs/INDEX.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/specs/loft-swipe-system-fullscreen.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/user-guide/ios-app.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/user-guide/keyboard-shortcuts.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/user-guide/viewers-and-players.md",
+      "level": "LOW"
+    },
+    {
+      "path": "frontend/src/components/player/hooks/__tests__/useFullscreen.test.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/hooks/__tests__/useFullscreenSwipe.test.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/hooks/useFullscreen.ts",
+      "level": "MEDIUM"
+    }
+  ],
+  "human_zones_touched": [],
+  "protected_paths_touched": [],
+  "docs_only": false,
+  "reasons": [
+    "highest zone MEDIUM (4 points)"
+  ]
+}

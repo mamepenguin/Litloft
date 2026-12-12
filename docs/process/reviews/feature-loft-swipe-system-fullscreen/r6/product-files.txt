@@ -1,0 +1,2 @@
+addons/media_import/frontend/players/YouTubeEmbed.tsx
+frontend/src/components/player/hooks/useFullscreen.ts
