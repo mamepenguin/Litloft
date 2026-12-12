@@ -418,4 +418,4 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-CORE-205 | implemented | docs/specs/tag-save-preserves-note.md | sha256:0224079c7ef4f25a0d29c29349350c8ca1c2add6cfb4b0c424caa68725aa0827 |
 | SPEC-CORE-206 | implemented | docs/specs/tag-save-preserves-note.md | sha256:0224079c7ef4f25a0d29c29349350c8ca1c2add6cfb4b0c424caa68725aa0827 |
 | SPEC-ADDON-205 | implemented | docs/specs/x-post-clip.md | sha256:903e5245b3f86b7a697f478f99e4632049cb3c90945c0c5af45f431624839543 |
-| SPEC-ADDON-206 | draft | docs/specs/loft-swipe-system-fullscreen.md | |
+| SPEC-ADDON-206 | approved | docs/specs/loft-swipe-system-fullscreen.md | sha256:9aa20566a6d4f5e0c7ba6989d12a498731c53ab9a598fe43c581769738df2518 |
