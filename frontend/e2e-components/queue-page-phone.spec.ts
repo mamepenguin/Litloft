@@ -161,6 +161,7 @@ test("SPEC-CORE-193 I9 / D6 (390×844): the open queue covers the file sheet, an
   await page.getByRole("button", { name: "Show the queue" }).click();
   const pane = page.locator('aside[aria-label="Queue"]');
   await expect(pane).toBeVisible();
+  await expect(pane).toHaveCSS("width", "390px");
 
   const covered = await page.evaluate(() => {
     const element = document.elementFromPoint(195, 780);
