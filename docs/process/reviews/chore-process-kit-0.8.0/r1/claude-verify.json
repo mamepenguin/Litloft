@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "CRITICAL",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "scripts/process/review.sh:629 tests `index(line, \"a/\" p \" b/\") > 0` without an anchor, so the line `diff --git a/data/foo.sh b/data/foo.sh` matches the listed p=`foo.sh`. The trigger is narrower than the claim says: the path must end in `a/` followed by the listed path. For `x/foo.sh` the text before `/foo.sh b/` is `x`, so that line does not match, and the tail test at :630-631 is anchored on the leading space. Effect: the extra block goes only into ctx/anchor.diff, which is context, and per the comment at :617-618 it never changes the lists. Its only side effect is that it uses up the cap_file budget (:645)."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "CD-1",
+      "status": "confirmed",
+      "note": "Reproduced by tracing the code. For p=`foo.sh`, the line `diff --git a/data/foo.sh b/data/foo.sh` contains the substring `a/foo.sh b/`, so wanted() returns 1 at review.sh:629, sets on=1 at :637, and copies the block into anchor.diff at :638/:643. The exact match at :627/:635 and the tail match at :630-631 are anchored and would not match. The impact is limited to extra context in the cumulative diff and to using up its cap. The narrowed lists filtered at :611-612 are not affected."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "complete_read (review.sh:482-495) rejects only an incomplete_read entry in needs_human, so a run that failed because the fingerprint changed or a verifier's artifact was invalid can still be an anchor. That happens rarely, and when it does, the later brief silently leaves out files whose reads may have been taken against a moving tree."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "The match only fires when an unlisted path ends in `a/` followed by a listed path (for example `data/foo.sh` alongside `foo.sh`), so it is rare. The user sees an extra block in the cumulative diff, which is context only and uses up its cap; the lists are not affected."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 0,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "It needs an unlisted file whose path is `...a/<listed path>` to have changed since the anchor, which is rare. The result is an extra, harmless block in anchor.diff that can only push the cap toward truncating other context."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 1,
+      "frequency": 5,
+      "impact": 2,
+      "reason": "Any review that ends FAIL because findings are open is the normal start of a fix cycle, and it becomes the anchor for the next run, so the files its readers marked full drop out unless they changed. This matches the stated purpose of narrowing to the fixes, so the user sees an intentionally narrower brief rather than a wrong result."
+    }
+  ],
+  "specification_compliance": [
+    "The cumulative anchor diff is documented as context only (review.sh:617-618); the substring over-match at :629 affects only that context, not the scoped lists."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "Unrelated blocks pulled into anchor.diff can use up its cap and cause cap_file to truncate the relevant fix hunks (review.sh:645)."
+  ],
+  "test_coverage": [
+    "I did not check whether any test exercises anchor_diff with a path that ends in `a/` followed by a listed path."
+  ],
+  "not_verified": [
+    "I did not run review.sh or any test; the verification is by reading the code only.",
+    "I did not check the purpose of the unanchored test at :629 (for example, matching the old side of a rename) against real git rename headers.",
+    "I did not read cap_file to confirm how truncation orders or drops blocks."
+  ],
+  "confidence": 85
+}

@@ -1,0 +1,53 @@
+{
+  "risk": "CRITICAL",
+  "score": 12,
+  "base": 2,
+  "zone_max": "CRITICAL",
+  "modifiers": [],
+  "promotions": [],
+  "zones_touched": [
+    {
+      "path": ".process-kit.lock",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "docs/process/review.md",
+      "level": "LOW"
+    },
+    {
+      "path": "process/process.conf",
+      "level": "CRITICAL"
+    },
+    {
+      "path": "scripts/process/prompts/read.md",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "scripts/process/render-triage.sh",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "scripts/process/review.sh",
+      "level": "MEDIUM"
+    }
+  ],
+  "human_zones_touched": [],
+  "protected_paths_touched": [
+    ".process-kit.lock",
+    "docs/process/review.md",
+    "process/process.conf",
+    "scripts/process/prompts/read.md",
+    "scripts/process/render-triage.sh",
+    "scripts/process/review.sh"
+  ],
+  "docs_only": false,
+  "reasons": [
+    "highest zone CRITICAL (10 points)",
+    "protected path changed: .process-kit.lock",
+    "protected path changed: docs/process/review.md",
+    "protected path changed: process/process.conf",
+    "protected path changed: scripts/process/prompts/read.md",
+    "protected path changed: scripts/process/render-triage.sh",
+    "protected path changed: scripts/process/review.sh"
+  ]
+}

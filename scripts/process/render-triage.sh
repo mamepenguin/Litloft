@@ -58,6 +58,13 @@ if [ -f "$run/test-files.txt" ]; then
     || die "$run/test-files.txt is unreadable"
 fi
 
+has_scope=0; scope=""
+if [ -f "$run/scope.txt" ]; then
+  has_scope=1
+  scope="$(sed -n '1p' "$run/scope.txt")"
+  [ "$(sed -n '2p' "$run/scope.txt")" != working ] || scope="$scope, working tree"
+fi
+
 rm -f "$run/triage.md"
 
 [ -f "$run/verdict.json" ] || die "$run/verdict.json is missing"
@@ -232,6 +239,7 @@ def entry($label): nl as $v | if ($v | contains("\n")) then "- \($label):\n" + (
     "",
     "## Read coverage",
     "",
+    (if $has_scope == 1 then "Scope: \($scope)", "" else empty end),
     "Product files:",
     (if ($products | length) > 0 then ([$products[] | cov_line(.)] | join("\n")) else "- none" end),
     "",
@@ -269,6 +277,7 @@ out="$run/triage.md.tmp.$$"
 if ! jq -n -r --arg dir "$(basename "$(cd "$run" && pwd)")" \
       --slurpfile v "$run/verdict.json" --slurpfile c "$tmp/current.json" --slurpfile e "$tmp/earlier.json" \
       --argjson products "$products" --argjson tests "$tests" \
+      --argjson has_scope "$has_scope" --arg scope "$scope" \
       "$PROGRAM" >"$out"; then
   rm -f "$out"
   die "could not render $run"
