@@ -730,6 +730,47 @@ describe("useFullscreen — carrying the frame", () => {
     expect(result.current.isFullscreen).toBe(true);
   });
 
+  it("SPEC-ADDON-206 I6: does not call onSwipeUpInFullscreen while the frame is moving", async () => {
+    const gestures = document.createElement("div");
+    gestures.setAttribute("data-player-gestures", "");
+    frame.appendChild(gestures);
+    const onSwipeUp = vi.fn();
+    const { result } = renderHook(
+      () =>
+        useFullscreen({
+          frameRef: { current: frame },
+          autoRotateEnabled: true,
+          onSwipeUpInFullscreen: onSwipeUp,
+        }),
+      { wrapper: ShortcutsProvider },
+    );
+    await act(async () => result.current.toggle());
+    reportPinned();
+    expect(frame.dataset.fullscreenMoving).toBe("true");
+    const swipeUp = () => {
+      for (const [type, y] of [
+        ["touchstart", 300],
+        ["touchend", 100],
+      ] as const) {
+        const event = new Event(type, { bubbles: true }) as Event & {
+          touches: TouchPoint[];
+          changedTouches: TouchPoint[];
+        };
+        event.touches = type === "touchend" ? [] : [{ clientX: 100, clientY: y }];
+        event.changedTouches = [{ clientX: 100, clientY: y }];
+        gestures.dispatchEvent(event);
+      }
+    };
+
+    act(swipeUp);
+    expect(onSwipeUp).not.toHaveBeenCalled();
+
+    finishAll();
+    expect(frame.dataset.fullscreenMoving).toBeUndefined();
+    act(swipeUp);
+    expect(onSwipeUp).toHaveBeenCalledTimes(1);
+  });
+
   describe("never carries", () => {
     const cases: Array<[string, () => void, { animate?: boolean }]> = [
       ["with reduced motion", () => setMedia("(prefers-reduced-motion: reduce)", true), {}],

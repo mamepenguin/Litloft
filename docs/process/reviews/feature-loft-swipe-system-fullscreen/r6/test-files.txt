@@ -1,0 +1,3 @@
+addons/media_import/frontend/players/__tests__/YouTubeEmbed.swipeUpSystemFullscreen.test.tsx
+frontend/src/components/player/hooks/__tests__/useFullscreen.test.tsx
+frontend/src/components/player/hooks/__tests__/useFullscreenSwipe.test.ts

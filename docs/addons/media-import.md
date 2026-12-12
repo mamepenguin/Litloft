@@ -89,7 +89,7 @@ The X stream is `GET /api/addons/media_import/files/{file_id}/stream`. It answer
 
 If the owner has disabled embedding, the page says **Embedded playback is disabled for this video** and offers **Watch on YouTube**.
 
-In the [iOS app](../user-guide/ios-app.md), the YouTube player's settings have **Open in the iOS player**, which plays the video in iOS's own full-screen player. From there the video can continue in picture-in-picture when you leave the app. A browser does not show this button.
+In the [iOS app](../user-guide/ios-app.md), the YouTube player's settings have **Open in the iOS player**, which plays the video in iOS's own full-screen player; a swipe up on the picture in full screen does the same. From there the video can continue in picture-in-picture when you leave the app. A browser does not show this button.
 
 ## Where the details are
 

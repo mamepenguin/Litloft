@@ -63,6 +63,6 @@ Leaving an audio file's page, or pressing **Lock** in the sidebar, stops playbac
 
 ## Limitations
 
-- YouTube and other web videos (`.loft` files) play in the page and stop when you leave the app. For a YouTube video, use **Open in the iOS player** in the settings sheet: from there, leaving the app moves it into picture in picture. Litloft's controls and subtitles are not shown there.
+- YouTube and other web videos (`.loft` files) play in the page and stop when you leave the app. For a YouTube video, use **Open in the iOS player** in the settings sheet, or swipe up on the picture in full screen: from there, leaving the app moves it into picture in picture. Litloft's controls and subtitles are not shown there.
 - Subtitles are not shown in picture in picture or in the iOS full-screen player.
 - A long press on text starts a text selection, as in Safari.

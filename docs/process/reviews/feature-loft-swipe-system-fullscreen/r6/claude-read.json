@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "R1",
+      "origin": "reviewer",
+      "claim": "The submodule bump from 1e2792b to 60aa6c7 also rewrites addons/media_import/README.md, which is not in the declared touch-point list. The rewrite translates the README from Japanese to English and deletes its Setup and Policy sections.",
+      "impact": "No user-facing behavior changes. A reviewer reading the touch-point list would not expect an unrelated documentation rewrite to arrive with this gitlink bump, and the Setup (git clone/docker compose) and per-drive `url_import` policy text is no longer in the addon README. The policy is still documented in docs/addons/media-import.md:34-41, which the new README links to.",
+      "evidence": "The submodule diff in the change includes `addons/media_import/README.md | -77/+52`. The touch points list only `addons/media_import/frontend/players/YouTubeEmbed.tsx` and the gitlink. docs/addons/media-import.md:41 still documents `url_import`.",
+      "repro": "not_reproduced; it can be seen by diffing the submodule range 1e2792b..60aa6c7.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "No invariant is broken. This is an unplanned place the change reaches, carried in by the gitlink bump.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Add the README rewrite to the touch points, noting that the gitlink bump carries it, or land it in a separate addon commit and bump."
+    }
+  ],
+  "specification_compliance": [
+    "I1: useFullscreen.ts:446-449 calls onSwipeUpInFullscreen only when isFullscreenRef is true, the touch started inside [data-player-gestures] (line 398), and dy <= -80 with |dy| > |dx| (line 440). YouTubeEmbed.tsx:205-208 passes () => requestEmbedFullscreen(videoId) only when shellHasSystemFullscreen() is true.",
+    "I1b: a SCRUB_SELECTOR start nulls `start` (line 392-395). A start outside the overlay leaves startInGestures false and falls through to enter(), which is a no-op in full screen. A 79 px swipe or a sideways swipe returns early.",
+    "I2: the callback path does not call enter() or exit(), so neither history nor the full-screen state is touched.",
+    "I3: on a shell without system full screen the option is undefined, so the path calls enter(), the old no-op.",
+    "I4: the callback requires isFullscreenRef.current to be true, so outside full screen the swipe calls enter().",
+    "I5: the swipe-down and pinch branches are unchanged.",
+    "I6: the suppressSwipe/isMoving guard at line 414 runs before the direction is read.",
+    "I7: when the option is undefined, the `else enter()` path matches the previous code.",
+    "I8: the settings row at YouTubeEmbed.tsx:583-585 is unchanged."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "When the URL yields no YouTube video id (extractYouTubeId returns null), the option is not passed and an upward swipe in full screen does nothing, even in the iOS app.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "It needs a malformed .loft URL. The user would see nothing happen on the swipe, which matches the failure handling the spec already accepts."
+    },
+    {
+      "behavior": "With the settings sheet open in full screen, an upward swipe that starts on the still-visible gesture overlay outside the sheet posts embed.fullscreen.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Swiping up on the picture beside an open sheet opens the iOS player, which is consistent with the gesture's intent."
+    }
+  ],
+  "regression_risks": [
+    "The touch-listener effect deps are unchanged ([frameRef, enter, exit, transition]), and the callback is read through a ref. A future change that adds the callback to the deps would rebuild the listeners on every YouTubeEmbed render, because the arrow function is new on each render.",
+    "The submodule bump also carries the addon README rewrite. Nothing in the bump changes runtime behavior beyond YouTubeEmbed.tsx."
+  ],
+  "test_coverage": [
+    "useFullscreenSwipe.test.ts covers I1, I1b (79/80 px, sideways, diagonal, two fingers, touchcancel, control bar, scrub, swipe-exempt), I4, I5, I6 (suppressSwipe), I7 and reading the latest option through the ref.",
+    "useFullscreen.test.tsx covers I6 while the frame is moving.",
+    "The addon test covers shell v3/v4, native full screen, the end screen, the seek bar, a control button, the settings sheet, an ad, YouTube-UI mode, no shell or a v2 shell, I4, a swipe down, and a boost hold, through the real YouTubeEmbed.",
+    "Mutation check by reading: dropping `fromGestures` would make the 'elsewhere in the frame' and 'control bar' cases fire, so those tests would fail. Dropping `isFullscreenRef.current` would break I4."
+  ],
+  "not_verified": [
+    "I did not run the tests; I only read them.",
+    "I did not verify on a device that the shell opens the iOS player or that Litloft's full screen is intact after Done.",
+    "I did not inspect the full addon commit history between 1e2792b and 60aa6c7 beyond the diff shown.",
+    "I did not read GestureOverlay.tsx to confirm where data-player-gestures sits or that it gets pointer-events: none during an ad."
+  ],
+  "coverage": [
+    {
+      "path": "addons/media_import/frontend/players/YouTubeEmbed.tsx",
+      "read": "partial",
+      "reason": "I read lines 100-219, which contain the changed hunk and the useFullscreen call, and grepped the imports and the settings row at lines 583-585."
+    },
+    {
+      "path": "frontend/src/components/player/hooks/useFullscreen.ts",
+      "read": "partial",
+      "reason": "I read lines 330-468 (the whole touch-listener effect) and the remaining hunks (the option, the destructuring, the ref effect) in the diff."
+    },
+    {
+      "path": "addons/media_import/frontend/players/__tests__/YouTubeEmbed.swipeUpSystemFullscreen.test.tsx",
+      "read": "full",
+      "reason": "It is a new file, and I read the whole of it in the diff."
+    },
+    {
+      "path": "frontend/src/components/player/hooks/__tests__/useFullscreen.test.tsx",
+      "read": "partial",
+      "reason": "I read only the added I6 test hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/player/hooks/__tests__/useFullscreenSwipe.test.ts",
+      "read": "full",
+      "reason": "I read lines 1-120 (the helpers and setup) and the whole added describe block in the diff."
+    }
+  ],
+  "confidence": 82
+}

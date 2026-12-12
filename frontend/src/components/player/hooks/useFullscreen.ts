@@ -66,6 +66,8 @@ const PINCH_EXIT_RATIO = 0.8;
  */
 const SCRUB_SELECTOR = "[data-player-scrub], [data-swipe-exempt]";
 
+const GESTURES_SELECTOR = "[data-player-gestures]";
+
 interface TouchPoint {
   clientX: number;
   clientY: number;
@@ -107,6 +109,13 @@ export interface UseFullscreenOptions {
    * app sideways; a fullscreen that rotation opened is left by rotating back.
    */
   isLandscape?: () => boolean;
+  /**
+   * Called instead of `enter()` for an upward swipe on the picture while the
+   * frame is full screen, where `enter()` would be a no-op. A caller with a
+   * second full-screen surface for the same picture gets the gesture instead
+   * of losing it.
+   */
+  onSwipeUpInFullscreen?: () => void;
 }
 
 export interface FullscreenState {
@@ -147,6 +156,7 @@ export function useFullscreen({
   suppressSwipe = false,
   animate = true,
   isLandscape = () => false,
+  onSwipeUpInFullscreen,
 }: UseFullscreenOptions): FullscreenState {
   const [nativeActive, setNativeActive] = useState(false);
   // "closing" keeps the frame pinned while it is carried back to its slot;
@@ -180,6 +190,11 @@ export function useFullscreen({
   useEffect(() => {
     suppressSwipeRef.current = suppressSwipe;
   }, [suppressSwipe]);
+
+  const onSwipeUpInFullscreenRef = useRef(onSwipeUpInFullscreen);
+  useEffect(() => {
+    onSwipeUpInFullscreenRef.current = onSwipeUpInFullscreen;
+  }, [onSwipeUpInFullscreen]);
 
   // Declared first so its cleanup runs before the others on unmount:
   // React tears effects down in the order they were defined, and the
@@ -341,11 +356,13 @@ export function useFullscreen({
     if (!matches(COARSE_POINTER_QUERY)) return;
 
     let start: { x: number; y: number } | null = null;
+    let startInGestures = false;
     let pinchFrom: number | null = null;
     let pinchTo: number | null = null;
 
     const forget = () => {
       start = null;
+      startInGestures = false;
       pinchFrom = null;
       pinchTo = null;
     };
@@ -359,6 +376,7 @@ export function useFullscreen({
 
       if (touches.length === 2) {
         start = null;
+        startInGestures = false;
         pinchFrom = spread(touches);
         pinchTo = pinchFrom;
         return;
@@ -373,9 +391,11 @@ export function useFullscreen({
       const target = event.target as Element | null;
       if (target?.closest?.(SCRUB_SELECTOR)) {
         start = null;
+        startInGestures = false;
         return;
       }
       start = { x: touches[0].clientX, y: touches[0].clientY };
+      startInGestures = target?.closest?.(GESTURES_SELECTOR) != null;
     };
 
     const onTouchMove = (event: Event) => {
@@ -410,6 +430,7 @@ export function useFullscreen({
       if (!start) return;
       const point = (event as TouchLikeEvent).changedTouches[0];
       const from = start;
+      const fromGestures = startInGestures;
       forget();
       if (!point) return;
       const dx = point.clientX - from.x;
@@ -422,7 +443,11 @@ export function useFullscreen({
         // for the box, which the layer decides on.
         if (isFullscreenRef.current) exit();
         else swipeDownHandler?.();
-      } else if (dy <= -SWIPE_DISMISS_PX) enter();
+      } else if (dy <= -SWIPE_DISMISS_PX) {
+        const onSwipeUp = onSwipeUpInFullscreenRef.current;
+        if (isFullscreenRef.current && fromGestures && onSwipeUp) onSwipeUp();
+        else enter();
+      }
     };
 
     const onTouchCancel = forget;

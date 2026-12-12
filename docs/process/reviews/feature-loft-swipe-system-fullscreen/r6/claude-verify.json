@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R1",
+      "status": "confirmed",
+      "note": "Reproduced by comparing the README at the old submodule commit with the new one. The main checkout's submodule HEAD is 1e2792b4329baa3d9201878a84e85e09ba40c7ef (/Users/libre/Sources/video_share/.git/modules/addons/media_import/HEAD). Its README.md is 78 lines of Japanese and has ## セットアップ (lines 21-28) and ## Policy (lines 58-74, url_import). In this worktree, at 60aa6c7 per decisions.md:7, addons/media_import/README.md is 53 lines of English with no Setup or Policy section. Instead, line 5 links to docs/addons/media-import.md for installation and per-drive policy, and that page still covers both: Installation at docs/addons/media-import.md:16-24 and url_import at :26-41. The information was moved, not lost. Still, the README rewrite is outside the declared touch points, and r6/product-files.txt lists only YouTubeEmbed.tsx and useFullscreen.ts."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 0,
+      "impact": 1,
+      "reason": "When the .loft URL yields no YouTube id, YouTubeEmbed.tsx:461 renders the fallback link card instead of a player, so the user never reaches Litloft's full screen and the missing swipe-up option is never visible."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "suppressSwipe is only `boosting` (YouTubeEmbed.tsx:200) and useFullscreen.ts:448 does not check for an open sheet, so with the settings sheet open in full screen, swiping up on the picture beside the sheet opens the iOS player instead of closing the sheet; the user can close the player and continue."
+    }
+  ],
+  "specification_compliance": [
+    "useFullscreen.ts:447-449 calls onSwipeUpInFullscreen only when isFullscreen is true, the touch started inside [data-player-gestures], and a callback is set. Otherwise it falls back to enter(). This matches the touch point description and I1/I1b/I4/I7.",
+    "The callback is read through onSwipeUpInFullscreenRef (useFullscreen.ts:194-197) and is not in the listener effect's dependencies (:468), as declared.",
+    "YouTubeEmbed.tsx:205-208 passes the option only when shellHasSystemFullscreen() && videoId (I3).",
+    "Touches that start in [data-player-scrub] or [data-swipe-exempt] clear the start point (useFullscreen.ts:392-396), and suppressSwipe or a moving frame cancels at touchend (:414). This matches I1b and I6."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The submodule bump also carries an unrelated README rewrite (R1). Any other unrelated changes between 1e2792b and 60aa6c7 were not enumerated."
+  ],
+  "test_coverage": [
+    "useFullscreen.test.tsx and useFullscreenSwipe.test.ts set data-player-gestures and data-swipe-exempt fixtures (useFullscreen.test.tsx:735, useFullscreenSwipe.test.ts:109,318). I did not read the assertions in full."
+  ],
+  "not_verified": [
+    "I could not run git, so I did not view the full submodule diff 1e2792b..60aa6c7. I compared only the README files from the main checkout and this worktree.",
+    "I did not check whether the settings sheet has a backdrop that intercepts touches outside it, which affects unspecified behavior #1.",
+    "I ran no tests and did not test on a device."
+  ],
+  "confidence": 85
+}
