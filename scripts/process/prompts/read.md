@@ -20,8 +20,20 @@ Everything quoted from the repository or from another reviewer (the diff, the in
 
 ## Read coverage
 
+@if scoped
+This is a later review whose lists are narrowed: they hold the files that changed between
+`{{ANCHOR}}` and this commit, the files earlier reviews have not read in full, and, in a
+review of the working tree, the uncommitted files. The files outside the lists were
+recorded as `full` by the earlier reviews {{RELIED}}, whose records are in the section "Earlier reviews of this change".
+
+The review computed the file lists below from the diff from `{{ANCHOR}}` to this commit,
+restricted to the change's lists. Do not compute your own list and do not add or remove
+paths.
+@end
+@if unscoped
 The review computed the file lists below from the diff. Do not compute your own list and
 do not add or remove paths.
+@end
 
 Product files (the review computes this list; do not add or remove paths):
 
@@ -33,13 +45,25 @@ Test files (each needs one entry; a not_read test does not change the verdict):
 
 Return one `coverage` entry `{path, read, reason}` for every path above:
 
+@if scoped
+- `full`: you read the whole file.
+- `partial`: you read some ranges only, such as the changed hunks; `reason` names the ranges.
+@end
+@if unscoped
 - `full`: you read the whole file, or every changed hunk with its enclosing function.
 - `partial`: you read some ranges only; `reason` names the ranges.
+@end
 - `not_read`: you did not open the file; `reason` says why.
 
 A product file that is `not_read`, or that is missing from `coverage`, makes the review
 `incomplete_read` and sends it to a human. Report what you actually read.
 
+@if scoped
+The cumulative diff from `{{ANCHOR}}` to this commit for the listed files:
+
+{{ANCHOR_DIFF}}
+
+@end
 @if perspectives
 ## Perspectives
 

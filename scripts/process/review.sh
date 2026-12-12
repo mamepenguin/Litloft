@@ -301,43 +301,51 @@ gitlink_paths() { # <merge base or empty>: the gitlink paths of HEAD, the base a
     git -c core.quotepath=off ls-files -s 2>/dev/null | awk -F'\t' '$1 ~ /^160000 / { print $2 }'
   } | awk 'NF' | LC_ALL=C sort -u
 }
-# sub_changed_files <merge base or empty>: the files changed inside the submodules, with
-# the superproject's paths. The pins and the working-tree rules are the ones sub_moves and
-# sub_working attach, so the list matches the diff the reviewer reads.
+# working_files: the uncommitted and untracked files of the superproject and of every
+# initialised submodule, with the superproject's paths.
+working_files() {
+  local p pin
+  rdiff --name-only -z HEAD -- . ':(exclude)docs/process/reviews' 2>/dev/null | tr '\0' '\n'
+  untracked_paths
+  sub_paths >"$W/wf.list"
+  while IFS= read -r p; do
+    sub_changed "$p" || continue
+    pin="$(pin_of "$p")"
+    sub_block_files "$p" "${pin:-$(git hash-object -t tree /dev/null)}" -
+    sub_untracked "$p" | awk -v p="$p" 'NF { print p "/" $0 }'
+  done <"$W/wf.list"
+}
+# sub_changed_files <merge base or empty>: the files changed inside the submodules by the
+# pins that moved, with the superproject's paths. The rules are the ones sub_moves attaches,
+# so the list matches the diff the reviewer reads.
 sub_changed_files() {
-  local p old new pin
-  if [ -n "$1" ]; then
-    while IFS="$TAB" read -r p old new; do
-      [ "$old" != "$new" ] || continue
-      if [ "$old" = - ] || [ "$new" = - ]; then continue; fi
-      sub_block_files "$p" "$old" "$new"
-    done < <(sub_move_pairs "$1" "$HEAD_SHA")
-  fi
-  if [ "$working" -eq 1 ]; then
-    sub_paths >"$W/scf.list"
-    while IFS= read -r p; do
-      sub_changed "$p" || continue
-      pin="$(pin_of "$p")"
-      sub_block_files "$p" "${pin:-$(git hash-object -t tree /dev/null)}" -
-      sub_untracked "$p" | awk -v p="$p" 'NF { print p "/" $0 }'
-    done <"$W/scf.list"
-  fi
+  local p old new
+  [ -n "$1" ] || return 0
+  while IFS="$TAB" read -r p old new; do
+    [ "$old" != "$new" ] || continue
+    if [ "$old" = - ] || [ "$new" = - ]; then continue; fi
+    sub_block_files "$p" "$old" "$new"
+  done < <(sub_move_pairs "$1" "$HEAD_SHA")
 }
 changed_review_files() { # <merge base or empty>
   { rdiff --name-only -z "$BASE...$HEAD_SHA" -- . ':(exclude)docs/process/reviews' 2>/dev/null
-    if [ "$working" -eq 1 ]; then
-      rdiff --name-only -z HEAD -- . ':(exclude)docs/process/reviews' 2>/dev/null
-      untracked_paths
-    fi
+    [ "$working" -eq 0 ] || working_files
     sub_changed_files "$1"
   } | tr '\0' '\n' | awk 'NF'
+}
+# write_prompt_lists: the .prompt.txt forms of the two lists, `(none)` when empty.
+write_prompt_lists() {
+  local k
+  for k in product test; do
+    if [ -s "$W/ctx/$k-files.txt" ]; then cp "$W/ctx/$k-files.txt" "$W/ctx/$k-files.prompt.txt"
+    else printf '(none)\n' >"$W/ctx/$k-files.prompt.txt"; fi
+  done
 }
 # file_lists <merge base>: writes product-files.txt and test-files.txt under $W/ctx.
 # A product file is a changed file that is not under tests/ or a __tests__ directory, not
 # under docs/, and not a .md file. A test file is a changed file under either test
 # directory. Everything else (docs, Markdown) is listed nowhere.
 file_lists() {
-  local k
   changed_review_files "$1" | LC_ALL=C sort -u >"$W/ctx/changed.txt"
   gitlink_paths "$1" >"$W/ctx/subptr.txt"
   awk -v sf="$W/ctx/subptr.txt" -v prodf="$W/ctx/product-files.txt" -v testf="$W/ctx/test-files.txt" '
@@ -357,10 +365,7 @@ file_lists() {
       else print p > prodf
     }' "$W/ctx/subptr.txt" "$W/ctx/changed.txt"
   : >>"$W/ctx/product-files.txt"; : >>"$W/ctx/test-files.txt"
-  for k in product test; do
-    if [ -s "$W/ctx/$k-files.txt" ]; then cp "$W/ctx/$k-files.txt" "$W/ctx/$k-files.prompt.txt"
-    else printf '(none)\n' >"$W/ctx/$k-files.prompt.txt"; fi
-  done
+  write_prompt_lists
 }
 
 # ------------------------------------------------------------------ fingerprint
@@ -405,10 +410,16 @@ fingerprint() {
 # ------------------------------------------------------------------ run state
 # MAXB: the cap on each attached diff, from `max_diff_bytes = N` in process/process.conf.
 # USTOP: the `unspecified_stop = product:N impact:M` row, normalized; empty when there is none.
+# SCOPE_FROM: N of the `later_review_scope = from:N` row; empty when there is none.
 parse_process_conf() {
   local f=process/process.conf line n=0 v
   MAXB=200000
   USTOP=""
+  SCOPE_FROM=""
+  SCOPE_LINE=""
+  SCOPE_ANCHOR=""
+  SCOPE_AH=""
+  SCOPE_READ_DIRS=""
   [ -r "$f" ] || return 0
   while IFS= read -r line || [ -n "$line" ]; do
     n=$((n + 1)); line="${line%$'\r'}"
@@ -417,6 +428,12 @@ parse_process_conf() {
         v="$(printf '%s' "$line" | sed -n 's/^[[:space:]]*unspecified_stop[[:space:]]*=[[:space:]]*product:\([0-9]\{1,3\}\)[[:space:]][[:space:]]*impact:\([0-9]\{1,2\}\)[[:space:]]*$/product:\1 impact:\2/p')"
         [ -n "$v" ] || die "$f:$n: unspecified_stop must be 'product:N impact:M'"
         USTOP="$v"; continue ;;
+      later_review_scope|later_review_scope[!A-Za-z0-9_]*)
+        v="$(printf '%s' "$line" | sed -n 's/^[[:space:]]*later_review_scope[[:space:]]*=[[:space:]]*from:\([0-9]\{1,2\}\)[[:space:]]*$/\1/p')"
+        if [ -z "$v" ] || [ "$((10#$v))" -lt 2 ] || [ "$((10#$v))" -gt 99 ]; then
+          die "$f:$n: later_review_scope must be 'from:N', N from 2 to 99"
+        fi
+        SCOPE_FROM="$((10#$v))"; continue ;;
       max_diff_bytes|max_diff_bytes[!A-Za-z0-9_]*) ;;
       *) continue ;;
     esac
@@ -445,6 +462,187 @@ reviewed() {
     [ -f "$1/$id.json" ] && jq -e '.role == "read" or .role == "mutate"' "$1/$id.json" >/dev/null 2>&1 && return 0
   done < <(sed -e 's/[[:space:]]*$//' -e '/^$/d' "$1/expected.txt")
   return 1
+}
+
+# valid_reader <run dir> <id>: the artifact of <id> is the valid `read` artifact a later
+# review may rely on. Old artifacts are not re-validated: review.sh copied only artifacts
+# that passed the validator of their day, and today's invariants can reject them.
+valid_reader() {
+  local d="$1" id="$2" risk
+  [ -f "$d/$id.json" ] && [ -f "$d/classification.json" ] || return 1
+  risk="$(jq -r '.risk // empty' "$d/classification.json" 2>/dev/null)" || return 1
+  [ -n "$risk" ] || return 1
+  jq -e --arg id "$id" --arg risk "$risk" \
+    '.reviewer == $id and .role == "read" and (.confidence >= 70) and .risk == $risk' \
+    "$d/$id.json" >/dev/null 2>&1
+}
+
+# complete_read <run dir>: made under later_review_scope, not a --working run, with a valid
+# read artifact and a verdict that leaves no incomplete_read to a human.
+complete_read() {
+  local d="$1" id found=0
+  [ -f "$d/scope.txt" ] || return 1
+  grep -qxF -- 'working' "$d/scope.txt" && return 1
+  [ -f "$d/expected.txt" ] || return 1
+  while IFS= read -r id; do
+    [ -n "$id" ] || continue
+    if valid_reader "$d" "$id"; then found=1; break; fi
+  done < <(sed -e 's/[[:space:]]*$//' -e '/^$/d' "$d/expected.txt")
+  [ "$found" -eq 1 ] || return 1
+  [ -f "$d/verdict.json" ] || return 1
+  jq -e 'type == "object" and (([.needs_human[]? | select(.kind == "incomplete_read")] | length) == 0)' \
+    "$d/verdict.json" >/dev/null 2>&1
+}
+
+# filter_list <file> <keep file>: leave the lines of <file> that are lines of <keep file>.
+filter_list() {
+  awk -v kf="$2" 'FILENAME == kf { k[$0] = 1; next } ($0 in k)' "$2" "$1" >"$1.n" && mv "$1.n" "$1"
+}
+
+# later_scope: under the later_review_scope row, restrict the lists to what the fixes since
+# the anchor changed. Sets SCOPE_LINE, and when the run is scoped also SCOPE_ANCHOR, SCOPE_AH
+# and SCOPE_READ_DIRS (the complete reads up to and including the anchor).
+later_scope() {
+  local d m h list="$W/scope.runs" reads="$W/scope.reads" keep="$W/scope.keep"
+  local ordinal anchor="" ah="" am="" reason="" p old new id c heads
+  SCOPE_LINE=""; SCOPE_ANCHOR=""; SCOPE_AH=""; SCOPE_READ_DIRS=""
+  : >"$list"; : >"$reads"
+  for d in "$RD"/r*; do
+    [ -d "$d" ] || continue
+    m="${d##*/r}"
+    case "$m" in ''|*[!0-9]*) continue ;; esac
+    [ -s "$d/head.txt" ] || continue
+    printf '%s\t%s\n' "$m" "$d" >>"$list"
+  done
+  LC_ALL=C sort -n "$list" -o "$list"
+  while IFS="$TAB" read -r m d; do
+    complete_read "$d" || continue
+    printf '%s\t%s\t%s\n' "$m" "$d" "$(cat "$d/head.txt")" >>"$reads"
+  done <"$list"
+
+  heads="$(awk -F'\t' -v h="$HEAD_SHA" '$3 != h { print $3 }' "$reads" | LC_ALL=C sort -u | awk 'NF' | wc -l | tr -d ' ')"
+  ordinal=$((1 + ${heads:-0}))
+  while IFS="$TAB" read -r m d h; do
+    [ "$h" != "$HEAD_SHA" ] || continue
+    anchor="$d"; ah="$h"; am="$m"
+  done <"$reads"
+  if [ -z "$anchor" ] || [ "$ordinal" -lt "$SCOPE_FROM" ]; then
+    SCOPE_LINE="full (ordinal $ordinal)"
+    return 0
+  fi
+
+  # A silently short list is worse than a full one, so every way the anchor-to-HEAD diff
+  # could leave files out is detected and falls back.
+  if ! git rev-parse --verify -q "$ah^{commit}" >/dev/null 2>&1; then
+    reason="the anchor commit $ah is not a commit in this repository"
+  elif ! git merge-base --is-ancestor "$ah" "$HEAD_SHA" 2>/dev/null; then
+    reason="the anchor commit $ah is not an ancestor of $HEAD_SHA"
+  fi
+  if [ -n "$reason" ]; then
+    SCOPE_LINE="full (fallback: $reason)"
+    return 0
+  fi
+
+  : >"$W/scope.subs"
+  while IFS="$TAB" read -r p old new; do
+    [ "$old" != "$new" ] || continue
+    if [ "$old" = - ] || [ "$new" = - ]; then
+      reason="submodule $p: the gitlink is added or removed between $ah and $HEAD_SHA"
+    elif ! initialised "$p"; then
+      reason="submodule $p is not initialised"
+    else
+      for c in "$old" "$new"; do
+        git -C "$p" cat-file -e "$c^{tree}" 2>/dev/null \
+          || { reason="commit $c is not present in submodule $p"; break; }
+      done
+    fi
+    [ -z "$reason" ] || break
+    sub_block_files "$p" "$old" "$new" >>"$W/scope.subs"
+  done < <(sub_move_pairs "$ah" "$HEAD_SHA")
+  if [ -n "$reason" ]; then
+    SCOPE_LINE="full (fallback: $reason)"
+    return 0
+  fi
+
+  while IFS="$US" read -r id _ role _ _; do
+    [ "$role" = read ] || continue
+    grep -Fxq -- "$id" "$W/expected.txt" || continue
+    valid_reader "$anchor" "$id" && continue
+    reason="the reader $id left no valid read artifact in the anchor ${anchor##*/}"
+    break
+  done <"$W/rev.dat"
+  if [ -n "$reason" ]; then
+    SCOPE_LINE="full (fallback: $reason)"
+    return 0
+  fi
+
+  SCOPE_ANCHOR="$anchor"; SCOPE_AH="$ah"
+  SCOPE_READ_DIRS="$(awk -F'\t' -v am="$am" '$1 + 0 <= am + 0 {
+    n = split($2, a, "/"); printf "%s%s", (k++ ? ", " : ""), a[n] }' "$reads")"
+
+  : >"$keep"
+  gdiff --name-only -z "$ah" "$HEAD_SHA" -- . ':(exclude)docs/process/reviews' | tr '\0' '\n' >>"$keep"
+  cat "$W/scope.subs" >>"$keep"
+  : >"$W/scope.full"
+  while IFS= read -r id; do
+    [ -n "$id" ] || continue
+    valid_reader "$anchor" "$id" || continue
+    jq -r '.coverage[]? | select(.read == "full") | .path' "$anchor/$id.json" >>"$W/scope.full"
+  done < <(sed -e 's/[[:space:]]*$//' -e '/^$/d' "$anchor/expected.txt")
+  for p in "$anchor/product-files.txt" "$anchor/test-files.txt"; do
+    [ -f "$p" ] || continue
+    while IFS= read -r old; do
+      [ -n "$old" ] || continue
+      grep -Fxq -- "$old" "$W/scope.full" && continue
+      printf '%s\n' "$old" >>"$keep"
+    done <"$p"
+  done
+  # A file outside the anchor's unnarrowed lists (a submodule initialised after it, a moved
+  # base) was not read there, even when it did not change since the anchor. A narrowed
+  # anchor recorded its unnarrowed lists in change-files.txt; any other anchor's lists are
+  # unnarrowed.
+  if [ -f "$anchor/change-files.txt" ]; then cat "$anchor/change-files.txt"
+  else cat "$anchor/product-files.txt" "$anchor/test-files.txt" 2>/dev/null; fi >"$W/scope.listed"
+  cat "$W/ctx/product-files.txt" "$W/ctx/test-files.txt" | awk 'NF' | LC_ALL=C sort -u >"$W/ctx/change-files.txt"
+  awk -v lf="$W/scope.listed" 'BEGIN { while ((getline l < lf) > 0) s[l] = 1 } !($0 in s)' \
+    "$W/ctx/change-files.txt" >>"$keep"
+  [ "$working" -eq 0 ] || working_files >>"$keep"
+  LC_ALL=C sort -u "$keep" -o "$keep"
+  filter_list "$W/ctx/product-files.txt" "$keep"
+  filter_list "$W/ctx/test-files.txt" "$keep"
+  write_prompt_lists
+  SCOPE_LINE="fixes since $ah (ordinal $ordinal)"
+}
+
+# anchor_diff <cap>: the cumulative diff from the anchor's head to this head, limited to the
+# scoped lists. It is context only: a cut diff never changes the lists.
+anchor_diff() {
+  local out="$W/ctx/anchor.diff"
+  { rdiff "$SCOPE_AH" "$HEAD_SHA" -- . ':(exclude)docs/process/reviews' 2>/dev/null
+    [ "$HAS_SUB" -eq 0 ] || sub_moves "$SCOPE_AH" "$HEAD_SHA" ""
+  } >"$W/ctx/anchor.all"
+  cat "$W/ctx/product-files.txt" "$W/ctx/test-files.txt" | awk 'NF' >"$W/ctx/anchor.paths"
+  awk -v lf="$W/ctx/anchor.paths" '
+    function wanted(line,   p, tail) {
+      if (line in exact) return 1
+      for (p in want) {
+        if (index(line, "a/" p " b/") > 0) return 1
+        tail = " b/" p
+        if (length(line) >= length(tail) && substr(line, length(line) - length(tail) + 1) == tail) return 1
+      }
+      return 0
+    }
+    BEGIN { while ((getline p < lf) > 0) { want[p] = 1; exact["diff --git a/" p " b/" p] = 1 } }
+    /^diff --git / {
+      on = wanted($0)
+      if (on) { for (i = 1; i <= held; i++) print buf[i]; held = 0; print }
+      else held = 0
+      next
+    }
+    /^Submodule / || /^Untracked file:/ { buf[++held] = $0; on = 0; next }
+    { if (on) print; else if (held > 0) buf[++held] = $0 }
+  ' "$W/ctx/anchor.all" >"$out"
+  cap_file "$out" "$1" "cumulative diff"
 }
 
 # Sets N, LATER, PREV_HEAD, TRUNC and writes the material of the briefs under $W/ctx.
@@ -485,6 +683,8 @@ build_context() {
   HAS_SUB=0
   [ -z "$(sub_paths)" ] && { [ -z "$mb" ] || [ -z "$(gitlinks "$mb")" ]; } || HAS_SUB=1
   file_lists "$mb"
+  [ -z "$SCOPE_FROM" ] || later_scope
+  [ -z "$SCOPE_AH" ] || anchor_diff "$cap"
   q=$((cap / 4))
 
   # the diff against the base: the superproject's changes, then each submodule's
@@ -578,7 +778,7 @@ all_perspectives() { # <conf perspectives>
 render_template() { # <template> ; env: T_*, F_*, IF_*
   awk '
     function rep(s, tok, val,   o, i) { o = ""; while ((i = index(s, tok)) > 0) { o = o substr(s, 1, i - 1) val; s = substr(s, i + length(tok)) } return o s }
-    BEGIN { n = split("COMMIT BASE RISK REVIEWER PERSPECTIVES INVARIANTS_PATH", names, " ") }
+    BEGIN { n = split("COMMIT BASE RISK REVIEWER PERSPECTIVES INVARIANTS_PATH ANCHOR RELIED", names, " ") }
     /^@if / { skip = (ENVIRON["IF_" $2] != "1"); next }
     /^@end$/ { skip = 0; next }
     skip { next }
@@ -607,17 +807,19 @@ findings_list() {
 
 # brief_for <id> <role> <perspectives> <artifact dir> <out>
 brief_for() {
-  local first=0 later=0 inv=0 noinv=0 pers
+  local first=0 later=0 inv=0 noinv=0 scoped=0 unscoped=1 pers
   [ "$LATER" -eq 1 ] && later=1 || first=1
   [ -n "$INV_FILE" ] && inv=1 || noinv=1
+  [ -z "$SCOPE_AH" ] || { scoped=1; unscoped=0; }
   pers="$(all_perspectives "$3" | sed 's/,/, /g')"
   findings_list "$4"
   T_COMMIT="$HEAD_SHA" T_BASE="$BASE" T_RISK="$RISK" T_REVIEWER="$1" T_PERSPECTIVES="$pers" T_INVARIANTS_PATH="$INV_SHOWN" \
+  T_ANCHOR="$SCOPE_AH" T_RELIED="$SCOPE_READ_DIRS" \
   F_BASE_DIFF="$W/ctx/base.diff" F_FIXES_DIFF="$W/ctx/fixes.diff" F_FIXES="$W/ctx/fixes.list" F_EARLIER="$W/ctx/earlier.txt" \
   F_INVARIANTS="$W/ctx/invariants.txt" F_FINDINGS="$W/ctx/findings.txt" F_UNSPECIFIED="$W/ctx/unspecified.txt" F_THREAT_MODEL="$W/ctx/threat.txt" \
-  F_PRODUCT_FILES="$W/ctx/product-files.prompt.txt" F_TEST_FILES="$W/ctx/test-files.prompt.txt" \
+  F_PRODUCT_FILES="$W/ctx/product-files.prompt.txt" F_TEST_FILES="$W/ctx/test-files.prompt.txt" F_ANCHOR_DIFF="$W/ctx/anchor.diff" \
   IF_first="$first" IF_later="$later" IF_invariants="$inv" IF_noinvariants="$noinv" IF_perspectives="$([ -n "$pers" ] && echo 1 || echo 0)" \
-  IF_threat="$THREAT" IF_nothreat="$((1 - THREAT))" \
+  IF_threat="$THREAT" IF_nothreat="$((1 - THREAT))" IF_scoped="$scoped" IF_unscoped="$unscoped" \
     render_template "$PROMPTS/$2.md" >"$5"
 }
 
@@ -743,6 +945,11 @@ cp "$W/cls.json" "$RUN/classification.json"
 cp "$W/ctx/fixes.txt" "$RUN/fixes.txt"
 cp "$W/ctx/product-files.txt" "$RUN/product-files.txt"
 cp "$W/ctx/test-files.txt" "$RUN/test-files.txt"
+[ -z "$SCOPE_AH" ] || cp "$W/ctx/change-files.txt" "$RUN/change-files.txt"
+[ -z "$SCOPE_LINE" ] || {
+  printf '%s\n' "$SCOPE_LINE" >"$RUN/scope.txt"
+  [ "$working" -eq 0 ] || printf 'working\n' >>"$RUN/scope.txt"
+}
 [ -z "$USTOP" ] || printf '%s\n' "$USTOP" >"$RUN/unspecified-stop.txt"
 
 mkdir "$W/out"

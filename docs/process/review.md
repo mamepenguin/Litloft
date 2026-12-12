@@ -48,6 +48,10 @@ reasoning: the declared invariants with their revisions; every earlier review's 
 and the SHA of every fix commit since the previous review, so it reads the diffs itself. One-line
 summaries are not enough. The commit message and PR body are all the narrative it gets.
 
+A project can narrow what a later review must read in full with the `later_review_scope`
+row of `process/process.conf` (see *Read coverage*). The whole-change diff and the record
+above stay in the brief either way.
+
 The reviewer is given, in priority order: the code at a fixed SHA; the conventions the
 change touches, named; the spec for this change including `## Checked, no action`; visual
 design material for anything visual; long-term notes only to ask whether something was a
@@ -72,6 +76,34 @@ A product file that is `not_read`, or missing from `coverage`, makes the coverag
 incomplete. The merge records `incomplete_read` with the file names, and that alone makes
 the verdict HUMAN_REVIEW_REQUIRED, never PASS. A `not_read` test does not change the
 verdict; a wrong test is still caught by the mutation review and by reading its change.
+
+### Narrowing a later review
+
+Without a `later_review_scope` row every review lists the files of the whole change. With
+`later_review_scope=from:N` (N from 2 to 99), review *N* and every review after it list
+only the files changed since the last complete read, plus the files no reader of that read
+recorded as `full`:
+
+- A **complete read** is a run made under the row, not a `--working` run, with a `read`
+  artifact that passed validation with confidence at least 70, and no `incomplete_read`
+  entry in the `needs_human` of its `verdict.json`.
+- The **ordinal** of a review is 1 plus the number of distinct heads, other than this one,
+  among the topic's complete reads. It is not the `r<N>` number. The first review after the
+  row is added is ordinal 1.
+- The **anchor** is the most recent complete read at another head. The lists are the
+  change's lists restricted to the files that differ between the anchor's head and this
+  head (submodule files included), plus the anchor's files not read in full that are still
+  in the change, plus the files of the change outside the anchor's unnarrowed lists, plus the working-tree files of a `--working` run. A same-head re-run gets
+  the same lists. An empty product list is used as it is.
+
+The review reads the whole change instead, and records why, when the anchor's head is not
+an ancestor of this head or cannot be resolved; when a submodule pin moved and the
+submodule is not initialised or a commit is absent; when a gitlink was added or removed;
+or when a `read` reviewer of this run left no valid artifact in the anchor.
+
+A narrowed brief adds the cumulative diff from the anchor's head for the listed files, cut
+at `max_diff_bytes` like the other diffs (a cut diff does not change the lists). In a
+narrowed review `full` means the whole file; reading only the changed hunks is `partial`.
 
 ## R-1: Review a fixed SHA
 
@@ -126,7 +158,7 @@ guards, ordering, error paths and the values a test asserts on.
 | R-3 baseline and worktree | enforced, including that the reviewed branch tip and the author's working tree are unchanged after a `mutate` review. Other refs are not checked. The content of each mutation is the reviewer's | requested |
 | Fresh process, not a fork | enforced | requested |
 | Verdict derived by code | enforced | none: a Markdown report has no verdict |
-| Later-review inputs | enforced: the declared invariants, every earlier review directory, the diff of each commit in `fixes.txt`, taken from git | requested |
+| Later-review inputs | enforced: the declared invariants, every earlier review directory, the diff of each commit in `fixes.txt`, taken from git; under `later_review_scope`, the narrowed lists and the cumulative diff | requested; `--print-brief` prints the narrowed brief, and its coverage is not checked |
 
 On the Agent path the fingerprint, schema, verdict and fresh-process property are not
 enforced. Ask for them in the brief and check the result by hand.
@@ -278,7 +310,8 @@ reading `triage.md` decides what to do.
 `render-triage.sh` generates it from the JSON; reviewer prose is used only for
 `trajectory`. It consists of, in order, *Trajectory* (this review's answer, every earlier
 one, and the number of C findings so far), *Verdict*, *Read coverage* (every product and
-test file with what the readers recorded, or that it is missing), *Needs a human* (only
+test file with what the readers recorded, or that it is missing, after the scope line when
+the run has `scope.txt`), *Needs a human* (only
 when needed), *Unspecified behavior, recorded* (the entries that do not stop, with every
 score; only when there are some), *Findings* (with the A/B/C counts) and *Not verified*,
 and its last line is
@@ -328,6 +361,12 @@ docs/process/reviews/<topic>/
     <id>.json        one artifact per reviewer
     triage.md        generated
     fixes.txt        SHAs of the fix commits since the previous review
+    product-files.txt, test-files.txt
+                     the files the read artifacts must cover
+    scope.txt        under `later_review_scope` only: `full (ordinal N)`,
+                     `fixes since <sha> (ordinal N)` or `full (fallback: <reason>)`,
+                     and `working` on a second line for a `--working` run
+    change-files.txt in a narrowed run only: the lists before narrowing
 ```
 
 `review.sh` creates the next `r<N>` and refuses to write into an existing one, so a verdict
