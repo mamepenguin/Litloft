@@ -1,2 +1,3 @@
-docs/process/reviews/
+docs/process/reviews/*/r[0-9]*/
+docs/process/reviews/*/design/
 docs/developer-guide/reviews/
