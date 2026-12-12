@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-deep",
+  "role": "read",
+  "risk": "CRITICAL",
+  "findings": [
+    {
+      "id": "CD-1",
+      "origin": "reviewer",
+      "claim": "anchor_diff selects diff blocks by substring, so a block for an unlisted path whose directory name ends in 'a' followed by a listed path (for example the listed `foo.sh` and an unlisted `data/foo.sh`) is copied into the cumulative diff.",
+      "impact": "A narrowed brief can include a diff block for a file outside the narrowed lists. The block is context only and never changes the lists or the verdict, so the cost is a little noise for the reader.",
+      "evidence": "scripts/process/review.sh:629 `if (index(line, \"a/\" p \" b/\") > 0) return 1` matches anywhere in the `diff --git` line, so for p=`foo.sh` the line `diff --git a/data/foo.sh b/data/foo.sh` contains `a/foo.sh b/`. The exact match on line 627 and the tail match on lines 630-631 are anchored; this one is not.",
+      "repro": "not_reproduced (reasoned from the awk; for listed path `foo.sh` and a changed, unlisted `data/foo.sh`, the substring test at line 629 returns 1).",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "No invariant is declared. The extra block only adds context and cannot hide a file or change a verdict."
+      },
+      "severity": "INFO",
+      "proposed_fix": "Anchor the test to the start of the paths, e.g. `index(line, \"diff --git a/\" p \" b/\") == 1`, and keep the tail test for renames."
+    }
+  ],
+  "specification_compliance": [
+    "No invariants file and no spec under docs/specs exist for this change, so there is no touch-point list to compare against. The answer to the first-review question is therefore empty: no unplanned place can be named.",
+    "The code matches docs/process/review.md 'Narrowing a later review'. A complete read needs scope.txt without `working`, a valid read artifact (reviewer, role read, confidence >= 70, risk equal to classification.json) and a verdict with no incomplete_read (review.sh:482-495). The ordinal is 1 plus the distinct other heads among complete reads (review.sh:523-524). The anchor is the latest complete read at another head (review.sh:525-528).",
+    "The fallbacks match the documented cases, checked at review.sh:536-577: anchor not a commit, anchor not an ancestor, a gitlink added or removed, a submodule not initialised, a submodule commit missing, and an expected reader of this run with no valid artifact in the anchor.",
+    "The keep set is the union of: files changed from the anchor to HEAD, submodule files of moved pins, anchor-listed files that no valid reader recorded as `full`, change files outside the anchor's unnarrowed lists (change-files.txt when the anchor was narrowed), and working files (review.sh:583-612). It is then intersected with the change's lists, as documented.",
+    "process/process.conf:43 sets `later_review_scope=from:3`, which passes the parser at review.sh:431-436 (N from 2 to 99, leading zeros accepted through 10#)."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "The cumulative anchor diff can include a diff block for a file outside the narrowed lists when that file's path ends in `a/` followed by a listed path.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "It only appears when the anchor-to-HEAD diff touches two such paths. The reader sees an extra diff block in the brief, and the lists and verdict do not change."
+    },
+    {
+      "behavior": "A complete read whose verdict is FAIL or HUMAN_REVIEW_REQUIRED for reasons other than incomplete_read (for example open findings) still serves as an anchor, so files its readers marked `full` drop out of later lists.",
+      "frequency": 3,
+      "impact": 2,
+      "reason": "This happens in ordinary fix loops. docs/process/review.md defines a complete read only by artifact validity and the absence of incomplete_read, so it is documented and intended."
+    }
+  ],
+  "regression_risks": [
+    "An anchor from an unnarrowed run counts `full`, which there may mean only the changed hunks with their enclosing functions. A later narrowed review then leaves out an unchanged file whose surrounding code was never read whole. A fix in another file that changes how that unchanged code behaves is caught only by readers who look at it on their own initiative, from the whole-change diff that stays in the brief.",
+    "When develop is merged into the branch (not rebased), a file that is unchanged from the anchor to HEAD keeps its narrowed status even if its diff against the new merge base changed. This needs a merge that keeps the branch's version of a file that develop also changed, which is rare.",
+    "The working_files refactor moved the --working submodule enumeration out of sub_changed_files. It is now called whether the merge base is empty or not, as before, so the unnarrowed lists are unchanged (review.sh:306-335)."
+  ],
+  "test_coverage": [
+    "The change lists no test files. I found no test in the diff for later_scope, complete_read, valid_reader, anchor_diff, the scope line in render-triage, or the later_review_scope parser.",
+    "Mutations that no test in this change would catch: changing `-lt \"$SCOPE_FROM\"` to `-le` at review.sh:529; dropping the `grep -Fxq ... scope.full && continue` filter at review.sh:596 (lists never narrow); dropping the is-ancestor fallback at review.sh:538 (a rebased branch narrows against the wrong anchor and silently drops files); dropping the change-files.txt branch at review.sh:604 (a file relied on transitively is re-listed, which is conservative). Whether the kit's own test suite outside this repository covers them is not verified."
+  ],
+  "not_verified": [
+    "I did not run review.sh, render-triage.sh or any test. Every conclusion comes from reading the code.",
+    "I did not recompute the sha256 values in .process-kit.lock against the files they name.",
+    "I did not check the behavior with submodules present. The repository may have none, so HAS_SUB=1 paths such as sub_moves inside anchor_diff were only reasoned about.",
+    "I did not check how validate-artifact.sh treats coverage paths that differ textually (for example a leading ./) from the listed paths. A mismatch would only re-list a file, which is conservative.",
+    "I did not read docs/process/review.md or scripts/process/prompts/read.md beyond the diff hunks. They are not in the product list."
+  ],
+  "coverage": [
+    {
+      "path": ".process-kit.lock",
+      "read": "full",
+      "reason": "Read the whole file (35 lines). I did not recompute the hashes."
+    },
+    {
+      "path": "process/process.conf",
+      "read": "full",
+      "reason": "Read the whole file (44 lines), including the new later_review_scope row."
+    },
+    {
+      "path": "scripts/process/render-triage.sh",
+      "read": "full",
+      "reason": "Read the whole file (287 lines), including the scope.txt parsing and the Scope line in the jq program."
+    },
+    {
+      "path": "scripts/process/review.sh",
+      "read": "full",
+      "reason": "Read the whole file (1001 lines): the new working_files, write_prompt_lists, valid_reader, complete_read, filter_list, later_scope, anchor_diff, the parser row, the brief_for and render_template changes, and the run-directory writes."
+    }
+  ],
+  "perspectives": [
+    {
+      "name": "scope",
+      "notes": "With no invariants or spec there is no touch-point list. The commit adds the conf row that turns on narrowing, which the kit 0.8.0 code in the same diff implements. Narrowing is conservative in every case I could construct: any uncertainty falls back to full lists."
+    },
+    {
+      "name": "submodules",
+      "notes": "later_scope falls back when a gitlink is added or removed, a submodule is not initialised, or a commit is missing (review.sh:547-565). Moved-pin inner files are added to the keep set from sub_block_files. gitlink paths stay excluded from the lists by file_lists."
+    },
+    {
+      "name": "persistence",
+      "notes": "scope.txt and change-files.txt are written before the reviewers run (review.sh:948-952). An aborted run has no verdict.json, so complete_read rejects it. Runs made before the row have no scope.txt and do not count, so the ordinal restarts at 1, as documented. A --working run is never an anchor."
+    },
+    {
+      "name": "concurrency",
+      "notes": "A concurrent run directory without a verdict.json is not a complete read, and `mkdir` of r<N> refuses to reuse a directory. I found no race that narrows the lists wrongly."
+    }
+  ],
+  "confidence": 78
+}

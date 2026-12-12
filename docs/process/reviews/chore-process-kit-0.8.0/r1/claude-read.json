@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "CRITICAL",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "anchor_diff matches a listed path with a substring test, so the diff of a different file whose path ends in the listed path is also attached to a narrowed brief.",
+      "impact": "The cumulative diff in a narrowed brief can carry hunks of a file that is not in the lists. For example, listed `foo.sh` also pulls in `data/foo.sh`, because `a/data/foo.sh b/` contains `a/foo.sh b/`. This only adds context. The lists and coverage checking are unaffected, and no file is dropped.",
+      "evidence": "scripts/process/review.sh:629 `if (index(line, \"a/\" p \" b/\") > 0) return 1` is an unanchored substring test on the `diff --git` header. The exact-match table at :635 already handles the normal case.",
+      "repro": "not_reproduced. By reading: with product-files `x.sh` and a diff header `diff --git a/lib/x.sh b/lib/x.sh`, index() finds `a/x.sh b/` inside `lib/x.sh b/`, so on=1.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "No invariant is declared. The effect is extra context in the brief, not a wrong list or verdict."
+      },
+      "severity": "INFO",
+      "proposed_fix": "Anchor the rename/copy match on the header boundary, e.g. require the match to start right after `diff --git ` (`index(line, \"diff --git a/\" p \" b/\") == 1`)."
+    }
+  ],
+  "specification_compliance": [
+    "No invariants file exists for this change, so there is no declared touch-point list to compare the diff against. Every place the diff reaches is necessarily undeclared, so no per-file findings were raised for the touch-point question: .process-kit.lock, process/process.conf, scripts/process/review.sh, scripts/process/render-triage.sh, scripts/process/prompts/read.md and docs/process/review.md.",
+    "The behaviour of later_scope in review.sh (complete read, ordinal, anchor, fallbacks, keep list = anchor..HEAD diff + submodule moves + anchor files not recorded full + change files outside the anchor's unnarrowed lists + working files) matches the rules written in docs/process/review.md 'Narrowing a later review'.",
+    "process.conf `later_review_scope=from:3` parses under parse_process_conf (review.sh:431-436): N is 1-2 digits and from 2 to 99.",
+    "The working_files refactor keeps the old behaviour of changed_review_files. Working submodule files are still listed when there is no merge base, because working_files is now called unconditionally when --working is set.",
+    "render-triage.sh prints the 'Scope:' line only when scope.txt exists, and appends ', working tree' when line 2 is `working`. This matches what review.sh:949-952 writes."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "A run whose verdict is FAIL for a reason other than coverage (for example the fingerprint changed during the run, or a verifier's artifact was invalid) still counts as a complete read, and the next review can use it as its anchor.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "complete_read (review.sh:482-495) checks only for a valid read artifact and the absence of incomplete_read, so after a FAIL re-run at a new head the lists are narrowed against the failed run's coverage claims. The user sees a narrowed list where they might expect a full one."
+    },
+    {
+      "behavior": "The cumulative anchor diff can include hunks of files outside the narrowed lists whose paths end with a listed path.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Triggered when two changed files share a path suffix; the reader sees extra diff context in the brief."
+    }
+  ],
+  "regression_risks": [
+    "changed_review_files now routes the working-tree files through working_files; a future edit that makes working_files depend on the merge base would drop submodule working files when no merge base exists.",
+    "later_scope relies on the coverage paths of earlier artifacts matching the list paths byte for byte; a reader that records a path in another form (./prefix) only causes the file to be carried forward (conservative), never dropped.",
+    "A narrowed run's product-files.txt is the narrowed list, so merge-reviews.sh checks coverage only for it; correctness of narrowing therefore rests entirely on later_scope's keep list."
+  ],
+  "test_coverage": [
+    "The change lists no test files. No test of later_scope, complete_read, valid_reader, anchor_diff, or the scope line in render-triage.sh was visible in the review. Any mutation of the fallback conditions (review.sh:536-577), the scope.full exclusion (:587-599) or the 'outside the anchor's unnarrowed lists' rule (:604-608) would not be caught by a test inside this change."
+  ],
+  "not_verified": [
+    "I did not run review.sh, render-triage.sh or any test. All behaviour above is from reading the code.",
+    "I did not check whether tests for the kit's scripts exist elsewhere in the repository (for example in the upstream process kit) that cover later_scope.",
+    "I did not verify the sha256 values in .process-kit.lock against the file contents.",
+    "I did not verify how validate-artifact.sh treats coverage in a narrowed run."
+  ],
+  "coverage": [
+    {
+      "path": ".process-kit.lock",
+      "read": "full",
+      "reason": "The changed hunks (version line and four hash lines) were read in the diff. They are hash records with no logic."
+    },
+    {
+      "path": "process/process.conf",
+      "read": "full",
+      "reason": "Read the whole file (44 lines)."
+    },
+    {
+      "path": "scripts/process/render-triage.sh",
+      "read": "full",
+      "reason": "Read the whole file (287 lines)."
+    },
+    {
+      "path": "scripts/process/review.sh",
+      "read": "full",
+      "reason": "Read the whole file (1-1001), including every changed function: working_files, sub_changed_files, changed_review_files, write_prompt_lists, file_lists, parse_process_conf, valid_reader, complete_read, filter_list, later_scope, anchor_diff, build_context, render_template, brief_for and main."
+    }
+  ],
+  "confidence": 78
+}
