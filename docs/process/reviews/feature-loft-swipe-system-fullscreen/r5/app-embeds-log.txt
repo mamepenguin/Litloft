@@ -1,0 +1,8 @@
+Filtering the log data using "subsystem == "com.mamepenguin.Litloft.dev""
+Timestamp               Ty Process[PID:TID]
+2026-12-12 21:11:13.242 I  Litloft[57258:4e192b3] [com.mamepenguin.Litloft.dev:embeds] embed frame for EM_0JeGu-0Q
+2026-12-12 21:12:17.082 I  Litloft[57258:4e192b3] [com.mamepenguin.Litloft.dev:embeds] fullscreen in the embed: 1
+2026-12-12 21:13:04.259 I  Litloft[57258:4e192b3] [com.mamepenguin.Litloft.dev:embeds] fullscreen in the embed: 1
+2026-12-12 21:14:15.097 I  Litloft[57258:4e192b3] [com.mamepenguin.Litloft.dev:embeds] fullscreen in the embed: 1
+2026-12-12 21:14:41.829 I  Litloft[57258:4e192b3] [com.mamepenguin.Litloft.dev:embeds] embed frame for EM_0JeGu-0Q
+2026-12-12 21:15:03.557 I  Litloft[57258:4e192b3] [com.mamepenguin.Litloft.dev:embeds] embed frame for EM_0JeGu-0Q
