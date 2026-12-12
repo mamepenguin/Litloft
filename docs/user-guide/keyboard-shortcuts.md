@@ -290,6 +290,7 @@ On the video app's **Recommended** cards, right-click or long-press opens the ad
 | Keep tapping the same side | Skip further (20 s, 30 s …) |
 | Press and hold | Play at 2x until you let go |
 | Swipe up or pinch | Enter full screen |
+| Swipe up in full screen (iOS app) | Open a YouTube `.loft` in the iOS player |
 | Swipe down | Leave full screen; outside full screen, minimize into the mini player |
 
 Turning the phone no longer enters or leaves full screen.
