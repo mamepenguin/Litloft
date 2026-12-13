@@ -69,8 +69,8 @@ pages are reused by later indexing.
   not. Readers read the state from `index_meta` when they run, and writers when they write.
 - **Frame home**: `embeddings.vector_table` of a frame row, either `vec_clip_frame` or
   `vec_clip`. A reader by id reads the row from its home.
-- **Straggler**: a frame row with home `vec_clip` in the moved state, written by an older
-  build.
+- **Straggler**: a frame row with home `vec_clip` in the moved state: written by an older
+  build, or left by a move that could not see it (a NULL-type `vec_clip` row, item 5).
 
 ## Required items
 
@@ -99,7 +99,8 @@ Startup (in `init_search_db`):
    - for each row whose `embeddings` row is a frame row with home `vec_clip`, inserts it
      into the frame table with its file drive (NULL when the file has no `indexed_files`
      row), its int8 vector and its float16 vector, and sets its home to `vec_clip_frame`.
-     A row with no `embeddings` row is an orphan and is dropped;
+     Any other row of the partition (no `embeddings` row, or one of another type or
+     another home) is an orphan: it is dropped and counted as one;
    - rebuilds `vec_clip`, keyed, through a staging table, copying every row outside the
      `clip` partition as it is stored: its id, type, drive and vector bytes, with no join to
      `embeddings` or `indexed_files`. Orphan thumbnails, NULL-type rows and stale drives are
@@ -180,9 +181,11 @@ Writes (moved state):
       file has one.
 13. A cross-drive move (`handle_files_moved`) rekeys the file's frame-table rows to the new
     drive, keeping both vectors byte for byte, in the move's transaction.
-14. A CLIP-dimension migration drops and recreates the frame table at the new `D` when
-    `vec_clip`'s dimension differs from the configured one, and also when the frame table's
-    own declared dimension does. The frame rows are deleted, as today. The state stays as it
+14. A CLIP-dimension migration runs when `vec_clip`'s dimension differs from the
+    configured one, and also when the frame table's own declared dimension does. Either way
+    it does everything today's migration does (every `clip` embedding deleted, stragglers
+    included; `vec_clip` recreated; `clip_indexed` and `loft_candidates_done` reset), and
+    also drops and recreates the frame table at the new `D`. The state stays as it
     was; in the moved state both tables then hold no frame.
 
 In the unmoved state, every path above behaves as it does today, except that
@@ -203,8 +206,9 @@ today: the exception takes the same path, and nothing falls back to the other ta
 - **`vec_clip` not keyed.** The move does not run (item 2).
 - **A `vec_clip` `clip` row with no `embeddings` row.** Dropped by the move and counted as
   an orphan in its end log.
-- **A frame row whose home is `vec_clip` but has no vector there.** Left as it is.
-  `cleanup_orphaned_embeddings` handles it as today.
+- **A frame row whose home is `vec_clip` but has no vector there.** Left as it is by the
+  move. `cleanup_orphaned_embeddings` deletes it as today, so like a NULL-type row it keeps
+  item 3's count above zero for one more start at most.
 - **A straggler.** It is read by id from its home. No KNN finds it until the next start of
   this build moves it.
 - **A frame-table read or write fails during search or indexing.** As the matching
@@ -223,7 +227,8 @@ today: the exception takes the same path, and nothing falls back to the other ta
 Transitions:
 
 - Unmoved → Moved: a committed move, or item 3 with no frame row to move.
-- Moved → Moved with stragglers: only an older build writing frames.
+- Unmoved → Moved with stragglers: a committed move that met NULL-type rows (item 5).
+- Moved → Moved with stragglers: an older build writing frames.
 - Moved with stragglers → Moved: the next start's move.
 - Moved → Moved with stale frame drives: only an older build handling a cross-drive move.
   It heals on a later cross-drive move of that file by this build, or a CLIP regenerate.
@@ -348,8 +353,10 @@ what any intelligence restart shows.
 - `addons/intelligence/app/database.py`:
   - `init_search_db` (calling the move), `_create_vec_tables`, `_migrate_vec_clip_if_needed`;
   - `ALLOWED_VECTOR_TABLES` / `validate_vector_table` (`vec_clip_frame` added);
-  - `_migrate_image_clip_to_clip_thumbnail`, which runs before the move and keeps reading
-    `vec_clip`.
+  - `_migrate_image_clip_to_clip_thumbnail`, which runs before the move. A `clip` row it
+    retypes that is homed in the frame table has its vector moved to `vec_clip` as float32
+    (its `vector16` widened), with the file drive, and its home set to `vec_clip`, in the
+    same transaction; a row homed in `vec_clip` is handled as today.
 - `addons/intelligence/app/scene_segments.py`: `_seeds`
 - `addons/intelligence/app/search.py`:
   - `_vector_search_clip` and a scoped CLIP function beside `_scoped_vector_rows`, which is
@@ -375,8 +382,8 @@ what any intelligence restart shows.
 ## Invariants
 
 I1. After the move commits, every frame row that had a row in the `clip` partition of `vec_clip` has exactly one frame-table row with the same id. Its int8 vector is `clip(round(127 · v), −127, 127)` and its `vector16` is `float16(v)`, where `v` is the `vec_clip` vector it had. Its drive is its file's `indexed_files.drive`, or NULL when it has none, and its home is `vec_clip_frame`. `vec_clip` is then keyed and holds no row in the `clip` partition, and every other `vec_clip` row keeps its id, type, drive and vector bytes.
-I2. A move that is skipped for free disk, that fails, or that meets an unkeyed `vec_clip` leaves `vec_clip`, `embeddings`, `index_meta` and the frame table row for row as they were. The addon still finishes starting, and the move runs again at the next start. With `INTELLIGENCE_SEARCH_DB_PATH` set, the move writes nothing. A start with no frame row homed in `vec_clip` copies no row and logs no move line, and every later start of this build finishes starting. When the move returns, the `-wal` file is 0 bytes, provided no other connection holds a read transaction.
-I3. In the moved state, the scene-segment seeds before the threshold are exactly the `_eligible(drive)` rows among frame KNN(4096, drive), in frame-score order. Every score a scene path, tag kNN or `_find_similar_by_embedding` returns for a frame row is its frame score from `vector16`, never a distance from the int8 vector. With a floor, `partial` is true exactly when the KNN returned 4,096 rows and their lowest frame score is at or above the floor. In the moved state, the scoped CLIP path with Scene search on returns in-scope frames from both homes. With at most `_SCOPE_EXACT_ROWS` scope rows, its result is the scope's `limit` best thumbnails and frame rows (both homes) ranked by score. Above that, its result is the in-scope rows of the merged thumbnail and frame legs, in score order, up to `limit`.
+I2. A move that is skipped for free disk, that fails, or that meets an unkeyed `vec_clip` leaves `vec_clip`, `embeddings`, `index_meta` and the frame table row for row as they were. The addon still finishes starting, and the move runs again at the next start. With `INTELLIGENCE_SEARCH_DB_PATH` set, the move writes nothing. A start with no frame row homed in `vec_clip` copies no row and logs no move line, and leaves `clip_frames_moved = 1`, so the next frame write lands in the frame table. Every later start of this build finishes starting. When the move returns, the `-wal` file is 0 bytes, provided no other connection holds a read transaction.
+I3. In the moved state, the scene-segment seeds before the threshold are exactly the `_eligible(drive)` rows among frame KNN(4096, drive), in frame-score order. Every score a scene path, tag kNN or `_find_similar_by_embedding` returns for a frame row is its frame score from `vector16`, never a distance from the int8 vector. With a floor, `partial` is true exactly when the KNN returned 4,096 rows and their lowest frame score is at or above the floor. In the moved state, with at most `_SCOPE_EXACT_ROWS` scope rows, the scoped CLIP path with Scene search on returns the scope's `limit` best thumbnails and frame rows from both homes, ranked by score; a straggler's score there is `1 − ‖q − v‖²/2` from its float32 vector, the only frame score not taken from `vector16`. Above that, its result is the in-scope rows of the merged thumbnail and frame legs, in score order, up to `limit`.
 I4. In either state, no scene-segment search, no `/search` with Scene search on, and no tag kNN returns a file whose `indexed_files.drive` is not the request drive, or that is not active, whatever the drive value of its vector rows. In the moved state, tag kNN and `/search` with Scene search on can return a file through its frame rows alone.
 I5. In the moved state, each frame row a writer stores (the CLIP worker, the `.loft` candidates stage and storyboard leg, the change-frame promotion) has its vector in the frame table and none in `vec_clip`, with home `vec_clip_frame` and the file's drive at the moment of the write. Every path that deletes a frame row (`_remove_clip_embeddings`, `_purge_file`, a CLIP-dimension migration) leaves no row for its id in either table. After `cleanup_orphaned_embeddings`, no frame row is homed in `vec_clip_frame` without a frame-table row, and no frame-table row lacks an `embeddings` row. After a CLIP-dimension migration, `vec_clip_frame` exists, holds no row, and is declared at the configured `D`, and the first frame write after it succeeds.
 I6. A read by id of a frame row returns `D` float32 values. For a row whose home is the frame table they are its `vector16` widened. For a row whose home is `vec_clip` they are the stored float32 vector. No such reader returns nothing for a frame row that has a vector in its home.
@@ -436,6 +443,9 @@ SPEC-ADDON-145 I3. For a file whose change frames are intact when the move reach
 - **Repairing stale frame drives at startup.** Comparing 2 M frame-table rows with their
   files at every start would catch only the rollback case of section 7, which needs a
   cross-drive move while an older build runs.
+- **A moved database whose `vec_clip` is unkeyed.** Reachable only by rolling back past
+  SPEC-ADDON-204 and running a CLIP-model change there. Rollbacks that far are out of scope;
+  this build's own transitions keep the moved state keyed (item 2).
 - **Adding the frame table to `VEC_TABLES`.** The partition migration walks that list and
   expects a float column and a type key; the frame table has neither. It is handled by its
   own functions instead.
