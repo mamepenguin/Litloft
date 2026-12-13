@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "R1",
+      "origin": "reviewer",
+      "claim": "The new 'at' case of test_spec_addon_211_i7_dead_slots_under_a_tenth_of_the_table_are_left_alone depends on (dead/allocated)*allocated being exactly equal to dead in IEEE floats. If the seeded slot counts change, that product can round above dead, and the test would then fail at a boundary that is correct.",
+      "impact": "Developers only: a change to seed_real_rows or to the vec0 chunk size can make this test fail while the code is correct. No user effect.",
+      "evidence": "tests/test_spec_addon_211_compaction.py (new test at the end of the file) sets _COMPACT_DEAD_SLOT_SHARE = dead/allocated + 0.0. vec_partition.py:667 tests `dead < _COMPACT_DEAD_SLOT_SHARE * allocated`. The 'at' case also asserts only that the first compaction line starts with 'vec text compact: start', and does not check the rewrite's outcome.",
+      "repro": "not_reproduced. The seeding is deterministic, so the outcome is fixed for the current seed. The risk is only that it becomes fragile under future edits to the seeding.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "A test-robustness concern only. The code satisfies I7, and the test does kill the share-clause and `<=` mutants.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "For the 'at' case, choose the share as an exact rational, for example by monkeypatching the share to a value with dead*10 == allocated by construction, or compare against a share slightly below dead/allocated. Also assert _assert_compacted in the rewrite case."
+    }
+  ],
+  "specification_compliance": [
+    "Build (frame_ocr.py:627-714): _build_windows follows item 1 step 2. It joins a piece when segment.start - window.start < 60 and len + 1 + len(piece) <= 1000, sets end = max, and takes first chunk = segment.chunks[0][0]. That is the smallest index, because frame_segments sorts rows by chunk_index. Ids are txt_<fid>_<chunk>_<ordinal:08x>, with preview [:200], page None and partition frame_text. FTS is written per stored chunk as before. frame_text_vector_rule = 2 is set in the same session (I1, I2, I4).",
+    "new_lines (frame_text_lines.py:116-127) drops blank parts, the segment's repeated set and parts already seen in the same segment, and keeps their order (Definitions).",
+    "Backfill (frame_text_backfill.py): the candidate predicate matches the definition and includes inactive rows. It waits while the queue is paused and stops when the stop event is set. It checks stop after the encode and before the write, re-checks candidacy inside the write transaction, and writes only embeddings, vec_text rows and the rule. A skipped candidate counts in neither files= nor failed= (I13). It does nothing with INTELLIGENCE_SEARCH_DB_PATH set (I5, I6, I11).",
+    "Compaction (vec_partition.py:628-702): the order is env, marker, the dead >= 100,000 and >= 10 % thresholds, then free disk with _FREE_SPACE_FACTOR × live × dim × 4. The rewrite is BEGIN IMMEDIATE plus _rebuild, which drops orphans through the JOIN and re-derives each partition. A TRUNCATE checkpoint runs after commit and after rollback. Errors are logged as 'vec text compact: failed' and startup continues. It is wired right after the split in init_search_db (database.py:173-174) (I7, I8).",
+    "Covering embedding after the r1 fix (file_question.py:470-495): _covering_order keeps, for each distinct timestamp_start, the minimum (chunk_index, id), with a NULL chunk ranked last, and sorts the starts ascending. _covering_id takes bisect_right(starts, start) - 1, which is the latest start <= the row's start, or None when no start qualifies. This is equivalent to the r1 linear scan and matches the spec's definition (I9).",
+    "Migration (database.py:1217-1231): adds a nullable INTEGER column only when it is absent, so a second run changes nothing and existing rows stay NULL (I10).",
+    "Lifespan (main.py:417-442): the loop starts after the index manager and the IDF backfill, and is cancelled and awaited at shutdown (item 1 step 6, I11)."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "At shutdown the loop waits at most 5 s for the backfill thread. If an encode is still running, shutdown proceeds while that thread finishes the encode, and the thread then returns without writing.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "A restart during the backfill on a video with many windows leaves a worker thread encoding briefly. The user sees at most a slightly longer stop."
+    },
+    {
+      "behavior": "A backfill pass stopped by shutdown logs no `done` line, so the log shows a `start` without a matching `done` for that pass.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Restarting while the backfill runs, which the docs allow, leaves an unmatched start line. The next start logs its own start and done."
+    },
+    {
+      "behavior": "A backfill candidate whose stored text has no new line is written with zero embeddings and rule 2, which removes its old per-chunk vectors.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Only videos whose stored frame text is whitespace trigger this. Their meaningless vectors disappear, which matches the build rule that a video with no new lines has no text_content embeddings."
+    }
+  ],
+  "regression_risks": [
+    "Embedding ids are now deterministic (txt_<fid>_<chunk>_<ordinal>). A leftover orphan vec_text row with the same id would make a later rebuild's insert fail for that file. I found no path that leaves such orphans, so this is unconfirmed.",
+    "The compaction depends on the sqlite-vec 0.1.6 shadow tables (vec_text_chunks.size, vec_text_rowids). A library upgrade could change the dead-slot arithmetic.",
+    "The r1 fix replaced the linear covering scan with bisect over a per-start best map. It is equivalent by reading, and the tie-break tests (equal starts by chunk, then by id) would kill an ordering or bisect_left mutant."
+  ],
+  "test_coverage": [
+    "r1 R1 resolved: the new parametrized test monkeypatches _COMPACT_MIN_DEAD_SLOTS to 1 and the share to dead/allocated (+1e-9 / +0). Dropping the share clause fails the 'under' case. Mutating `<` to `<=` fails the 'at' case.",
+    "r1 R2 resolved: test_spec_addon_210_i13_a_candidate_a_build_reached_first_is_counted_in_neither asserts `done files=1 failed=0`, so an unconditional written += 1 would be killed. Counting a skipped file as failed would also be killed.",
+    "r1 R3 addressed in code: bisect lookup. The existing I9 tests (a row inside a window, a row before every embedding, ties by chunk and by id, legacy per-chunk rows, a transcript embedding never covering) exercise the new structure. With bisect_left, the 'inside a window' test would send [B, C] instead of [A, B].",
+    "The repair and point-read test changes in the fix commit only shrink seeding (a smaller _REPAIR_BATCH and the drive key on vec_clip rows). They keep 'more than one transaction' semantics with 123 rows over batches of 50.",
+    "The remaining gap is unchanged from r1: no test rebuilds a video that already has window ids (the same-id delete-then-insert path)."
+  ],
+  "not_verified": [
+    "I ran no tests or mutants; every killed or survived judgement is reasoned from reading.",
+    "Whether (dead/allocated)*allocated == dead exactly for the current seed in the new 10 % test (it is deterministic, but not computed).",
+    "How sqlite-vec 0.1.6 handles deleting and re-inserting the same text primary key in one transaction.",
+    "The rest of database.py beyond init_search_db and the new migration, and the paths at database.py:829/1333, indexer.py:274 and routers/files.py:1145 that reset frame_ocr_indexed, beyond grep.",
+    "The pickup, similar and index-details readers named in r1 R7 were not re-read."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/database.py",
+      "read": "partial",
+      "reason": "Lines 120-190 (init_search_db, including both wiring hunks) and 1210-1234 (the new migration function). Every changed hunk was read with its enclosing function except the rest of init_search_db."
+    },
+    {
+      "path": "addons/intelligence/app/frame_text_backfill.py",
+      "read": "full",
+      "reason": "Lines 1-167."
+    },
+    {
+      "path": "addons/intelligence/app/frame_text_lines.py",
+      "read": "full",
+      "reason": "Lines 1-142."
+    },
+    {
+      "path": "addons/intelligence/app/main.py",
+      "read": "partial",
+      "reason": "Lines 395-454: the backfill task start and its shutdown cancel. Both changed hunks were covered."
+    },
+    {
+      "path": "addons/intelligence/app/models.py",
+      "read": "partial",
+      "reason": "Lines 95-114 (IndexedFile flags, including the new column)."
+    },
+    {
+      "path": "addons/intelligence/app/rag/file_question.py",
+      "read": "partial",
+      "reason": "Lines 460-759: _Covering, _covering_order, _covering_id and the whole of load_material. The import hunk was read in the diff."
+    },
+    {
+      "path": "addons/intelligence/app/vec_partition.py",
+      "read": "partial",
+      "reason": "Lines 440-708: _rebuild, _checkpoint, the split, _vec_dim and the new compaction. The docstring and constants hunks were read in the diff."
+    },
+    {
+      "path": "addons/intelligence/app/workers/frame_ocr.py",
+      "read": "partial",
+      "reason": "Lines 560-739: _StoredChunk, _read_stored_chunks, _Window, _build_windows and _build_rows. The import and constant hunks were read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/frame_text_backfill_api.py",
+      "read": "full",
+      "reason": "New file, read in full in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/frame_window_model.py",
+      "read": "full",
+      "reason": "New file, read in full in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_frame_page_ocr_readers.py",
+      "read": "partial",
+      "reason": "Only the two changed hunks, from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_204_writers.py",
+      "read": "partial",
+      "reason": "Only the changed hunk (the repair test with a smaller batch), from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_210_backfill.py",
+      "read": "full",
+      "reason": "New file, read in full in the diff, including the I13 test the fix added."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_210_file_question.py",
+      "read": "full",
+      "reason": "New file, read in full in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_210_migration.py",
+      "read": "full",
+      "reason": "New file, read in full in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_210_windows.py",
+      "read": "full",
+      "reason": "New file, read in full in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_211_compaction.py",
+      "read": "full",
+      "reason": "New file, read in full in the diff, including the 10 % share test the fix added."
+    },
+    {
+      "path": "addons/intelligence/tests/test_vec_partition_repair.py",
+      "read": "partial",
+      "reason": "Only the changed hunks, from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_vec_point_reads.py",
+      "read": "partial",
+      "reason": "Only the changed _seed hunk, from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/vec_text_slots.py",
+      "read": "full",
+      "reason": "New file, read in full in the diff."
+    }
+  ],
+  "confidence": 80,
+  "trajectory": "One fix round (6113e46f2) came after r1; cd8dfde51 only records the review. The round adds no product branch, state or prediction. It replaces the linear covering scan in file_question.py with a precomputed per-start best and a bisect lookup. The selection rule stays the same, and the old sorted list with its loop is removed. The rest of the round is tests: the I13 done-line count with a skipped candidate, and the I7 10 % share boundary. It also shrinks the seeding in the repair and point-read tests. Nothing indicates the design is being patched."
+}

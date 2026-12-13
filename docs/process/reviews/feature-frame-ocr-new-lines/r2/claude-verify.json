@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R1",
+      "status": "confirmed",
+      "note": "tests/test_spec_addon_211_compaction.py:326-333 sets _COMPACT_DEAD_SLOT_SHARE = dead/allocated + margin, with margin 0.0 for the 'at' case. vec_partition.py:667 skips the rewrite when `dead < _COMPACT_DEAD_SLOT_SHARE * allocated`. In IEEE doubles, fl(fl(d/a)*a) is not always d; the classic 1/49*49 gives 0.9999999999999999. When the product rounds above d, the skip branch runs and the 'at' case fails even though the code is correct. With today's seed (21 live rows, chunk-size-multiple allocation) the product is probably exact, so the problem is latent, as the finding says. Line 341 asserts only that lines[0] starts with 'vec text compact: start'. It does not check for a 'done' line or the layout after the rewrite. I could not run the test, so this is confirmed by reading the code and by float arithmetic."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Only a shutdown that lands during a backfill encode triggers it (frame_text_backfill.py:166 waits 5 s). The user sees nothing beyond a quick shutdown, because the thread rechecks stop at line 110 and returns without writing."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "A shutdown in the middle of a one-time backfill pass returns before line 148, so the log shows a 'start' line with no 'done' line. This is only a cosmetic log gap, and the next start runs the pass again."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 2,
+      "impact": 2,
+      "reason": "A video whose OCR lines are all repeats loses its old per-chunk vectors and gets rule 2. This matches I1 ('a video with no new lines has no text_content embeddings'), and frame text then stays out of semantic ranking for that video."
+    }
+  ],
+  "specification_compliance": [
+    "R1 concerns test robustness only. The production threshold check at vec_partition.py:667 matches I7's 'at least 10 %' condition."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The I7 boundary test's 'at' case depends on exact float equality and can start failing if the seed data or chunk sizes change."
+  ],
+  "test_coverage": [
+    "The 'at' boundary case checks only that the compaction start line appears. It does not check that the rewrite completed ('done') or the resulting layout."
+  ],
+  "not_verified": [
+    "Did not run the test suite, so I did not observe whether the product is exact for the current seed.",
+    "Did not review the rest of the diff beyond R1 and the scored behaviors."
+  ],
+  "confidence": 85
+}

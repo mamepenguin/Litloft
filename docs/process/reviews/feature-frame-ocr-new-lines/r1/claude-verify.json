@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R1",
+      "status": "confirmed",
+      "note": "vec_partition.py:667 tests both clauses with `or`. vec_partition.py:81-82 define 100_000 and 0.10. Every compaction test in tests/test_spec_addon_211_compaction.py builds its table through _sparse (lines 64-67): seed_real_rows makes 21 live rows and pad_to_dead (tests/vec_text_slots.py:94-126) adds orphans until dead equals the target, so dead is about 100% of allocated. The constants _COMPACT_DEAD_SLOT_SHARE and _COMPACT_MIN_DEAD_SLOTS appear nowhere in tests/ (grep), and no test monkeypatches them. Deleting the share clause would leave every test's outcome unchanged."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R2",
+      "status": "confirmed",
+      "note": "frame_text_backfill.py:138-139 increments `written` only when _rewrite returns True. _write returns False when the candidate check fails (frame_text_backfill.py:78-79). test_spec_addon_210_backfill.py:363-379 (the only test that produces a skipped candidate) takes just `world`, uses no caplog and asserts state only. The tests that assert the done line (lines 262-265 and 335) contain no skipped candidate, so I13's exclusion of skipped files from both counts is untested."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R3",
+      "status": "confirmed",
+      "note": "file_question.py:482-491 scans `covering` linearly. The list is sorted by descending start (file_question.py:469-479), so a row near the video's beginning walks almost every embedding. file_question.py:667 calls it once per frame-text row, before the budget check at :711, which makes the cost O(rows x embeddings) on every video question. Document rows still use by_chunk.get at :691. The claim about what the pre-change code did was not checked against the base. In practice the cost is small: window counts are at most the number of segments, and the same loop already rebuilds `rows` by list copy at :649 and :683."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R4",
+      "status": "confirmed",
+      "note": "frame_text_backfill.py:23 imports _remove_embeddings, _store_embedding and embed_passages from app.workers.metadata, which is not in the touch-point list. The list names only app/workers/embedder.py, for embed_passages, read only. The same private helpers are already used through local imports in other workers, for example followup.py:460 and :695, so the dependency follows an existing pattern but is outside the declared touch points."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R5",
+      "status": "confirmed",
+      "note": "frame_text_backfill.py:37-43 imports app.dependencies, calls get_index_manager().is_paused() and returns False on RuntimeError. indexer.py:435 defines is_paused. Neither app/dependencies.py nor app/indexer.py is in the touch-point list. The spec's I5 does require honoring the pause state, so the dependency is implied, but the touch-point list does not name it."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R6",
+      "status": "confirmed",
+      "note": "vec_partition.py:654-665 reads index_meta (FRAME_TEXT_SPLIT_KEY), `SUM(size) FROM vec_text_chunks` and `COUNT(*) FROM vec_text_rowids`. The touch-point Tables line omits all three. The spec's definition of dead slots (docs/specs/frame-text-new-line-windows.md:86-88) does name vec_text_chunks and vec_text_rowids, and I7 names the split marker, so the reads are spec-implied but missing from the touch-point Tables list."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R7",
+      "status": "confirmed",
+      "note": "routers/files.py:52 together with :1227-1233 counts a file's embeddings per type and lists previews, including text_content. For a video those rows are now windows (count equals the number of windows, previews show new lines only, chunk_index is the window's first chunk). routers/similar.py:129-136 runs _find_similar_by_embedding for text_content from the source file's own vectors, which for a video are now window vectors. pickup/retrieval.py:79-83 and pickup/profile.py:98 use text_content as a profile and retrieval channel over vec_text. None of these modules is in the touch-point list. citations.py:162 skips a video's text_content, as the claim says. I did not read auto_tags.py:595-680."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Only a shutdown during a backfill encode that lasts more than 5 s on a start that still has pre-window videos triggers this (frame_text_backfill.py:166); the thread then finishes encoding and returns without writing, and the user sees at most a slightly longer process exit."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "A shutdown during a backfill pass that still has candidates triggers it (frame_text_backfill.py:135-136 and 146-147); the log shows a `start` line with no `done`, and the next start's pass logs again."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 0,
+      "impact": 1,
+      "reason": "It needs another connection holding a read transaction exactly while the startup compaction checkpoints (vec_partition.py:524-531); the only effect is a warning under the `vec partition migration:` prefix."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "While a pass still has candidates, the pass holds one default-executor thread through asyncio.to_thread (frame_text_backfill.py:160), including while it polls a paused queue; with no candidates it returns at once (frame_text_backfill.py:129-130), so the user notices nothing unless other to_thread work is starved."
+    }
+  ],
+  "specification_compliance": [
+    "I4: frame_ocr.py:707-708 sets frame_ocr_indexed and frame_text_vector_rule = 2 inside the same get_search_db session that writes the window embeddings.",
+    "I5: frame_text_backfill.py:78 re-checks candidacy inside the write transaction. _CANDIDATE_WHERE (lines 30-34) matches the spec's definition of a backfill candidate.",
+    "I7: vec_partition.py:635-680 applies the env, marker, dead-slot and free-disk checks in that order and logs start/done/failed as specified.",
+    "Covering embedding: file_question.py:469-491 orders by descending start, then chunk_index, then id, which matches spec lines 80-85."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "Readers of a video's own text_content rows outside the touch points (routers/files.py index details, routers/similar.py, pickup profile/retrieval) now see window rows instead of per-chunk rows.",
+    "The I7 10% clause and the I13 skipped-candidate counting are not protected by tests, so a regression in either would go unnoticed."
+  ],
+  "test_coverage": [
+    "tests/test_spec_addon_211_compaction.py exercises the 100,000 threshold (99,999 vs 100,000), the eval snapshot, the missing marker, free disk, a mid-rewrite failure and a killed process. It does not exercise the 10% share clause.",
+    "tests/test_spec_addon_210_backfill.py covers the done line for written and failed files, and covers the state for a candidate a build reached first, but has no log assertion for that skipped case."
+  ],
+  "not_verified": [
+    "No tests or mutants were run; R1 and R2 rest on reading the code and the tests.",
+    "The pre-change code of file_question.py (the by_chunk claim in R3) was not checked against the base.",
+    "The internals of _rebuild and the frame_segments/new_lines helpers were not read.",
+    "auto_tags.py:595-680 and the body of _find_similar_by_embedding were not read.",
+    "Tests outside the parts of test_spec_addon_210_backfill.py and test_spec_addon_211_compaction.py read here were not read."
+  ],
+  "confidence": 85
+}

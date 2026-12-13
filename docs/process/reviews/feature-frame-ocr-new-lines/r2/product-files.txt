@@ -1,0 +1,8 @@
+addons/intelligence/app/database.py
+addons/intelligence/app/frame_text_backfill.py
+addons/intelligence/app/frame_text_lines.py
+addons/intelligence/app/main.py
+addons/intelligence/app/models.py
+addons/intelligence/app/rag/file_question.py
+addons/intelligence/app/vec_partition.py
+addons/intelligence/app/workers/frame_ocr.py
