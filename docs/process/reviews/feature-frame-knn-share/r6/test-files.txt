@@ -1,0 +1,4 @@
+addons/intelligence/tests/frame_knn_gate.py
+addons/intelligence/tests/test_spec_addon_208_frame_knn_share.py
+addons/intelligence/tests/test_spec_addon_208_search_pair.py
+addons/intelligence/tests/test_spec_addon_208_text_embed_share.py

@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "CR-1",
+      "origin": "reviewer",
+      "claim": "The change reaches `app/workers/clip_concepts.py` (`_encode_concepts`, which calls `embed_text_clip` for each concept during auto-tagging), but the touch-point list does not include it.",
+      "impact": "None that a user can see. A concept encoding and a search query for the same text, for example a tag named 'cat' and a search for 'cat', can now share one model run and receive the same read-only array from the same LRU-cached function. The vectors are byte-identical to what each would have computed alone. The touch-point list just does not name this caller.",
+      "evidence": "addons/intelligence/app/workers/clip_concepts.py:131 calls `embed_text_clip(concept)`. That function is now the per-text sharing wrapper at addons/intelligence/app/workers/clip.py:470-494. The touch points name only routers/search.py and search.py as `embed_text_clip` callers, and spec item 7 lists routers/search.py, search.py via `_safe_clip_embed`, Ask and MCP, but not clip_concepts.",
+      "repro": "Found by grepping `embed_text_clip` across `addons/intelligence/app`: clip_concepts.py:131 is a caller outside the touch-point list. not_reproduced at runtime.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "An unplanned place the change reaches. Results stay byte-identical, so no invariant breaks.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Add `app/workers/clip_concepts.py` (`_encode_concepts`, caller only, unchanged) to the touch-point list."
+    },
+    {
+      "id": "CR-2",
+      "origin": "reviewer",
+      "claim": "The change reaches `_find_similar_by_embedding` in `app/search.py`, a `frame_knn(..., None)` caller. The touch-point list names only `_scene_neighbours` and `_scoped_scene_rows` for search.py, and names tag_knn.py as the only drive=None caller.",
+      "impact": "None that a user can see. The drive=None branch at vec_partition.py:210-212 keeps this caller on its own unshared query, the same as before. The caller is reached but not listed.",
+      "evidence": "addons/intelligence/app/search.py:3496 `scored = frame_knn(conn, avg_vector, asked, None)` (similar-files neighbour search). addons/intelligence/app/vec_partition.py:210 sends `drive is None` straight to `_frame_knn_rows` plus `_score_frames`. The spec's item 1 mentions `_find_similar_by_embedding` in prose, but the Touch points section does not.",
+      "repro": "Found by grepping `frame_knn(` across `addons/intelligence/app`: search.py:3496 is a drive=None caller missing from the touch-point list. not_reproduced at runtime.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "A touch-point omission. I4 (drive=None is never shared) holds by the code at vec_partition.py:210.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Add `app/search.py` `_find_similar_by_embedding` (drive=None caller, must stay unshared) to the touch-point list."
+    }
+  ],
+  "specification_compliance": [
+    "I1: holds by the code. The runner fetches `_SHARED_KNN_K` (4096) rows in vec0's distance order (vec_partition.py:233). Every caller, runner or waiter, then applies `_score_frames(rows, q, k)`: it takes `rows[:k]`, drops rows whose `vector16` is falsy, scores them and sorts by (-score, id). This is the old per-k output, except for rows tied on int8 distance at the k-th place. It depends on vec0 returning KNN rows in ascending distance order, because the SQL has no explicit ORDER BY.",
+    "I2: holds. A second call for the same (engine url, drive, float32 bytes) finds the registered `_FrameRun` under `_frame_runs_lock`, waits on `done`, and scores `run.rows` at its own k, with no query of its own (vec_partition.py:218-231).",
+    "I3: holds. The runner pops the key under the lock before `done.set()` (vec_partition.py:238-241), so a call that starts after the pop registers a new run and queries.",
+    "I4: holds. The key includes `str(conn.engine.url)` and `drive`, and `drive is None` or `k > 4096` bypasses registration (vec_partition.py:210-217).",
+    "I5: holds. On any BaseException the runner sets `failed` and re-raises. Waiters see `failed` and run `_frame_knn_rows` at their own k without registering (vec_partition.py:226-230, 235-237).",
+    "I6: holds. `_text_runs` is keyed per text, `_text_runs_lock` is held only for the dict operations, and every waiter returns the runner's same read-only array object (clip.py:470-494). With the model unloaded, `_ensure_loaded` or SigLIP loading may still serialise different texts, and I6 allows that.",
+    "I7: holds. Both helpers pop their key in `finally`, and neither writes a table, column, file or index_meta key.",
+    "Spec item 10 requires production performance bounds before merge. docs/process/reviews/feature-frame-knn-share/decisions.md says under `pending` that they were not measured. That is a process gate, not a code defect, and is noted for the human."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Auto-tag concept encoding (`clip_concepts._encode_concepts`) now shares in-progress text embeddings with concurrent search queries for the same text.",
+      "frequency": 3,
+      "impact": 1,
+      "reason": "Triggered when an auto-tag concept string and a user query are embedded at the same moment. Both get the identical cached vector, so the user sees no difference."
+    },
+    {
+      "behavior": "`/search` passes `q` to `embed_text_clip` unstripped while `/search/scene-segments` strips it, so a query with surrounding whitespace keys two different texts and two different vectors, and the pair does not share the embedding or the frame KNN.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Triggered only if the UI sends a padded query. Each request still returns its own correct results. Only the intended single partition read is lost for that search."
+    }
+  ],
+  "regression_risks": [
+    "`_score_frames` now slices `rows[:k]` from a 4096-row result, so correctness depends on vec0 returning KNN rows in ascending distance order with no ORDER BY. Before this change, the row order from the KNN did not matter because k equalled the query's k. The tests seed about 100 or fewer rows per partition, so large partitions are not exercised.",
+    "`/search` with Scene search on and no concurrent scene-segments request now reads 4096 `vector16` blobs instead of about 50. In the scoped widening, each of up to four steps does this. The spec accepts it, but the production latency bounds (item 10) are recorded as not measured.",
+    "A waiter keeps its caller's read transaction open while it waits (the thumbnail query has already run on the same conn in `_scene_neighbours`), which can delay a WAL checkpoint by one KNN's duration.",
+    "The frame key uses float32 bytes of the vector, while quantisation and scoring use each caller's own vector. A caller passing a float64 vector that rounds to the same float32 bytes would join a run and score with its own vector. That is harmless today, because callers pass float32."
+  ],
+  "test_coverage": [
+    "Mutants I expect these tests to kill: the runner using k instead of 4096 (runner-5-waiter-50); a waiter not slicing `[:k]` (the i1 reversed-pairs test); dropping the engine url or the drive from the key (i4 another-database / another-drive); a waiter returning [] or re-raising on failure (i5); a waiter's retry registering the key (the i5 test where waiters do not join each other); omitting the pop (i3_i7 later call queries again); and a global lock instead of per-text runs (the i6 test for another text).",
+    "Mutants these tests would likely let survive: swapping `_frame_runs.pop` and `run.done.set()` (only a narrow timing window would show it); narrowing `except BaseException` to `except Exception` in either helper (no test raises a non-Exception); and two waiters after a failed text embedding (only one waiter is exercised, so a registered retry there is not detected).",
+    "test_spec_addon_208_search_pair.py patches `embed_text_clip` with a constant, so the real chain from text to embedding to identical bytes to a shared frame key across the two endpoints is covered only piecewise, by the separate embed and frame_knn tests.",
+    "No test asserts `_frame_runs` or `_text_runs` is empty after a run (I7). It is checked only indirectly, through the later call querying again.",
+    "No test checks I1 on a partition larger than the test ladders, where the vec0 row order at 4096 vs at k would matter."
+  ],
+  "not_verified": [
+    "That sqlite-vec's vec0 KNN always returns rows in ascending distance order without an ORDER BY clause, for partitioned int8 tables at k=4096.",
+    "Whether `search()` normalises or strips the query before `_safe_clip_embed`, and whether the core UI trims the query before sending both requests (only the router was read).",
+    "The `/search/by-image` scene leg in image_query.py and the `/search/images` route (routers/search.py:364) were not read beyond the grep hits.",
+    "Whether older tests (for example test_spec_addon_207_scene_knn.py, test_spec_addon_204_scene_knn.py) assert the frame KNN's k parameter or statement count, which would now differ because runs use 4096.",
+    "No tests were run; this is a read-only review."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/vec_partition.py",
+      "read": "full",
+      "reason": "Read lines 1-70 (the import and `_SHARED_KNN_K` hunks) and 170-299 (the whole of `frame_knn`, `_FrameRun`, `_frame_knn_rows`, `_score_frames`), which covers every changed hunk with its enclosing function."
+    },
+    {
+      "path": "addons/intelligence/app/workers/clip.py",
+      "read": "full",
+      "reason": "Read lines 380-499, covering `_embed_text_clip_cached`, `_TextRun` and `embed_text_clip`, which is every changed hunk with its enclosing function. Also checked the import block, which contains `import threading`."
+    },
+    {
+      "path": "addons/intelligence/tests/frame_knn_gate.py",
+      "read": "full",
+      "reason": "Opened and read the whole file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_208_frame_knn_share.py",
+      "read": "full",
+      "reason": "Opened and read the whole file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_208_search_pair.py",
+      "read": "full",
+      "reason": "Opened and read the whole file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_208_text_embed_share.py",
+      "read": "full",
+      "reason": "Opened and read the whole file."
+    }
+  ],
+  "confidence": 82
+}

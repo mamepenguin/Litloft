@@ -420,4 +420,4 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-ADDON-205 | implemented | docs/specs/x-post-clip.md | sha256:903e5245b3f86b7a697f478f99e4632049cb3c90945c0c5af45f431624839543 |
 | SPEC-ADDON-206 | implemented | docs/specs/loft-swipe-system-fullscreen.md | sha256:9aa20566a6d4f5e0c7ba6989d12a498731c53ab9a598fe43c581769738df2518 |
 | SPEC-ADDON-207 | implemented | docs/specs/clip-frame-int8.md | sha256:48e91ed46d637202b488931ed93ed850fcc37210849fe29f0f10f8961f6ef3ff |
-| SPEC-ADDON-208 | approved | docs/specs/frame-knn-share.md | sha256:9c877d47e630a29e9547c73cba6413275761ae10f56cca35edbd8ef89bdf0254 |
+| SPEC-ADDON-208 | implemented | docs/specs/frame-knn-share.md | sha256:9c877d47e630a29e9547c73cba6413275761ae10f56cca35edbd8ef89bdf0254 |

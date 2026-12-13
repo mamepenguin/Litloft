@@ -1,0 +1,2 @@
+addons/intelligence/app/vec_partition.py
+addons/intelligence/app/workers/clip.py
