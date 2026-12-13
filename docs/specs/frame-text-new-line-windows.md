@@ -365,7 +365,7 @@ A viewer sees no error.
   helper for the ordered new lines may be added.
 - New module `addons/intelligence/app/frame_text_backfill.py`: the backfill loop.
 - `addons/intelligence/app/rag/file_question.py`: frame-text rows take their covering
-  window's embedding id instead of `by_chunk`.
+  embedding's id instead of `by_chunk`.
 - `addons/intelligence/app/main.py`: starts the backfill loop after the index manager and
   cancels it at shutdown.
 - `addons/intelligence/app/models.py` and `addons/intelligence/app/database.py`: the
@@ -449,13 +449,13 @@ commit, or `vec text compact: failed` on rollback. A start that does not attempt
 logs no compaction line, except the free-disk refusal and `vec text compact: failed` when
 counting or the disk check raises.
 
-I8. A compaction refused for free disk, or one that fails at any step, leaves `vec_text` row for row
-and slot for slot as it was. The addon still finishes starting, and the next start
+I8. A compaction refused for free disk, or one that fails at any step, leaves `vec_text`
+row for row and slot for slot as it was. The addon still finishes starting, and the next start
 evaluates the compaction again. On return from a rewrite or a failed one, the `-wal` file
 is 0 bytes when no other connection holds a read transaction.
 
 I9. In the single-file question, each frame-text row's embedding id is its covering
-window's id, or none when no window covers it. For a video over the budget, rows are
+embedding's id, or none when no embedding covers it. For a video over the budget, rows are
 ranked by the cosine of those vectors, rows with equal cosines in file order, and
 uncovered rows after every embedded row in file order. The rows sent, their text, the
 repeated-line filter, the budget, `partial` and the citations are otherwise those of
