@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "indexer.py:2891-2895 repair_unkeyed_vec_rows adds repair_frame_drives(get_search_engine()) to the 'rekeyed' count; vec_partition.py:936-975 is the new function, batching by _REPAIR_BATCH (=500, vec_partition.py:66) and calling rekey_frame per row; main.py:137 calls repair_unkeyed_vec_rows at startup. Neither function is in the touch-point list, although spec item 12 (clip-frame-int8.md:180-181) explicitly requires the NULL repair to cover frame-table drives, so the behavior is specified even though the touch point is not listed. I could not diff against base to verify that repair_unkeyed_rows is unchanged, but its body (vec_partition.py:875-933) has no frame-table reference."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "video_visual_selection.py:226-254: _frames opens its own get_search_engine() connection and calls read_frame_vectors or read_vectors directly. video_visual_selection.py:329-331 still routes vec_clip_change change frames through _frames. _load_vectors (line 193) is used only at line 293 for vec_text. _frames is not a named touch point (only load_selection_inputs is). I could not see the base version, so 'rewrites' is taken from the claim."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F3",
+      "status": "confirmed",
+      "note": "change_frames.py:52-86: _scene_rows selects every embedding of SCENE_TYPE with no vector_table filter, and _scene_vectors splits the rows by home (FRAME_TABLE vs everything else, which is read from vec_clip). change_frames.py:124-142: _plan calls _scene_times, so the free-disk planning pass is affected. _plan is not a named touch point. I could not inspect the base to confirm that the old filter existed."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F4",
+      "status": "confirmed",
+      "note": "search.py:3475-3478 normalizes the averaged vector only when not moved. search.py:3553 'if frame_scores is None:' wraps all five quality filters (0.999, 0.70 floor, gap, margin, CV), so in the moved state none of them apply. Spec item 10 (clip-frame-int8.md:154-157) says the endpoint 'keeps today's filters after the KNN'. The frame score 1-|q-w|^2/2 (vec_partition.py:192-196) taken against an unnormalized q equals q.w + (1-|q|^2)/2, so the scores differ from cosine, although the neighbor ranking is the same. test_spec_addon_207_readers.py:124-150 expects scores of 0.80/0.75/0.70 against q=(e0+e1)/2 (unnormalized) and three results spread over 0.10, which the 0.05 margin filter would have cut. The test therefore pins the deviation."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F5",
+      "status": "confirmed",
+      "note": "Confirmed with a qualification. The DB runs in WAL mode (database.py:97). The flag-only path at vec_partition.py:726-731 writes index_meta in autocommit through _write_frames_moved (lines 784-792) and returns without calling _checkpoint, so this function itself leaves WAL frames. That happens on a fresh DB and on the first start after a CLIP-dimension migration. The free-disk refusal (737-742) and the unkeyed skip (715-720) write nothing themselves, so a non-zero WAL there can only come from earlier startup writers. Spec item 4 (clip-frame-int8.md:112-113) promises a checkpoint only after a commit or a rollback, but I2's sentence 'When the move returns, the -wal file is 0 bytes' is unconditional, so the literal invariant is not met on the flag-only path. The WAL tests are test_spec_addon_207_move.py:447-454 (committed move) and :575-596 (rollback path). No test covers the early returns."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F6",
+      "status": "confirmed",
+      "note": "The callers of _remove_clip_embeddings are clip.py:1151, 1320, 1386 and loft_media.py:417. Its body (clip.py:1664-1671) deletes from the row's home. A grep for '_remove_clip_embeddings' in tests/ finds nothing. test_spec_addon_207_writers.py:97-116 indexes a fresh file that has no prior frames, so the delete path is not exercised. The 121 and 144 helpers (test_spec_addon_121_loft_fetch_storyboard.py:172-177, test_spec_addon_144_scene_fill.py:170-175) only collect ids with a vector in either home. No test asserts that the old ids are gone from vec_clip_frame after a moved-state regenerate or .loft re-fetch."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Only the debug 'similar by clip' endpoint triggers it. In the moved state it returns unfiltered neighbors whose scores are shifted by the unnormalized query, though the neighbor order is unchanged."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "It triggers only when frame-table rows have a NULL drive, which is rare (older-build writes). The user sees the repair folded into the 'rekeyed' count and no log line for frame repairs, a diagnostics-only difference."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 0,
+      "impact": 1,
+      "reason": "It needs a clip embedding homed in a non-CLIP table such as vec_text, which no writer produces. The row would just get one extra lookup in vec_clip that finds nothing."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 2,
+      "impact": 2,
+      "reason": "A scoped scene search whose scope has more than 20,000 CLIP rows filters to the scope before cutting to 'asked' (search.py:769-775). It can return slightly more or better in-scope rows than spec item 8's cut-then-filter order, and the user sees at most marginally different results."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 4,
+      "frequency": 0,
+      "impact": 2,
+      "reason": "It needs an image's clip row homed in vec_clip_frame with no frame-table row, which requires an inconsistent DB. The retyped clip_thumbnail keeps a dangling home that orphan cleanup later removes, and the image only loses a vector that was already missing."
+    }
+  ],
+  "specification_compliance": [
+    "Spec item 10 ('keeps today's filters after the KNN') is not met in the moved state: search.py:3553 skips all quality filters and search.py:3475 skips normalization (F4).",
+    "Spec item 8 says merge the legs, cut to 'asked', then keep in-scope rows. search.py:769-775 keeps in-scope rows first and then cuts to asked/limit, which deviates from item 8 but matches I3's wording.",
+    "I2's unconditional 0-byte WAL sentence is not met on the flag-only path, vec_partition.py:726-731 (F5).",
+    "Spec item 12's frame-drive NULL repair is implemented (vec_partition.py:936-975) through a function outside the listed touch points (F1)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The change-frame free-disk plan (_plan) now depends on reading scene vectors from both homes, so a frame-table read failure now affects planning as well.",
+    "The moved-state similar-by-clip endpoint returns more, unfiltered results than before."
+  ],
+  "test_coverage": [
+    "No test exercises _remove_clip_embeddings against vec_clip_frame (F6).",
+    "No test checks the WAL after the flag-only, refusal or unkeyed early returns of the move.",
+    "test_spec_addon_207_readers.py:124-150 pins the unfiltered, unnormalized similar-by-clip behaviour."
+  ],
+  "not_verified": [
+    "The base-diff claims ('unchanged', 'rewrites', 'drops the filter'): I had no git access and read only the commit's tree.",
+    "No tests were run.",
+    "The addons/intelligence gitlink pointer bump was not checked.",
+    "Whether earlier init_search_db steps leave WAL frames before the refusal and unkeyed paths."
+  ],
+  "confidence": 85
+}

@@ -1,0 +1,341 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "The diff changes `indexer.repair_unkeyed_vec_rows` and adds `vec_partition.repair_frame_drives`, a startup path that is not in the touch-point list. The list names only `handle_files_moved`, `cleanup_orphaned_embeddings` and `_purge_file` in indexer.py, and `repair_unkeyed_rows` in vec_partition.py, which this diff does not change.",
+      "impact": "The startup in `main.py` lifespan, which calls `repair_unkeyed_vec_rows`, now also deletes and re-inserts NULL-drive frame-table rows. The returned `rekeyed` count mixes `vec_clip` rekeys with frame-table rekeys, and frame-table repairs log no line. No user-visible failure was found.",
+      "evidence": "`addons/intelligence/app/indexer.py:2891-2895` adds `repaired[\"rekeyed\"] += repair_frame_drives(...)`. `addons/intelligence/app/vec_partition.py:936-975` is a new function that calls `rekey_frame` per row in batches of 500. `addons/intelligence/app/main.py:137` calls it at every start. `repair_unkeyed_rows` (vec_partition.py:875) is unchanged.",
+      "repro": "Read-only: compare the touch-point list with the changed functions in the diff.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "An unplanned touch point. The behaviour matches spec item 12 (the NULL repair covers the frame table) and SPEC-ADDON-022 I9 as revised, but the list does not name the function that carries it.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Add `indexer.repair_unkeyed_vec_rows` and `vec_partition.repair_frame_drives` to the touch points, or note that `repair_unkeyed_rows` stands for both."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "The diff rewrites `video_visual_selection._frames`, which is not in the touch-point list (only `load_selection_inputs` is). It no longer goes through `_load_vectors`, and it also serves the `vec_clip_change` change frames.",
+      "impact": "Every Visual Index selection now reads change frames (an I9 `vec_clip_change` reader) through new code. The result for `vec_clip_change` looks equivalent: sorted ids, `read_vectors`, then `np.frombuffer` as float32. A test double that patches `_load_vectors` would no longer intercept scene or change frames.",
+      "evidence": "`addons/intelligence/app/workers/video_visual_selection.py:226-254` (`_frames` now opens its own connection and calls `read_frame_vectors` or `read_vectors` directly). `video_visual_selection.py:329-331` (change_frames still uses `_frames`). `_load_vectors` (line 193) is now used only for `vec_text`.",
+      "repro": "Read-only: check the diff hunk of `_frames` against the touch-point list.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "An unplanned touch point. No invariant break was found, because `vec_clip_change` reads give the same rows and bytes.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "List `video_visual_selection._frames` among the touch points."
+    },
+    {
+      "id": "F3",
+      "origin": "reviewer",
+      "claim": "`change_frames._scene_times` now drops its `vector_table = 'vec_clip'` filter and reads from both homes. This also changes `change_frames._plan`, the free-disk planning pass of the change-frame promotion, which the touch points do not name.",
+      "impact": "The plan's moved and deleted counts, and its byte estimate, now count scene candidates of both homes. That is the intended effect, but it reaches a function outside the list. In the moved state the byte estimate still uses float32 change-frame length (`len(vector)`), so it overstates the bytes for frame-table targets, which is conservative.",
+      "evidence": "`addons/intelligence/app/workers/change_frames.py:124-142` (`_plan` calls `_scene_times`). `change_frames.py:52-86` adds `_scene_rows` and `_scene_vectors`, and the home filter is gone.",
+      "repro": "Read-only.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "An unplanned reach through a listed function. No invariant break.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "F4",
+      "origin": "reviewer",
+      "claim": "In the moved state, `_find_similar_by_embedding` with `embedding_type='clip'` skips all five quality filters (near-identical ≥ 0.999, min score 0.70, gap, margin, CV). It also no longer normalizes the averaged source vector, while spec item 10 says the endpoint keeps today's filters after the KNN.",
+      "impact": "The debug similar-files endpoint (`routers/similar.py`, type `clip`) returns low-similarity and duplicate files after the move that it filtered out before. Its scores come from an unnormalized query, so they are not cosine similarities and can no longer be compared with other types. This is reachable only through the debug endpoint.",
+      "evidence": "`addons/intelligence/app/search.py:3477-3480` in the diff (`if not moved:` guards the normalization). `search.py` around line 3553 (`if frame_scores is None:` wraps every quality filter). The test `test_spec_addon_207_item_10_similar_files_by_clip_average...` expects scores near 0.65–0.80 computed against the unnormalized average, so it pins this behaviour.",
+      "repro": "Mutation in thought: restore the filters in the moved branch, and the item-10 test fails (c2 at about 0.70 or below, and the unnormalized-q scores change). So the tests require the filters to be skipped.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "I3 and the revised SPEC-ADDON-022 I6 still hold (scores are frame scores, and more results only help I6). The code departs from spec item 10, and a person must decide which is wanted.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Decide whether the moved branch keeps the 0.999, 0.70, gap, margin and CV filters and the normalization. Then align the code or remove the 'keeps today's filters' sentence from item 10."
+    },
+    {
+      "id": "F5",
+      "origin": "reviewer",
+      "claim": "The early-return paths of the frame move return without a WAL checkpoint, so the `-wal` file is not 0 bytes when the move returns. These are the flag-only write when no frame row is homed in `vec_clip`, the free-disk refusal, and the unkeyed skip.",
+      "impact": "Negligible for the user: a small WAL file stays after a fresh-database start or after a CLIP-dimension migration, until SQLite's next automatic checkpoint. It is still a literal miss of I2's WAL clause on those paths.",
+      "evidence": "`addons/intelligence/app/vec_partition.py:726-731`: `_write_frames_moved` runs in autocommit (isolation_level None), which writes WAL frames, and the function returns with no `_checkpoint`. Lines 737-742 and 715-720 return without a checkpoint. Only the committed path (line 762) and the rollback path (line 760) checkpoint. The only WAL test, `test_spec_addon_207_i2_the_move_leaves_a_zero_byte_wal`, covers the committed move only.",
+      "repro": "not_reproduced (by reading). On a fresh DB start, `_write_frames_moved` INSERTs into `index_meta` in autocommit mode and the function returns, so the WAL holds that page.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "reason": "I2 states that the -wal file is 0 bytes 'when the move returns', with no exception for the early-return paths.",
+        "invariant_ref": "I2"
+      },
+      "severity": "LOW",
+      "proposed_fix": "Call `_checkpoint(conn)` after the flag-only write, or narrow I2's WAL clause to a move that copied rows."
+    },
+    {
+      "id": "F6",
+      "origin": "reviewer",
+      "claim": "No test checks that a moved-state CLIP regenerate or `.loft` re-fetch (`_remove_clip_embeddings`) removes the old ids' rows from `vec_clip_frame`. The 121, 144 and 146 test edits only assert that the new ids have a vector in either home.",
+      "impact": "A regression that deletes frame rows only from `vec_clip` would leave orphan frame-table rows. They would occupy frame-KNN slots until the next start's orphan cleanup, and no test would fail.",
+      "evidence": "`addons/intelligence/app/workers/clip.py:1664-1671` (delete by home). No test in `tests/test_spec_addon_207_*` calls or exercises `_remove_clip_embeddings`, and a grep finds no reference to it in the tests. `test_spec_addon_207_i5_purging_a_file_removes_its_frames_from_both_homes` covers `_purge_file` only.",
+      "repro": "Mutation in thought: change line 1669 to always `DELETE FROM vec_clip`. Among the tests read, none asserts that a removed frame id is absent from `vec_clip_frame` after a regenerate, so the mutant survives.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "This is a test gap, not a code defect: the current code satisfies I5 for `_remove_clip_embeddings`.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Add a moved-state test: index a video twice (or re-run the candidates stage), then assert that the first run's ids are in neither `vec_clip` nor `vec_clip_frame`."
+    }
+  ],
+  "specification_compliance": [
+    "Item 1 / I5 (dimension): `_create_vec_tables` creates the frame table at the CLIP dimension on every start. `_migrate_vec_clip_if_needed` also triggers on a frame-table dimension mismatch, and it drops and recreates both tables while keeping the flag.",
+    "Items 2–4 / I1 / I2: the move runs after the drive rebuild. It is skipped for the eval harness and for an unkeyed `vec_clip` (one WARNING), and it counts homed frame rows. It checks free disk with `_FREE_SPACE_FACTOR × D × 4`, copies in 10,000-row batches with file drive and int8/float16, counts orphans, rebuilds `vec_clip` through staging without the clip partition, keeps every other row's bytes, writes the flag in one transaction, and checkpoints after commit and after rollback. The early-return paths do not checkpoint (F5).",
+    "Items 6–8 / I3: `_seeds` uses `frame_knn(4096, drive)` with frame-score ordering, and `last_score` is the lowest frame score. `_vector_search_clip` merges the thumbnail and frame legs by score. The scoped path has an exact read from both homes up to `_SCOPE_EXACT_ROWS` and widened merged legs above it.",
+    "Item 9: tag kNN merges a `clip_thumbnail` KNN with `frame_knn(asked, None)`, cuts to `asked`, filters by drive and active, and stops widening as before.",
+    "Item 10: `_find_similar_by_embedding` in the moved state reads source vectors from both homes and uses frame KNN, but skips the quality filters and the normalization (F4).",
+    "Item 11 / I5 / I10: `_store_clip_embedding` and `change_frames._move_file` write `clip` rows to the frame table with the drive from the file subquery when `frames_moved`, and to `vec_clip` otherwise. The state is read at write time.",
+    "Item 12: `_remove_clip_embeddings` and `_purge_file` delete from the home. `cleanup_orphaned_embeddings` covers `vec_clip_frame` both ways. The NULL repair covers the frame table through `repair_frame_drives`, which is not listed (F1).",
+    "Item 13 / I8: `handle_files_moved` rekeys the frame-table rows of the moved file in the same session and transaction, with both vector blobs copied as read.",
+    "Reads by id / I6: `load_file_clip_vectors`, `load_selection_inputs`, `_scene_times` and the scoped exact path read each row from its home, widening `vector16` to float32.",
+    "Touch-point question: places the diff reaches outside the list are `indexer.repair_unkeyed_vec_rows` with the new `vec_partition.repair_frame_drives` (F1), `video_visual_selection._frames` (F2), and `change_frames._plan` through `_scene_times` (F3)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "In the moved state, similar files by `clip` (debug endpoint) skip all quality filters and score against an unnormalized averaged query.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "An operator using the debug similar-files endpoint after the move sees low-score and duplicate files and non-cosine scores in the `clip` column."
+    },
+    {
+      "behavior": "`repair_unkeyed_vec_rows` folds frame-table drive repairs into the `rekeyed` count, and frame-table repairs log no line.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "Only NULL-drive frame-table rows trigger it, and they come from rollback or hand-edited data. Nothing is user-visible."
+    },
+    {
+      "behavior": "`load_selection_inputs` and `_scene_times` treat a `clip` row of any home other than the frame table (including a non-CLIP home such as `vec_text`) as homed in `vec_clip`, where they previously ignored rows not homed in `vec_clip`.",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "It needs a `clip` embeddings row homed in another table that also has a `vec_clip` vector, which only hand-edited data has. Such a row would become a scene candidate."
+    },
+    {
+      "behavior": "Above `_SCOPE_EXACT_ROWS`, the moved scoped scene path keeps the in-scope rows of both legs before cutting to `asked`, so it can return rows ranked below position `asked` in the merged legs.",
+      "frequency": 2,
+      "impact": 1,
+      "reason": "A filtered search with Scene search on and a large scope can surface slightly more in-scope rows than the spec's cut-then-filter order would. Recall can only improve."
+    },
+    {
+      "behavior": "`_migrate_image_clip_to_clip_thumbnail` retypes a frame-homed image `clip` row that has no frame-table row to `clip_thumbnail` but leaves its home as `vec_clip_frame`.",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "It needs an image file with a `clip` row in the frame table and no vector there. Orphan cleanup would then delete the row at the next start."
+    }
+  ],
+  "regression_risks": [
+    "The startup move rebuilds `vec_clip` (DROP plus recreate) in one transaction over about 2 M rows. A failure is caught and rolled back, but its duration and disk peak are measured only on production.",
+    "`_copy_frame_rows` binds up to 10,000 `?` parameters in one `IN (...)` statement. This depends on SQLite's SQLITE_MAX_VARIABLE_NUMBER in the production build; the 10,005-row test passes in the test environment.",
+    "Existing scene, search and tag tests are pinned to the unmoved state with an autouse `set_unmoved`, so in those files only the new 207 tests exercise the moved state.",
+    "The SPEC-ADDON-204 tests were adapted: one now calls `rebuild_clip_drive_partition` directly instead of `start()`, and one seeds `clip_thumbnail` in place of `clip` rows. They now check narrower slices of startup.",
+    "`cleanup_orphaned_embeddings` now runs a `NOT IN (SELECT embedding_id FROM vec_clip_frame)` scan over the full frame table at every start, a cost moved from `vec_clip`."
+  ],
+  "test_coverage": [
+    "I1/I2: thorough tests cover the committed move (all row kinds, batch crossing, quantization signs, drive-constrained scan), free-disk refusal, a denied insert with rollback, a subprocess kill before commit, eval harness, unkeyed skip, the second start, stragglers and the NULL-type row after repair. The WAL is checked only on the committed path (F5).",
+    "I3/I4: tests cover the seeds' float16 ordering against int8 order, other-drive crowding, `partial` at 4096 and 4095 and below the floor, stale, NULL-drive and inactive frames, the scene-on merge with and without a drive, a straggler never returned by KNN, and the scoped exact boundary at `_SCOPE_EXACT_ROWS`. The scoped path above the boundary is tested only with every row on HOME, so its drive constraint is untested.",
+    "I5: tests cover CLIP worker writes in both states, change-frame promotion, purge from both homes, orphan cleanup both ways, the NULL repair, dimension migration triggered by either table, and the first write after it. There is no moved-state test of `_remove_clip_embeddings` (F6).",
+    "I6: tests cover scene candidates before and after the move (basis vectors exact in float16), a straggler candidate, and `load_file_clip_vectors` from both homes.",
+    "I8: tests cover a byte-for-byte rekey and scene search on the new and old drive, and a denied frame write leaving the file and its rows unchanged.",
+    "I9: tests cover the thumbnail-only CLIP path, similar by `clip_thumbnail` and `/search/images` before and after the move. There is no I9 test for Pickup or the `vec_text` readers.",
+    "I10: tests cover the state being read per request, and the unmoved state with an empty frame table.",
+    "I7 (older build on a moved DB) has no automated test. The spec defers it to the R-5 manual check."
+  ],
+  "not_verified": [
+    "I did not run any test, so the suite's pass state and the mutants are reasoned, not executed.",
+    "I7 rollback behaviour of an older addon build on a moved database.",
+    "The SQLite variable limit in the production build for the 10,000-placeholder IN query in `_copy_frame_rows`.",
+    "sqlite-vec semantics of `vec_int8(:q)` with int8 blobs passed from `rekey_frame` (stored `vector` column bytes re-wrapped).",
+    "The full body of `handle_files_moved` outside lines 1840-1919, and whether its transaction scope covers the frame rekey when an exception is raised after the loop.",
+    "`search()` callers downstream of `_vector_search_clip` that apply the drive and active filter (I4 relies on them for a stale frame-table drive)."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/database.py",
+      "read": "partial",
+      "reason": "Read 130-180 (init_search_db), 440-519 (_migrate_vec_clip_if_needed), 840-966 (_migrate_image_clip_to_clip_thumbnail, _move_frame_row_to_clip) and 1723-1767 (_create_vec_tables). Read the ALLOWED_VECTOR_TABLES and import hunks from the diff."
+    },
+    {
+      "path": "addons/intelligence/app/indexer.py",
+      "read": "partial",
+      "reason": "Read 1840-1919 (the changed part of handle_files_moved, not the whole function), 2636-2690, 2825-2895 (cleanup_orphaned_embeddings, repair_unkeyed_vec_rows), 3140-3185 and 3262-3281 (_purge_file). Read the import hunk from the diff."
+    },
+    {
+      "path": "addons/intelligence/app/models.py",
+      "read": "partial",
+      "reason": "Read only the comment hunk on Embedding.vector_table, from the diff."
+    },
+    {
+      "path": "addons/intelligence/app/scene_segments.py",
+      "read": "full",
+      "reason": "Read lines 1-135, which cover the imports, count_frames and all of _seeds."
+    },
+    {
+      "path": "addons/intelligence/app/search.py",
+      "read": "partial",
+      "reason": "Read 540-790 (_scoped_vector_rows, _scene_neighbours, _scoped_scene_rows), 1048-1245 (_vector_search_clip), 3288-3316, 3360-3440 and 3630-3658, with the rest of _find_similar_by_embedding taken from the diff."
+    },
+    {
+      "path": "addons/intelligence/app/vec_partition.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/intelligence/app/workers/change_frames.py",
+      "read": "full",
+      "reason": "Read lines 1-210, which cover every changed hunk and its enclosing function."
+    },
+    {
+      "path": "addons/intelligence/app/workers/clip.py",
+      "read": "partial",
+      "reason": "Read 1425-1465 and 1575-1676 (_store_clip_embedding, _remove_clip_embeddings), and the import hunk from the diff."
+    },
+    {
+      "path": "addons/intelligence/app/workers/clip_concepts.py",
+      "read": "partial",
+      "reason": "Read the load_file_clip_vectors hunk and the import hunk from the diff, plus grep line 253."
+    },
+    {
+      "path": "addons/intelligence/app/workers/tag_knn.py",
+      "read": "full",
+      "reason": "Read lines 60-222, which cover _in_drive_file_ids and all of _query_nearest_file_ids; read the import hunk from the diff."
+    },
+    {
+      "path": "addons/intelligence/app/workers/video_visual_selection.py",
+      "read": "full",
+      "reason": "Read lines 120-336, which cover the fingerprint, _load_vectors, _frames and load_selection_inputs; read the import hunk from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/clip_frame_db.py",
+      "read": "full",
+      "reason": "A new file, read in full from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_by_image.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (the set_unmoved import and fixture)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_clip_score_gates.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (autouse set_unmoved)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_knn_partition.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (autouse set_unmoved)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_passages.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (autouse set_unmoved)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_scene_segments_endpoint.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (set_unmoved in the world fixture)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_111_frame_scan_index.py",
+      "read": "partial",
+      "reason": "Read only the diff hunk (the frame rows asserted in the frame table)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_121_loft_fetch_storyboard.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (all_vector_ids)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_144_scene_fill.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (stored_ids)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_145_change_frame_move.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (frame-table assertions and the int8 KNN probe)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_146_candidates_stage.py",
+      "read": "partial",
+      "reason": "Read only the diff hunk (all_vector_ids)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_204_rebuild.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (_moved and _assert_moved, plus the adapted tests)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_204_scene_knn.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (set_unmoved additions)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_204_writers.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (set_unmoved and the change-frame assertion in the frame table)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_207_move.py",
+      "read": "full",
+      "reason": "A new file, read in full from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_207_readers.py",
+      "read": "full",
+      "reason": "A new file, read in full from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_207_scene_knn.py",
+      "read": "full",
+      "reason": "A new file, read in full from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_207_storage_readers.py",
+      "read": "full",
+      "reason": "A new file, read in full from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_207_writers.py",
+      "read": "full",
+      "reason": "A new file, read in full from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_unspec_embedding_id_lookup.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (set_unmoved in World)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_vec_partition_migration.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (_assert_after_start)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_vec_partition_writers.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (set_unmoved and the frame-table assertion)."
+    }
+  ],
+  "confidence": 78
+}
