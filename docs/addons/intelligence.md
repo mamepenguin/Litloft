@@ -140,6 +140,25 @@ The first start after the upgrade that keeps scene frames in a compact form move
 
 After that move, an earlier version of the addon finds no scene frames: its scene search, scene-based tag suggestions and concept tags come back empty, and every video's Visual Index shows as out of date. Nothing is deleted, and starting this version again brings them back. A file moved to another drive while the earlier version runs stays missing from scene search on its new drive until it is moved again or its **Image analysis (CLIP)** is regenerated.
 
+After the upgrade that embeds a video's on-screen text as windows of the lines new on screen, a background pass replaces the on-screen-text vectors of every video indexed before it, from the stored text, without reading frames again. It needs no restart to begin and does not change search results, find-in-file or the index status. The log shows `frame text vector backfill: start files=<n>` when it begins and `frame text vector backfill: done files=<n> failed=<m>` when it ends; pausing the index queue also pauses it. On a large library it takes about an hour, during which indexing and searches can be slower, and Pickup's order can shift. A file listed as `failed for <file_id>` is tried again at the next start.
+
+The text vector table keeps the space of every vector it replaced until a start rewrites it. A start rewrites it, before the addon answers, when at least 100,000 slots and at least a tenth of the table are unused; after the background pass above, restart the addon once (`docker compose restart intelligence`) so that start does it. The log shows `vec text compact: start` and `vec text compact: done`; on a large library it takes about a minute. It needs free disk of four times the remaining text vectors. When less is free (`vec text compact: not enough free disk`), or the rewrite fails (`vec text compact: failed`), the addon starts anyway with the table as it was, and a later start tries again.
+
+`search.db` does not shrink by itself after that rewrite; later indexing reuses the freed space. To return it to the disk:
+
+1. Check how much would be returned: `PRAGMA freelist_count` × `PRAGMA page_size` on `search.db`.
+2. Make sure the disk holding `data/` has free space of at least the size of `search.db` minus that amount, plus room for the core database, which keeps running.
+3. Stop the addon: `docker compose stop intelligence`.
+4. Write a compacted copy beside it:
+
+   ```bash
+   docker compose run --rm --no-deps --entrypoint python intelligence -c \
+     "import sqlite3; sqlite3.connect('/intelligence-data/search.db').execute(\"VACUUM INTO '/intelligence-data/search.db.compact'\")"
+   ```
+
+5. In `data/addons/intelligence/`, move `search.db` and any `search.db-wal` and `search.db-shm` aside together, rename `search.db.compact` to `search.db`, and start the addon: `docker compose start intelligence`.
+6. Once searches answer, delete the files you moved aside.
+
 The first start after the upgrade that stores scene frames in smaller blocks rewrites the scene frame table once, before the addon answers. It keeps every frame as it is and only makes a scene search faster on a large drive. The log shows `clip frame chunk rebuild: start` and `clip frame chunk rebuild: done`. It needs free disk of four times the frames at 768 dimensions × 3 bytes each, about 19 GB for two million frames. When less is free (`clip frame chunk rebuild: not enough free disk`) or the rewrite fails, the addon starts anyway, scene search works as before, and a later start tries again. An earlier version of the addon reads the rewritten table unchanged.
 
 ## Settings in the browser
