@@ -140,6 +140,8 @@ The first start after the upgrade that keeps scene frames in a compact form move
 
 After that move, an earlier version of the addon finds no scene frames: its scene search, scene-based tag suggestions and concept tags come back empty, and every video's Visual Index shows as out of date. Nothing is deleted, and starting this version again brings them back. A file moved to another drive while the earlier version runs stays missing from scene search on its new drive until it is moved again or its **Image analysis (CLIP)** is regenerated.
 
+The first start after the upgrade that stores scene frames in smaller blocks rewrites the scene frame table once, before the addon answers. It keeps every frame as it is and only makes a scene search faster on a large drive. The log shows `clip frame chunk rebuild: start` and `clip frame chunk rebuild: done`. It needs free disk of four times the frames at 768 dimensions × 3 bytes each, about 19 GB for two million frames. When less is free (`clip frame chunk rebuild: not enough free disk`) or the rewrite fails, the addon starts anyway, scene search works as before, and a later start tries again. An earlier version of the addon reads the rewritten table unchanged.
+
 ## Settings in the browser
 
 An administrator can change most settings at **Settings** → **Intelligence** (`/admin/settings`):
