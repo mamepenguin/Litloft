@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "Reproduced by reading the test against the code. test_spec_addon_207_readers.py:125-151 has four visible candidates at cos 0.95, 0.93, 0.91 and 0.80. The 40 OTHER-drive rows at 0.99 are dropped by _visible_neighbours (search.py:3536) before any filter runs. top_score is about 0.95, which is at least uniform_high_threshold 0.85, and there are 4 scores, fewer than 5, so the gap check (search.py:3588) and the CV check (search.py:3617) never run. No score reaches 0.999, so the filter at search.py:3557-3559 removes nothing. The margin (search.py:3601-3605, cutoff about 0.90) alone removes c3 (0.80 passes the 0.70 floor). The only other moved-state clip similar test (readers.py:154-168) has the same blind spots: 4 candidates, top 0.90 ≥ 0.85, and 'low' at 0.60 is cut by the floor. No other test file calls _find_similar_by_embedding with 'clip' in the moved state (Grep over tests/). Mitigating factor: the filters are shared code after the moved/unmoved branch (search.py:3540 onward), so a skip that hits only the moved state would need a new branch."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 2,
+      "impact": 2,
+      "reason": "It is triggered by a scoped CLIP search with Scene search on and a scope larger than _SCOPE_EXACT_ROWS. The user may see up to `limit` in-scope results where cut-then-filter would show fewer, and I3 as revised describes this filter-then-cut result anyway."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 0,
+      "impact": 5,
+      "reason": "It needs the WAL checkpoint to raise (an I/O or disk error at that exact point), which ordinary use does not produce. If it happens, the intelligence addon fails to start instead of logging the error and continuing."
+    }
+  ],
+  "specification_compliance": [
+    "The I3 claim that the frame score comes from vector16 holds in _find_similar_by_embedding: scores are taken from frame_knn's scored map (search.py:3496-3499, 3542-3543), not from an int8 distance.",
+    "Source vectors in the moved state are read from their home via read_frame_vectors or read_vectors, split by vector_table (search.py:3435-3455), consistent with I6."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "A future moved-specific change to the quality filters in _find_similar_by_embedding would not be caught by the SPEC-ADDON-207 tests (F1)."
+  ],
+  "test_coverage": [
+    "The moved-state similar-by-clip tests pin the margin cut, the 0.70 floor, the drive filter and the vector16-derived scores. They do not cover the 0.999, gap or CV filters."
+  ],
+  "not_verified": [
+    "I did not run the tests; F1 was reproduced by reading the code only.",
+    "I did not read move_clip_frames' outer finally / WAL checkpoint code for unspecified entry 1; it was scored from the reader's description.",
+    "I did not read the scoped CLIP function above _SCOPE_EXACT_ROWS for unspecified entry 0.",
+    "I did not check whether the unmoved-state tests in other files exercise the gap and CV filters."
+  ],
+  "confidence": 88
+}

@@ -1,0 +1,17 @@
+addons/intelligence/tests/test_search_by_image.py
+addons/intelligence/tests/test_search_clip_score_gates.py
+addons/intelligence/tests/test_search_knn_partition.py
+addons/intelligence/tests/test_search_passages.py
+addons/intelligence/tests/test_search_scene_segments_endpoint.py
+addons/intelligence/tests/test_spec_addon_111_frame_scan_index.py
+addons/intelligence/tests/test_spec_addon_121_loft_fetch_storyboard.py
+addons/intelligence/tests/test_spec_addon_144_scene_fill.py
+addons/intelligence/tests/test_spec_addon_145_change_frame_move.py
+addons/intelligence/tests/test_spec_addon_146_candidates_stage.py
+addons/intelligence/tests/test_spec_addon_204_rebuild.py
+addons/intelligence/tests/test_spec_addon_204_scene_knn.py
+addons/intelligence/tests/test_spec_addon_204_writers.py
+addons/intelligence/tests/test_spec_addon_207_readers.py
+addons/intelligence/tests/test_unspec_embedding_id_lookup.py
+addons/intelligence/tests/test_vec_partition_migration.py
+addons/intelligence/tests/test_vec_partition_writers.py

@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "vec_partition.py:704-710 calls _checkpoint(dbapi) in the finally, and that covers the unkeyed return (716-721), the flag-only return (727-732) and the disk refusal (738-743). In tests/test_spec_addon_207_move.py, wal_bytes() is asserted only at :454 (committed move), :464 (flag only) and :606 (rollback). The disk-refusal test (:556-582) and the unkeyed-skip test (:689-717) never assert wal_bytes(). No other test file checks the WAL after the 207 move."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "search.py:3552-3627 applies the 0.999, floor, gap, margin and CV filters, and search.py:3653 cuts to limit. In test_spec_addon_207_readers.py:125-151 there are 4 visible candidates (0.95/0.93/0.91/0.80), so gap and CV are skipped (fewer than 5 and top >= 0.85). No visible score reaches 0.999, and c3 is also cut by limit=3, so the 0.999, gap, margin and CV filters are never the deciding check. One detail is wrong in the evidence: in the straggler test (:154-168), 'low' at 0.60 is removed by the margin (0.90-0.05=0.85) as well as by the 0.70 floor. Dropping only the floor would therefore still pass. The claim itself holds: a regression that skips 0.999, gap, margin or CV in the moved state passes both tests."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F3",
+      "status": "confirmed",
+      "note": "vec_partition.py:697-698 returns before raw_connection() and _checkpoint when INTELLIGENCE_SEARCH_DB_PATH is set. init_search_db (database.py:133-172) has already written through create_all and the migrations, and _create_vec_tables (database.py:1740-1742) recreates vec_clip_frame when it is missing (test_spec_addon_207_move.py:251-261 shows this on the eval path). So the WAL can be non-empty when the move returns. The I2 sentence 'When the move returns, the -wal file is 0 bytes' has no exception for this path. This is a spec-wording gap, not a production defect."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 10,
+      "impact": 1,
+      "reason": "Every normal start runs a TRUNCATE checkpoint at the end of the frame move. The user sees nothing, and the WAL file is just smaller."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 0,
+      "impact": 5,
+      "reason": "Only an I/O error during the checkpoint triggers it, and that is not an ordinary condition. The addon would then fail to start instead of logging and continuing; busy results only warn (vec_partition.py:510-517)."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 3,
+      "impact": 2,
+      "reason": "Scoped scene searches with more than _SCOPE_EXACT_ROWS scope rows filter to the scope before cutting to the asked count. The user may get more in-scope results than a cut-first order would give, which is not a visible error."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 2,
+      "impact": 2,
+      "reason": "Similar-files-by-clip in the moved state compares float16 frame scores to the 0.70/margin/gap/CV thresholds. A file within about 1e-3 of a threshold can appear or vanish compared with float32, which is a marginal borderline difference."
+    }
+  ],
+  "specification_compliance": [
+    "I2 WAL sentence: the code checkpoints on every non-eval return path of move_clip_frames (vec_partition.py:704-710). The eval-harness path returns without a checkpoint, which the I2 wording does not except (F3).",
+    "_find_similar_by_embedding applies normalization and all five quality filters in both states (search.py:3474-3477, 3552-3627)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "Removing the checkpoint from the disk-refusal or unkeyed-skip path of move_clip_frames would not be caught by tests (F1).",
+    "Dropping the 0.999, gap, margin or CV filter in the moved state of _find_similar_by_embedding would not be caught by tests (F2)."
+  ],
+  "test_coverage": [
+    "test_spec_addon_207_move.py asserts a zero-byte WAL only after the committed move, the flag-only start and the rollback.",
+    "test_spec_addon_207_readers.py similar-by-clip tests exercise only the floor/margin-or-limit cut and the normalization in the moved state."
+  ],
+  "not_verified": [
+    "Did not run any tests; the review was static reading only.",
+    "Did not verify the scoped CLIP path implementation above _SCOPE_EXACT_ROWS (unspecified entry 2) against spec item 8 text.",
+    "Did not check whether the earlier rebuilds in init_search_db also skip on the eval path."
+  ],
+  "confidence": 85
+}

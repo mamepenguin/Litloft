@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "After this fix, the moved-state similar-by-`clip` tests still do not tell apart the 0.999 near-identical filter, the gap filter or the CV filter. A regression that skips any of those three in the moved state would pass. Only the margin cut is newly pinned.",
+      "impact": "In the debug similar endpoint with type `clip`, duplicate files at a score of 0.999 or more, or a flat or bunched candidate set, could come back after the move without a failing test. The part of r7 F2 about the margin is closed. The part about the other three filters is not.",
+      "evidence": "`addons/intelligence/tests/test_spec_addon_207_readers.py:125-151` now calls `_find_similar_by_embedding(\"src\", \"clip\", 4, HOME)` with four candidates at 0.95, 0.93, 0.91 and 0.80. c3 is no longer cut by the limit, and only the margin removes it (`search.py:3601-3605`, cutoff 0.95 − 0.05 = 0.90). The 0.70 floor does not reach it, because 0.80 is above 0.70. That kills a mutant that skips the margin. The gap and CV checks (`search.py:3588`, `3617`) need 5 or more candidates and a top score below 0.85. Here there are 4 candidates and the top is 0.95, so neither runs. No visible candidate scores 0.999 or more (`search.py:3557-3559`).",
+      "repro": "Mutation in thought: wrap filters 1, 3 and 5 (`search.py:3557`, `3588`, `3617`) in `if frame_scores is None:`. The item-10 test still returns c0, c1 and c2 with the same scores. The straggler test (`:154-168`) still returns ['c0','c1','c2']. The mutant survives. A second mutant wraps only the margin filter (`search.py:3602`). Now c3 at 0.80 is returned, `set(got) != set(nearest)`, and the mutant is killed.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "A residual test gap. The product code applies all five filters in both states, as spec item 10 requires.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Add a moved-state case with five or more in-drive candidates whose top score is below 0.85 and whose scores are flat, and expect an empty result. Add one duplicate frame equal to the averaged query, and expect it to be dropped."
+    }
+  ],
+  "specification_compliance": [
+    "r7 F2 (test gap for the moved-state similar-by-`clip` filters): partly addressed. The item-10 test now asks for limit 4, so c3 (0.80) can be excluded only by the 0.05 margin cut (`search.py:3601-3605`), and a margin-skipping mutant now fails. The 0.999, gap and CV filters are still undistinguished (F1).",
+    "Spec item 10 / I3: unchanged since r7. `_find_similar_by_embedding` normalizes the averaged vector in both states (`search.py:3474-3477`). It reads the source frames from their homes in the moved state (`search.py:3435-3455`), uses `frame_knn(asked, None)` with frame scores (`search.py:3494-3501`, `3542-3543`), and applies all five quality filters in both states (`search.py:3557-3627`).",
+    "I2 WAL: unchanged since r7. `move_clip_frames` checkpoints in its `finally` (`vec_partition.py:704-710`) on every return except the eval-harness return at `vec_partition.py:697-698`.",
+    "I5 (dimension migration and cleanup): `_migrate_vec_clip_if_needed` (`database.py:450-517`) triggers on either table's dimension and drops both tables. `cleanup_orphaned_embeddings` (`indexer.py:2840`, `2859`) covers `vec_clip_frame` in both directions. Both are unchanged in this commit.",
+    "No product file changes in this commit: the submodule diff 73677a2..962c8c6 touches only `tests/test_spec_addon_207_readers.py`."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Above `_SCOPE_EXACT_ROWS`, the moved scoped scene path keeps the in-scope rows of both legs before it cuts to `asked`, while spec item 8 cuts first and then filters to the scope.",
+      "frequency": 2,
+      "impact": 2,
+      "reason": "A filtered search with Scene search on and a very large scope can return slightly more in-scope rows than item 8's order would. It is carried over unchanged from r6 and r7, and a person should still decide which order is intended."
+    },
+    {
+      "behavior": "A WAL checkpoint that raises inside `move_clip_frames`' outer `finally` propagates and aborts `init_search_db`, where a failure inside the move itself is logged and the start continues.",
+      "frequency": 0,
+      "impact": 5,
+      "reason": "Only an I/O error during `PRAGMA wal_checkpoint(TRUNCATE)` triggers it; busy is reported as a result row. The addon would then fail to start instead of skipping the move."
+    }
+  ],
+  "regression_risks": [
+    "The item-10 test now depends on c2 (0.91) staying at or above the margin cutoff (about 0.90) after float16 rescoring. The margin is about 0.01 and float16 error is about 1e-3, so it is stable, but a future change to the fixture's cosines could make it flaky.",
+    "The only change is a test argument. Product behaviour is identical to r7."
+  ],
+  "test_coverage": [
+    "Moved-state similar-by-`clip`: the normalization is pinned by the item-10 score check (abs 1e-5). The margin cut is now pinned, because c3 at 0.80 is excluded only by the margin with limit 4. The 0.999, gap and CV filters are not pinned (F1). The 0.70 floor is not independently pinned either: in the straggler test, `low` at 0.60 is removed by the margin as well, as r7's verifier noted.",
+    "I2 WAL after the free-disk refusal and the unkeyed skip is still not asserted (r7 F1). This commit does not change it.",
+    "I7 (an older build on a moved database) still has no automated test. The spec defers it to R-5."
+  ],
+  "not_verified": [
+    "I did not run any test. That the edited item-10 test passes, and which mutants it kills, is reasoned from the code, not executed.",
+    "I did not check that `basis(dim, 10..13)` are orthogonal to q, so that the candidate cosines are exactly 0.95/0.93/0.91/0.80. I assumed it from the fixture's construction.",
+    "I did not read the rest of the product files beyond the regions listed in coverage. Earlier reviews covered them, and this commit does not touch them.",
+    "I read the submodule diff 73677a2..962c8c6 as given and did not inspect the submodule log."
+  ],
+  "trajectory": "The rounds since r6 add no branch, state or prediction. The r6→r7 fix removed two moved-state special cases in `_find_similar_by_embedding` (the guard on normalization and the guard on the filters) and collapsed the per-path WAL checkpoints into one `finally`. This round (7ef1069) changes only one test argument: the `limit` of the item-10 similar-by-`clip` test goes from 3 to 4, so the margin cut becomes observable. No product code changes. The design is not being patched; the rounds strengthen tests only.",
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/database.py",
+      "read": "partial",
+      "reason": "Read lines 448-517 (_migrate_vec_clip_if_needed). This commit does not change the file, and its other changed hunks were read from the diff."
+    },
+    {
+      "path": "addons/intelligence/app/indexer.py",
+      "read": "partial",
+      "reason": "Read lines 2832-2896 (cleanup_orphaned_embeddings, repair_unkeyed_vec_rows). This commit does not change the file, and the handle_files_moved and _purge_file hunks were read from the diff."
+    },
+    {
+      "path": "addons/intelligence/app/models.py",
+      "read": "partial",
+      "reason": "Read lines 235-254, which cover the Embedding.vector_table comment that is the only change."
+    },
+    {
+      "path": "addons/intelligence/app/search.py",
+      "read": "partial",
+      "reason": "Read lines 3300-3669, which cover _visible_neighbours and all of _find_similar_by_embedding, the function the edited test exercises. The _scene_neighbours, _scoped_scene_rows and _vector_search_clip hunks were read from the diff."
+    },
+    {
+      "path": "addons/intelligence/app/vec_partition.py",
+      "read": "partial",
+      "reason": "Read lines 680-819 (move_clip_frames, _move_clip_frames, _frame_move_done, _write_frames_moved, start of _copy_frame_rows). The frame helpers and repair_frame_drives were read from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_by_image.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (set_unmoved); this commit does not change the file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_clip_score_gates.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (autouse set_unmoved); this commit does not change the file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_knn_partition.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (autouse set_unmoved); this commit does not change the file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_passages.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (autouse set_unmoved); this commit does not change the file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_scene_segments_endpoint.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (set_unmoved in world); this commit does not change the file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_111_frame_scan_index.py",
+      "read": "partial",
+      "reason": "Read only the diff hunk; this commit does not change the file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_121_loft_fetch_storyboard.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (all_vector_ids); this commit does not change the file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_144_scene_fill.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (stored_ids); this commit does not change the file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_145_change_frame_move.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks; this commit does not change the file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_146_candidates_stage.py",
+      "read": "partial",
+      "reason": "Read only the diff hunk; this commit does not change the file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_204_rebuild.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks; this commit does not change the file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_204_scene_knn.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (set_unmoved); this commit does not change the file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_204_writers.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks; this commit does not change the file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_207_readers.py",
+      "read": "partial",
+      "reason": "Read lines 118-172 in the tree (both item-10 tests, including the changed limit). The rest of the file was read from the branch diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_unspec_embedding_id_lookup.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks; this commit does not change the file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_vec_partition_migration.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (_assert_after_start); this commit does not change the file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_vec_partition_writers.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks; this commit does not change the file."
+    }
+  ],
+  "confidence": 85
+}
