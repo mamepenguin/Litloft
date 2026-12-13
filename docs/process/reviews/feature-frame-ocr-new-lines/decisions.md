@@ -13,3 +13,16 @@ Evidence files: /private/tmp/claude-502/s/672483371423/scratchpad/r5-intelligenc
 pending: The Index details dialog and the Ask tab were exercised through their API calls, not in a browser. The operator `VACUUM INTO` step was not run. The production-scale timing (about 16,000 videos) is left to the owner.
 
 decision:
+
+author_resolutions:
+- claude-read:R1 fix: added a test that pins the 10 % share clause at and just under the measured share; dropping the clause fails it.
+- claude-read:R2 fix: added a test that asserts `done files=1 failed=0` when a build reaches a candidate first; counting skipped files fails it.
+- claude-read:R3 fix: the covering embedding is found by bisection over distinct starts, with the tie rule precomputed per start.
+- claude-read:R4 accept: read-only reach into metadata.py helpers the other writers already share; no behaviour of theirs changes.
+- claude-read:R5 accept: read-only reach into the queue's pause state, which I5 names; covered by the pause tests.
+- claude-read:R6 accept: the compaction reads sqlite-vec 0.1.6 shadow tables and the split marker as the split itself does; an sqlite-vec upgrade is reviewed on its own.
+- claude-read:R7 accept: the spec's §7 and §9 describe the readers' changed input; their code is unchanged.
+- unspecified 1 accept: an encode still running at shutdown finishes and returns without writing; only the exit is slower.
+- unspecified 2 accept: a pass stopped by shutdown logs no done line; the next start's pass logs again.
+- unspecified 3 accept: a busy checkpoint warning under the split's prefix needs another reader at startup; no effect beyond the prefix.
+- unspecified 4 accept: one executor thread is held for the pass; the spec already accepts slower requests during the backfill.
