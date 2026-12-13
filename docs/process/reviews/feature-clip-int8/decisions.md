@@ -25,3 +25,6 @@ author_resolutions:
 - r7 unspecified 2 accept: only a disk I/O error raises from the checkpoint, and then the addon cannot run anyway.
 - r7 unspecified 3 accept: as r6 unspecified 4.
 - r7 unspecified 4 accept: spec section 7 accepts threshold-edge changes from float16 scores.
+- r8 claude-read:F1 accept: the five similar-by-clip filters now run on one path with no state branch, and the endpoint is debug-only; the normalization, floor and margin are pinned.
+- r8 unspecified 1 accept: as r6 unspecified 4.
+- r8 unspecified 2 accept: as r7 unspecified 2.
