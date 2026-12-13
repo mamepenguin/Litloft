@@ -1,0 +1,260 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "R1",
+      "origin": "reviewer",
+      "claim": "No test exercises the I7 condition that dead slots must be at least 10 % of allocated slots, so removing that clause leaves every compaction test green.",
+      "impact": "A regression that compacts whenever dead slots reach 100,000 (for example on a large, mostly live table) would ship unnoticed. The addon would then spend about a minute rewriting vec_text at starts where it should not.",
+      "evidence": "vec_partition.py:667 `if dead < _COMPACT_MIN_DEAD_SLOTS or dead < _COMPACT_DEAD_SLOT_SHARE * allocated`. Every test in tests/test_spec_addon_211_compaction.py builds its table with seed_real_rows (about 21 live rows) plus pad_to_dead, so dead is close to 100 % of allocated. No test has dead >= 100,000 and dead < 10 % of allocated.",
+      "repro": "Mutation (in my head, not run): drop `or dead < _COMPACT_DEAD_SLOT_SHARE * allocated` at vec_partition.py:667. Every test in test_spec_addon_211_compaction.py still passes, so the mutant survives.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "The code satisfies I7 as written. The gap is in the tests, which would let a break of I7's second bullet through.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Add a test that monkeypatches _COMPACT_MIN_DEAD_SLOTS to a small value. Seed a table whose dead share is just under and just at 10 %, and assert no rewrite and a rewrite respectively."
+    },
+    {
+      "id": "R2",
+      "origin": "reviewer",
+      "claim": "No test checks revision I13: that a candidate skipped because a build got there first is counted in neither `files=` nor `failed=` of the done line.",
+      "impact": "If the done line counted skipped files as written, the operator would see wrong counts in the log. That line is the operator's signal for the documented restart after the backfill.",
+      "evidence": "frame_text_backfill.py:138-139 `if _rewrite(file_id, stop): written += 1`. test_spec_addon_210_i5_a_file_a_build_reached_first_is_not_written takes only `world`, has no caplog, and asserts state only. No other test produces a skipped candidate.",
+      "repro": "Mutation (in my head): change frame_text_backfill.py:138-139 to call `_rewrite(file_id, stop)` and then `written += 1` unconditionally. Every backfill test still passes, so the mutant survives.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "The code matches I13. Only the test coverage is missing.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "In the build-got-there-first test, capture the log and assert `done files=1 failed=0` (vidB written, vidA skipped)."
+    },
+    {
+      "id": "R3",
+      "origin": "reviewer",
+      "claim": "_covering_id scans the sorted embedding list linearly for every frame-text row. load_material calls it for every video question, including one within budget, so the cost is O(rows × embeddings).",
+      "impact": "Before the backfill, a video has about one embedding per chunk. For a long .loft stream with tens of thousands of segments, building the material for a single-file question could take seconds of pure-Python work before the LLM call. After the backfill the window count is about 13× smaller, so the cost drops accordingly.",
+      "evidence": "file_question.py:482-491 iterates `covering` from the latest start until `embedding_start <= start`. A row near the start of the video walks almost the whole list. file_question.py:667 calls it once per frame-text row, before the budget check at :711. The old code used an O(1) dict lookup (`by_chunk.get(index)`).",
+      "repro": "not_reproduced. Estimate: 20,000 rows × about 10,000 average comparisons is about 2×10^8 Python iterations for an unbackfilled long video. Not measured.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "No invariant states a latency bound. The result is correct; only the cost grows quadratically.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Keep the starts in ascending order and use bisect to find the latest start <= row start. Resolve ties from a precomputed per-start best (smallest chunk_index, then smallest id)."
+    },
+    {
+      "id": "R4",
+      "origin": "reviewer",
+      "claim": "Touch-point reach: the backfill depends on private helpers of app/workers/metadata.py (_remove_embeddings, _store_embedding, and the embed_passages name bound there), and the touch-point list does not name that module.",
+      "impact": "A later change to those metadata.py helpers or their import binding now also changes the backfill, and the touch-point list gives no warning of it. The tests patch embed_passages with patch_everywhere, so a rebinding would be caught only there.",
+      "evidence": "frame_text_backfill.py:23 `from app.workers.metadata import _remove_embeddings, _store_embedding, embed_passages`. The touch-point list names only `app/workers/embedder.py: embed_passages, read only`.",
+      "repro": "not_reproduced (read-only reach, no defect).",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "This answers the review question: a module the change reaches that is not in the touch-point list. No invariant is broken.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "R5",
+      "origin": "reviewer",
+      "claim": "Touch-point reach: the backfill reads the indexing queue's pause state through app/dependencies.get_index_manager() and IndexManager.is_paused (app/indexer.py), and neither module is in the touch-point list.",
+      "impact": "When the index manager is not yet set, a RuntimeError is treated as 'not paused', so the queue's lifecycle now controls the backfill. A change to dependencies or IndexManager affects I5's 'starts no file while the queue is paused'.",
+      "evidence": "frame_text_backfill.py:37-43 `_queue_paused` calls `dependencies.get_index_manager().is_paused()` and returns False on RuntimeError. indexer.py:435 `is_paused`.",
+      "repro": "not_reproduced (read-only reach).",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Reach outside the declared touch points. No invariant is broken.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "R6",
+      "origin": "reviewer",
+      "claim": "Touch-point reach: the compaction reads the table index_meta (the frame-text split marker) and the vec0 shadow tables vec_text_chunks and vec_text_rowids. The touch points' Tables line does not list them.",
+      "impact": "The compaction depends on sqlite-vec 0.1.6's shadow-table layout (the `size` column, rowids) and on the split marker key. An sqlite-vec upgrade or a change to the marker key would change when the compaction runs.",
+      "evidence": "vec_partition.py:654-665 reads `index_meta` for FRAME_TEXT_SPLIT_KEY, `SUM(size) FROM vec_text_chunks` and `COUNT(*) FROM vec_text_rowids`. The touch points list the tables embeddings, vec_text, fts_text_content, fts_text_content_word, indexed_files and video_frame_texts.",
+      "repro": "not_reproduced (read-only reach).",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Reach outside the declared touch points. No invariant is broken.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "R7",
+      "origin": "reviewer",
+      "claim": "Touch-point reach: readers of a video's text_content embeddings that are not in the touch-point list change behavior, because those rows are now windows (chunk_index is the first chunk, previews hold new lines only, longer spans). The readers are pickup/retrieval.py, pickup/profile.py, routers/similar.py and the index-details listing in routers/files.py.",
+      "impact": "Pickup ordering, profile means, the debug similar route and the Index details list all change for every video. The spec's §7 and §9 describe this, but the touch-point list does not name these modules.",
+      "evidence": "rg for '\"text_content\"' in app/ shows pickup/retrieval.py:82, pickup/profile.py:98, routers/similar.py:129 and routers/files.py:52 reading text_content embeddings. citations.py:162 skips a video's text_content. auto_tags._get_text_content is used only for context_type 'document' (auto_tags.py:603-604).",
+      "repro": "not_reproduced (behavioral reach; the spec's §7 describes the intended effect).",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Behavioral reach beyond the listed touch points. It is intended and described in the spec, and no invariant is broken.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    }
+  ],
+  "specification_compliance": [
+    "Build (_build_rows, frame_ocr.py:657-714): windows come from frame_segments plus new_lines. The window rules (start difference < 60 s, text + '\\n' + piece <= 1000, end = max, first chunk = segment.chunks[0][0], the smallest index because chunks are sorted) match item 1 step 2. Ids are txt_<fid>_<chunk>_<ordinal:08x>, partition frame_text, page None, preview [:200]. FTS is written per stored chunk as before. frame_text_vector_rule = 2 is set in the same transaction (I1, I4).",
+    "new_lines (frame_text_lines.py:116-127) drops blank parts, parts in segment.repeated and duplicates within the segment, keeping the order (Definitions, I2).",
+    "Backfill (frame_text_backfill.py): collects candidates with the defined predicate, including inactive rows. It waits while the queue is paused, re-checks candidacy inside the write transaction, and writes only embeddings, vec_text rows and the rule. It checks the stop event before each file and before the write. The log lines match §8. It does nothing with INTELLIGENCE_SEARCH_DB_PATH set (I5, I6, I11, I13).",
+    "Compaction (vec_partition.py:628-702): the env and marker skips, the dead-slot thresholds, the free-disk check with _FREE_SPACE_FACTOR, a BEGIN IMMEDIATE rewrite via _rebuild (orphans dropped by the JOIN), and a TRUNCATE checkpoint after commit and after rollback. Failures are logged and startup continues. It is wired right after the split in init_search_db (database.py:173-174) (I7, I8).",
+    "file_question.py:469-491 and :667: the covering embedding is the latest timestamp_start <= row start, with ties by smallest chunk_index and then smallest id. None when no embedding starts at or before the row (I9).",
+    "Migration database.py:1217-1231: adds a nullable INTEGER column only when it is absent, so it is idempotent and leaves existing rows NULL (I10).",
+    "main.py:417-442: the loop starts after the index manager and the IDF backfill, and is cancelled at shutdown (item 1 step 6)."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "At shutdown the loop waits at most 5 s for the backfill thread; if an encode is still running, lifespan shutdown proceeds while that thread finishes the encode, then returns without writing.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "A restart during the backfill on a video with many windows leaves a worker thread encoding briefly after shutdown begins. The user sees no difference beyond a slightly longer stop."
+    },
+    {
+      "behavior": "A backfill pass stopped by shutdown logs no `done` line, so the log shows a `start` without a matching `done` for that pass.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Restarting while the backfill runs, as the docs allow, leaves an unmatched start line. The operator only learns completion from a later start's done line."
+    },
+    {
+      "behavior": "A busy WAL checkpoint after the compaction is logged under the prefix `vec partition migration:` instead of `vec text compact:`.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "Only another open reader at startup triggers it. The operator then sees a warning under an unexpected prefix."
+    },
+    {
+      "behavior": "The backfill pass occupies one default-executor worker thread (asyncio.to_thread) for its whole duration, including while it polls a paused queue.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "During the hour-long backfill, other to_thread work has one fewer worker, which could make requests slightly slower alongside the CPU contention the spec already accepts."
+    }
+  ],
+  "regression_risks": [
+    "Embedding ids are now deterministic (txt_<fid>_<chunk>_<ordinal>) instead of uuid-suffixed. A leftover orphan vec_text row with the same id would make the plain INSERT (vec_partition.py:109-112) fail on every rebuild of that file. I found no code path that deletes embeddings rows while leaving their vec_text rows, so this is unconfirmed.",
+    "file_question load_material now does a linear covering scan per frame-text row (R3). Single-file questions on long unbackfilled videos could slow down.",
+    "The compaction depends on sqlite-vec 0.1.6 shadow tables (vec_text_chunks.size, vec_text_rowids). A library upgrade could change the dead-slot arithmetic."
+  ],
+  "test_coverage": [
+    "Windows: the 60 s boundary (59.999 and 60.0), the 1000/1001 character limits, pieces of long lines, repeated lines at 60 / 60.001 s, in-segment duplicates, multi-chunk segments, no-line videos, and a randomized video against an independent model. Mutants of the `<` vs `<=` comparison, the first-chunk choice and new_lines dedup would be killed.",
+    "Backfill: candidate selection (inactive, rule 1, rule 2, unbuilt, blank, document), embedding and write failures with retry, the build-got-there-first skip, collect failure, pause, cancel while paused, and stop during an encode, both directly and through the lifespan. Removing the stop check before _write, the in-transaction candidacy check or the EXISTS clause would be killed.",
+    "Compaction: the 99,999 / 100,000 threshold, the eval snapshot, a missing marker, free disk one byte short, a failing disk lookup, a mid-rewrite error with slot-for-slot rollback and WAL 0 bytes, and a process killed mid-rewrite.",
+    "File question: covering inside a window, rows before every embedding, ties by chunk and by id, per-chunk legacy rows, within-budget whole send, and that a transcript embedding never covers.",
+    "Gaps: the 10 % dead-slot share (R1) and the I13 done-line counts with a skipped candidate (R2) are untested. No test rebuilds a video that already has window ids, the same-id delete-then-insert path."
+  ],
+  "not_verified": [
+    "I did not run any test or mutation; every mutant result is reasoned, not executed.",
+    "Whether any production path leaves orphan vec_text rows with ids that a later deterministic window id could collide with.",
+    "How many frame-text rows the longest production videos have, and therefore how slow R3 actually is.",
+    "Whether the text-model change migration (database.py:717+) resets frame_ocr_indexed for videos; I read it only through line 804.",
+    "How sqlite-vec 0.1.6 handles deleting and reinserting the same text primary key in one transaction.",
+    "The rest of search.py, rag/context.py and the pickup modules beyond the spot checks named in R7."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/database.py",
+      "read": "partial",
+      "reason": "Read lines 125-184 (init_search_db wiring), 631-804 (vec_text model migration context) and 1195-1232 (the new migration function). Every changed hunk was read with its enclosing function except the rest of init_search_db."
+    },
+    {
+      "path": "addons/intelligence/app/frame_text_backfill.py",
+      "read": "full",
+      "reason": "Read the whole file, lines 1-167."
+    },
+    {
+      "path": "addons/intelligence/app/frame_text_lines.py",
+      "read": "full",
+      "reason": "Read the whole file, lines 1-142."
+    },
+    {
+      "path": "addons/intelligence/app/main.py",
+      "read": "partial",
+      "reason": "Read lines 360-459, the lifespan start and shutdown around the new task. Both changed hunks were covered."
+    },
+    {
+      "path": "addons/intelligence/app/models.py",
+      "read": "partial",
+      "reason": "Read lines 95-119 (IndexedFile, including the new column) and 205-244 (Embedding)."
+    },
+    {
+      "path": "addons/intelligence/app/rag/file_question.py",
+      "read": "partial",
+      "reason": "Read the imports (grep) and lines 460-760, which cover _covering_order, _covering_id and all of load_material, including both changed hunks."
+    },
+    {
+      "path": "addons/intelligence/app/vec_partition.py",
+      "read": "partial",
+      "reason": "Read lines 90-113 (insert_vector_sql) and 455-710 (_rebuild, _checkpoint, the split, _vec_dim and the new compaction). Every changed hunk was read with its enclosing function. The module docstring and constants hunks were read in the diff."
+    },
+    {
+      "path": "addons/intelligence/app/workers/frame_ocr.py",
+      "read": "partial",
+      "reason": "Read lines 560-730 (_StoredChunk, _read_stored_chunks, _Window, _build_windows and _build_rows). The import and constant hunks were read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/frame_text_backfill_api.py",
+      "read": "full",
+      "reason": "New file, read in full from the diff; not opened with Read."
+    },
+    {
+      "path": "addons/intelligence/tests/frame_window_model.py",
+      "read": "full",
+      "reason": "New file, read in full from the diff; not opened with Read."
+    },
+    {
+      "path": "addons/intelligence/tests/test_frame_page_ocr_readers.py",
+      "read": "partial",
+      "reason": "Only the two changed hunks (around lines 321 and 556), from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_210_backfill.py",
+      "read": "full",
+      "reason": "New file, read in full from the diff; not opened with Read."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_210_file_question.py",
+      "read": "full",
+      "reason": "New file, read in full from the diff; not opened with Read."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_210_migration.py",
+      "read": "full",
+      "reason": "New file, read in full from the diff; not opened with Read."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_210_windows.py",
+      "read": "full",
+      "reason": "New file, read in full from the diff; not opened with Read."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_211_compaction.py",
+      "read": "full",
+      "reason": "New file, read in full from the diff; not opened with Read."
+    },
+    {
+      "path": "addons/intelligence/tests/vec_text_slots.py",
+      "read": "full",
+      "reason": "New file, read in full from the diff; not opened with Read."
+    }
+  ],
+  "confidence": 77
+}

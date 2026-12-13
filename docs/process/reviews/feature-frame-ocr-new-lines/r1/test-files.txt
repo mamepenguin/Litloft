@@ -1,0 +1,9 @@
+addons/intelligence/tests/frame_text_backfill_api.py
+addons/intelligence/tests/frame_window_model.py
+addons/intelligence/tests/test_frame_page_ocr_readers.py
+addons/intelligence/tests/test_spec_addon_210_backfill.py
+addons/intelligence/tests/test_spec_addon_210_file_question.py
+addons/intelligence/tests/test_spec_addon_210_migration.py
+addons/intelligence/tests/test_spec_addon_210_windows.py
+addons/intelligence/tests/test_spec_addon_211_compaction.py
+addons/intelligence/tests/vec_text_slots.py
