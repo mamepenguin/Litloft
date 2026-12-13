@@ -1,0 +1,2 @@
+addons/intelligence/app/database.py
+addons/intelligence/app/vec_partition.py

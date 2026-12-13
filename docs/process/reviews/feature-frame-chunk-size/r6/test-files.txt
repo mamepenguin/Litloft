@@ -1,0 +1,4 @@
+addons/intelligence/tests/clip_frame_db.py
+addons/intelligence/tests/frame_chunk_db.py
+addons/intelligence/tests/test_spec_addon_207_writers.py
+addons/intelligence/tests/test_spec_addon_209_chunk_rebuild.py

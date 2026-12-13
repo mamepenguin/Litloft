@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR-1",
+      "status": "confirmed",
+      "note": "vec_partition.py:904 checkpoints in the rebuild's finally. database.py:173-174 calls _vec_clip_frame_chunk_rebuild and then _vec_clip_frame_move (both imported at database.py:30-32). move_clip_frames runs _checkpoint in its finally at vec_partition.py:717 on every path except the INTELLIGENCE_SEARCH_DB_PATH early return (line 705), and the rebuild also returns early on that path (line 889). Every wal_bytes()==0 assertion in test_spec_addon_209_chunk_rebuild.py (lines 191, 346, 391, 420, 448) follows start(), which is database.init_search_db (tests/vec_partition_db.py:278-280). No file under tests/ calls rebuild_clip_frame_chunks directly. So if line 904 were removed, the move's TRUNCATE checkpoint would still leave the -wal file at 0 bytes, and every one of these tests would still pass."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 0,
+      "impact": 3,
+      "reason": "Only a frame table with a hand-edited or foreign CREATE statement that has no int8[N] column triggers it, and the user then sees a 'failed; retrying at next start' error at every start while the table stays usable."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 0,
+      "impact": 5,
+      "reason": "Reading PRAGMA cache_size on a freshly opened sqlite connection does not fail in ordinary use; only a broken connection would make it fail, and then startup would abort."
+    }
+  ],
+  "specification_compliance": [
+    "Over the rebuild's own lines, I7 (the WAL is 0 bytes on return) holds by code reading: vec_partition.py:902-905 checkpoints in a finally that covers the no-op, refusal and failure paths. Only the test coverage for it is weak (CR-1)."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "If the rebuild's checkpoint at vec_partition.py:904 is removed or reordered, no test fails, because the frame move's checkpoint that follows hides it."
+  ],
+  "test_coverage": [
+    "I7's WAL clause for the chunk rebuild is tested only through init_search_db, where move_clip_frames truncates the WAL afterwards, so no test covers the rebuild's own checkpoint."
+  ],
+  "not_verified": [
+    "I did not run the test suite or any mutant, so CR-1 is confirmed by reading the code only.",
+    "I did not check whether init_search_db steps after the frame move (the transcript migrations) leave WAL content on some databases.",
+    "I did not review the correctness of _FRAME_CHUNK_RE / _INT8_DIM_RE or of frame_table_ddl."
+  ],
+  "confidence": 88
+}
