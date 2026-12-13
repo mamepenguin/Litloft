@@ -26,3 +26,4 @@ author_resolutions:
 - unspecified 2 accept: a pass stopped by shutdown logs no done line; the next start's pass logs again.
 - unspecified 3 accept: a busy checkpoint warning under the split's prefix needs another reader at startup; no effect beyond the prefix.
 - unspecified 4 accept: one executor thread is held for the pass; the spec already accepts slower requests during the backfill.
+- r2 claude-read:R1 accept: the seeding is deterministic and the 'at' case passes; it only guards the clause, which the 'under' case already pins.

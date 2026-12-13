@@ -421,5 +421,5 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-ADDON-206 | implemented | docs/specs/loft-swipe-system-fullscreen.md | sha256:9aa20566a6d4f5e0c7ba6989d12a498731c53ab9a598fe43c581769738df2518 |
 | SPEC-ADDON-207 | implemented | docs/specs/clip-frame-int8.md | sha256:48e91ed46d637202b488931ed93ed850fcc37210849fe29f0f10f8961f6ef3ff |
 | SPEC-ADDON-209 | implemented | docs/specs/frame-table-chunk-size.md | sha256:e1d0ae74e90d7cb0f858c00af792b7930d5a69e5f7cd019a9545d6709ec1c146 |
-| SPEC-ADDON-210 | approved | docs/specs/frame-text-new-line-windows.md | sha256:a2149a3f6b4729521c3901f5df681e3089e82f0549313caaef1e254e73fcfa45 |
-| SPEC-ADDON-211 | approved | docs/specs/frame-text-new-line-windows.md | sha256:a2149a3f6b4729521c3901f5df681e3089e82f0549313caaef1e254e73fcfa45 |
+| SPEC-ADDON-210 | implemented | docs/specs/frame-text-new-line-windows.md | sha256:a2149a3f6b4729521c3901f5df681e3089e82f0549313caaef1e254e73fcfa45 |
+| SPEC-ADDON-211 | implemented | docs/specs/frame-text-new-line-windows.md | sha256:a2149a3f6b4729521c3901f5df681e3089e82f0549313caaef1e254e73fcfa45 |
