@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "CR-1",
+      "origin": "reviewer",
+      "claim": "No test can fail if the rebuild's own WAL checkpoint (vec_partition.py:904) is removed, because every SPEC-ADDON-209 test measures the -wal size only after a whole init_search_db, and move_clip_frames runs right after the rebuild and truncates the WAL in its own finally (vec_partition.py:717).",
+      "impact": "No user-visible effect today, because the frame move checkpoints right afterwards in the same startup. If the call order or the move's checkpoint later changes, I7's WAL clause could regress and the suite would still pass.",
+      "evidence": "vec_partition.py:904 calls _checkpoint(dbapi) in the rebuild's finally. database.py:173-174 runs the rebuild and then _vec_clip_frame_move, whose finally calls _checkpoint (vec_partition.py:717). Every test that asserts wal_bytes() == 0 (test_spec_addon_209_chunk_rebuild.py:191, 346, 391, 420, 448) asserts it after start(), which is init_search_db (tests/vec_partition_db.py:278-280). No test calls rebuild_clip_frame_chunks on its own.",
+      "repro": "not_reproduced. This is a mental mutation: delete line 904 and the move's checkpoint still truncates the WAL before wal_bytes() is read, so the mutant is expected to survive.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "The code meets I7 as written. Only the test's ability to detect a regression of the rebuild's own checkpoint is missing, and a user cannot observe it.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Add one test that calls vec_partition.rebuild_clip_frame_chunks(engine, path) directly on the no-op, refusal and failure paths, and asserts wal_bytes() == 0 when it returns."
+    }
+  ],
+  "specification_compliance": [
+    "Touch-point question: every place the diff reaches is in the declared list or is an implicit touch point. The listed places are vec_partition.py (frame_table_ddl and rebuild_clip_frame_chunks next to move_clip_frames), database.py (the init_search_db call before the frame move, and _create_vec_tables through frame_table_ddl), addons/intelligence/tests/ (clip_frame_db.ensure_frame_table, test_spec_addon_207_writers, and the new frame_chunk_db.py and test_spec_addon_209_chunk_rebuild.py) and docs/addons/intelligence.md. The implicit ones are docs/specs/frame-table-chunk-size.md and INDEX.md. The submodule pointer bump only carries the listed files. A repo-wide grep (outside docs/) for frame_table_ddl and 'vec_clip_frame USING vec0' found no other script, eval or test that creates the frame table by hand. Only frame_chunk_db.unchunk and the I6 test write the unchunked DDL, and they do so on purpose, as the touch-point list allows. Answer: none.",
+    "Item 1.1 / I4: frame_table_ddl appends chunk_size=128 (vec_partition.py:109-116). _create_vec_tables creates the table through it with IF NOT EXISTS (database.py:1742-1744). The CLIP-dimension migration only drops it (database.py:501), and the table is then recreated at the configured dimension.",
+    "Item 1.2 / I8: the rebuild is called after the drive rebuild and before the frame move (database.py:172-174).",
+    "Item 1.3: the rebuild uses a raw connection in autocommit mode, sets cache_size to _SPLIT_CACHE_KIB, restores it and runs a TRUNCATE checkpoint in the finally, and logs the exact failure message through logger.exception (vec_partition.py:889-907).",
+    "Items 1.4-1.5 / I3: a missing or chunked table returns early with nothing logged (vec_partition.py:915-917). D is read with _INT8_DIM_RE. A table with 0 rows is dropped and recreated in one BEGIN IMMEDIATE transaction, with no log line (vec_partition.py:925-936).",
+    "Item 1.6: the estimate is rows*3*D and the requirement is _FREE_SPACE_FACTOR times that. The free space is checked on the parent of db_path, and the exact message is logged at ERROR (vec_partition.py:938-946).",
+    "Items 1.7-1.8 / I1: start and done lines are logged. The staging table, the INSERT…SELECT copy, the DROP, the recreate, the INSERT…SELECT copy back with vec_int8(vector), and the DROP of the staging table all run in one BEGIN IMMEDIATE transaction, with a rollback on BaseException (vec_partition.py:948-986).",
+    "Item 1.9: INTELLIGENCE_SEARCH_DB_PATH returns before a connection is opened (vec_partition.py:889-890).",
+    "I7: the rebuild writes only the frame table and the staging table. The checkpoint runs on every return path because it sits in the outer finally."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "A frame table whose CREATE statement has no int8[N] column makes the rebuild raise RuntimeError, which is logged as 'failed; retrying at next start' at every start.",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "Only a hand-edited schema triggers it, and the user sees one ERROR line per start while scene search keeps working on the existing table."
+    },
+    {
+      "behavior": "PRAGMA cache_size is read before the inner try (vec_partition.py:896), so an exception from that read would escape the rebuild and abort init_search_db instead of being logged and skipped.",
+      "frequency": 0,
+      "impact": 5,
+      "reason": "Reading a PRAGMA on a freshly opened connection does not fail in ordinary use. The other startup rebuilds share the same pattern."
+    }
+  ],
+  "regression_risks": [
+    "The rebuild runs inside one BEGIN IMMEDIATE transaction over the whole frame table. On production (about 2 M rows) startup is blocked until it commits, and the WAL grows to about the size of the table before the checkpoint. The spec states this, but it has only been measured on a 62 k-row clone.",
+    "Rows tied on int8 distance at the k-th place can enter or leave a KNN result after the rebuild, because the insertion order changes. The R-5 record shows this happened once at the /search cut (k=50) on the clone. The spec accepts it.",
+    "If the 512 MiB cache_size were left on a pooled raw connection (for example if the restore in the finally were removed), every pooled connection that reuses it could hold up to 512 MiB of page cache. The current code restores the value."
+  ],
+  "test_coverage": [
+    "I1 is covered for 1, 129 and 1205 rows with NULL drives, and for a chunk_size=256 table. The tests check ids, drives, int8 bytes, vector16 bytes, the dimension, the DDL shape and that no staging table is left.",
+    "I2 is covered: a parametrized authorizer denies the staging create, the copy out, the recreate and the copy back; the 0-row recreate is denied; disk_usage raises OSError; free disk is one byte short; the process is killed mid-rebuild. In each case the tests check that the frame table is unchanged, that a later start rebuilds, and that the failure log line has exc_info.",
+    "I3 is covered for a missing table, a chunked table (the authorizer sees no writes and no log line), an empty unchunked table (no staging writes and no log line) and INTELLIGENCE_SEARCH_DB_PATH.",
+    "I4 is covered for a fresh database, a missing table and a CLIP-dimension migration followed by a frame write. I5 is covered for k=50, 200 and 4096 on two drives. I6 is covered by simulating an older build's IF NOT EXISTS create, a write, a delete and a KNN. I8 is covered by the unmoved-database test, which would kill a mutant that moves the rebuild after the move, because the start line would then appear.",
+    "Gap (CR-1): I7's WAL clause is tested only after a full start, so the move's checkpoint hides the loss of the rebuild's own checkpoint.",
+    "Gap: no test reads PRAGMA cache_size after the rebuild, so a mutant that removes the restore at vec_partition.py:903 survives.",
+    "The kill test (test_spec_addon_209_failure_a_process_killed...) hard-codes cwd=/app, so it runs only inside the container image."
+  ],
+  "not_verified": [
+    "I did not run any test or mutation, since I have only read tools. Every surviving or killed mutant above was reasoned about, not executed.",
+    "I did not check that sqlite-vec v0.1.6 accepts chunk_size=128 next to a partition key and an auxiliary column, or that SELECT vector on an int8 column returns the raw bytes that vec_int8() accepts back. The R-5 decisions record reports both on real data.",
+    "I did not verify the production bounds of spec item 10: scene-segments at least 0.8 s faster, the rebuild within 20 minutes, and identical outputs across 3 drives.",
+    "I did not check whether SQLAlchemy's pool for this engine reuses the raw connection after raw.close(), which decides whether the cache_size restore matters.",
+    "I read the repository conventions only through docs/process/review.md. CLAUDE.md, .claude/rules/*.md and the other docs/process files were not opened."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/database.py",
+      "read": "full",
+      "reason": "Read every changed hunk with its enclosing function: the imports, init_search_db (lines 118-215, which covers the new call at 173), _migrate_vec_clip_if_needed (452-519) and _create_vec_tables (1725-1745)."
+    },
+    {
+      "path": "addons/intelligence/app/vec_partition.py",
+      "read": "full",
+      "reason": "Read every changed hunk with its enclosing function: the constants and frame_table_ddl (40-130), and rebuild_clip_frame_chunks, _chunk_clip_frames and _copy_frames_into_chunked (877-987). For comparison I also read _checkpoint, the other startup rebuilds and move_clip_frames (505-875)."
+    },
+    {
+      "path": "addons/intelligence/tests/clip_frame_db.py",
+      "read": "partial",
+      "reason": "Read lines 120-180, which hold the changed ensure_frame_table, plus frame_rows and frame_dim. The import hunk was seen in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/frame_chunk_db.py",
+      "read": "full",
+      "reason": "New file, read in full (147 lines)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_207_writers.py",
+      "read": "partial",
+      "reason": "Read lines 495-540, which hold the changed test_spec_addon_207_item_14 function. The import hunk was seen in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_209_chunk_rebuild.py",
+      "read": "full",
+      "reason": "New file, read in full (579 lines)."
+    }
+  ],
+  "confidence": 80
+}
