@@ -1,0 +1,278 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "Fixing r6 F5 put the WAL checkpoint on every path the move returns through, but no test checks the WAL after the free-disk refusal or the unkeyed skip, so a regression that drops the checkpoint on those two paths would pass.",
+      "impact": "If the checkpoint moves back into one branch, a start that refuses the move or skips it leaves a non-empty `-wal` file, and the suite does not catch it. The I2 clause that r6 failed on could come back silently.",
+      "evidence": "`addons/intelligence/app/vec_partition.py:704-710` now calls `_checkpoint(dbapi)` in the `finally`, which covers lines 716-721 (unkeyed), 727-732 (flag only), 738-743 (disk refusal), the commit and the rollback. The WAL assertions in `tests/test_spec_addon_207_move.py` cover the committed move (`..._the_move_leaves_a_zero_byte_wal`), the new flag-only test, and the rollback (`..._an_error_during_the_move_rolls_back...` asserts `wal_bytes() == 0`). `..._one_byte_short_of_the_free_disk_rule...` and `..._an_unkeyed_vec_clip_skips_the_move...` compare `_state` and the logs, never `wal_bytes()`.",
+      "repro": "Mutation in thought: move `_checkpoint(dbapi)` from the `finally` to just after `_move_clip_frames` returns without an exception, and also call it once in the flag-only branch. The refusal and unkeyed paths return normally, so they still checkpoint and the mutant behaves the same. A mutant that checkpoints only inside the flag-only branch, after COMMIT and after ROLLBACK (the r6 shape plus the flag fix) leaves the refusal and unkeyed paths without a checkpoint, and every test still passes, because nothing measures the WAL on those paths.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "A test gap. The current code meets I2's WAL clause on these paths.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Assert `search_index.wal_bytes() == 0` after `start()` in the free-disk refusal and unkeyed-skip tests, disposing the engine first as the other WAL tests do."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "The moved-state similar-by-`clip` tests now fail only if the 0.70 floor or the normalization is lost. A regression that skips the 0.999, gap, margin or CV filter again in the moved state would pass.",
+      "impact": "The r6 F4 deviation could partly come back unnoticed. For example, a guard reintroduced around the margin cut would let the debug similar endpoint return files more than 0.05 below the top again.",
+      "evidence": "`addons/intelligence/app/search.py:3552-3627` now applies all five filters in both states, and `search.py:3474-3477` normalizes in both states. In `tests/test_spec_addon_207_readers.py`, the item-10 test asks for limit 3 with scores 0.95, 0.93, 0.91 and 0.80, so c3 is cut by the limit as well as by the margin. The straggler test scores c0-c2 at 0.90, 0.88 and 0.86, all within the margin, and only `low` at 0.60, which only the 0.70 floor removes.",
+      "repro": "Mutation in thought: wrap only filters 1, 3, 4 and 5 in `if frame_scores is None:`. The item-10 test still returns the top 3 by limit. In the straggler test the floor still drops `low` and the margin would keep all three anyway. Both tests pass, so the mutant survives. A mutant that removes the normalization fails the item-10 score check (abs 1e-5), and one that removes the floor fails the straggler test.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "A test gap. The code now matches spec item 10.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "In the item-10 test, raise `limit` above 3 so that c3 (0.80) can be excluded only by the margin cut."
+    },
+    {
+      "id": "F3",
+      "origin": "reviewer",
+      "claim": "I2's sentence 'When the move returns, the `-wal` file is 0 bytes' has no exception for the eval-harness path, which returns before the checkpoint because the same invariant says that path writes nothing.",
+      "impact": "A reader who applies the WAL clause literally, as r6 did for F5, could add a checkpoint to the `INTELLIGENCE_SEARCH_DB_PATH` early return. That checkpoint would write WAL pages into the eval snapshot's main file and break the 'writes nothing' guarantee.",
+      "evidence": "`addons/intelligence/app/vec_partition.py:697-698` returns before `raw_connection()` and `_checkpoint` when `INTELLIGENCE_SEARCH_DB_PATH` is set. On that path `_create_vec_tables` (`database.py:158`, spec item 1) can already have created the frame table, so the WAL may be non-empty when the move returns.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "The code makes the right choice. Only the invariant's wording invites a wrong change.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Limit I2's WAL sentence to starts without `INTELLIGENCE_SEARCH_DB_PATH`, or delete it for the eval case."
+    }
+  ],
+  "specification_compliance": [
+    "r6 F5 (I2 WAL): resolved. `move_clip_frames` (vec_partition.py:704-710) checkpoints with TRUNCATE in a `finally` after `_move_clip_frames`, so the flag-only, refusal, unkeyed, committed and rolled-back paths all checkpoint. The per-path checkpoints inside `_move_clip_frames` are removed. The eval-harness path returns before this, consistent with 'writes nothing' (F3).",
+    "r6 F4 (spec item 10): resolved. `_find_similar_by_embedding` normalizes the averaged vector in both states (search.py:3474-3477) and applies the 0.999, 0.70, gap, margin and CV filters in both states (search.py:3552-3627). The moved state still reads source vectors from both homes and uses `frame_knn(asked, None)` with frame scores (I3).",
+    "r6 F6: addressed by `test_spec_addon_207_i5_a_clip_regenerate_removes_the_files_frames_from_both_homes`, which calls `_remove_clip_embeddings` in the moved state with frames in both homes and checks that the thumbnail is kept.",
+    "r6 F1-F3 (touch-point notes): no code change, and none was needed. `repair_frame_drives`, `video_visual_selection._frames` and `change_frames._plan` are unchanged and behave as r6 described.",
+    "I1/I3/I4/I5/I6/I8/I10: the product code read in scene_segments._seeds, tag_knn._query_nearest_file_ids, change_frames, clip._store_clip_embedding/_remove_clip_embeddings, clip_concepts.load_file_clip_vectors, video_visual_selection, handle_files_moved, _migrate_vec_clip_if_needed, _migrate_image_clip_to_clip_thumbnail and the move is unchanged since r6. I found no new invariant break.",
+    "Spec item 8: the moved scoped path above `_SCOPE_EXACT_ROWS` still filters to the scope before cutting to `asked` (carried over from r6; unchanged)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Every start without `INTELLIGENCE_SEARCH_DB_PATH` now runs `PRAGMA wal_checkpoint(TRUNCATE)` in the frame move, including starts in the moved state that move nothing, which truncates WAL left by earlier init_search_db steps.",
+      "frequency": 10,
+      "impact": 1,
+      "reason": "Every addon start does it. The only visible effect is a WAL file truncated earlier than before, which is harmless."
+    },
+    {
+      "behavior": "A checkpoint that raises (for example an I/O error) now propagates out of `move_clip_frames` and aborts `init_search_db`, where before the fix a checkpoint error on the commit or rollback path was caught and logged by the move's `except Exception`.",
+      "frequency": 0,
+      "impact": 5,
+      "reason": "PRAGMA wal_checkpoint reports busy as a result row rather than an error, so only a disk failure triggers this. The addon would then fail to start, not just skip the move."
+    },
+    {
+      "behavior": "Above `_SCOPE_EXACT_ROWS`, the moved scoped scene path keeps the in-scope rows of both legs before cutting to `asked`, where spec item 8 cuts first.",
+      "frequency": 2,
+      "impact": 2,
+      "reason": "A filtered search with Scene search on and a very large scope can surface slightly more in-scope rows than item 8's order would. A person should decide whether the spec or the code is the intended one."
+    },
+    {
+      "behavior": "In the moved state, similar-by-`clip` quality filters (0.70 floor, 0.05 margin, gap and CV) are applied to float16 frame scores, so a file whose score sits within about 1e-3 of a threshold can flip in or out.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Only the debug similar endpoint with type `clip` is affected, and only at a threshold edge. Spec section 7 accepts this kind of change."
+    }
+  ],
+  "regression_risks": [
+    "The checkpoint now sits in the outer `finally` of `move_clip_frames`, outside the `except Exception` that logs move failures. A raising checkpoint is no longer swallowed and would stop startup. This is unlikely, because busy is reported as a row.",
+    "Re-enabling the five quality filters in the moved state means the debug similar-by-`clip` endpoint returns fewer files than in r6's code. This is the intended spec behaviour.",
+    "The new WAL test for the flag-only start relies on the init_search_db steps after the move writing nothing in steady state. A future init step that writes after the move would make it fail for reasons unrelated to the move."
+  ],
+  "test_coverage": [
+    "I2 WAL: covered for the committed move, the flag-only start (new) and the rollback. Not covered for the free-disk refusal or the unkeyed skip (F1).",
+    "Spec item 10 / I3: the item-10 test now uses a normalized query and checks frame scores to 1e-5, which kills a normalization regression. The straggler test kills a floor regression. The margin, 0.999, gap and CV filters are not distinguished (F2).",
+    "I5: the new regenerate test kills both a `_remove_clip_embeddings` mutant that always deletes from `vec_clip` (frame-table rows would remain) and one that always deletes from `vec_clip_frame` (the straggler would remain).",
+    "I7 (an older build on a moved database) still has no automated test. The spec defers it to R-5."
+  ],
+  "not_verified": [
+    "I did not run any test. The pass state of the three edited tests and the mutant outcomes are reasoned, not executed.",
+    "Whether `PRAGMA wal_checkpoint(TRUNCATE)` can raise rather than return busy under the production SQLite build and sqlite-vec.",
+    "Whether every init_search_db step after the move writes nothing in steady state, which the new zero-WAL test depends on.",
+    "The gitlink bump (f7ede18..73677a2): I read the resulting tree, not the submodule log, so I did not confirm that no other submodule commit lies between them.",
+    "Earlier review rounds before r6: their records were not provided, so the trajectory covers only r6 to this fix."
+  ],
+  "trajectory": "Only the r6 record and this one fix commit are available. This round adds no branch, state or prediction. It removes two moved-state branches in `_find_similar_by_embedding` (the `if not moved` guard on normalization and the `if frame_scores is None` guard on the quality filters), so both states share one path. It also collapses the two per-path `_checkpoint` calls in `_move_clip_frames` into a single call in the `finally` of `move_clip_frames`. The only additions are tests (a flag-only WAL test, a regenerate test, and retuned item-10 tests). The round removes special cases rather than patching new ones in.",
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/database.py",
+      "read": "partial",
+      "reason": "Read 130-210 (init_search_db with the move call), 448-517 (_migrate_vec_clip_if_needed) and 880-966 (_migrate_image_clip_to_clip_thumbnail, _move_frame_row_to_clip). Read the import, _create_vec_tables and ALLOWED_VECTOR_TABLES hunks from the diff. This fix commit does not touch the file."
+    },
+    {
+      "path": "addons/intelligence/app/indexer.py",
+      "read": "partial",
+      "reason": "Read 1840-1919 (the changed part of handle_files_moved). Read the import, cleanup_orphaned_embeddings, repair_unkeyed_vec_rows and _purge_file hunks from the diff only. This fix commit does not touch the file."
+    },
+    {
+      "path": "addons/intelligence/app/models.py",
+      "read": "partial",
+      "reason": "Read only the comment hunk on Embedding.vector_table, from the diff."
+    },
+    {
+      "path": "addons/intelligence/app/scene_segments.py",
+      "read": "full",
+      "reason": "Read lines 1-135, which cover the imports and all of _seeds."
+    },
+    {
+      "path": "addons/intelligence/app/search.py",
+      "read": "partial",
+      "reason": "Read 3280-3660, all of _find_similar_by_embedding (the function this fix changes). Read the _scene_neighbours, _scoped_scene_rows and _vector_search_clip hunks from the diff only."
+    },
+    {
+      "path": "addons/intelligence/app/vec_partition.py",
+      "read": "partial",
+      "reason": "Read 680-976 (move_clip_frames and its helpers, both repairs) and 525-547. Read the _checkpoint, _clip_drive_keyed_raw, rekey_vector and constant regions via grep. Read the new frame helpers (lines 99-247) from the diff."
+    },
+    {
+      "path": "addons/intelligence/app/workers/change_frames.py",
+      "read": "full",
+      "reason": "Read lines 1-215, which cover every changed hunk and its enclosing function."
+    },
+    {
+      "path": "addons/intelligence/app/workers/clip.py",
+      "read": "full",
+      "reason": "Read 1575-1675, which is all of _store_clip_embedding and _remove_clip_embeddings. Read the import hunk from the diff."
+    },
+    {
+      "path": "addons/intelligence/app/workers/clip_concepts.py",
+      "read": "full",
+      "reason": "Read 220-259, all of load_file_clip_vectors. Read the import hunk from the diff."
+    },
+    {
+      "path": "addons/intelligence/app/workers/tag_knn.py",
+      "read": "full",
+      "reason": "Read 60-223, which covers _in_drive_file_ids and all of _query_nearest_file_ids. Read the import hunk from the diff."
+    },
+    {
+      "path": "addons/intelligence/app/workers/video_visual_selection.py",
+      "read": "full",
+      "reason": "Read 185-335, which covers _load_vectors, _frames and load_selection_inputs. Read the import hunk from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/clip_frame_db.py",
+      "read": "full",
+      "reason": "A new file, read in full from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_by_image.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (set_unmoved)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_clip_score_gates.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (autouse set_unmoved)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_knn_partition.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (autouse set_unmoved)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_passages.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (autouse set_unmoved)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_scene_segments_endpoint.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (set_unmoved in the world fixture)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_111_frame_scan_index.py",
+      "read": "partial",
+      "reason": "Read only the diff hunk."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_121_loft_fetch_storyboard.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (all_vector_ids)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_144_scene_fill.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (stored_ids)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_145_change_frame_move.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_146_candidates_stage.py",
+      "read": "partial",
+      "reason": "Read only the diff hunk."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_204_rebuild.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_204_scene_knn.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (set_unmoved)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_204_writers.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_207_move.py",
+      "read": "full",
+      "reason": "Read in full from the branch diff, including the new flag-only WAL test from this fix."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_207_readers.py",
+      "read": "full",
+      "reason": "Read in full from the branch diff, including both item-10 tests as changed by this fix."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_207_scene_knn.py",
+      "read": "full",
+      "reason": "A new file, read in full from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_207_storage_readers.py",
+      "read": "full",
+      "reason": "A new file, read in full from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_207_writers.py",
+      "read": "full",
+      "reason": "Read in full from the branch diff, including the new regenerate test from this fix."
+    },
+    {
+      "path": "addons/intelligence/tests/test_unspec_embedding_id_lookup.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks."
+    },
+    {
+      "path": "addons/intelligence/tests/test_vec_partition_migration.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks (_assert_after_start)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_vec_partition_writers.py",
+      "read": "partial",
+      "reason": "Read only the diff hunks."
+    }
+  ],
+  "confidence": 80
+}

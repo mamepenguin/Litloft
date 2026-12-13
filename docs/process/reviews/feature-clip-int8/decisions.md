@@ -18,3 +18,10 @@ author_resolutions:
 - unspecified 3 accept: needs a clip row homed in a non-CLIP table, which no writer produces.
 - unspecified 4 accept: filtering to the scope before the cut can only add in-scope rows the cut-then-filter order would drop.
 - unspecified 5 accept: needs an inconsistent database, and orphan cleanup removes the dangling row at the next start.
+- r7 claude-read:F1 accept: the free-disk refusal and the unkeyed skip write nothing, so no WAL is left on them; a WAL assertion there stayed green with the checkpoint removed from those paths, so it would detect nothing.
+- r7 claude-read:F2 fix: the item 10 test asks for 4 files, so only the margin cut drops the 0.80 candidate; it fails when the margin is skipped in the moved state.
+- r7 claude-read:F3 accept: the eval path returns before opening a connection and writes nothing; the WAL sentence describes a move that ran.
+- r7 unspecified 1 accept: a TRUNCATE checkpoint at every start only makes the WAL smaller.
+- r7 unspecified 2 accept: only a disk I/O error raises from the checkpoint, and then the addon cannot run anyway.
+- r7 unspecified 3 accept: as r6 unspecified 4.
+- r7 unspecified 4 accept: spec section 7 accepts threshold-edge changes from float16 scores.
