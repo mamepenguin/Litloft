@@ -1,0 +1,26 @@
+2026-12-13 13:04:08,588 [INFO] app.vec_partition: frame text split: start rows=264773 estimated_bytes=271127552
+2026-12-13 13:04:20,209 [INFO] app.vec_partition: frame text split: done rows_copied=264773 orphans_dropped=0 elapsed=11.6s
+2026-12-13 13:04:20,222 [INFO] app.vec_partition: clip drive rebuild: start rows=64226 estimated_bytes=197302272
+2026-12-13 13:04:39,899 [INFO] app.vec_partition: clip drive rebuild: done rows_copied=64226 orphans_dropped=0 elapsed=19.7s
+2026-12-13 13:04:39,919 [INFO] app.vec_partition: clip frame move: start frame_rows=62438 estimated_bytes=191809536
+2026-12-13 13:05:02,643 [INFO] app.vec_partition: clip frame move: done frames_moved=62438 orphans_dropped=0 thumbnails_kept=1788 elapsed=22.7s
+--- new build, first start
+INFO:     Waiting for application startup.
+2026-12-13 13:06:57,741 [INFO] app.vec_partition: clip frame chunk rebuild: start rows=62438 estimated_bytes=143857152
+2026-12-13 13:07:07,608 [INFO] app.vec_partition: clip frame chunk rebuild: done rows=62438 elapsed=9.9s
+INFO:     Application startup complete.
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+--- unchanged build (1e13af8) on rebuilt data
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+--- new build after the unchanged build
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+--- second clone: unchanged build moves frames, new build started and killed (docker kill) 3 s after the rebuild start
+INFO:     Waiting for application startup.
+2026-12-13 13:14:13,819 [INFO] app.vec_partition: clip frame chunk rebuild: start rows=62438 estimated_bytes=143857152
+INFO:     Waiting for application startup.
+2026-12-13 13:14:24,118 [INFO] app.vec_partition: clip frame chunk rebuild: start rows=62438 estimated_bytes=143857152
+2026-12-13 13:14:33,937 [INFO] app.vec_partition: clip frame chunk rebuild: done rows=62438 elapsed=9.8s
+INFO:     Application startup complete.
