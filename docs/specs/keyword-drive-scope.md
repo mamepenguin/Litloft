@@ -54,15 +54,22 @@ matching text.
    returned, which are now D's active rows only, and returns them. Its existing
    active-file check after the query stays and drops nothing more.
 5. The combiner and `_build_results` run as today; `_build_results` still filters by D.
+   FTS5's `rank` (bm25) is computed with statistics over the whole table, so other
+   drives' text still weighs how D's rows are ordered among themselves, as it does
+   today; it decides no longer which drive's rows fill the limit.
 6. `execute_search_compare` (`GET /search/compare`) passes its `drive` to the three
    keyword channels it calls, the same way.
 7. A call with `drive=None` runs today's SQL unchanged.
 
 ### 2. Failure cases
 
-- The FTS query raises (bad syntax after sanitising, a missing table): each channel
-  keeps today's handling. `_keyword_search_retrieval_keywords` returns `[]`; the other
-  three let the error propagate exactly as they do today.
+- The FTS query raises (bad syntax after sanitising, a missing table, a fault in the new
+  SQL): `_keyword_search_retrieval_keywords` returns `[]` as today and now also logs a
+  WARNING naming the channel and the exception, so a broken query is visible in the log
+  rather than only as an empty channel. The other three let the error propagate as
+  today: `GET`/`POST /search` and `/search/compare` answer 500 "Search failed" and log
+  `Search failed: <error>` at ERROR; Ask's retriever lets it reach Ask, which handles it
+  as it handles any failed search today; the MCP `semantic_search` sees the 500.
 - A file is moved to another drive while a search runs: the join reads
   `indexed_files.drive` at query time, so the file is in whichever drive the row says at
   that moment. No FTS row stores a drive, so a move needs no FTS write.
@@ -118,7 +125,8 @@ context propagation). The new filter only narrows what was already filtered by
 
 ### 8. Error behavior
 
-Unchanged from today (item 2). Nothing new is logged.
+As item 2. The one new log line is the retrieval-keywords WARNING when its query raises;
+it carries the exception, never the query text.
 
 ### 9. User-visible behavior
 
@@ -140,9 +148,17 @@ Unchanged from today (item 2). Nothing new is logged.
   - `_build_fts_query` shapes (kana-variant ORs, AND of two and three terms, 5 queries ×
     4 tables × 4 drives): the slowest 67 ms.
   The four channels run in parallel. Bound: each drive-scoped channel query, warm, within
-  500 ms on production. It is verified before merge by running the same measurement
-  script against production with the implemented SQL (R-5), and the numbers go in the
-  PR. A query over the bound is a defect that blocks shipping.
+  500 ms on production. R-5 verifies it before merge by running the implemented SQL of
+  each channel inside the production intelligence container, read-only, for each of the
+  four drives, the second run of each query timed, with these shapes:
+  - a single term;
+  - one term with its kana variants (`("a" OR "b")`);
+  - an AND of two and of three terms;
+  - each of the above with `file_id_constraint` holding 1,000 of the drive's active file
+    ids.
+  The terms are common words chosen by whoever runs R-5, not taken from any drive's
+  content. The R-5 record and the PR carry the shapes, drives and times, never the terms
+  or any file name. A query over the bound is a defect that blocks shipping.
 - No disk, migration, rebuild or startup cost.
 - Older builds: nothing is stored differently, so an older build keeps working against
   the same database.
@@ -183,7 +199,9 @@ I7. The change writes no table: after any number of searches, every FTS table an
 
 ## Revises
 
-SPEC-ADDON-203 I1. No call of `search()` — precision or recall, with or without `include_scene_clip`, `filter`, `file_id_constraint` or `file_id_scope`, in either state — returns a result or passage whose only support is a frame-text row's vector; a frame-text row whose text contains a query of three or more characters is still among the text-content keyword channel's matches for that query when the call has no drive, or when the row's file is an active file of the call's drive and the row is among that drive's first `limit` matches by `rank`. A query shorter than three characters, which the trigram keyword index cannot match, finds frame text only through the find bar and exact search.
+SPEC-ADDON-203 I1. No call of `search()` — precision or recall, with or without `include_scene_clip`, `filter`, `file_id_constraint` or `file_id_scope`, in either state — returns a result or passage whose only support is a frame-text row's vector; a frame-text row whose text contains a query of three or more characters is among the text-content keyword channel's matches for that query when it is among the first `limit` rows by `rank` of the rows the call ranks: every matching row for a call without a drive, and for a call with a drive only the rows of that drive's active files, counted after `file_id_constraint` when one is given. A query shorter than three characters, which the trigram keyword index cannot match, finds frame text only through the find bar and exact search.
+
+SPEC-ADDON-047 I11. Ask retrieval (`rag/retriever.py`, `rag/service.py`, through `file_id_scope`) returns the same results as before SPEC-ADDON-047 for every request without an Ask `scope`, except that each keyword channel of a drive-scoped call takes its matches from the request drive's active files (SPEC-ADDON-213); a scoped Ask request uses `file_id_constraint` (SPEC-ADDON-054).
 
 ## Checked, no action
 
@@ -210,6 +228,12 @@ SPEC-ADDON-203 I1. No call of `search()` — precision or recall, with or withou
   base and are not revised by a later change of ranking. SPEC-ADDON-203 I1 (r5) does
   state which rows the text-content keyword channel returns; it is revised under
   `## Revises`.
+- **Drive independence of the keyword ranking.** bm25's statistics (document count,
+  document frequency, average length) span every drive, so text on another drive can
+  still change the order of D's rows among themselves. Making D's order independent of
+  other drives would need per-drive FTS tables, rejected above. Today's ranking already
+  depends on them in the same way; the order of D's own rows is not information about
+  another drive's files.
 - **Forcing the plan by assertion** (a test on `EXPLAIN QUERY PLAN`): `CROSS JOIN` fixes
   the join order in SQLite by definition, so the shape is in the SQL, not in a test of the
   planner.
