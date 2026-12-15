@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "claude-read-1",
+      "status": "confirmed",
+      "note": "addons/intelligence/app/search.py:1651-1681 defines the module-level helper `_ranked_fts_rows`, which the touch-point list does not name. A grep for `_ranked_fts_rows` finds calls only at search.py:1712 (transcripts), 1869 (fts_files), 1948 (retrieval keywords) and 2020 (text content). The `_keyword_search*` channels are called only at search.py:388-401 (search()) and 3908-3910 (execute_search_compare), and no other module outside tests calls them. The helper is therefore reached only through the listed channels."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "The warning fires only when the retrieval-keywords query raises, for example against a legacy DB without the table or on a rare FTS syntax error. The user then sees only a class name such as OperationalError in the log (search.py:1952-1957) and has to reproduce the failure to tell the cause, while the search itself still works through the other channels."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 0,
+      "impact": 3,
+      "reason": "No ordinary caller passes an empty-string drive. require_drive (drive_context.py:28-29) returns 400 when the header is empty, and the vector channels (search.py:680) already apply `drive is not None` the same way. The keyword channels returning nothing for drive='' is therefore unreachable in normal use."
+    }
+  ],
+  "specification_compliance": [
+    "I5: search() passes drive=drive to all four keyword channels (search.py:387-402), and execute_search_compare passes it to the three channels it calls (search.py:3908-3910).",
+    "I1/I2/I6: with a drive, _ranked_fts_rows joins indexed_files with `i.drive = :drive AND i.active = 1` and applies the optional json_each scope before `ORDER BY f.rank LIMIT :limit` (search.py:1665-1681), so the limit counts only in-drive, active, in-scope rows. The retrieval-keywords channel uses the same helper (search.py:1948-1951).",
+    "I3b: each channel normalises scores by the largest relevance among the rows its own query returned (for example search.py:1748, 1878, 1975, 2042). With a drive those rows are in-drive and active, so the best match scores 1.",
+    "I7: the helper runs only a SELECT, and no write appears in the changed functions."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The drive=None path now aliases the FTS table as `f` and selects `-f.rank`, ordering by `f.rank`. Whether this is byte-for-byte today's SQL (I4) depends on the pre-change text, which I could not diff."
+  ],
+  "test_coverage": [
+    "I did not read the tests in addons/intelligence/tests/, so I do not know whether they cover a drive-scoped limit or the I6 combination for each channel."
+  ],
+  "not_verified": [
+    "I did not compare the pre-change SQL at origin/develop with the new drive=None SQL (I4), because I had no git diff tool.",
+    "I did not read or run the tests under addons/intelligence/tests/.",
+    "I did not check the docs/addons/intelligence.md, docs/specs/INDEX.md or gitlink pointer changes.",
+    "I did not confirm the CROSS JOIN query-plan or performance claim."
+  ],
+  "confidence": 85
+}
