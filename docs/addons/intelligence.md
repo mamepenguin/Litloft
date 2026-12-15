@@ -208,7 +208,7 @@ The first start after the addon is upgraded to these rules re-extracts every PDF
 
 Meaning-based results are mixed into the ordinary search results. What a viewer sees is described in [searching by meaning](../user-guide/search.md#searching-by-meaning-intelligence-addon).
 
-The query is embedded with `models.text_embedding`, matched against the vectors and against keyword indexes, and the two are blended with `search.alpha` (0 = keywords only, 1 = vectors only). Results are capped by `search.default_limit` and `search.max_limit`.
+The query is embedded with `models.text_embedding`, matched against the vectors and against keyword indexes, and the two are blended with `search.alpha` (0 = keywords only, 1 = vectors only). Results are capped by `search.default_limit` and `search.max_limit`. Keyword matches are taken from the active files of the drive being searched, so a word that is common on another drive does not push this drive's matches out.
 
 A video's on-screen text (see [text in videos](#text-in-videos-and-scanned-pages)) is matched by its words only: a video is found when its frame text contains the query, not when the text is merely close in meaning. The same holds for **Similar** from a document. Inside one video — Ask about that file, the find bar — the frame text is still matched by meaning.
 
