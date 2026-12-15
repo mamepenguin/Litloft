@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "G1",
+      "status": "confirmed",
+      "note": "Confirmed. vec_partition.py:1245-1249 passes `_stored_partition(conn, table, embedding_id) or derived_partition(*found)` to rekey_vector, and _stored_partition (:1183-1188) reads the row's current embedding_type. So a NULL-drive row whose stored partition is not NULL keeps that partition. SPEC-ADDON-212 I9 requires this ('keeps each such row's ... partition value'). The revised SPEC-ADDON-022 I9 still says a NULL row is re-inserted 'in that row's derived partition'. For a NULL-drive row with a stale non-NULL partition, the two declared texts disagree. test_spec_addon_212_writers.py:336-353 pins the stored-partition behavior, so a reader who followed 022 I9 and reverted the change would get a failing test."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "G2",
+      "status": "confirmed",
+      "note": "Confirmed. The loop at vec_partition.py:1202 runs over VEC_TABLES = (vec_clip, vec_clip_change, vec_text) (:30), and the `_stored_partition(...) or derived_partition(*found)` expression at :1245-1249 applies to every table. On a keyed vec_clip, a NULL-drive row whose stored type differs from embeddings.embedding_type now keeps the stored type. test_spec_addon_204_writers.py:198-244 seeds NULL-drive clip rows only with stored types that match their embedding type. A grep for _stored_partition and repair_unkeyed_rows under tests/ finds the vec_text-only test at test_spec_addon_212_writers.py:336 and no vec_clip test. database.py:172 runs the image_clip migration before the partition steps, and the repair runs later from indexer.py:2915."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "G3",
+      "status": "confirmed",
+      "note": "Confirmed. rebuild_text_drive_partition calls _checkpoint in its finally block (vec_partition.py:828). move_clip_frames always calls _checkpoint in its finally block too (:906), and database.py:179 runs it after the text rebuild at :176. The clip drive rebuild (:789/:791) also checkpoints when it copies. The I7b tests at test_spec_addon_212_rebuild.py:280 and :419 assert wal_bytes()==0 only after start(), which runs all of init_search_db (vec_partition_db.py:282-284). No test calls rebuild_text_drive_partition directly. Removing the checkpoint at :828 would therefore still leave a 0-byte WAL in every test."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "G4",
+      "status": "confirmed",
+      "note": "Confirmed. At HEAD, test_search_knn_partition.py:568-569 seeds the crowd as `drive=HOME, active=False`, so this SPEC-ADDON-026 test no longer has another drive filling over_fetch. The gap is partly covered elsewhere: test_spec_addon_212_text_knn.py:394-437 checks a crowd of another drive's metadata rows larger than over_fetch in the keyed state, including the exact over_fetch boundary within the drive."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "A NULL-drive row with a stale stored partition is rare: it needs an older build's write or an earlier partial migration. When it happens, the repair gives the row its drive but leaves it in the stale partition, so it may stay out of, or wrongly appear in, the type-filtered text KNN until it is rewritten."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 8,
+      "impact": 1,
+      "reason": "Every addon start sets and restores cache_size and runs a TRUNCATE checkpoint even when vec_text is already keyed. This is harmless and costs a few milliseconds. The only visible effect is the rare busy-checkpoint warning, which carries the 'vec partition migration' label."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Skipping an embedding that has no vec_text row matches rekey_vector returning False, so it is harmless. Re-inserting a NULL-type row with a NULL type needs an older build's write that has not been repaired yet before a move, and the next start's repair fixes it, so the user sees at most a temporary absence from typed KNN."
+    }
+  ],
+  "specification_compliance": [
+    "The repair's stored-partition preference (vec_partition.py:1245-1249) satisfies SPEC-ADDON-212 I9 but contradicts the wording of revised SPEC-ADDON-022 I9 for NULL-drive rows with a non-NULL stale partition.",
+    "The text drive rebuild (vec_partition.py:806-879) returns early when INTELLIGENCE_SEARCH_DB_PATH is set, returns without copying when the table is already keyed, and rolls back on failure. This matches I7."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The vec_clip repair now keeps a stale stored type for NULL-drive rows, and no test pins this.",
+    "The text rebuild's WAL checkpoint is masked by the later checkpoint in move_clip_frames, so removing it would go unnoticed."
+  ],
+  "test_coverage": [
+    "test_spec_addon_212_writers.py:336-353 pins the stored-partition repair for vec_text only.",
+    "test_spec_addon_212_rebuild.py:269-280 and :395-419 check the WAL only after the whole of init_search_db.",
+    "test_spec_addon_212_text_knn.py:394-437 covers another drive's crowd in coarse retrieval in the keyed state."
+  ],
+  "not_verified": [
+    "Did not run any test. I could not execute commands.",
+    "Did not read the git diff against origin/develop to confirm the pre-change repair expression for G2. I relied on the code at HEAD and the reader's description.",
+    "Did not read the spec files directly. I used the invariant texts quoted in the task.",
+    "Did not check whether the coarse_query fixture is in the keyed state by default."
+  ],
+  "confidence": 85
+}
