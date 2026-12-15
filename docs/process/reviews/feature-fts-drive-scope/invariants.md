@@ -1,0 +1,6 @@
+spec: docs/specs/keyword-drive-scope.md
+
+## Revisions
+
+I20. (user, 2026-12-15, from SPEC-ADDON-203 I1) No call of `search()` — precision or recall, with or without `include_scene_clip`, `filter`, `file_id_constraint` or `file_id_scope`, in either state — returns a result or passage whose only support is a frame-text row's vector; a frame-text row whose text contains a query of three or more characters is among the text-content keyword channel's matches for that query when it is among the first `limit` rows by `rank` of the rows the call ranks: every matching row for a call without a drive, and for a call with a drive only the rows of that drive's active files, counted after `file_id_constraint` when one is given. A query shorter than three characters, which the trigram keyword index cannot match, finds frame text only through the find bar and exact search.
+I21. (user, 2026-12-15, from SPEC-ADDON-047 I11) Ask retrieval (`rag/retriever.py`, `rag/service.py`, through `file_id_scope`) returns the same results as before SPEC-ADDON-047 for every request without an Ask `scope`, except that each keyword channel of a drive-scoped call takes its matches from the request drive's active files (SPEC-ADDON-213); a scoped Ask request uses `file_id_constraint` (SPEC-ADDON-054).

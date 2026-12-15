@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "claude-read-1",
+      "origin": "reviewer",
+      "claim": "The diff adds a new module-level helper `_ranked_fts_rows` in addons/intelligence/app/search.py that the touch-point list does not name; the list names only the four channels, `search()` and `execute_search_compare`.",
+      "impact": "None for a user. The helper is private, is called only from the four listed channels, and adds no caller and no table beyond the declared ones. A reader who checks names against the touch-point list sees one name that is not on it.",
+      "evidence": "addons/intelligence/app/search.py:1651-1681 defines `_ranked_fts_rows`. Grep for `_keyword_search*(` across addons/intelligence/app finds callers only at search.py:388-401 and 3908-3910. So the helper is reached only through the listed channels (search.py:1712, 1869, 1948, 2020).",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "This is a refactor inside a listed file and listed functions. It breaks no invariant and only reads as outside the list by name.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    }
+  ],
+  "specification_compliance": [
+    "Touch points: the diff reaches addons/intelligence/app/search.py (the four keyword channels, `search()`, `execute_search_compare`, plus a private helper `_ranked_fts_rows` they share), the test file under addons/intelligence/tests/, docs/addons/intelligence.md (Semantic search), the gitlink bump and the spec, INDEX and review docs. All of these are declared or implicit touch points. No other product file, caller or table is reached.",
+    "I1/I2/I3: with a drive, `_ranked_fts_rows` adds `CROSS JOIN indexed_files i ON i.file_id = f.file_id` and `i.drive = :drive AND i.active = 1` before `ORDER BY f.rank LIMIT :limit` (search.py:1667-1679). Only in-drive active rows compete for the limit.",
+    "I3b: each channel normalises against the max relevance of the rows the query returned (search.py:1748, 1878, 1975, 2042). With a drive these are in-drive active rows only.",
+    "I4: with drive=None the SQL differs from before only by the alias `f` and by `f.`-qualified columns. `fts_X MATCH` with an alias already worked in the old `_keyword_search`. The results are the same.",
+    "I5: `search()` passes drive to all four channels (search.py:387-402). `execute_search_compare` passes it to the three it calls (search.py:3908-3910). It never called the retrieval-keywords channel, before or after.",
+    "I6: the scope predicate `f.file_id IN (SELECT value FROM json_each(:scope))` is ANDed with the drive predicate before LIMIT in all four channels.",
+    "I7: only SELECT statements are issued.",
+    "Item 2: `_keyword_search_retrieval_keywords` now logs a WARNING with the exception type name only, never the query text (search.py:1952-1957). The other three channels still let the error propagate.",
+    "`require_drive` rejects an absent or empty X-Lit-Drive (drive_context.py:28). So `drive is not None` in the new SQL agrees with `if drive:` in `_build_results` (search.py:2371) for HTTP callers."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "The new retrieval-keywords WARNING carries only the exception class name (e.g. OperationalError), so a missing table and a broken query look the same in the log.",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "It fires only when the fts_retrieval_keywords query raises, which needs a legacy DB or a code fault rather than ordinary use; the operator then sees a generic warning per search."
+    },
+    {
+      "behavior": "Callers of `search()` that pass an empty-string drive (not None) would get keyword channels filtered to `drive = ''` (empty), while `_build_results` treats '' as no drive filter.",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "HTTP routes reject an empty X-Lit-Drive via require_drive, so only a direct Python caller (e.g. evals with an empty --drive) could hit it and would see keyword channels contribute nothing."
+    }
+  ],
+  "regression_risks": [
+    "Every drive's result lists, order and keyword-derived scores change, which moves precision-mode ratio cutoffs. The spec states this, but evaluation baselines recorded before the change are not comparable.",
+    "Latency of the joined FTS query on large drives depends on the CROSS JOIN plan. Only R-5 production timings cover it, not the test suite."
+  ],
+  "test_coverage": [
+    "The test file parametrizes all four channels over I1, I2 (more rows than the limit, fewer rows, rows counted not files, no match or unknown drive, limit 0), I3/I3b (order and scores at limits 1, 5, 8, 50), I4 (drive=None order and scores), I6 (drive plus constraint), I7 (no writes) and the item 2 failure cases.",
+    "I5 is covered through `search()` in precision and recall for each channel, and through `/search/compare` source_counts for its three channels. Removing `drive=drive` from one `_pool.submit` would probably make that channel's case fail, because each world seeds only that channel's table; I did not run this.",
+    "The tests do not cover an empty-string drive or the planner's join order, which the spec deliberately leaves untested."
+  ],
+  "not_verified": [
+    "I did not run the test suite or any mutation, so it is unconfirmed that the I5 tests fail when one channel drops `drive`.",
+    "I did not inspect tests/search_endpoint_db.py (Seed, api, statements) or tests/vec_partition_db.py, so the fixture behavior the tests rely on is unconfirmed.",
+    "I did not check that indexed_files.file_id is a primary key. Duplicate rows would duplicate matches through the join.",
+    "I did not verify the production latency claims in R-5.",
+    "I did not review the docs/addons/intelligence.md wording beyond the diff."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/search.py",
+      "read": "full",
+      "reason": "Read every changed hunk with its enclosing function: search() channel submission (300-430), _ranked_fts_rows and the four keyword channels (1640-2066), and execute_search_compare (3880-3950). Grepped drive handling across the file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_213_keyword_drive_scope.py",
+      "read": "full",
+      "reason": "New file. Read in full from the diff."
+    }
+  ],
+  "confidence": 82
+}
