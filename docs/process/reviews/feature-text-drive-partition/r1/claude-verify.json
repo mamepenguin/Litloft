@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "tests/test_rag_coarse_retriever.py:68-69 monkeypatches cr_mod.is_text_drive_keyed to return False, and :152-156 picks the execute call whose params hold 'over_fetch'. The extra execute comes from is_text_drive_keyed(conn) at app/rag/coarse_retriever.py:89, which reads sqlite_master. The test only mocks the engine and never creates or inserts into vec_text, so it is not one of the touch-point fixtures. The file is listed in r1/test-files.txt."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "tests/test_search_knn_partition.py:568-569 now places the k-1 nearer metadata crowd as drive=HOME, active=False, and _row at :403-407 binds drive=HOME for vec_text. On a keyed table the KNN carries drive = :drive, so an OTHER-drive crowd would no longer use up k. The crowd therefore had to move to the request drive to keep the test's depth claim, and this does change the scenario. One part of the claim is overstated: this file does insert into vec_text directly (put_vector), so it is a touch-point fixture. Only the scenario change goes beyond binding a drive. I could not see the old line text because I had no git; the claim about the old OTHER value is unverified."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F3",
+      "status": "confirmed",
+      "note": "app/vec_partition.py:338-369: is_clip_drive_keyed now delegates to _drive_keyed(conn,'vec_clip'), and _clip_drive_keyed_raw delegates to _drive_keyed_raw(conn,'vec_clip'). The SQL and the regex (_DRIVE_RE) are the same as for vec_text. The behaviour looks equivalent, but it is vec_clip code reached by the diff."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F4",
+      "status": "confirmed",
+      "note": "app/vec_partition.py:488-512: the keyed branch handles both vec_clip and vec_text, and it applies derived_partition_sql only for vec_text. The fallthrough at :514-530 (no drive, e.embedding_type, no files join) is now reached only by vec_clip_change, because VEC_TABLES = (vec_clip, vec_clip_change, vec_text). Its logic matches a plain type-partitioned copy."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F5",
+      "status": "confirmed",
+      "note": "app/vec_partition.py:1203-1208 selects NULL-drive rows whose file exists. :1217-1239 re-insert each one through rekey_vector(..., derived_partition(embedding_type, current file_type)), and the stored partition value is never read. By contrast, indexer.py:1918-1929 reads the stored embedding_type from vec_text and keeps it. The stored and derived partitions differ only when a file's file_type changed after the row was written (for example other->video, see indexer.py:1865) or when a partition is already stale. Under those conditions the repair goes against SPEC-ADDON-212 I9's 'keeps each such row's partition value', but it matches revised SPEC-ADDON-022 I9's 'in that row's derived partition'."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F6",
+      "status": "confirmed",
+      "note": "database.py:176-179 runs, in order, the text drive rebuild, the clip drive rebuild, rebuild_clip_frame_chunks and move_clip_frames. rebuild_clip_frame_chunks runs _checkpoint in its finally (vec_partition.py:1093), and so does move_clip_frames (:906), on every path except INTELLIGENCE_SEARCH_DB_PATH being set, which also skips the text rebuild. test_spec_addon_212_rebuild.py:269-280 and :393-419 assert wal_bytes()==0 only after start(), which runs the whole init_search_db (module docstring :7-8). Removing the checkpoint at :828 would therefore not fail those assertions."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "This needs a NULL-drive text row written by the previous build for a file whose file_type changed afterwards. The repair then files the row under the currently derived partition, which matches what the writers would produce, so search results change little or not at all."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 10,
+      "impact": 1,
+      "reason": "Every start runs a cache_size set/reset and a TRUNCATE checkpoint, which cost very little. A rare busy checkpoint logs a warning under the 'vec partition migration' label, which can mislead someone reading the logs but changes no data."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "A move of a file that has an embeddings row with no vec_text row skips that id without logging. Nothing exists to rekey, so search behaves the same and the user sees nothing."
+    }
+  ],
+  "specification_compliance": [
+    "The drive rebuild (vec_partition.py:806-879) skips when INTELLIGENCE_SEARCH_DB_PATH is set, when the table is already keyed, or when the split marker is missing. It refuses when free disk is short, and it rolls back on error, logs and returns, which is consistent with I7.",
+    "In the keyed state, coarse_retrieve adds drive = :drive to the unscoped KNN (coarse_retriever.py:89), consistent with I2.",
+    "The move rekeys every vec_text row of the file and keeps the stored partition (indexer.py:1909-1929), consistent with I6. The repair re-derives the partition instead (F5)."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The shared _drive_keyed helpers now serve the vec_clip callers too (F3), so a regex or helper change would affect both tables.",
+    "Nothing tests the WAL checkpoint of the text drive rebuild on its own (F6)."
+  ],
+  "test_coverage": [
+    "The WAL assertions in test_spec_addon_212_rebuild.py are masked by later rebuilds that checkpoint (F6).",
+    "No test covers the repair of a NULL-drive row whose stored partition differs from its derived one (F5, per the reader; I did not check this further).",
+    "test_rag_coarse_retriever.py pins the unkeyed SQL only. The keyed coarse KNN is covered by test_search_knn_partition.py against a real DB."
+  ],
+  "not_verified": [
+    "I did not compare against the base commit's file contents (no git access). The claims about what the diff changed rest on the current code and the file lists in r1/.",
+    "I did not run any test.",
+    "I did not read search.py's _vector_search_text or _drive_text_neighbours, or the writer workers."
+  ],
+  "confidence": 80
+}
