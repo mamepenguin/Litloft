@@ -34,17 +34,25 @@ matching text.
 
 ### 1. Normal flow
 
-1. A viewer searches drive D (`GET /search` with `X-Lit-Drive: D`, the MCP
-   `semantic_search`, or Ask's retriever, which all reach `search()` with `drive=D`).
+1. A viewer searches drive D (`GET /search` or `POST /search` with `X-Lit-Drive: D`,
+   the MCP `semantic_search`, or Ask's retriever, which all reach `search()` with
+   `drive=D`; the evaluation stages in `app/evals/stages.py` call `search()` the same
+   way).
 2. `search()` submits the four keyword channels with `drive=D`, beside the vector
    channels it already scopes to D.
 3. Each keyword channel runs
-   `SELECT … FROM <fts> f JOIN indexed_files i ON i.file_id = f.file_id
+   `SELECT f.… FROM <fts> f CROSS JOIN indexed_files i ON i.file_id = f.file_id
    WHERE <fts> MATCH :query AND i.drive = :drive AND i.active = 1 [AND <scope>]
    ORDER BY f.rank LIMIT :limit`.
-   The optional scope clause (`file_id_constraint`) is kept as today.
-4. The channel normalises scores against the best of those rows, as today, and returns
-   them. Its existing active-file check after the query stays and changes nothing.
+   Every column is qualified with its table: `indexed_files` also has `file_id`, so an
+   unqualified `file_id` would be ambiguous. The scope clause (`file_id_constraint`)
+   keeps today's predicate, written as `f.file_id IN (SELECT value FROM json_each(:scope))`.
+   `CROSS JOIN` fixes the FTS table as the outer loop, the plan measured on production
+   (`SCAN f VIRTUAL TABLE`, then `indexed_files` by its primary key per row), so the
+   planner cannot switch to probing the FTS table once per file of the drive.
+4. The channel normalises scores against the best relevance among the rows this query
+   returned, which are now D's active rows only, and returns them. Its existing
+   active-file check after the query stays and drops nothing more.
 5. The combiner and `_build_results` run as today; `_build_results` still filters by D.
 6. `execute_search_compare` (`GET /search/compare`) passes its `drive` to the three
    keyword channels it calls, the same way.
@@ -58,8 +66,10 @@ matching text.
 - A file is moved to another drive while a search runs: the join reads
   `indexed_files.drive` at query time, so the file is in whichever drive the row says at
   that moment. No FTS row stores a drive, so a move needs no FTS write.
-- A file has FTS rows but no `indexed_files` row (an orphan): the join drops it. Today
-  such a row reaches `active_ids` and is dropped there; the result is the same.
+- A file has FTS rows but no `indexed_files` row (an orphan): the join drops it before
+  the limit. Today such a row can take one of the 50 places and can set the normaliser
+  before `active_ids` drops it, so removing it can change which rows are kept and their
+  scores.
 
 ### 3. States
 
@@ -85,13 +95,20 @@ context propagation). The new filter only narrows what was already filtered by
 
 ### 7. Effect on existing features
 
-- `/search` and the MCP `semantic_search` (precision mode) and Ask's retriever (recall
-  mode): the keyword channels now contribute in-drive matches on every drive. Ranking
-  changes where they did not before. On the drive with the most matching text, results
-  change only where inactive or other-drive rows used to take some of the 50 places.
+- `GET`/`POST /search` and the MCP `semantic_search` (precision mode), Ask's retriever
+  (recall mode) and the evaluation stages: the keyword channels now contribute in-drive
+  matches on every drive, so result lists, their order and their counts can change on
+  every drive, including the one with the most matching text.
 - Score normalisation: each channel's scores are normalised against the best in-drive
-  match instead of the best match of any drive, the same as `file_id_constraint` already
-  does ("so `limit` and the score normalisation see in-scope rows only").
+  active match instead of the best row of any drive or state, the same as
+  `file_id_constraint` already does ("so `limit` and the score normalisation see
+  in-scope rows only"). Where today's best row was another drive's, an inactive file's or
+  an orphan's, every score of D's matches changes, which moves precision-mode ratio
+  cutoffs (`top_score * score_cutoff_ratio`) and the RRF and cosine blends.
+- Passages (`passages=true`): files of a drive that got no keyword match before can now
+  carry keyword passages, with `highlight_terms`, marks and `find=` links, as
+  SPEC-ADDON-048 already defines them for keyword matches.
+- Evaluation baselines recorded before this change are not comparable with runs after it.
 - `/search/compare`: its keyword counts become per drive.
 - Unchanged: the required-keyword hard filter `_fts_lookup_required` (no `LIMIT`, so no
   crowding), Ask's rare-keyword lookup `rag/exact_match.py` (already joins
@@ -107,17 +124,25 @@ Unchanged from today (item 2). Nothing new is logged.
 
 - Searching `videos`, `private` or `photos` for a word that also appears often in `main`
   now ranks the files of the searched drive that contain the word, where today the
-  keyword channels returned nothing for that drive. Result lists change on those drives.
+  keyword channels returned nothing for that drive. Result lists and their order change,
+  on every drive.
+- The 箇所 (passages) view shows keyword-matched excerpts with marks for those files.
 - No text, control or default changes.
+- `docs/addons/intelligence.md`, Semantic search, gains one sentence: keyword matches are
+  taken from the request drive's active files.
 
 ### 10. Non-functional
 
 - Latency: measured on production (Mac mini M4, 3.1M `fts_text_content` rows, 0.75M
-  `fts_transcripts` rows) with the join, the slowest of 6 terms × 4 tables × 4 drives
-  took 324 ms, against 86 ms for the same term without the join; every other case was
-  within a few milliseconds of today's query or faster. The four channels run in
-  parallel. Each drive-scoped channel query must finish within 500 ms on production for
-  any single term.
+  `fts_transcripts` rows), second run of each query:
+  - single terms (6 terms × 4 tables × 4 drives): every case within a few milliseconds of
+    today's all-drive query, the slowest 77 ms (a first, cold run reached 324 ms);
+  - `_build_fts_query` shapes (kana-variant ORs, AND of two and three terms, 5 queries ×
+    4 tables × 4 drives): the slowest 67 ms.
+  The four channels run in parallel. Bound: each drive-scoped channel query, warm, within
+  500 ms on production. It is verified before merge by running the same measurement
+  script against production with the implemented SQL (R-5), and the numbers go in the
+  PR. A query over the bound is a defect that blocks shipping.
 - No disk, migration, rebuild or startup cost.
 - Older builds: nothing is stored differently, so an older build keeps working against
   the same database.
@@ -132,8 +157,13 @@ Unchanged from today (item 2). Nothing new is logged.
   `execute_search_compare` (passes `drive` to the three it calls).
 - Tables read: `fts_files`, `fts_transcripts`, `fts_text_content`,
   `fts_retrieval_keywords`, `indexed_files`.
-- Endpoints whose results change: `GET /search`, `GET /search/compare`, and the callers of
-  `search()` (Ask's retriever, the MCP `semantic_search` through `/search`).
+- Endpoints and callers whose results change: `GET /search`, `POST /search`,
+  `GET /search/compare`, and the callers of `search()`: Ask's retriever
+  (`addons/intelligence/app/rag/retriever.py`), the MCP `semantic_search` through
+  `/search`, and `addons/intelligence/app/evals/stages.py`.
+- `docs/addons/intelligence.md` (Semantic search).
+- The core gitlink `addons/intelligence` (pointer bump to the merged addon) and the
+  SPEC-ADDON-213 row in `docs/specs/INDEX.md`.
 - Rule passed through: `.claude/rules/design-decisions.md`, "A drive is a security
   boundary".
 - Tests: `addons/intelligence/tests/` for the keyword channels and their fixtures that
@@ -143,12 +173,17 @@ Unchanged from today (item 2). Nothing new is logged.
 ## Invariants
 
 I1. A drive-scoped call of any of the four keyword channels returns only matches whose file has an `indexed_files` row with that drive and `active = 1`.
-I2. When drive D has at least `limit` active files' rows matching the query, a drive-scoped call for D returns exactly `limit` matches, however many better-ranked matches other drives or inactive files hold.
-I3. A drive-scoped call returns D's in-drive candidates in the order, and with the relevance values before normalisation, that today's all-drive query gives those same rows: the filter removes rows and never re-ranks the rows it keeps.
+I2. When drive D holds at least `limit` matching FTS rows of its active files (rows, not files), a drive-scoped call for D returns exactly `limit` matches, however many better-ranked rows other drives, inactive files or orphans hold; when it holds fewer, the call returns every one of them.
+I3. The matches a drive-scoped call returns are the first `limit` of D's in-drive candidates in FTS `rank` order, listed in that order; among rows of exactly equal `rank`, which are kept at the boundary and their order are not part of the contract.
+I3b. Each returned match's `score` equals its relevance (`-rank`) divided by the largest relevance among the rows that call's query returned, capped at 1, so the best in-drive active match scores 1 whatever other drives or inactive files hold.
 I4. A call with `drive=None` runs today's SQL: its matches, order and scores equal today's for the same database.
 I5. `search()` and `execute_search_compare` called with a drive pass that drive to every keyword channel they call.
-I6. A drive-scoped call combined with `file_id_constraint` returns only matches that satisfy both.
+I6. A drive-scoped call combined with `file_id_constraint` returns only matches that satisfy both, and, when fewer than `limit` rows satisfy both, returns every one of them; this holds for each of the four channels, `_keyword_search_retrieval_keywords` included.
 I7. The change writes no table: after any number of searches, every FTS table and `indexed_files` hold the same rows as before.
+
+## Revises
+
+SPEC-ADDON-203 I1. No call of `search()` — precision or recall, with or without `include_scene_clip`, `filter`, `file_id_constraint` or `file_id_scope`, in either state — returns a result or passage whose only support is a frame-text row's vector; a frame-text row whose text contains a query of three or more characters is still among the text-content keyword channel's matches for that query when the call has no drive, or when the row's file is an active file of the call's drive and the row is among that drive's first `limit` matches by `rank`. A query shorter than three characters, which the trigram keyword index cannot match, finds frame text only through the find bar and exact search.
 
 ## Checked, no action
 
@@ -172,5 +207,9 @@ I7. The change writes no table: after any number of searches, every FTS table an
   This is a side effect in the same direction; no separate spec item.
 - **Earlier invariants of the form "returns the same results as before this change"**
   (SPEC-ADDON-046 I1, SPEC-ADDON-047 I5): they compare each of those changes with its own
-  base and are not revised by a later change of ranking. No earlier approved invariant
-  states how a keyword channel picks its candidates.
+  base and are not revised by a later change of ranking. SPEC-ADDON-203 I1 (r5) does
+  state which rows the text-content keyword channel returns; it is revised under
+  `## Revises`.
+- **Forcing the plan by assertion** (a test on `EXPLAIN QUERY PLAN`): `CROSS JOIN` fixes
+  the join order in SQLite by definition, so the shape is in the SQL, not in a test of the
+  planner.
