@@ -1,0 +1,316 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "The diff reaches tests/test_rag_coarse_retriever.py, which is not a fixture that creates or inserts into vec_text and so is outside the touch-point list. It stubs is_text_drive_keyed to False and changes which execute call the over_fetch assertion inspects.",
+      "impact": "No user impact. The mocked coarse-retrieval tests now pin only the unkeyed SQL, so the keyed SQL shape of coarse_retrieve is covered only by the new real-DB tests in test_spec_addon_212_text_knn.py.",
+      "evidence": "tests/test_rag_coarse_retriever.py:68-69 monkeypatches cr_mod.is_text_drive_keyed to lambda _conn: False. Around lines 152-156 the test now picks the call whose params contain 'over_fetch' instead of call_args_list[0], because coarse_retriever.py:89 issues an extra sqlite_master read first.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Unplanned touch point: a test that is not a vec_text fixture. It breaks no invariant.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Add the file to the touch-point list, or note that the mocked unit test pins the unkeyed path."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "The diff changes the scenario of an existing SPEC-ADDON-026 test in tests/test_search_knn_partition.py. Its crowd of 499 nearer metadata rows was on another drive and is now inactive rows of the request drive. This is more than binding a drive in a fixture, and the file is outside the touch-point list.",
+      "impact": "No user impact. The SPEC-ADDON-026 test no longer exercises the case where another drive fills over_fetch. That case moves to test_spec_addon_212_item_4_coarse_retrieval_in_the_unkeyed_state_keeps_todays_all_drive_knn for the unkeyed state.",
+      "evidence": "tests/test_search_knn_partition.py:568-569 now reads `_rows(..., \"x\", drive=HOME, active=False, axis0=100)` where it used `drive=OTHER`. tests/test_search_knn_partition.py:404-407 `_row` now binds drive=HOME for vec_text.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "An older spec's test was rewritten outside the declared touch points. The behaviour it now checks is still valid in the keyed state.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "List test_search_knn_partition.py's SPEC-ADDON-026 coarse test as a touch point, or keep an OTHER-drive variant parametrized over the unkeyed state."
+    },
+    {
+      "id": "F3",
+      "origin": "reviewer",
+      "claim": "The diff reaches vec_clip code in vec_partition.py: is_clip_drive_keyed and _clip_drive_keyed_raw now go through the new shared helpers _drive_keyed and _drive_keyed_raw. The touch-point list names only vec_text's keyed state.",
+      "impact": "None observed. The rerouted helpers issue the same sqlite_master query with a bound table name, so every vec_clip reader and writer that checks the clip key now runs through the changed code.",
+      "evidence": "app/vec_partition.py:338-369. Callers include indexer.py:1895, search.py (is_clip_drive_keyed), repair_unkeyed_rows at vec_partition.py:1200 and _key_clip_drive at vec_partition.py:755.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "An unplanned but behaviour-preserving refactor of vec_clip code. It breaks no invariant.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "F4",
+      "origin": "reviewer",
+      "claim": "The diff changes the shared _rebuild fallthrough branch, which now serves only vec_clip_change. That table is outside the touch-point list, which names only `_rebuild` of vec_text.",
+      "impact": "None observed. vec_clip_change was already copied with e.embedding_type and no files join, and still is.",
+      "evidence": "app/vec_partition.py:514-530. The derived-partition and files-join code for vec_text moved to the keyed branch at lines 488-512. VEC_TABLES at vec_partition.py:30 is (vec_clip, vec_clip_change, vec_text).",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "An unplanned reach into vec_clip_change's rebuild path, with equivalent behaviour.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "F5",
+      "origin": "reviewer",
+      "claim": "repair_unkeyed_rows re-inserts a NULL-drive text row in derived_partition(embedding_type, current file_type), not in the partition value the row already holds. A NULL-drive row whose stored partition differs from its derived one changes partition, while the move (indexer.py:1918-1929) reads and keeps the stored partition.",
+      "impact": "An older build writes a NULL-drive row, and the file's type later changes in a sync (for example a .loft promoted to video). The next start's repair then moves that row between text_content and frame_text, which takes it into or out of the text channel. The required combination is rare.",
+      "evidence": "app/vec_partition.py:1203-1208 now selects NULL-drive vec_text rows. Lines 1217-1239 re-insert each with derived_partition(*found), using the file_type read now. SPEC-ADDON-212 I9 says the repair keeps each such row's partition value. Revised SPEC-ADDON-022 I9 says 'in that row's derived partition'. No test seeds a NULL-drive row whose stored partition differs from its derived one: test_spec_addon_212_writers.py item_8 uses only matching rows.",
+      "repro": "not_reproduced. Seed a keyed vec_text row with partition 'frame_text', a NULL drive, and a file whose file_type is 'document', then run repair_unkeyed_vec_rows(). By reading, it ends in 'text_content'.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "reason": "I9 states the repair keeps each NULL-drive row's partition value, and this path can change it. Revised 022 I9's 'derived partition' wording conflicts, so a person should decide.",
+        "invariant_ref": "I9"
+      },
+      "severity": "LOW",
+      "proposed_fix": "For rows selected only for a NULL drive (embedding_type IS NOT NULL), re-insert with the stored embedding_type, as the move does."
+    },
+    {
+      "id": "F6",
+      "origin": "reviewer",
+      "claim": "No test can catch a missing WAL checkpoint in rebuild_text_drive_partition. init_search_db later runs rebuild_clip_frame_chunks and move_clip_frames, which both checkpoint with TRUNCATE in their finally blocks on every path, so the I7b assertions that the WAL is 0 bytes pass even without the text rebuild's own checkpoint.",
+      "impact": "No direct user impact. A regression that dropped the text rebuild's checkpoint would pass the suite. The WAL would stay large only when a later startup step's checkpoint stops running.",
+      "evidence": "app/vec_partition.py:828 (text rebuild checkpoint), :906 (frame move finally) and :1093 (frame chunk rebuild finally). Order at database.py:176-179. Tests: test_spec_addon_212_rebuild.py test_spec_addon_212_i7b_..., and the error test, assert wal_bytes()==0 only after start(), meaning after the whole init_search_db.",
+      "repro": "Mutation in thought: delete `_checkpoint(dbapi)` at vec_partition.py:828. By reading, the I7b tests still pass because a later startup step truncates the WAL.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "A test gap. The code itself satisfies I7b.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Assert the WAL size right after calling vec_partition.rebuild_text_drive_partition directly, or stub the later startup steps in the I7b test."
+    }
+  ],
+  "specification_compliance": [
+    "Item 1 / I2: _vector_search_text adds `drive = :drive` to both the split (IN + k) and the mixed (LIMIT) shapes only when drive is set, there is no file_id_constraint, and vec_text is keyed (search.py:859-908). search() at search.py:376 and execute_search_compare at search.py:3898 pass the drive.",
+    "Item 2: _drive_text_neighbours appends `AND drive = :drive` when keyed and keeps the drive, active and file_type filters after the read (search.py:1441-1487).",
+    "Item 3: coarse_retrieve appends the drive filter to the CTE KNN when keyed and keeps the join filter on i.drive and i.active (coarse_retriever.py:89-117). The scoped path is unchanged.",
+    "Item 6 / I5: _store_embedding, whisper (three sites), refine, vision and video_visual each flush the embeddings row before the INSERT and pass drive_key=is_text_drive_keyed(session). insert_vector_sql reads the drive through a scalar subquery.",
+    "Item 7 / I6: handle_files_moved rekeys every vec_text row of the file, read by id through embeddings, keeping the stored partition. It runs inside the move's transaction and only when the drive changed (indexer.py:1893-1929).",
+    "Item 8 / I9: repair_unkeyed_rows selects NULL-drive vec_text rows only when a file row exists (vec_partition.py:1199-1208), but re-derives their partition (finding F5).",
+    "Items 9-12 / I4 / I7 / I7b: _rebuild always recreates vec_text keyed with the derived partition and the file drive. _key_text_drive skips when keyed, when the table is missing, or when the marker is absent; it checks free disk and runs in one BEGIN IMMEDIATE transaction. The wrapper restores cache_size and checkpoints in finally. The INTELLIGENCE_SEARCH_DB_PATH guard returns before opening a connection.",
+    "Item 10: the call order in init_search_db (database.py:174-179) is split, compact, text drive rebuild, then clip drive rebuild.",
+    "Item 13: _create_vec_tables creates vec_text with drive_key=True (database.py:1749-1753).",
+    "Touch-point question: the diff also reaches tests/test_rag_coarse_retriever.py (F1), the scenario of the SPEC-ADDON-026 coarse test in tests/test_search_knn_partition.py (F2), the vec_clip keyed-state helpers (F3) and the vec_clip_change branch of _rebuild (F4). Repo-wide greps found no other vec_text writer or KNN outside the listed files. scripts/reindex_text_content.py only DELETEs from vec_text."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "The NULL-drive repair re-inserts a text row in its partition re-derived from the current file_type, not the stored partition, unlike the move rekey, which keeps the stored partition.",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "It needs an older build writing a NULL-drive row plus a later file-type sync. The user would then see that row's text join or leave the text channel after a restart."
+    },
+    {
+      "behavior": "The text drive rebuild wrapper sets PRAGMA cache_size and runs a TRUNCATE WAL checkpoint at every start, even in the keyed state, and a busy checkpoint logs a warning labelled 'vec partition migration'.",
+      "frequency": 10,
+      "impact": 1,
+      "reason": "It happens on every start of the addon. The only visible effect is a possibly misleading warning label in the log when another reader holds the WAL."
+    },
+    {
+      "behavior": "handle_files_moved silently skips a text embedding whose vec_text row is missing and does not report it.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "It needs an embeddings row without a vector. Nothing is visible to the user, because such a row could not be searched anyway."
+    }
+  ],
+  "regression_risks": [
+    "Every text writer now runs an extra sqlite_master read per INSERT. Whisper inserts per chunk, so a long transcript pays one schema read per chunk.",
+    "A cross-drive move of many long videos rewrites thousands of vec_text rows inside one write transaction (accepted in the spec, but other writers can hit WriteLockTimeout).",
+    "rebuild_text_drive_partition reads PRAGMA cache_size before its inner try. An error there would propagate out of init_search_db and fail startup (unlikely).",
+    "The stale or NULL row-drive states hide files from drive-scoped text KNNs until a repair, rebuild or move heals them. This is accepted by the spec."
+  ],
+  "test_coverage": [
+    "The KNN drive constraint is covered in both marker states and at several limits, against other-drive and NULL-drive crowds (test_spec_addon_212_text_knn.py).",
+    "The unkeyed-state and no-drive paths are compared with the keyed path for the text channel and for coarse retrieval.",
+    "Every writer is parametrized in the keyed and unkeyed states, with the file drive asserted (test_spec_addon_212_writers.py). The frame-text builder is covered under ffmpeg.",
+    "The move is covered for the rekey, a file-type change during the move, and rollback on a denied INSERT.",
+    "The rebuild is covered for: success, empty and one-row tables, more than one chunk, logging, orphans, disk refusal one byte short, an error mid-copy, an error before the copy, a process killed after DROP, the eval-snapshot guard, a keyed start with no writes, the compaction keeping the key, and the split keying the table.",
+    "Gap: no NULL-drive row whose stored partition differs from its derived one (F5).",
+    "Gap: the I7b WAL assertions cannot isolate the text rebuild's own checkpoint (F6)."
+  ],
+  "not_verified": [
+    "No test or command was run. All behaviour was judged by reading.",
+    "Not verified: that sqlite-vec 0.1.6 applies `k` per (embedding_type IN ..., drive) partition combination as the spec assumes.",
+    "Not verified: whether the fresh-database path writes the split marker, or whether the first start runs a frame-text split rebuild on an empty keyed table.",
+    "Not verified: callers of _store_embedding with vector_table='vec_clip' (pre-existing, out of scope).",
+    "Modified test files were read only as diff hunks, not in full.",
+    "The process documents under docs/process/ and design-decisions.md were not read in full. Only backend-conventions.md's migration section was read."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/database.py",
+      "read": "partial",
+      "reason": "Read the init_search_db call sequence (lines 160-189) and the _create_vec_tables hunk via the diff and a grep at 1749-1765."
+    },
+    {
+      "path": "addons/intelligence/app/indexer.py",
+      "read": "full",
+      "reason": "Read the whole changed hunk in handle_files_moved with its enclosing _apply_moves loop (lines 1830-1955), plus the import hunk."
+    },
+    {
+      "path": "addons/intelligence/app/rag/coarse_retriever.py",
+      "read": "full",
+      "reason": "Read coarse_retrieve, lines 60-150, which covers both changed hunks."
+    },
+    {
+      "path": "addons/intelligence/app/search.py",
+      "read": "partial",
+      "reason": "Read _vector_search_text (799-970) and _drive_text_neighbours (1428-1487) in full. The search() submit hunk (~376) and the execute_search_compare hunk (~3898) were read only from the diff, plus a grep."
+    },
+    {
+      "path": "addons/intelligence/app/vec_partition.py",
+      "read": "full",
+      "reason": "Read 80-120, 250-560 (keyed helpers, rekey_vector, migrate, _rebuild), 560-880 (split, compact, clip and text drive rebuilds) and 1180-1259 (repair_unkeyed_rows)."
+    },
+    {
+      "path": "addons/intelligence/app/workers/metadata.py",
+      "read": "full",
+      "reason": "Read the whole _store_embedding (186-245)."
+    },
+    {
+      "path": "addons/intelligence/app/workers/refine.py",
+      "read": "full",
+      "reason": "Read the _store closure in recompute_chunk_embeddings (580-628)."
+    },
+    {
+      "path": "addons/intelligence/app/workers/video_visual.py",
+      "read": "full",
+      "reason": "Read _embed_scene (310-350)."
+    },
+    {
+      "path": "addons/intelligence/app/workers/vision.py",
+      "read": "full",
+      "reason": "Read _embed_and_store (430-468)."
+    },
+    {
+      "path": "addons/intelligence/app/workers/whisper.py",
+      "read": "partial",
+      "reason": "Read the three INSERT sites with surrounding flush logic (1385-1419, 1590-1624, 2078-2107), not the whole enclosing functions."
+    },
+    {
+      "path": "addons/intelligence/tests/file_question_doubles.py",
+      "read": "partial",
+      "reason": "Read the diff hunk only."
+    },
+    {
+      "path": "addons/intelligence/tests/frame_text_split_db.py",
+      "read": "partial",
+      "reason": "Read the diff hunk only (add_rows)."
+    },
+    {
+      "path": "addons/intelligence/tests/search_endpoint_db.py",
+      "read": "partial",
+      "reason": "Read the diff hunk only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_filtered_search_contract.py",
+      "read": "partial",
+      "reason": "Read the diff hunk only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_rag_coarse_retriever.py",
+      "read": "partial",
+      "reason": "Read the diff hunks only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_by_image.py",
+      "read": "partial",
+      "reason": "Read the diff hunk only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_knn_partition.py",
+      "read": "partial",
+      "reason": "Read lines 380-592 in the file, plus the diff hunks."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_passages.py",
+      "read": "partial",
+      "reason": "Read the diff hunk only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_scenes_endpoint.py",
+      "read": "partial",
+      "reason": "Read the diff hunks only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_search_screen_text.py",
+      "read": "partial",
+      "reason": "Read the diff hunk only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_210_backfill.py",
+      "read": "partial",
+      "reason": "Read the diff hunks, plus a grep for its drive literals (lines 84-134)."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_210_file_question.py",
+      "read": "partial",
+      "reason": "Read the diff hunk only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_212_rebuild.py",
+      "read": "full",
+      "reason": "New file. Read in full from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_212_text_knn.py",
+      "read": "full",
+      "reason": "New file. Read in full from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_212_unchanged_readers.py",
+      "read": "full",
+      "reason": "New file. Read in full from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_212_writers.py",
+      "read": "full",
+      "reason": "New file. Read in full from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_unspec_embedding_id_lookup.py",
+      "read": "partial",
+      "reason": "Read the diff hunk only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_vec_partition_repair.py",
+      "read": "partial",
+      "reason": "Read the diff hunk only. Checked that the drive literal matches add_file's default 'home'."
+    },
+    {
+      "path": "addons/intelligence/tests/text_drive_db.py",
+      "read": "full",
+      "reason": "New file. Read in full from the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/vec_partition_db.py",
+      "read": "partial",
+      "reason": "Read lines 100-230 in the file (add_file, put_vector, add_many)."
+    },
+    {
+      "path": "addons/intelligence/tests/vec_text_slots.py",
+      "read": "partial",
+      "reason": "Read the diff hunks of pad_to_dead only."
+    }
+  ],
+  "confidence": 78
+}

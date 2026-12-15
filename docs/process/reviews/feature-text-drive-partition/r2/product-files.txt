@@ -1,0 +1,10 @@
+addons/intelligence/app/database.py
+addons/intelligence/app/indexer.py
+addons/intelligence/app/rag/coarse_retriever.py
+addons/intelligence/app/search.py
+addons/intelligence/app/vec_partition.py
+addons/intelligence/app/workers/metadata.py
+addons/intelligence/app/workers/refine.py
+addons/intelligence/app/workers/video_visual.py
+addons/intelligence/app/workers/vision.py
+addons/intelligence/app/workers/whisper.py
