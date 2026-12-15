@@ -58,13 +58,15 @@ Search, in the keyed state:
 
 1. **The text channel of `search()`** (`_vector_search_text`). `search()` passes its
    `drive` to it. When `drive` is set and there is no `file_id_constraint`, the KNN adds
-   `drive = :drive` to today's `embedding_type IN (...)` constraint, with the same `k`
-   (`rrf_candidates`, per partition). The merge, the cut to `limit`, the frame-text
+   `drive = :drive` to today's constraints. With the frame-text split marker that is the
+   `embedding_type IN (...)` shape with the same `k` (`rrf_candidates`, per partition);
+   without the marker it is the `ORDER BY distance LIMIT :limit` shape. The SQL handed to
+   `_scoped_vector_rows` for a `file_id_constraint` stays today's, with no `:drive`. The merge, the cut to `limit`, the frame-text
    exclusion, the flat-set checks (gap and CV), `min_score_text` and the margin all run
    as today, on the rows returned. The flat-set checks therefore judge the drive's own
    candidates. This reaches every caller of `search()`: the search page, Ask, and the MCP
-   `semantic_search` and `ask` tools. `execute_search_compare` passes its `drive` the
-   same way.
+   `semantic_search` and `ask` tools. `execute_search_compare` (`/search/compare`)
+   passes its `drive` the same way.
 2. **Document search** (`_drive_text_neighbours`, used by `search_documents` for
    `/search/by-image`). The KNN adds `drive = :drive` to its `embedding_type =
    'text_content'` constraint. The widening loop stays, because pictures, videos and
@@ -79,7 +81,8 @@ Search, in the keyed state:
 5. Every other `vec_text` reader is unchanged:
    - the scoped paths with `file_id_constraint` (`_scoped_vector_rows`);
    - the type-constrained all-drive KNN of similar files (`find_similar`);
-   - the per-file reads of `rag/context.py`, which join on one file;
+   - the two per-file reads of `rag/context.py`. They are all-drive KNNs filtered to one
+    file afterwards, so other drives can still crowd them out, as today;
    - pickup retrieval;
    - every read by id (`read_vectors`, citations, exact search, file questions).
 
@@ -101,11 +104,12 @@ Writing:
    it moves every text row of that file to the new row drive, in the same transaction.
    The vector bytes and the partition value stay as they were, so a frame-text row stays
    in `frame_text`. It finds the rows through `embeddings` (`vector_table = 'vec_text'`)
-   and rewrites each by id. It runs after the move's metadata re-embedding, so a row that
-   re-embedding wrote with the old drive is moved too.
+   and rewrites each by id, with the partition value `derived_partition` gives for the
+   row's type and the file's type, never the bare `embedding_type`.
 8. In the keyed state, the NULL repair at startup (`repair_unkeyed_rows`) also re-inserts
    each text row with a NULL row drive whose file drive exists, in that drive and in its
-   partition value. It leaves a NULL-drive row with no file drive as it is. It finds the
+   partition value. It leaves a NULL-drive row with no file drive as it is: it does not
+   select it, re-insert it or count it. It finds the
    NULL-type rows and the NULL-drive rows of `vec_text` in one scan, and it logs its one
    INFO line, with `rekeyed` counting both kinds of rows.
 
@@ -164,10 +168,12 @@ Transitions:
 - Unkeyed → Keyed: a committed drive rebuild, any committed `_rebuild` of `vec_text`, or
   a creation by item 13.
 - Keyed → Keyed with NULL rows: only an older addon build writing text rows.
-- Keyed with NULL rows → Keyed: the next start's repair, for rows with a file drive.
+- Keyed with NULL rows → Keyed: the next start's repair, for rows with a file drive, or
+  any committed `_rebuild` of `vec_text` (I4).
 - Keyed → Keyed with stale rows: only an older build that handles a cross-drive move.
-- Keyed with stale rows → Keyed: a later cross-drive move of that file by this build, a
-  re-index of the file's text, or a text-model migration. A same-drive move does not heal
+- Keyed with stale rows → Keyed: a later cross-drive move of that file by this build, any
+  committed `_rebuild` of `vec_text` (such as a compaction), or a text-model migration.
+  A re-index of one kind of the file's text heals only the rows it rewrites. A same-drive move does not heal
   it, and nothing detects it. This state is accepted, as SPEC-ADDON-204 accepted it for
   `vec_clip`: it needs a rollback and a cross-drive move during it. The file stays hidden
   on its old drive by the access filter.
@@ -212,6 +218,8 @@ or NULL row drive can therefore hide a file, but it can never show another drive
   survive can differ: the flat-set checks now judge the drive's own candidates, which are
   less often flat, so more weak text matches may appear on smaller drives, and some
   queries that kept text matches can lose them.
+- **`/search/compare`:** its text-vector source, and so `source_counts.text_vector`,
+  counts only the request drive's rows when a drive is given.
 - **`/search/by-image` documents:** the drive's nearest document chunks, with fewer
   widening rounds.
 - **Ask's coarse retrieval:** the drive's nearest file summaries, up to `over_fetch`, where
@@ -233,9 +241,9 @@ The operator sees log lines only:
 
 | Level | When | Content |
 |---|---|---|
-| `INFO` | the drive rebuild starts | row count, estimated bytes |
-| `INFO` | the drive rebuild ends | rows copied, orphans dropped, elapsed seconds |
-| `ERROR` | the drive rebuild is skipped for disk, or rolled back | free and required bytes, or the exception |
+| `INFO` | the drive rebuild starts | `text drive rebuild: start rows=<n> estimated_bytes=<n>` |
+| `INFO` | the drive rebuild ends | `text drive rebuild: done rows_copied=<n> orphans_dropped=<n> elapsed=<s>s` |
+| `ERROR` | the drive rebuild is skipped for disk, or rolled back | `text drive rebuild: not enough free disk: free=<n> required=<n>`, or `text drive rebuild failed; retrying at next start` with the exception |
 | `INFO` | the repair changed a row | the existing single repair line; `rekeyed` includes NULL-drive rows |
 
 While the rebuild runs, the intelligence container is not yet healthy. Search, Ask and
@@ -297,19 +305,21 @@ nothing new.
 - `addons/intelligence` gitlink (pointer bump)
 - `.claude/rules/design-decisions.md` (read: a drive is a security boundary; the addon DB)
 - `.claude/rules/backend-conventions.md` (read: migrations; an older build opens a newer build's database)
+- No protected path is edited.
 
 ## Invariants
 
-I1. In either state, no `search()`, document search or coarse retrieval returns a result, document or shortlisted file whose `indexed_files.drive` is not the request drive or that is not active, whatever the row drive of its text rows.
-I2. In the keyed state, every KNN that `_vector_search_text` issues with a drive and no `file_id_constraint`, that `_drive_text_neighbours` issues, and that `coarse_retrieve` issues without a `file_id_constraint`, carries `drive = :drive`. In the unkeyed state, and in `_vector_search_text` without a drive, each issues today's SQL.
+I1. In either state, no `search()` called with a drive, no document search or coarse retrieval returns a result, document or shortlisted file whose `indexed_files.drive` is not the request drive or that is not active, whatever the row drive of its text rows.
+I2. In the keyed state, with or without the frame-text split marker, every KNN that `_vector_search_text` issues with a drive and no `file_id_constraint` (including through `execute_search_compare` with a drive), that `_drive_text_neighbours` issues, and that `coarse_retrieve` issues without a `file_id_constraint`, carries `drive = :drive`, so its depth (`k` or `LIMIT`) counts rows of the request drive only. In the unkeyed state, in `_vector_search_text` without a drive, and in every scoped path, each issues today's SQL.
 I3. In the keyed state, with no NULL or stale row drive on a row that has a file drive, the text channel of `search()` returns the same matches as today's code run on an index holding only the request drive's files. Rows of other drives, however near, change neither its candidates nor its flat-set decision.
 I4. After any `_rebuild` of `vec_text` commits (the drive rebuild, the partition migration, the frame-text split or the compaction), `vec_text` is keyed and keeps the same embedding ids with the same vector bytes as before, minus orphans. Each row's partition value is `derived_partition` of its `embeddings` row and file, and each row drive is its file drive (NULL when it has none).
 I5. In both states, every writer completes, and each text row it writes keeps its vector bytes and partition value. The writers are `_store_embedding` and its callers, whisper, refine, vision, video visual, the rekey, the NULL repair, the partition migration and the move. In the keyed state, each row it writes has its file drive at the moment of the write.
 I6. After `handle_files_moved` commits a change of a file's drive in the keyed state, every text row of that file has the new drive as its row drive, with unchanged vector bytes and partition value. A search on the new drive can then return that file through the text channel, and one on the old drive cannot. A failure inside the move leaves both `indexed_files` and the text rows as they were.
-I7. A drive rebuild that is skipped for free disk, or that fails, leaves `vec_text` row for row as it was, and unkeyed. The addon still finishes starting, and the rebuild runs again at the next start. With `INTELLIGENCE_SEARCH_DB_PATH` set, it writes nothing. A start in the keyed state copies no row and logs no drive-rebuild line.
+I7. A drive rebuild that is skipped for free disk, or that fails, leaves `vec_text` row for row as it was, and unkeyed. The addon still finishes starting, and the rebuild runs again at the next start. With `INTELLIGENCE_SEARCH_DB_PATH` set, it writes nothing. A start in the keyed state copies no row in the drive rebuild and logs no `text drive rebuild` line.
+I7b. The drive rebuild writes no table other than `vec_text`; in particular it writes no `index_meta` row. When it returns after a commit, a rollback or a disk refusal, the `-wal` file is 0 bytes, provided no other connection holds a read transaction.
 I8. On a keyed `vec_text`, the previous addon build's INSERT (without the `drive` column) succeeds, and its KNNs return the same rows and distances as on an unkeyed table with the same contents.
-I9. After a start of this code whose repair did not raise, no `vec_text` row whose file has an `indexed_files` row has a NULL row drive. The repair keeps each such row's vector bytes and partition value.
-I10. For the same index contents, these return the same rows and distances in the keyed state as in the unkeyed state: the scoped text paths with `file_id_constraint`, similar files, the per-file reads of `rag/context.py`, pickup retrieval, and every read of `vec_text` by id.
+I9. After a start of this code whose repair did not raise, no `vec_text` row whose file has an `indexed_files` row has a NULL row drive. The repair keeps each such row's vector bytes and partition value. A NULL-drive row whose file has no `indexed_files` row is kept as it is; a start at which those are the only NULL-drive rows re-inserts nothing and logs no repair line.
+I10. For the same index contents, these return the same rows and distances in the keyed state as in the unkeyed state: the scoped text paths with `file_id_constraint`, similar files, the two per-file reads of `rag/context.py`, pickup retrieval, and every read of `vec_text` by id.
 
 ## Revises
 
@@ -318,10 +328,11 @@ SPEC-ADDON-022 I2. If the migration raises or the process dies at any point befo
 SPEC-ADDON-022 I3. After any insert path in the touch points writes an embedding, or `_migrate_image_clip_to_clip_thumbnail` rewrites one, its vec row's partition value is `frame_text` for a frame-text row written by the frame-text builder, and the `embeddings` row's `embedding_type` otherwise; a frame row written in the moved state has its row in `vec_clip_frame`, which has no type partition. On a keyed `vec_clip`, on a keyed `vec_text`, and in `vec_clip_frame`, its `drive` value is its file's `indexed_files.drive` at the moment of the write. This holds for a DB that needs both migrations in one start, and for a rewrite on an already-partitioned table. A rewritten embedding without a vec row still has none.
 SPEC-ADDON-022 I7. For the same index contents, every KNN returns the same rows (for distinct distances; the order among rows at exactly equal distance, such as duplicate files, may differ) and distances as on the unpartitioned table, except these: `_find_similar_by_embedding`; `_vector_search_clip` with Scene search off; `_vector_search_clip` with Scene search on, a drive and no `file_id_constraint`, on a keyed `vec_clip`; the scene-segment seeds (`scene_segments._seeds`) on a keyed `vec_clip`; `coarse_retrieve`; the text channel of `search()` (`_vector_search_text` and its use of `_scoped_vector_rows`); `_drive_text_neighbours` on a keyed `vec_text`; the two per-file reads of `rag/context.py`; and, in the moved state, every KNN that can return a frame row, which uses the frame KNN of SPEC-ADDON-207. Every DELETE by `embedding_id` removes the vec row.
 SPEC-ADDON-022 I9. After a start of this code whose repair did not raise: no vec row has a NULL partition value; on a keyed `vec_clip`, on a keyed `vec_text`, and in `vec_clip_frame`, no row whose file has an `indexed_files` row has a NULL `drive`. A repair that raises loses no vector bytes: every NULL row it had not re-inserted is still present, and the next start repairs it. A NULL row with an `embeddings` row is re-inserted with byte-identical vector bytes (both vectors for `vec_clip_frame`), in that row's derived partition (`frame_text` for a frame-text row, the row's type otherwise; `vec_clip_frame` has none) and, on a keyed `vec_clip`, on a keyed `vec_text` or in `vec_clip_frame`, with its file's drive. A KNN constrained to that partition, and to that drive, can return it.
-SPEC-ADDON-203 I2. In the split state with no leftovers and no NULL-partition rows, the text channel's vector candidates (the merged list before the gates) include every row among the `limit` nearest `vec_text` rows of the text partitions (and of `video_visual_scene` when the caller opts in); on a keyed `vec_text` with a drive and no NULL or stale row drive on a row that has a file drive, every such row whose row drive is the request drive; with `filter`, every row among the scope's `limit` nearest rows of those partitions.
+SPEC-ADDON-203 I2. In the split state with no leftovers and no NULL-partition rows, the text channel's vector candidates (the merged list before the gates) include every row among the `limit` nearest `vec_text` rows of the text partitions (and of `video_visual_scene` when the caller opts in); on a keyed `vec_text` with a drive and no NULL or stale row drive on a row that has a file drive, every row among the `limit` nearest rows of those partitions whose row drive is the request drive, the depth counted within that drive; with `filter`, every row among the scope's `limit` nearest rows of those partitions.
 SPEC-ADDON-203 I10. A start with the split marker present runs no frame-text split. The split copies no `vec_text` row, changes none, and logs no `frame text split` line. At such a start, `vec_text` is rewritten only by the compaction of SPEC-ADDON-211 and the text drive rebuild of SPEC-ADDON-212. A committed unpartitioned-to-partitioned migration that rebuilt `vec_text` leaves the marker present, and one that rebuilt only other tables leaves it as it was.
+SPEC-ADDON-211 I7. A start rewrites `vec_text` through the compaction exactly when all of these hold: its dead slots are at least 100,000; its dead slots are at least 10 % of its allocated slots; the split marker is present; `INTELLIGENCE_SEARCH_DB_PATH` is unset; the free disk is at least `_FREE_SPACE_FACTOR` × live rows × dimension × 4 bytes. The text drive rebuild of SPEC-ADDON-212 is a separate step that may rewrite `vec_text` once, with its own lines. The compaction's rewrite writes no table other than `vec_text`. After it commits: `vec_text` holds the same embedding ids with the same vector bytes as before, minus orphans; each row is in its derived partition and, on a keyed table, has its file drive; every partition has fewer dead slots than the table's chunk size. A rewrite logs `vec text compact: start` and then either `vec text compact: done` on commit, or `vec text compact: failed` on rollback. A start that does not attempt a rewrite logs no compaction line, except the free-disk refusal and `vec text compact: failed` when counting or the disk check raises.
 SPEC-ADDON-025 I5. `coarse_retrieve` shortlists the drive's nearest `metadata` files from the `over_fetch` nearest `metadata` rows, on a keyed `vec_text` from the `over_fetch` nearest `metadata` rows whose row drive is the request drive, however many rows of other embedding types are nearer to the query.
-SPEC-ADDON-025 I6. The text channel (`_vector_search_text`) takes its candidates from the `rrf_candidates` nearest `vec_text` rows other than frame-text rows (and other than `video_visual_scene` unless the caller opts in), whatever their type, subject to SPEC-ADDON-203 I2's conditions; on a keyed `vec_text` with a drive, only rows whose row drive is the request drive.
+SPEC-ADDON-025 I6. The text channel (`_vector_search_text`) takes its candidates from the `rrf_candidates` nearest `vec_text` rows other than frame-text rows (and other than `video_visual_scene` unless the caller opts in), whatever their type, subject to SPEC-ADDON-203 I2's conditions; on a keyed `vec_text` with a drive, from the `rrf_candidates` nearest such rows whose row drive is the request drive, the depth counted within that drive.
 
 ## Checked, no action
 
@@ -359,6 +370,12 @@ SPEC-ADDON-025 I6. The text channel (`_vector_search_text`) takes its candidates
   the frame-text split. The documents leg already widened until it held the drive's 50
   nearest document chunks; reading only the drive's rows reaches the same chunks sooner,
   and finds them where the widening cap stopped short.
-- **SPEC-ADDON-211 I7 and I8 (compaction).** They still hold: the compaction calls
-  `_rebuild`, which now also keeps or adds the `drive` key (item 9), and writes no other
-  table.
+- **SPEC-ADDON-211 I8 (a refused or failed compaction).** It still holds: the
+  compaction's failure paths are unchanged.
+- **More slots counted as dead by the compaction.** With the drive key each type splits
+  into up to five partitions, each with a partly filled chunk, so up to about 35 k unused
+  slots count as dead. That is well under the 100 k trigger, so it does not by itself
+  start a compaction.
+- **Writers that swallow an INSERT error** (refine, vision, video visual warn and go on).
+  Unchanged: the keyed INSERT fails in no case the unkeyed one does not, since the drive
+  subquery yields NULL rather than an error.
