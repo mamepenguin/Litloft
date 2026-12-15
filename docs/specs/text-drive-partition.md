@@ -104,8 +104,9 @@ Writing:
    it moves every text row of that file to the new row drive, in the same transaction.
    The vector bytes and the partition value stay as they were, so a frame-text row stays
    in `frame_text`. It finds the rows through `embeddings` (`vector_table = 'vec_text'`)
-   and rewrites each by id, with the partition value `derived_partition` gives for the
-   row's type and the file's type, never the bare `embedding_type`.
+   and rewrites each by id, keeping the partition value it reads from the stored row (a
+   point read by id), never the bare `embedding_type`. A sync that changes the file's
+   type in the same move therefore moves no row between partitions.
 8. In the keyed state, the NULL repair at startup (`repair_unkeyed_rows`) also re-inserts
    each text row with a NULL row drive whose file drive exists, in that drive and in its
    partition value. It leaves a NULL-drive row with no file drive as it is: it does not
@@ -122,11 +123,14 @@ Drive rebuild (once, at startup, in `init_search_db`):
 10. A new step keys an unkeyed `vec_text`. Order: after `compact_vec_text`, before
     `rebuild_clip_drive_partition`; and so before `repair_unkeyed_rows` and
     `cleanup_orphaned_embeddings` in `main.py`.
-11. It is skipped in the keyed state, and when `INTELLIGENCE_SEARCH_DB_PATH` is set.
+11. It is skipped in the keyed state, when `INTELLIGENCE_SEARCH_DB_PATH` is set, and when
+    the frame-text split marker is absent. In the last case the split itself keys the
+    table when it runs, since it goes through `_rebuild`.
 12. Otherwise it first checks free disk, by the `_FREE_SPACE_FACTOR` rule over
     `vec_text`'s vector bytes. Then, in one transaction, it calls `_rebuild`. It uses the
-    frame-text split's page cache setting, and after commit it checkpoints the WAL with
-    `TRUNCATE`. An empty `vec_text` is recreated with the key.
+    frame-text split's page cache setting. On every return path after it has opened its
+    connection (keyed or no marker, disk refusal, commit, rollback) it checkpoints the WAL
+    with `TRUNCATE`, as the chunk rebuild of SPEC-ADDON-209 does. An empty `vec_text` is recreated with the key.
 13. A fresh database, a text-model migration (`_migrate_vec_text_if_needed` followed by
     `_create_vec_tables`) and the partition migration create `vec_text` with the `drive`
     key directly.
@@ -277,7 +281,10 @@ nothing new.
   transaction: a long video's transcript and frame text can reach a few thousand rows. A
   256-dim row's DELETE and re-INSERT is measured before deploy and stated in the PR,
   with the write-lock time of moving 200 such videos. Over 300 s, the time after which
-  other writers give up, the deploy waits for the owner's decision.
+  other writers give up, the deploy waits for the owner's decision. One move call has no
+  cap on its files, as for `vec_clip` under SPEC-ADDON-204: a larger cross-drive move
+  can make other writers time out with `WriteLockTimeout` while it holds the lock. That
+  failure is visible and loses no data, and it is accepted.
 - **Disk after the rebuild.** `search.db` does not shrink. Later indexing reuses the space.
 - **Column meaning.** No column changes meaning. A new partition column is added, and
   `embedding_type` keeps its meaning.
@@ -316,9 +323,9 @@ I4. After any `_rebuild` of `vec_text` commits (the drive rebuild, the partition
 I5. In both states, every writer completes, and each text row it writes keeps its vector bytes and partition value. The writers are `_store_embedding` and its callers, whisper, refine, vision, video visual, the rekey, the NULL repair, the partition migration and the move. In the keyed state, each row it writes has its file drive at the moment of the write.
 I6. After `handle_files_moved` commits a change of a file's drive in the keyed state, every text row of that file has the new drive as its row drive, with unchanged vector bytes and partition value. A search on the new drive can then return that file through the text channel, and one on the old drive cannot. A failure inside the move leaves both `indexed_files` and the text rows as they were.
 I7. A drive rebuild that is skipped for free disk, or that fails, leaves `vec_text` row for row as it was, and unkeyed. The addon still finishes starting, and the rebuild runs again at the next start. With `INTELLIGENCE_SEARCH_DB_PATH` set, it writes nothing. A start in the keyed state copies no row in the drive rebuild and logs no `text drive rebuild` line.
-I7b. The drive rebuild writes no table other than `vec_text`; in particular it writes no `index_meta` row. When it returns after a commit, a rollback or a disk refusal, the `-wal` file is 0 bytes, provided no other connection holds a read transaction.
+I7b. The drive rebuild writes no table other than `vec_text`; in particular it writes no `index_meta` row. When it returns, on any path other than `INTELLIGENCE_SEARCH_DB_PATH` being set, the `-wal` file is 0 bytes, provided no other connection holds a read transaction.
 I8. On a keyed `vec_text`, the previous addon build's INSERT (without the `drive` column) succeeds, and its KNNs return the same rows and distances as on an unkeyed table with the same contents.
-I9. After a start of this code whose repair did not raise, no `vec_text` row whose file has an `indexed_files` row has a NULL row drive. The repair keeps each such row's vector bytes and partition value. A NULL-drive row whose file has no `indexed_files` row is kept as it is; a start at which those are the only NULL-drive rows re-inserts nothing and logs no repair line.
+I9. After a start of this code whose repair did not raise, no `vec_text` row whose file has an `indexed_files` row has a NULL row drive. The repair keeps each such row's vector bytes and partition value. A NULL-drive row whose file has no `indexed_files` row is kept as it is: the repair does not select it, re-insert it or count it in `rekeyed`.
 I10. For the same index contents, these return the same rows and distances in the keyed state as in the unkeyed state: the scoped text paths with `file_id_constraint`, similar files, the two per-file reads of `rag/context.py`, pickup retrieval, and every read of `vec_text` by id.
 
 ## Revises
