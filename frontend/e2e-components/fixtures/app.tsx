@@ -80,6 +80,7 @@ import { useAnchoredDirection } from "@/hooks/useAnchoredDirection";
 import { folderTransitionKind } from "@/lib/folderTransition";
 import { showOpenGhost } from "@/lib/openGhost";
 import { JustifiedHoldArrangement } from "./justifiedHold";
+import { ListingRevisitArrangement } from "./listingRevisit";
 import {
   HeaderRowLateArrangement,
   HeaderRowMissingArrangement,
@@ -2967,6 +2968,7 @@ const ARRANGEMENTS: Record<string, () => ReactElement> = {
   "queue-page-overlay": QueuePageOverlayArrangement,
   "queue-page-folder": QueuePageFolderArrangement,
   "queue-page-late": QueuePageLateArrangement,
+  "listing-revisit": ListingRevisitArrangement,
 };
 
 function App(): ReactElement {
