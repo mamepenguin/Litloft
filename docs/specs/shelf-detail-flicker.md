@@ -93,6 +93,7 @@ Measured on the running stack, built from `develop` before PR #740. That PR chan
    - **Content.**
      - The shelf rows with their totals.
      - The tile inputs: the hidden entry keys, the addon entries drawn as tiles, the Inbox count and the shortcuts.
+     - A tile input that had not answered or had failed when the body was saved keeps the value of the previous entry under the same key. With no previous entry it is saved as its fallback.
    - **Limits.** Up to 8 keys are kept, the least recently saved dropped first. An entry saved more than 2 hours ago is never drawn.
    - **Lifetime.** The memory lives in the JavaScript module and is lost on a full page load.
 7. **Arriving with a key in memory.**
@@ -114,11 +115,11 @@ Measured on the running stack, built from `develop` before PR #740. That PR chan
    - Positions, settling, the 800 ms provider deadline and the provider id cache stay as SPEC-CORE-076/077 define them.
    - While k < n (some position not settled), Discover draws nothing, unless a saved entry is drawn (step 7): no skeleton and no shelf.
    - When k = n, every drawn shelf is drawn in one frame, in position order.
-   - The empty state is drawn as today.
+   - The empty state is the one exception to drawing nothing. It is drawn as today, as soon as Continue and New have settled empty, even while providers are pending. It is never saved, and is never drawn from memory.
 3. **The reading app.**
    - While any of its three shelves (Continue with a profile, Not read yet, New) is loading, Discover draws nothing, unless a saved entry is drawn.
    - When all three have settled (`loaded`, `failed` or `idle`), they are drawn in one frame. A loaded shelf with no items is not drawn, and a failed shelf shows its Retry.
-   - The empty states are drawn as today.
+   - The empty states are drawn as today. They are never saved.
 4. **The header's count** (`· N videos`, `· N books`).
    - On Discover it is shown no earlier than the frame in which the shelves or the empty state are drawn, whether from the visit or from memory. If it answers later, it is shown when it answers.
    - On the Library face it is shown as today.
@@ -126,21 +127,32 @@ Measured on the running stack, built from `develop` before PR #740. That PR chan
    - A Retry puts only that shelf back into its loading block.
    - A card removed by its menu or by an item action leaves its shelf as today.
 6. **Memory.**
-   - **When.** Discover's content is saved each time it is drawn from the visit and has no failed shelf, and again on later changes in the visit. A drawn content with a failed shelf is not saved and leaves the previous entry in place.
+   - **When.** Discover's content is saved each time it is drawn from the visit and has no failed core shelf, and again on later changes in the visit. The core shelves are Continue and New in the video app, and all three shelves in the reading app. A content with a failed core shelf is not saved and leaves the previous entry in place. A provider shelf that rejected or was dropped by the deadline is not drawn and does not stop the save, so the saved entry then has no such shelf.
    - **Content.** Each shelf's id, link, items, bylines and item actions, together with the count. Titles are not saved; they are derived from the current locale when drawn.
    - **Key.** The app and the visit inputs of SPEC-CORE-076: drive, target params serialized with sorted keys, the member target's request key (`requests.key`), profile and nickname. The UI locale is also part of the key.
    - **Member targets.** A member target (a target whose requests carry `file_ids`) never reads or writes this memory (SPEC-CORE-172 I27).
    - **Limits and lifetime.** Up to 8 keys are kept per app, with the same 2-hour limit as 210. The memory lives in the module.
 7. **A visit whose key is in memory.**
    - The saved shelves and count are drawn on the first frame in which the app is ready. This includes the saved Recommended and addon shelves, which are drawn before this visit's provider and `restrict` have answered.
-   - The visit runs as usual. When it would draw (k = n in the video app, all three settled in the reading app), the fresh shelves replace the saved ones in one frame, without an empty area in between. Shelves may appear, disappear or change in that frame.
+   - The visit runs as usual. When it would draw (k = n in the video app, all three settled in the reading app), the fresh shelves replace the saved ones in one frame, without an empty area in between. Shelves may appear, disappear or change in that frame, and a core shelf that failed in this visit is drawn with its Retry, as without memory.
+8. **A new visit while Discover is drawn.** A change of drive, target or nickname starts a new visit. Its key's saved entry is drawn on its first ready frame if there is one. Otherwise Discover draws nothing until the new visit settles. The previous visit's shelves are not kept on screen.
    - The reading app's Not read yet shelf, drawn from memory, shows the sample saved with the entry until the fresh one replaces it.
 
 **Shared: keeping memory current (210 and 211)**
 
-1. **A card action, on any surface.** A file trashed through a card's file menu, set aside from Continue, removed from history, or marked Not interested through an item action is removed from every Home and Discover entry of its drive. This applies on Home, Discover, the Library face, the See all and shelf pages, and the folder listings. An undone Not interested is not restored to the entries; the fresh answer brings it back.
-2. **File detail.** Moving a file to the trash, renaming it or moving it removes every Home and Discover entry of its drive, as SPEC-CORE-209 does for listings on a rename.
-3. **Anything else** is shown from memory until the fresh answer replaces it. This includes changes from another device, a scan and tag edits. The window is one round trip on Home, and on Discover up to the visit's settle (at most the 800 ms provider deadline after the core shelves).
+1. **Clearing.** Every Home and Discover entry in the tab, for every drive, is removed after any of these succeeds:
+   - one of the following requests sent through `frontend/src/lib/api.ts`, from any surface:
+     - moving a file or a folder to the trash, including the bulk variants;
+     - restoring one from the trash;
+     - renaming or moving one;
+     - setting aside a Continue item;
+     - removing a watch-history row;
+     - deleting a Smart Folder or a collection, renaming one, or pinning or unpinning a folder;
+   - an item action (Not interested, and its undo) run from Discover or from the Recommended See all page.
+
+   The surface on screen then saves its own content again as usual. That content already reflects the change.
+2. **Playback progress saves, comments, tags and favourites do not clear.** A progress save happens every few seconds during playback, so clearing on it would leave nothing to draw when returning from a video.
+3. **Anything else** is shown from memory until the fresh answer replaces it: changes from another device, a scan, a tag or favourite edit. The window is one round trip on Home. On Discover it lasts up to the visit's settle, at most the 800 ms provider deadline after the core shelves.
 
 **212: File detail**
 
@@ -151,16 +163,19 @@ Measured on the running stack, built from `develop` before PR #740. That PR chan
 2. **PDF, after the code has loaded.**
    - The toolbar and the desk are drawn.
    - Until the document has loaded, the desk shows nothing: no "Loading PDF…" text.
-   - Until the opening page's raster is drawn, its page box is not drawn: no white box and no "Loading page…" text. The opening page is the page the viewer opens on: `?page=`, the resume position, or page 1.
+   - Until the opening page's raster is drawn, its page box is not drawn: no white box and no "Loading page…" text.
+   - The opening page is the page the viewer opens on: `?page=`, else the resume position, else page 1. With a profile and no `?page=`, the desk stays empty until the resume read has answered. A failed read opens page 1. No page is drawn and then replaced by the resume page.
+   - Opening another file in the same viewer empties the desk until the new file's opening page is drawn. The previous file's page is not kept.
    - The page appears when its raster is ready.
    - Turning pages and zooming behave as today. `PdfCanvas` keeps the previous raster until the next one is ready.
 3. **The Pages tab.**
    - For a PDF, the inspector's Pages tab is present from the first frame of file detail. Until the document has loaded, its panel is empty.
-   - After a successful load, the tab stays if the document has more than one page or an outline (today's rule). Otherwise it is removed.
+   - After a successful load, once both the page count and the outline have been read, the tab stays if the document has more than one page or an outline (today's rule). Otherwise it is removed, once. This removal on a one-page PDF with no outline is an accepted change of the inspector's tab row.
    - After a failed load it is removed.
 4. **A mermaid fence in `MarkdownPreview` with mermaid enabled** (`mermaid` not `false`).
    - It is drawn as an empty frame: the code block's background and radius, and a fixed height of 10rem.
-   - The diagram replaces the frame when it renders. An error replaces it with today's error message.
+   - The diagram replaces the frame when it renders. A render error replaces it with today's error message.
+   - If the mermaid module cannot be loaded, the frame shows the source as an ordinary code block, as today.
    - The source text stays in the DOM but is not visible.
    - A preview rendered with `mermaid={false}` (the detailed summary, Ask answers) is unchanged: its fences are ordinary code blocks with visible source.
 5. **Rendered diagrams are kept.**
@@ -182,7 +197,7 @@ Measured on the running stack, built from `develop` before PR #740. That PR chan
 - **212.**
   - A PDF that fails to load shows today's `pdfLoadFailed` text on the desk.
   - A page that fails to render shows today's `pdfRenderTooLarge` text.
-  - A mermaid render error shows today's error message in place of the frame.
+  - A mermaid render error shows today's error message in place of the frame. A mermaid module that cannot be loaded leaves each fence showing its source, as today.
 
 ### 3. States
 
@@ -230,7 +245,7 @@ Allowed transitions:
 - document loading → opening page rendering, or load failed;
 - opening page rendering → page drawn.
 
-A page turn or a zoom stays in page drawn, keeping the previous raster. A render failure shows `pdfRenderTooLarge`, as today. Load failed is left only by opening the file again.
+A page turn or a zoom stays in page drawn, keeping the previous raster. A render failure shows `pdfRenderTooLarge`, as today. Load failed is left only by opening the file again. Opening another file in the same viewer goes back to document loading, with an empty desk.
 
 **212, mermaid fence (mermaid enabled):**
 
@@ -243,7 +258,7 @@ Allowed transitions:
 - frame → diagram;
 - frame → error.
 
-A fence whose source is in memory starts at diagram. A re-application of the HTML re-enters diagram directly for a source in memory, and frame otherwise.
+Allowed: frame → source, when the module cannot be loaded. A fence whose source is in memory starts at diagram. A re-application of the HTML re-enters diagram directly for a source in memory, and frame otherwise.
 
 ### 4. Data read and written
 
@@ -287,6 +302,11 @@ Unchanged. An entry holds only what the viewer was already shown for that drive 
     - `driveHomeFailureState.test.tsx`;
     - `homeResumeRows.test.tsx`.
 
+  - **SPEC-CORE-076 I3 as revised:**
+    - `frontend/src/components/videoapp/__tests__/VideoApp.discoverProviders.test.tsx`, the skeleton while a provider is pending;
+    - `VideoApp.menuScopes.test.tsx`, the right-click on the Discover skeleton.
+  - **SPEC-CORE-073 I1 as revised, and 210 step 3 (c):** `frontend/src/__tests__/homeAppEntries.test.tsx`, the tile row after a drive switch while the Inbox never answers. It now waits for the 800 ms release.
+
   Each is rewritten to the new rule, never deleted.
 
 ### 8. Error behavior
@@ -304,7 +324,7 @@ As in item 2. Nothing new is logged.
   - Returning from a video: the shelves at once, on the first frame the app is ready.
   - A Smart Collection target first waits for its folder list, and a member target always draws fresh. Neither is shown from memory.
 - **PDF.**
-  - The desk, then the page. No loading text and no white box.
+  - The desk, then the page: the requested page, else the resume page, else page 1. No loading text, no white box, and no page 1 drawn before the resume page.
   - On the first PDF in a tab, the toolbar appears at the top of the desk-coloured box when the viewer's code arrives.
   - The Pages tab is there from the start.
 - **Mermaid.**
@@ -314,7 +334,8 @@ As in item 2. Nothing new is logged.
   - a later answer changing content in place;
   - a fresh Discover frame replacing a saved one;
   - a first-ever diagram changing the frame's height;
-  - the toolbar's arrival on the first PDF in a tab.
+  - the toolbar's arrival on the first PDF in a tab;
+  - the Pages tab leaving the inspector's tab row on a one-page PDF with no outline.
 
 ### 10. Non-functional
 
@@ -327,7 +348,7 @@ As in item 2. Nothing new is logged.
   - a PDF other than the tab's first;
   - a note whose diagram is in memory.
 
-  The first-ever diagram and the first PDF in a tab are excepted.
+  The first-ever diagram, the first PDF in a tab, and the Pages tab's removal on a one-page PDF with no outline are excepted.
 
 ## Touch points
 
@@ -351,14 +372,13 @@ As in item 2. Nothing new is logged.
   - `frontend/src/components/readingapp/ReadingAppHeader.tsx`
 - **Shared memory and its upkeep:**
   - `frontend/src/lib/shelfSnapshot.ts`, new
-  - `frontend/src/components/appshell/CardFileMenu.tsx`
-  - the item actions' removal path in `useDiscover.ts`
-  - `frontend/src/hooks/useFileDetailData.ts`
-  - the trash and move actions of file detail's `FileActions`
+  - `frontend/src/lib/api.ts`: the file, folder, watch-history, Smart Folder, collection and pin mutations listed under keeping memory current
+  - the item-action paths in `frontend/src/components/videoapp/useDiscover.ts` and `frontend/src/components/videoapp/VideoShelfPage.tsx`
 - **212, file detail:**
   - `frontend/src/components/FilePreview.tsx`
   - `frontend/src/components/PdfPreview.tsx`
   - `frontend/src/components/pdf/PdfCanvas.tsx`
+  - `frontend/src/lib/pdfPageProgress.ts`
   - `frontend/src/components/FileDetail/ShellLayout.tsx`
   - `frontend/src/components/MarkdownPreview.tsx`
   - `frontend/src/app/globals.css`, the `.mermaid-source` frame
@@ -377,15 +397,15 @@ As in item 2. Nothing new is logged.
 ## Invariants
 
 I1. While Home's body is waiting, nothing below the header is drawn. It leaves waiting only by drawing the tile row and every shelf in the same frame, and only after the profile is known, the file rows have answered, and with a profile the watch rows have answered. Every tile input that answers within 800 ms of entering waiting is part of that frame. A drive switch, a nickname change or the `home-unavailable` Retry never draws the previous drive's or profile's tiles or shelves.
-I2. Arriving at Home, or at the video or reading app's Discover with a non-member target, draws the saved content on the first frame (Home) or on the first ready frame (Discover). This holds when the key was saved in the tab no more than 2 hours ago and is among the 8 most recently saved for that surface. Fresh answers then replace it in place, and the content area is never empty in between; a failed answer leaves what it would have replaced. No entry is drawn under a different drive, nickname, app, target params, member request key or UI locale, and no entry is ever drawn for a member target.
-I3. A body or Discover content with a failed core request or a failed shelf is never saved. A file trashed, set aside or removed from history through a card, or marked Not interested, is absent from every Home and Discover entry of its drive. A trash, rename or move in file detail removes every Home and Discover entry of the file's drive.
-I4. While the video app's Discover has an unsettled position, or the reading app's Discover has a loading shelf, and no saved entry is drawn, Discover draws no skeleton and no shelf. When everything has settled, every shelf with items, and every failed shelf with its Retry, is drawn in the same frame. While either app is not ready, its tab panel draws nothing on either face. The header's count on Discover is never shown before Discover's first drawn frame.
+I2. Arriving at Home, or at the video or reading app's Discover with a non-member target, draws the saved content on the first frame (Home) or on the first ready frame (Discover). This holds when the key was saved in the tab no more than 2 hours ago and is among the 8 most recently saved for that surface. Fresh answers then replace it in place, and the content area is never empty in between. On Home, a failed answer leaves what it would have replaced; on Discover, a core shelf that failed is drawn with its Retry in the visit's frame. No entry is drawn under a different drive, nickname, app, target params, member request key or UI locale, and no entry is ever drawn for a member target.
+I3. A Home body with a failed core request, a Discover content with a failed core shelf, and an empty state are never saved. A tile input that had not answered or had failed keeps the previous entry's value in a save. Every Home and Discover entry of the tab is gone after any successful request or item action listed under keeping memory current, step 1, and none is cleared by a playback progress save.
+I4. While the video app's Discover has an unsettled position, or the reading app's Discover has a loading shelf, and no saved entry is drawn, Discover draws no skeleton and no shelf. When everything has settled, every shelf with items, and every failed core shelf with its Retry, is drawn in the same frame; the empty state, when Continue and New have settled empty, is the only thing drawn before then. While either app is not ready, its tab panel draws nothing on either face. The header's count on Discover is never shown before Discover's first drawn frame.
 I5. Once Discover has drawn in a visit, it never again draws nothing or a skeleton, except the loading block of the single shelf whose Retry was pressed.
 I6. Every reader of `useProfile()` gets the same `nickname` values at the same moments as before this change. The sidebar's Inbox badge shows the same number at the same moments as before.
-I7. From the mount of a PDF's placeholder until the opening page's raster is visible, the viewer draws no text other than `pdfLoadFailed` or `pdfRenderTooLarge`, and no white page box. In file detail the placeholder occupies the canvas. After the code has loaded, the desk keeps the same position and size when the opening page appears.
-I8. For a PDF, the inspector's Pages tab is present from file detail's first frame. After a successful load it remains only if the document has more than one page or an outline, and after a failed load it is removed.
-I9. With mermaid enabled, a fence never shows its source text and occupies a 10rem frame until its diagram or error replaces it. A fence whose source was rendered earlier in the tab shows its diagram before the paint that follows any application of the document's HTML. A preview with `mermaid={false}` draws its fences as visible code, as before. The SVG memory holds at most 32 sources, least recently used dropped first.
-I10. Measured in a real browser at 390 px and 1440 px wide, each of these has CLS below 0.02 from the press until it settles:
+I7. From the mount of a PDF's placeholder until the opening page's raster is visible, the page area (the placeholder, then the desk) draws no text other than `pdfLoadFailed` or `pdfRenderTooLarge`, no white page box, and no page other than the opening page. In file detail the placeholder occupies the canvas. After the code has loaded, the desk keeps the same position and size when the opening page appears.
+I8. For a PDF, the inspector's Pages tab is present from file detail's first frame. After a successful load, once the page count and outline have been read, it remains only if the document has more than one page or an outline; after a failed load it is removed.
+I9. With mermaid enabled, a fence never shows its source text and occupies a 10rem frame until its diagram or error replaces it. A fence whose source was rendered earlier in the tab shows its diagram before the paint that follows any application of the document's HTML. A preview with `mermaid={false}`, and a fence whose module could not load, draws visible code, as before. The SVG memory holds at most 32 sources, least recently used dropped first.
+I10. Measured in a real browser at 390 px and 1440 px wide, with every tile input answering within 800 ms and, for a memory draw, fresh answers equal to the saved entry, each of these has CLS below 0.02 from the press until it settles:
 - Home drawn fresh or from memory;
 - the video app's Discover drawn fresh or from memory;
 - a PDF opened after the viewer's code has loaded;
@@ -397,11 +417,23 @@ SPEC-CORE-073 I1. Once Home's body is drawn (SPEC-CORE-210), Home draws the entr
 
 SPEC-CORE-073 I3. The Inbox entry is present exactly when the drive's Inbox count is at least 1 and shows that number (`99+` above 99), where the count is `useInboxCount(drive)`'s latest answer, or before its first answer the count saved with the Home entry drawn from memory (SPEC-CORE-210), or 0 when there is neither; addon entries come only from a catalogue whose `catalogueDrive` equals Home's drive, or, until that catalogue is ready, from the addon entries saved with the Home entry drawn from memory.
 
-SPEC-CORE-100 I2. A Smart Folder or collection that has been deleted, or a folder that has been unpinned, never appears in the `GET` response, nor on Home once Home's shortcuts request has answered after the change; until that answer, a Home entry drawn from memory (SPEC-CORE-210) may still show it. Pinning the folder again leaves it off Home.
+SPEC-CORE-100 I2. A Smart Folder or collection that has been deleted, or a folder that has been unpinned, never appears in the `GET` response, nor on Home once Home's shortcuts request has answered after the change; until that answer, a Home entry drawn from memory (SPEC-CORE-210) may still show it when the change was not made in this tab. Pinning the folder again leaves it off Home.
+
+SPEC-CORE-100 I5. Each Smart Folder, pin and collection shortcut tile links to the same destination the sidebar uses for that item (`smartFolderHref`, `pinHrefFor`, `/drive/{drive}/collections/{id}`), an app shortcut tile links to its app entry's href with `?target=<id>`, and every tile shows the item's current name once Home's shortcuts request has answered; a Home entry drawn from memory (SPEC-CORE-210) shows the saved name until then.
+
+SPEC-CORE-114 I1. A drive with no `hidden_entries` key shows, once its visibility list has loaded, the same Home entry row, sidebar navigation and jump palette as before this change. While the list is loading, the hideable entries are not shown (see UI seams), except on Home drawn from memory (SPEC-CORE-210), whose entry row follows the hidden keys saved with the entry until the list arrives.
+
+SPEC-CORE-114 I10. When the drive changes, the hideable entries of the previous drive are never shown for the new one; they wait in `loading` until the new drive's list arrives, except that Home drawn from memory for the new drive (SPEC-CORE-210) draws them from the new drive's saved hidden keys.
 
 SPEC-CORE-067 I3. Discover draws a provider-shelf item only if its id was returned by the `restrict` given to that same shelf's provider call, and never by another shelf's, or, while a saved entry is drawn from memory before the visit's own shelves (SPEC-CORE-211), only if it was so returned in the visit that saved the entry under the same key. So a provider can never make Discover show a file outside the app's target, outside `type=video`, or of another drive. For Recommended, which videos the viewer has watched is decided by the provider (SPEC-ADDON-149), not by the restrict.
 
+SPEC-CORE-067 I4. Recommended consists only of restricted items in the provider's order, from its answer in this visit or from its stored order, or, while a saved entry is drawn from memory (SPEC-CORE-211), from that entry, at most 12, with no duplicate. No random request is sent for it, and it is never drawn without a profile. The provider is the first entry by `priority` whose function exists. An entry with no module or no function is passed over. Once an entry with a function has been chosen, no later entry is tried, even when the chosen one rejects.
+
 SPEC-CORE-067 I5. A provider shelf is drawn from the visit only when, for the current visit, its provider answer or its rebuild from the cache has produced at least one item before the deadline, and only once every position has settled; it is never drawn while loading. A missing entry, module or function, a rejection, or the deadline hides that shelf alone. A saved entry drawn from memory (SPEC-CORE-211) may show a provider shelf before then, until the visit's own frame replaces it.
+
+SPEC-CORE-067 I6. With no addon declaring either slot, Discover draws Continue and New with the same contents and order as before, sends no request for Recommended or for any addon shelf, and shows the empty state under the same conditions as before; New is drawn from the visit once Continue has settled and the catalogue for the drive is ready or the deadline has fired, and may be drawn earlier from a saved entry (SPEC-CORE-211).
+
+SPEC-CORE-078 I6. On Discover, a `video-discover-shelves` entry with a page provider is drawn from the visit from that provider's first page (cursor `null`, limit 12, the UI locale), or, while a saved entry is drawn from memory (SPEC-CORE-211), from the items saved with it; its list provider is not called. On Discover, Recommended is drawn from its list provider only; its page provider is called only by the shelf page in Recommended mode. List providers receive no `locale`.
 
 SPEC-CORE-076 I1. Within a visit, the number of drawn positions never decreases, except that a position goes when its last card is removed through an item action (SPEC-CORE-150) or through the file menu (SPEC-CORE-157), and Recommended's comes back when an item action is undone in the same visit; Retry on Continue or New does not change it. A saved entry drawn from memory (SPEC-CORE-211) is not a drawn position: the frame in which the visit's positions replace it may draw more or fewer shelves than it.
 
@@ -422,6 +454,8 @@ SPEC-CORE-076 I5. A position whose key is stored and whose rebuild yields at lea
 - **Removing memory entries on every change from elsewhere** (another device, a scan, a tag edit). Not done, by the owner's choice (2026-12-16). The window lasts until the fresh answer.
 - **Holding the whole note until its diagrams have rendered.** Rejected by the owner (2026-12-16). A note with a diagram would open 0.5–1 s later.
 - **Remembering a diagram's height across tabs or reloads.** Not done. The in-memory SVG covers revisits within the tab, and the first render of a diagram is the accepted exception.
+- **Removing a file only from the shelves it left on screen.** Not done. Clearing every entry is simpler, and the next visit then draws fresh. The cost is one blank before the next draw after such an action.
+- **A dropped or rejected provider keeping its saved shelf.** Not done. The saved entry records what the visit drew. A provider that is slow on one visit and fast on the next may then appear in the fresh frame.
 - **Duplicate element ids when one SVG is inserted twice in a document.** Accepted. Mermaid scopes its styles by the SVG's own id, so equal fences render identically.
 - **Loft and video players.** Measured with a CLS of 0.008 on desktop. The player box is fixed from the poster, so no change is made.
 - **The `/files/{id}` hop and the unseeded `FileDetailSkeleton`.** Not changed. A card click seeds file detail, so the skeleton is rare. The hop is a navigation change and does not belong to this spec.
