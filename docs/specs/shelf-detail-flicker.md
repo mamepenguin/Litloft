@@ -151,7 +151,7 @@ Measured on the running stack, built from `develop` before PR #740. That PR chan
      - deleting a Smart Folder or a collection, renaming one, or pinning or unpinning a folder;
    - an item action (Not interested, and its undo) run from Discover or from the Recommended See all page.
 
-   The surface on screen then saves its own content again as usual. That content already reflects the change.
+   Content whose requests were sent before the clear is never saved again, even when it changes on screen afterwards: a card removed from one Home shelf can still show in another until the next fetch. A surface saves again from answers to requests sent after the clear, so the first arrival after a clear draws nothing from memory.
 2. **Playback progress saves, comments, tags and favourites do not clear.** A progress save happens every few seconds during playback, so clearing on it would leave nothing to draw when returning from a video.
 3. **Anything else** is shown from memory until the fresh answer replaces it: changes from another device, a scan, a tag or favourite edit. The window is one round trip on Home. On Discover it lasts up to the visit's settle, at most the 800 ms provider deadline after the core shelves.
 
