@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import type { FileItem, HomeShortcut, PaginatedResponse, WatchHistoryItem } from "@/types";
 import { dismissContinueItem, getDriveFiles, getHomeShortcuts, getWatchHistory } from "@/lib/api";
 import { addonNavEntries, type AddonNavEntry } from "@/lib/addonNavigation";
-import { readShelfSnapshot, writeShelfSnapshot } from "@/lib/shelfSnapshot";
+import { readShelfSnapshot, shelfMemoryGeneration, writeShelfSnapshot } from "@/lib/shelfSnapshot";
 import { UploadZone } from "@/components/UploadZone";
 import { useUploadCompleted } from "@/hooks/useUpload";
 import { useInboxCountState } from "@/hooks/useInboxCount";
@@ -63,6 +63,7 @@ interface FileSectionsBatch extends ResponseIdentity {
   /** Only a page load may mark the drive as unreachable; a refresh may not. */
   pageLoad: boolean;
   session: string;
+  generation: number;
 }
 
 const SECTION_LIMIT = 12;
@@ -90,6 +91,7 @@ interface FileRowsState {
   favoritesFailed: boolean;
   /** Page-load total failure, for the home-unavailable state. */
   pageLoadFailed: boolean;
+  generation: number;
 }
 
 function emptyFileRows(session: string): FileRowsState {
@@ -99,6 +101,7 @@ function emptyFileRows(session: string): FileRowsState {
     recentFailed: false,
     favoritesFailed: false,
     pageLoadFailed: false,
+    generation: 0,
   };
 }
 
@@ -110,6 +113,8 @@ interface WatchRowsState {
   continueFailed: boolean;
   recentlyPlayedFailed: boolean;
   pageLoadFailed: boolean;
+  continueGeneration: number;
+  recentlyPlayedGeneration: number;
 }
 
 function emptyWatchRows(session: string): WatchRowsState {
@@ -119,6 +124,8 @@ function emptyWatchRows(session: string): WatchRowsState {
     continueFailed: false,
     recentlyPlayedFailed: false,
     pageLoadFailed: false,
+    continueGeneration: 0,
+    recentlyPlayedGeneration: 0,
   };
 }
 
@@ -304,6 +311,7 @@ export function DriveHome({ driveName }: DriveHomeProps) {
           : batch.pageLoad
             ? true
             : base.pageLoadFailed,
+        generation: batch.generation,
       };
       if (recent.status === "fulfilled") {
         next.recent = {
@@ -325,11 +333,12 @@ export function DriveHome({ driveName }: DriveHomeProps) {
     const requestId = ++fileSectionsRequestRef.current;
     const drive = driveName;
     const session = activeSessionRef.current ?? "";
+    const generation = shelfMemoryGeneration();
     const results = await Promise.allSettled([
       getDriveFiles(drive, { sort: "created_at", order: "desc", limit: SECTION_LIMIT }),
       getDriveFiles(drive, { favorite: true, sort: "created_at", order: "desc", limit: SECTION_LIMIT }),
     ]);
-    return { drive, requestId, pageLoad, results, session };
+    return { drive, requestId, pageLoad, results, session, generation };
   }, [driveName]);
 
   const loadPage = useCallback(() => {
@@ -360,6 +369,7 @@ export function DriveHome({ driveName }: DriveHomeProps) {
       });
 
     if (!hasProfile) return;
+    const watchGeneration = shelfMemoryGeneration();
     void Promise.allSettled([
       getWatchHistory(drive, SECTION_LIMIT, "continue"),
       getWatchHistory(drive, SECTION_LIMIT, "not_continue"),
@@ -379,6 +389,8 @@ export function DriveHome({ driveName }: DriveHomeProps) {
           continueFailed: continueResult.status === "rejected",
           recentlyPlayedFailed: recentlyPlayedResult.status === "rejected",
           pageLoadFailed: !results.some((result) => result.status === "fulfilled"),
+          continueGeneration: watchGeneration,
+          recentlyPlayedGeneration: watchGeneration,
         };
         if (continueResult.status === "fulfilled") {
           next.continueWatching = continueResult.value;
@@ -425,6 +437,7 @@ export function DriveHome({ driveName }: DriveHomeProps) {
     const pageLoadId = pageLoadRef.current;
     const session = activeSessionRef.current;
     const removalsBeforeSend = removalSeqRef.current;
+    const generation = shelfMemoryGeneration();
 
     let items: WatchHistoryItem[];
     try {
@@ -454,6 +467,7 @@ export function DriveHome({ driveName }: DriveHomeProps) {
         session: session ?? "",
         recentlyPlayed: next,
         recentlyPlayedFailed: false,
+        recentlyPlayedGeneration: generation,
       };
     });
   }, [driveName]);
@@ -626,6 +640,13 @@ export function DriveHome({ driveName }: DriveHomeProps) {
   const visibilityFresh = visibilityAnswered && !visibility.failed;
   const inboxFresh = inboxAnswered && !inboxState.failed;
   const shortcutsFresh = shortcutsState.answered && !shortcutsState.failed;
+  const saveGeneration = hasProfile
+    ? Math.min(
+        fileRows.generation,
+        watchRows.continueGeneration,
+        watchRows.recentlyPlayedGeneration,
+      )
+    : fileRows.generation;
 
   useEffect(() => {
     if (!canSave) return;
@@ -649,7 +670,7 @@ export function DriveHome({ driveName }: DriveHomeProps) {
         ? content.shortcuts
         : previous?.shortcuts ?? EMPTY_SHORTCUTS,
     };
-    writeShelfSnapshot(SNAPSHOT_SURFACE, key, entry);
+    writeShelfSnapshot(SNAPSHOT_SURFACE, key, entry, saveGeneration);
   }, [
     canSave,
     driveName,
@@ -666,6 +687,7 @@ export function DriveHome({ driveName }: DriveHomeProps) {
     inboxFresh,
     shortcutsFresh,
     visibilityFresh,
+    saveGeneration,
   ]);
 
   const retry = useCallback(() => {

@@ -11,7 +11,12 @@ import {
 } from "@/components/appshell/CardFileMenu";
 import { VideoCard, type VideoCardMenu } from "@/components/videoapp/VideoCard";
 import type { ShelfItemAction } from "@/lib/addons";
-import { clearAll, readShelfSnapshot, writeShelfSnapshot } from "@/lib/shelfSnapshot";
+import {
+  clearAll,
+  readShelfSnapshot,
+  shelfMemoryGeneration,
+  writeShelfSnapshot,
+} from "@/lib/shelfSnapshot";
 import enMessages from "@/messages-core/en.json";
 import type { ShelfItem } from "@/lib/api";
 
@@ -101,7 +106,7 @@ async function choose(row: HTMLElement) {
 
 beforeEach(() => {
   clearAll();
-  writeShelfSnapshot("home", "media|Alice", { marker: 1 });
+  writeShelfSnapshot("home", "media|Alice", { marker: 1 }, shelfMemoryGeneration());
 });
 
 afterEach(() => {
@@ -133,7 +138,7 @@ describe("item-action memory clearing", () => {
     expect(onRemoved).toHaveBeenCalled();
     expect(readShelfSnapshot("home", "media|Alice")).toBeUndefined();
 
-    writeShelfSnapshot("home", "media|Alice", { marker: 2 });
+    writeShelfSnapshot("home", "media|Alice", { marker: 2 }, shelfMemoryGeneration());
     const undoButton = await screen.findByRole("button", { name: "Undo" });
     await act(async () => {
       fireEvent.click(undoButton);
@@ -188,7 +193,7 @@ describe("item-action memory clearing", () => {
     await choose(await openMenu());
     expect(readShelfSnapshot("home", "media|Alice")).toBeUndefined();
 
-    writeShelfSnapshot("home", "media|Alice", { marker: 3 });
+    writeShelfSnapshot("home", "media|Alice", { marker: 3 }, shelfMemoryGeneration());
     const undoButton = await screen.findByRole("button", { name: "Undo" });
     await act(async () => {
       fireEvent.click(undoButton);

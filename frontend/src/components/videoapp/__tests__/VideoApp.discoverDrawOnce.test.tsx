@@ -653,4 +653,23 @@ describe("SPEC-CORE-211 memory", () => {
     await flush();
     expect(layout()).toEqual(["Continue", "New"]);
   });
+
+  it("SPEC-CORE-211 I3 a position answered after a clear is not saved again", async () => {
+    holding.cont = true;
+    const view = mount();
+    await flush();
+
+    await act(async () => {
+      await deleteFile("not-shown");
+    });
+    await release("cont", [item("c1", "Resume me", drive)]);
+    expect(layout()).toEqual(["Continue", "New"]);
+    view.unmount();
+
+    holdAll();
+    mount();
+    await flush();
+    expect(layout()).toEqual([]);
+    expect(screen.queryByText("Resume me")).not.toBeInTheDocument();
+  });
 });

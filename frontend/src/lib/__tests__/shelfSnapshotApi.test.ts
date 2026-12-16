@@ -25,7 +25,12 @@ import {
   updateFile,
   updateSmartFolder,
 } from "@/lib/api";
-import { clearAll, readShelfSnapshot, writeShelfSnapshot } from "@/lib/shelfSnapshot";
+import {
+  clearAll,
+  readShelfSnapshot,
+  shelfMemoryGeneration,
+  writeShelfSnapshot,
+} from "@/lib/shelfSnapshot";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -34,8 +39,8 @@ const json = (body: unknown, status = 200) =>
   });
 
 function seed() {
-  writeShelfSnapshot("home", "media|Alice", { marker: "home" });
-  writeShelfSnapshot("discover:video", "key", { marker: "discover" });
+  writeShelfSnapshot("home", "media|Alice", { marker: "home" }, shelfMemoryGeneration());
+  writeShelfSnapshot("discover:video", "key", { marker: "discover" }, shelfMemoryGeneration());
 }
 
 function saved(): boolean {

@@ -372,4 +372,23 @@ describe("SPEC-CORE-211 the reading app's memory", () => {
     await flush();
     expect(shelves()).toEqual([]);
   });
+
+  it("SPEC-CORE-211 I3 a shelf answered after a clear is not saved again", async () => {
+    holding.cont = true;
+    const view = mount();
+    await flush();
+
+    await act(async () => {
+      await deleteFile("not-shown");
+    });
+    await release("cont", defaults().cont as unknown[]);
+    expect(shelves()).toEqual(HEADINGS);
+    view.unmount();
+
+    holdAll();
+    mount();
+    await flush();
+    expect(shelves()).toEqual([]);
+    expect(titles()).toEqual([]);
+  });
 });

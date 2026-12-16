@@ -14,6 +14,11 @@ interface Entry {
 }
 
 const surfaces = new Map<string, Map<string, Entry>>();
+let generation = 0;
+
+export function shelfMemoryGeneration(): number {
+  return generation;
+}
 
 export function readShelfSnapshot<T>(surface: string, key: string): T | undefined {
   const entries = surfaces.get(surface);
@@ -27,7 +32,13 @@ export function readShelfSnapshot<T>(surface: string, key: string): T | undefine
   return entry.value as T;
 }
 
-export function writeShelfSnapshot<T>(surface: string, key: string, value: T): void {
+export function writeShelfSnapshot<T>(
+  surface: string,
+  key: string,
+  value: T,
+  generationAtSend: number,
+): void {
+  if (generationAtSend < generation) return;
   let entries = surfaces.get(surface);
   if (!entries) {
     entries = new Map();
@@ -44,5 +55,6 @@ export function writeShelfSnapshot<T>(surface: string, key: string, value: T): v
 }
 
 export function clearAll(): void {
+  generation += 1;
   surfaces.clear();
 }

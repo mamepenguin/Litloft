@@ -15,7 +15,11 @@ import {
   type SlotEntry,
 } from "@/lib/addons";
 import type { AppRequests } from "@/lib/memberTarget";
-import { readShelfSnapshot, writeShelfSnapshot } from "@/lib/shelfSnapshot";
+import {
+  readShelfSnapshot,
+  shelfMemoryGeneration,
+  writeShelfSnapshot,
+} from "@/lib/shelfSnapshot";
 import { slotEntryLabel } from "@/lib/slotLabel";
 import type { VideoTargetParams } from "@/lib/videoAppTarget";
 import { discoverListKey, type CardFileLists } from "@/components/appshell/CardFileMenu";
@@ -151,6 +155,12 @@ interface ProviderRuntime {
   bylines: Map<string, string>;
   itemActions: ShelfItemAction[];
   cacheKey: string;
+  generation: number;
+}
+
+interface CoreShelf {
+  items: ShelfItem[];
+  generation: number;
 }
 
 interface VisitEntries {
@@ -186,12 +196,12 @@ type Position =
   | { id: string; kind: "provider"; title: string; href?: string }
   | { id: string; kind: "placeholder" };
 
-function isSettledCore(state: LoadState<ShelfItem[]>): boolean {
+function isSettledCore(state: LoadState<CoreShelf>): boolean {
   return state.status !== "loading";
 }
 
-function viewOf(state: LoadState<ShelfItem[]>): ShelfView<ShelfItem> {
-  if (state.status === "loaded") return { status: "loaded", items: state.data };
+function viewOf(state: LoadState<CoreShelf>): ShelfView<ShelfItem> {
+  if (state.status === "loaded") return { status: "loaded", items: state.data.items };
   if (state.status === "failed") return { status: "failed" };
   return { status: "loading" };
 }
@@ -311,8 +321,9 @@ export function useDiscover({
     if (!active || !hasProfile || current === null) return null;
     const visitParams = current.params;
     const visitDrive = current.drive;
-    return () =>
-      requests
+    return () => {
+      const generation = shelfMemoryGeneration();
+      return requests
         .shelves(visitDrive, {
           ...visitParams,
           by: "watch",
@@ -321,27 +332,30 @@ export function useDiscover({
           per_shelf: DISCOVER_SHELF_SIZE,
         })
         .then(
-          (response) => response.shelves[0]?.items ?? [],
+          (response) => ({ items: response.shelves[0]?.items ?? [], generation }),
           (error: unknown) => {
             if (isViewerRequired(error)) onRejected.current();
             throw error;
           },
         );
+    };
   }, [active, hasProfile, current, requests]);
 
   const loadNew = useMemo(() => {
     if (!active || current === null) return null;
     const visitParams = current.params;
     const visitDrive = current.drive;
-    return () =>
-      requests
+    return () => {
+      const generation = shelfMemoryGeneration();
+      return requests
         .files(visitDrive, {
           ...visitParams,
           sort: "created_at",
           order: "desc",
           limit: DISCOVER_SHELF_SIZE,
         })
-        .then((page) => page.data as ShelfItem[]);
+        .then((page) => ({ items: page.data as ShelfItem[], generation }));
+    };
   }, [active, current, requests]);
 
   const { state: continueState, retry: retryContinue } = useLoad(loadContinue);
@@ -406,6 +420,7 @@ export function useDiscover({
             bylines: new Map(),
             itemActions: [],
             cacheKey,
+            generation: 0,
           });
         });
         return;
@@ -416,6 +431,7 @@ export function useDiscover({
         bylines: new Map(),
         itemActions: [],
         cacheKey,
+        generation: 0,
       };
       visit.states.set(id, runtime);
       const settled = () => runtime.status !== "loading";
@@ -499,6 +515,7 @@ export function useDiscover({
           const kept = withoutRemovedItems(cacheKey, stored);
           void (async () => {
             try {
+              const rebuildGeneration = shelfMemoryGeneration();
               await restrict(kept.map((item) => item.id));
               const rebuilt = buildShelf(kept, accepted, DISCOVER_SHELF_SIZE);
               if (rebuilt.items.length === 0) return;
@@ -507,6 +524,7 @@ export function useDiscover({
                 runtime.status = "loaded";
                 runtime.items = rebuilt.items;
                 runtime.bylines = rebuilt.bylines;
+                runtime.generation = rebuildGeneration;
               });
             } catch {
               // The provider's answer still decides this visit.
@@ -515,6 +533,7 @@ export function useDiscover({
         }
 
         try {
+          const requestGeneration = shelfMemoryGeneration();
           let rawItems: readonly unknown[];
           if (pageProvider) {
             const answer = await pageProvider({
@@ -555,6 +574,7 @@ export function useDiscover({
             runtime.status = "loaded";
             runtime.items = drawn.items;
             runtime.bylines = drawn.bylines;
+            runtime.generation = requestGeneration;
           });
         } catch {
           commit(() => {
@@ -630,16 +650,20 @@ export function useDiscover({
   const freshReady =
     active && current !== null && positions.length > 0 && drawn === positions.length;
   const shelves: DrawnShelf[] = [];
+  const shelfGenerations = new Map<string, number>();
   if (freshReady) {
     for (const position of positions.slice(0, drawn)) {
       if (position.kind === "core") {
         const state = position.shelf === "continue" ? continueState : newState;
         if (state.status === "idle") continue;
-        if (state.status === "loaded" && state.data.length === 0) continue;
+        if (state.status === "loaded" && state.data.items.length === 0) continue;
         const shelfHref =
           position.shelf === "continue"
             ? videoShelfHref(drive, "watch", "continue", undefined, "discover")
             : videoShelfHref(drive, "all", "all", undefined, "discover");
+        if (state.status === "loaded") {
+          shelfGenerations.set(position.id, state.data.generation);
+        }
         shelves.push({
           id: position.id,
           title: t(position.shelf === "continue" ? "continue" : "new"),
@@ -652,6 +676,7 @@ export function useDiscover({
       if (position.kind !== "provider" || current === null) continue;
       const runtime = current.states.get(position.id);
       if (runtime === undefined || runtime.status !== "loaded" || runtime.items.length === 0) continue;
+      shelfGenerations.set(position.id, runtime.generation);
       shelves.push({
         id: position.id,
         title: position.title,
@@ -672,7 +697,7 @@ export function useDiscover({
   );
   const coreEmpty = coreStates.every(
     (state) =>
-      state.status === "idle" || (state.status === "loaded" && state.data.length === 0),
+      state.status === "idle" || (state.status === "loaded" && state.data.items.length === 0),
   );
   const empty = active && coreSettled && coreEmpty;
 
@@ -722,8 +747,13 @@ export function useDiscover({
   const failedCore = coreStates.some((state) => state.status === "failed");
   const loadingCore = coreStates.some((state) => state.status === "loading");
   let saveShelves: SavedShelf[] | null = null;
+  let saveGeneration: number | null = null;
   if (memoryKey !== null && freshReady && !empty && !failedCore && !loadingCore) {
     const next: SavedShelf[] = [];
+    const generations: number[] = [];
+    for (const state of coreStates) {
+      if (state.status === "loaded") generations.push(state.data.generation);
+    }
     for (const shelf of shelves) {
       if (shelf.state.status !== "loaded") continue;
       let items = lists.filter(discoverListKey(shelf.id), shelf.state.items);
@@ -747,6 +777,8 @@ export function useDiscover({
               (candidate) => `addon:${candidate.id}` === shelf.id,
             )
           : undefined;
+      const generation = shelfGenerations.get(shelf.id);
+      if (generation !== undefined) generations.push(generation);
       next.push({
         id: shelf.id,
         ...(shelf.href !== undefined ? { href: shelf.href } : {}),
@@ -765,6 +797,7 @@ export function useDiscover({
       });
     }
     saveShelves = next;
+    saveGeneration = generations.length > 0 ? Math.min(...generations) : null;
   }
 
   const savedCount = saved?.count ?? null;
@@ -790,25 +823,23 @@ export function useDiscover({
           })),
         })
       : null;
-  const pendingSnapshot = useRef<DiscoverSnapshot | null>(null);
+  const pendingSnapshot = useRef<{ value: DiscoverSnapshot; generation: number } | null>(null);
   pendingSnapshot.current =
-    saveSignature !== null && saveShelves !== null
-      ? { shelves: saveShelves, count: shownCount }
+    saveSignature !== null && saveShelves !== null && saveGeneration !== null
+      ? { value: { shelves: saveShelves, count: shownCount }, generation: saveGeneration }
       : null;
   useEffect(() => {
-    if (
-      saveSignature === null ||
-      memoryKey === null ||
-      pendingSnapshot.current === null
-    ) {
+    const pending = pendingSnapshot.current;
+    if (saveSignature === null || memoryKey === null || pending === null) {
       return;
     }
     writeShelfSnapshot<DiscoverSnapshot>(
       SNAPSHOT_SURFACE,
       memoryKey,
-      pendingSnapshot.current,
+      pending.value,
+      pending.generation,
     );
-  }, [saveSignature, memoryKey]);
+  }, [saveSignature, memoryKey, saveGeneration]);
 
   const cacheKeys =
     current === null

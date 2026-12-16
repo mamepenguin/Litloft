@@ -7,7 +7,11 @@ import { discoverListKey, type CardFileLists } from "@/components/appshell/CardF
 import { useLoad, type LoadState } from "@/components/appshell/useLoad";
 import type { ShelfItem } from "@/lib/api";
 import type { AppRequests } from "@/lib/memberTarget";
-import { readShelfSnapshot, writeShelfSnapshot } from "@/lib/shelfSnapshot";
+import {
+  readShelfSnapshot,
+  shelfMemoryGeneration,
+  writeShelfSnapshot,
+} from "@/lib/shelfSnapshot";
 import { stableJson } from "@/lib/stableJson";
 import type { ReadingTargetParams } from "@/lib/readingAppTarget";
 import { isViewerRequired } from "./useReadingApp";
@@ -27,6 +31,11 @@ interface SavedShelf {
   id: ShelfId;
   href?: string;
   items: ShelfItem[];
+}
+
+interface ShelfLoad {
+  items: ShelfItem[];
+  generation: number;
 }
 
 interface ReadingSnapshot {
@@ -125,7 +134,8 @@ export function useDiscover({
   const watchShelf = useCallback(
     (key: "continue" | "unwatched", sort: "last_played" | "random") => {
       const { drive: visitDrive, params: visitParams, requests: visitRequests } = loadInputs;
-      if (visitParams === null) return Promise.resolve<ShelfItem[]>([]);
+      if (visitParams === null) return Promise.resolve<ShelfLoad>({ items: [], generation: shelfMemoryGeneration() });
+      const generation = shelfMemoryGeneration();
       return visitRequests
         .shelves(visitDrive, {
           ...visitParams,
@@ -135,7 +145,7 @@ export function useDiscover({
           per_shelf: DISCOVER_SHELF_SIZE,
         })
         .then(
-          (response) => response.shelves[0]?.items ?? [],
+          (response) => ({ items: response.shelves[0]?.items ?? [], generation }),
           (error: unknown) => {
             if (isViewerRequired(error)) onViewerRejected();
             throw error;
@@ -153,27 +163,31 @@ export function useDiscover({
     const { drive: visitDrive, params: visitParams, requests: visitRequests } = loadInputs;
     if (!active || visitParams === null) return null;
     if (hasProfile) return () => watchShelf("unwatched", "random");
-    return () =>
-      visitRequests
+    return () => {
+      const generation = shelfMemoryGeneration();
+      return visitRequests
         .files(visitDrive, {
           ...visitParams,
           sort: "random",
           limit: DISCOVER_SHELF_SIZE,
         })
-        .then((page) => page.data);
+        .then((page) => ({ items: page.data, generation }));
+    };
   }, [active, hasProfile, loadInputs, watchShelf]);
   const loadNew = useMemo(() => {
     const { drive: visitDrive, params: visitParams, requests: visitRequests } = loadInputs;
     if (!active || visitParams === null) return null;
-    return () =>
-      visitRequests
+    return () => {
+      const generation = shelfMemoryGeneration();
+      return visitRequests
         .files(visitDrive, {
           ...visitParams,
           sort: "created_at",
           order: "desc",
           limit: DISCOVER_SHELF_SIZE,
         })
-        .then((page) => page.data);
+        .then((page) => ({ items: page.data, generation }));
+    };
   }, [active, loadInputs]);
 
   const continueLoad = useLoad(loadContinue);
@@ -236,9 +250,17 @@ export function useDiscover({
       : { state: { status: "loaded", data: shelf.items }, retry: noRetry };
   };
 
-  let continueShelf: ShelfSource = continueLoad;
-  let notRead: ShelfSource = notReadLoad;
-  let fresh: ShelfSource = freshLoad;
+  const shelfState = (state: LoadState<ShelfLoad>): LoadState<ShelfItem[]> =>
+    state.status === "loaded"
+      ? { status: "loaded", data: state.data.items }
+      : state;
+  const freshContinue: ShelfSource = { state: shelfState(continueLoad.state), retry: continueLoad.retry };
+  const freshNotRead: ShelfSource = { state: shelfState(notReadLoad.state), retry: notReadLoad.retry };
+  const freshNew: ShelfSource = { state: shelfState(freshLoad.state), retry: freshLoad.retry };
+
+  let continueShelf: ShelfSource = freshContinue;
+  let notRead: ShelfSource = freshNotRead;
+  let fresh: ShelfSource = freshNew;
   if (!freshReady && saved !== undefined) {
     continueShelf = savedSource("continue");
     notRead = savedSource("notRead");
@@ -249,6 +271,7 @@ export function useDiscover({
   const failedCore = states.some((state) => state.status === "failed");
   const loadingCore = states.some((state) => state.status === "loading");
   let saveShelves: SavedShelf[] | null = null;
+  let saveGeneration: number | null = null;
   if (memoryKey !== null && active && freshReady && !failedCore && !loadingCore) {
     const next: SavedShelf[] = [];
     const add = (id: ShelfId, source: ShelfSource, href: string | undefined) => {
@@ -264,23 +287,34 @@ export function useDiscover({
     if (hasProfile) {
       add(
         "continue",
-        continueLoad,
+        freshContinue,
         readingShelfHref(drive, "watch", "continue", undefined, {}, "discover"),
       );
     }
     add(
       "notRead",
-      notReadLoad,
+      freshNotRead,
       hasProfile
         ? readingShelfHref(drive, "watch", "unwatched", undefined, {}, "discover")
         : undefined,
     );
     add(
       "new",
-      freshLoad,
+      freshNew,
       readingShelfHref(drive, "all", "all", undefined, {}, "discover"),
     );
     saveShelves = next;
+    const generations: number[] = [];
+    if (hasProfile && continueLoad.state.status === "loaded") {
+      generations.push(continueLoad.state.data.generation);
+    }
+    if (notReadLoad.state.status === "loaded") {
+      generations.push(notReadLoad.state.data.generation);
+    }
+    if (freshLoad.state.status === "loaded") {
+      generations.push(freshLoad.state.data.generation);
+    }
+    saveGeneration = generations.length > 0 ? Math.min(...generations) : null;
   }
 
   const savedCount = saved?.count ?? null;
@@ -291,25 +325,23 @@ export function useDiscover({
     memoryKey !== null && saveShelves !== null && saveShelves.length > 0
       ? stableJson({ key: memoryKey, count: shownCount, shelves: saveShelves })
       : null;
-  const pendingSnapshot = useRef<ReadingSnapshot | null>(null);
+  const pendingSnapshot = useRef<{ value: ReadingSnapshot; generation: number } | null>(null);
   pendingSnapshot.current =
-    saveSignature !== null && saveShelves !== null
-      ? { shelves: saveShelves, count: shownCount }
+    saveSignature !== null && saveShelves !== null && saveGeneration !== null
+      ? { value: { shelves: saveShelves, count: shownCount }, generation: saveGeneration }
       : null;
   useEffect(() => {
-    if (
-      saveSignature === null ||
-      memoryKey === null ||
-      pendingSnapshot.current === null
-    ) {
+    const pending = pendingSnapshot.current;
+    if (saveSignature === null || memoryKey === null || pending === null) {
       return;
     }
     writeShelfSnapshot<ReadingSnapshot>(
       SNAPSHOT_SURFACE,
       memoryKey,
-      pendingSnapshot.current,
+      pending.value,
+      pending.generation,
     );
-  }, [saveSignature, memoryKey]);
+  }, [saveSignature, memoryKey, saveGeneration]);
 
   return {
     continueShelf,
