@@ -8,7 +8,7 @@ import type { SortField, TrustFilter } from "@/types";
 const STRUCTURE_EVENTS = ["drive.structure_changed", "drive.file_updated"];
 
 interface UseListingRefreshEffectsParams {
-  listingKey: string;
+  resetKey: string;
   isInScope: boolean;
   isWatchHistory: boolean;
   foldersApply: boolean;
@@ -26,7 +26,7 @@ interface UseListingRefreshEffectsParams {
 }
 
 export function useListingRefreshEffects({
-  listingKey,
+  resetKey,
   isInScope,
   isWatchHistory,
   foldersApply,
@@ -64,12 +64,12 @@ export function useListingRefreshEffects({
   // scrollTo fires — which is exactly what we want for restoration.
   const prevResetKeyRef = useRef("");
   useEffect(() => {
-    if (prevResetKeyRef.current && prevResetKeyRef.current !== listingKey) {
+    if (prevResetKeyRef.current && prevResetKeyRef.current !== resetKey) {
       reset();
       scrollToTop();
     }
-    prevResetKeyRef.current = listingKey;
-  }, [listingKey, reset, scrollToTop]);
+    prevResetKeyRef.current = resetKey;
+  }, [resetKey, reset, scrollToTop]);
 
   useEffect(() => {
     if (combinedRefreshKey === 0) return;

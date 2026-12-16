@@ -222,6 +222,11 @@ export function useFolderFiles({
   const foldersApply = !isSpecialView && !tagFilter && !isSearch;
   const key = `${driveName}\u0000${folderPath ?? ""}\u0000${view ?? ""}\u0000${tagFilter ?? ""}\u0000${typeFilter ?? ""}\u0000${trustFilter ?? ""}\u0000${sort}\u0000${order}\u0000${searchQuery ?? ""}`;
   const listingKey = key;
+  // A trust toggle resets only an in-scope listing; other listings keep the
+  // reset key they had before trust joined it.
+  const resetKey = isInScope
+    ? key
+    : `${driveName}\u0000${folderPath ?? ""}\u0000${view ?? ""}\u0000${tagFilter ?? ""}\u0000${typeFilter ?? ""}\u0000${sort}\u0000${order}\u0000${searchQuery ?? ""}`;
 
   const snapshotKey = useMemo(
     () => buildListSnapshotKey({ driveName, folderPath, view, tagFilter }),
@@ -857,7 +862,7 @@ export function useFolderFiles({
   waitingGateRef.current = waiting;
 
   useListingRefreshEffects({
-    listingKey, isInScope, isWatchHistory, foldersApply, waiting, pagesLoaded, sort,
+    resetKey, isInScope, isWatchHistory, foldersApply, waiting, pagesLoaded, sort,
     trustFilter: trustFilter ?? null, refreshKey, driveName, reset, reload, requestFolders, scrollToTop, fetchRecentFiles,
   });
 
