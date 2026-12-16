@@ -4,6 +4,9 @@ import type { FileItem, FileKind, Folder, SortField, SortOrder, ViewMode } from 
 
 const STORAGE_KEY = "hv_list_snapshot";
 const TTL_MS = 2 * 60 * 60 * 1000;
+const MAX_MEMORY_ENTRIES = 8;
+
+const memorySnapshots = new Map<string, ListSnapshot>();
 
 export interface ListSnapshotFilters {
   sort: SortField;
@@ -93,12 +96,55 @@ export function loadListSnapshot(key: string): ListSnapshot | null {
 
 export function saveListSnapshot(snapshot: Omit<ListSnapshot, "ts">): void {
   if (typeof window === "undefined") return;
+  const payload: ListSnapshot = { ...snapshot, ts: Date.now() };
+  memorySnapshots.delete(payload.key);
+  memorySnapshots.set(payload.key, payload);
+  while (memorySnapshots.size > MAX_MEMORY_ENTRIES) {
+    const oldest = memorySnapshots.keys().next().value;
+    if (oldest === undefined) break;
+    memorySnapshots.delete(oldest);
+  }
   try {
-    const payload: ListSnapshot = { ...snapshot, ts: Date.now() };
     window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch {
     // Quota or serialization errors are non-fatal: restoration is a progressive
     // enhancement and the next navigation will simply fall back to a fresh fetch.
+  }
+}
+
+export function loadMemorySnapshot(key: string): ListSnapshot | null {
+  const snapshot = memorySnapshots.get(key);
+  if (!snapshot) return null;
+  if (Date.now() - snapshot.ts > TTL_MS) {
+    memorySnapshots.delete(key);
+    return null;
+  }
+  return snapshot;
+}
+
+export function removeListSnapshot(key: string): void {
+  memorySnapshots.delete(key);
+  if (typeof window === "undefined") return;
+  try {
+    const raw = window.sessionStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      (parsed as { key?: unknown }).key === key
+    ) {
+      window.sessionStorage.removeItem(STORAGE_KEY);
+    }
+  } catch {
+    // A malformed slot carries no key to match.
+  }
+}
+
+export function removeDriveMemorySnapshots(driveName: string): void {
+  const prefix = `${driveName}|`;
+  for (const key of [...memorySnapshots.keys()]) {
+    if (key.startsWith(prefix)) memorySnapshots.delete(key);
   }
 }
 
@@ -109,4 +155,8 @@ export function clearListSnapshot(): void {
   } catch {
     // no-op
   }
+}
+
+export function _resetListSnapshotMemoryForTests(): void {
+  memorySnapshots.clear();
 }

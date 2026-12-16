@@ -20,6 +20,11 @@ interface UseInfiniteScrollOptions<T> {
   disabled?: boolean;
   initial?: InitialHydration<T> | null;
   revalidateInitial?: boolean;
+  backgroundReload?: boolean;
+  fetchReload?: (loadedPages: number) => Promise<FetchResult<T>>;
+  onReloadApply?: (result: FetchResult<T>) => void;
+  onFirstPageSettled?: () => void;
+  canAppend?: () => boolean;
 }
 
 interface LoadPageOptions {
@@ -38,6 +43,8 @@ export interface UseInfiniteScrollReturn<T> {
   pagesLoaded: number;
   sentinelRef: RefObject<HTMLDivElement | null>;
   reset: () => void;
+  reload: () => void;
+  answered: boolean;
   setItems: Dispatch<SetStateAction<T[]>>;
   setTotal: Dispatch<SetStateAction<number>>;
 }
@@ -48,6 +55,11 @@ export function useInfiniteScroll<T>({
   disabled = false,
   initial = null,
   revalidateInitial = false,
+  backgroundReload = false,
+  fetchReload,
+  onReloadApply,
+  onFirstPageSettled,
+  canAppend,
 }: UseInfiniteScrollOptions<T>): UseInfiniteScrollReturn<T> {
   const [items, setItems] = useState<T[]>(() => initial?.items ?? []);
   const [total, setTotal] = useState(() => initial?.total ?? 0);
@@ -55,6 +67,8 @@ export function useInfiniteScroll<T>({
   const [loadingMore, setLoadingMore] = useState(false);
   const [pagesLoaded, setPagesLoaded] = useState(() => initial?.page ?? 0);
   const [reachedEnd, setReachedEnd] = useState(false);
+  const [answered, setAnswered] = useState(() => initial != null);
+  const [reloading, setReloading] = useState(false);
   const [epoch, setEpoch] = useState(0);
   const pageRef = useRef(initial?.page ?? 1);
   const hydratedRef = useRef(initial != null);
@@ -62,7 +76,26 @@ export function useInfiniteScroll<T>({
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const scrollContainer = useScrollContainer();
 
+  const mountedRef = useRef(true);
+  const reloadActiveRef = useRef(false);
+  const reloadStaleRef = useRef(false);
+  const reloadSeqRef = useRef(0);
+  const runReloadRef = useRef<() => void>(() => {});
+  const onFirstPageSettledRef = useRef(onFirstPageSettled);
+  onFirstPageSettledRef.current = onFirstPageSettled;
+  const canAppendRef = useRef(canAppend);
+  canAppendRef.current = canAppend;
+  const optionsRef = useRef({ fetchPage, limit, fetchReload, onReloadApply });
+  optionsRef.current = { fetchPage, limit, fetchReload, onReloadApply };
+
   const hasMore = !reachedEnd && items.length < total;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const loadPage = useCallback(
     async (
@@ -111,6 +144,10 @@ export function useInfiniteScroll<T>({
         if (fetchIdRef.current === id) {
           setLoading(false);
           setLoadingMore(false);
+          if (!append) {
+            setAnswered(true);
+            onFirstPageSettledRef.current?.();
+          }
         }
       }
     },
@@ -119,6 +156,9 @@ export function useInfiniteScroll<T>({
 
   const reset = useCallback(() => {
     fetchIdRef.current++;
+    reloadSeqRef.current++;
+    reloadActiveRef.current = false;
+    reloadStaleRef.current = false;
     pageRef.current = 1;
     hydratedRef.current = false;
     setItems([]);
@@ -127,8 +167,57 @@ export function useInfiniteScroll<T>({
     setLoading(true);
     setLoadingMore(false);
     setReachedEnd(false);
+    setAnswered(false);
+    setReloading(false);
     setEpoch((e) => e + 1);
   }, []);
+
+  const runReload = useCallback(() => {
+    if (!backgroundReload) return;
+    if (!mountedRef.current) return;
+    if (reloadActiveRef.current) {
+      reloadStaleRef.current = true;
+      return;
+    }
+    reloadActiveRef.current = true;
+    reloadStaleRef.current = false;
+    setReloading(true);
+    fetchIdRef.current++;
+    setLoadingMore(false);
+    const seq = ++reloadSeqRef.current;
+    const pages = Math.max(1, pageRef.current);
+    void (async () => {
+      try {
+        const { fetchPage: latestFetchPage, limit: latestLimit, fetchReload: latestFetchReload, onReloadApply: latestApply } =
+          optionsRef.current;
+        const result = latestFetchReload
+          ? await latestFetchReload(pages)
+          : await latestFetchPage(1, latestLimit * pages);
+        if (!mountedRef.current || seq !== reloadSeqRef.current) return;
+        setItems(result.data);
+        setReachedEnd(false);
+        setTotal(result.total);
+        pageRef.current = pages;
+        setPagesLoaded(pages);
+        latestApply?.(result);
+      } catch {
+        if (!mountedRef.current || seq !== reloadSeqRef.current) return;
+      } finally {
+        if (mountedRef.current && seq === reloadSeqRef.current) {
+          reloadActiveRef.current = false;
+          setReloading(false);
+          const stale = reloadStaleRef.current;
+          reloadStaleRef.current = false;
+          if (stale) runReloadRef.current();
+        }
+      }
+    })();
+  }, [backgroundReload]);
+  runReloadRef.current = runReload;
+
+  const reload = useCallback(() => {
+    runReload();
+  }, [runReload]);
 
   useEffect(() => {
     if (disabled) {
@@ -141,21 +230,25 @@ export function useInfiniteScroll<T>({
       // revalidation that keeps the restored page depth intact.
       hydratedRef.current = false;
       if (revalidateInitial) {
-        const pagesToReload = Math.max(1, pageRef.current);
-        loadPage(1, false, {
-          fetchLimit: limit * pagesToReload,
-          loadedPages: pagesToReload,
-          showLoading: false,
-          preserveOnError: true,
-        });
+        if (backgroundReload) {
+          runReload();
+        } else {
+          const pagesToReload = Math.max(1, pageRef.current);
+          loadPage(1, false, {
+            fetchLimit: limit * pagesToReload,
+            loadedPages: pagesToReload,
+            showLoading: false,
+            preserveOnError: true,
+          });
+        }
       }
       return;
     }
     loadPage(1, false);
-  }, [loadPage, disabled, epoch, limit, revalidateInitial]);
+  }, [loadPage, disabled, epoch, limit, revalidateInitial, backgroundReload, runReload]);
 
   useEffect(() => {
-    if (disabled || !hasMore || loadingMore || loading) return;
+    if (disabled || !hasMore || loadingMore || loading || reloading) return;
     const el = sentinelRef.current;
     if (!el) return;
 
@@ -164,7 +257,7 @@ export function useInfiniteScroll<T>({
     // never takes effect.
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting) {
+        if (entry.isIntersecting && (canAppendRef.current?.() ?? true)) {
           loadPage(pageRef.current + 1, true);
         }
       },
@@ -172,7 +265,10 @@ export function useInfiniteScroll<T>({
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [disabled, hasMore, loadingMore, loading, loadPage, scrollContainer]);
+  }, [disabled, hasMore, loadingMore, loading, reloading, loadPage, scrollContainer]);
 
-  return { items, total, loading, loadingMore, hasMore, pagesLoaded, sentinelRef, reset, setItems, setTotal };
+  return {
+    items, total, loading, loadingMore, hasMore, pagesLoaded, sentinelRef,
+    reset, reload, answered, setItems, setTotal,
+  };
 }

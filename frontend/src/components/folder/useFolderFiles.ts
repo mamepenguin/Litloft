@@ -6,7 +6,6 @@ import {
   getCollections,
   getDriveFiles,
   getDriveFilesWithFileIds,
-  getFolders,
   getSmartFolders,
   getWatchHistory,
 } from "@/lib/api";
@@ -19,7 +18,6 @@ import {
 import { useProfile } from "@/components/ProfileProvider";
 import {
   buildListSnapshotKey,
-  clearListSnapshot,
   type ListSnapshot,
 } from "@/lib/listSnapshot";
 import {
@@ -57,12 +55,9 @@ import type {
   TrustFilter,
 } from "@/types";
 import { useInfiniteScroll } from "@/hooks/useInfiniteScroll";
-import { useWebSocketRefresh } from "@/hooks/useWebSocketRefresh";
 import { useScrollContainer } from "@/lib/scrollContainer";
-
-// A content write can change a title or a thumbnail, which is visible here
-// even though the set of files did not change.
-const STRUCTURE_EVENTS = ["drive.structure_changed", "drive.file_updated"];
+import { useListingFolders } from "./useListingFolders";
+import { useListingRefreshEffects } from "./useListingRefreshEffects";
 
 const SEMANTIC_LIMIT = 1000;
 const CONTINUATION_PAGE = 100;
@@ -104,6 +99,7 @@ interface UseFolderFilesParams {
   refreshKey: number;
   searchQuery?: string;
   includeSceneClip?: boolean;
+  searchPage?: boolean;
   /** Used only on initial mount. */
   initialSnapshot?: ListSnapshot | null;
 }
@@ -114,6 +110,7 @@ interface UseFolderFilesReturn {
   total: number;
   loading: boolean;
   loadingMore: boolean;
+  waiting: boolean;
   hasMore: boolean;
   pagesLoaded: number;
   sentinelRef: React.RefObject<HTMLDivElement | null>;
@@ -172,11 +169,12 @@ function filtersMatchSnapshot(
 }
 
 export function useFolderFiles({
-  driveName, folderPath, view, tagFilter, typeFilter, trustFilter, sort, order, refreshKey, searchQuery, includeSceneClip, initialSnapshot,
+  driveName, folderPath, view, tagFilter, typeFilter, trustFilter, sort, order, refreshKey, searchQuery, includeSceneClip, searchPage, initialSnapshot,
 }: UseFolderFilesParams): UseFolderFilesReturn {
   const { nickname } = useProfile();
   const hasProfile = nickname !== null;
   const isSearch = !!(searchQuery && searchQuery.trim());
+  const isSearchPage = !!searchPage;
   const parsed = useMemo(() => parseSearchQuery(searchQuery?.trim() ?? ""), [searchQuery]);
   // One `now` per search run, held across renders: a memo may be recomputed
   // by React, which would resolve relative amounts again mid-run and change
@@ -219,11 +217,16 @@ export function useFolderFiles({
   const isAll = view === "all";
   const isSpecialView =
     isFavorites || isWatchHistory || isRecentAdded || isLiked || isAll;
+  const isInScope = !isSearchPage && !isSearch && !isWatchHistory;
+  const foldersApply = !isSpecialView && !tagFilter && !isSearch;
+  const key = `${driveName}\u0000${folderPath ?? ""}\u0000${view ?? ""}\u0000${tagFilter ?? ""}\u0000${typeFilter ?? ""}\u0000${trustFilter ?? ""}\u0000${sort}\u0000${order}\u0000${searchQuery ?? ""}`;
+  const listingKey = key;
 
   const snapshotKey = useMemo(
     () => buildListSnapshotKey({ driveName, folderPath, view, tagFilter }),
     [driveName, folderPath, view, tagFilter],
   );
+  const scrollContainer = useScrollContainer();
 
   const inKey = useMemo(() => inNamesKey(driveName, parsed), [driveName, parsed]);
   const [inResolution, setInResolution] = useState<InNameState | null>(() =>
@@ -264,7 +267,7 @@ export function useFolderFiles({
       }
     }
 
-    const snap = initialSnapshot;
+    const snap = isSearchPage ? null : initialSnapshot;
     // Search mode must never hydrate from a folder/view snapshot:
     // snapshotKey doesn't include searchQuery, so the root drive
     // page's snapshot would otherwise hydrate the search page with
@@ -273,6 +276,7 @@ export function useFolderFiles({
       snap &&
       !isWatchHistory &&
       !isSearch &&
+      !isSearchPage &&
       snap.key === snapshotKey &&
       filtersMatchSnapshot(snap, typeFilter, sort, order)
     ) {
@@ -292,7 +296,9 @@ export function useFolderFiles({
 
   const [folders, setFolders] = useState<Folder[]>(() => hydration.folders ?? []);
   const shouldRevalidateHydratedSnapshot =
-    hydration.initial != null && !isSearch && !isWatchHistory;
+    isInScope &&
+    hydration.initial != null &&
+    hydration.initial.page <= 16;
 
   useEffect(() => {
     if (!inKey) {
@@ -471,6 +477,15 @@ export function useFolderFiles({
   );
 
   const {
+    foldersPending, settledListingKey, waitingGateRef, onFirstPageSettled,
+    canAppend, fetchBackgroundReload, applyBackgroundReload, requestFolders, scrollToTop,
+  } = useListingFolders({
+    hydrationInitial: hydration.initial != null, hydrationFoldersPresent: hydration.folders != null,
+    hydrationScrollY: hydration.scrollY, listingKey, isInScope, foldersApply, isSearch,
+    driveName, folderPath, fetchPage, setFolders, scrollContainer,
+  });
+
+  const {
     items: paginatedFiles,
     total: paginatedTotal,
     loading: paginatedLoading,
@@ -479,6 +494,8 @@ export function useFolderFiles({
     pagesLoaded,
     sentinelRef,
     reset,
+    reload,
+    answered: paginatedAnswered,
     setItems: setPaginatedFiles,
     setTotal: setPaginatedTotal,
   } = useInfiniteScroll<FileItem>({
@@ -487,6 +504,11 @@ export function useFolderFiles({
     disabled: isWatchHistory || inNameBlocked,
     initial: hydration.initial,
     revalidateInitial: shouldRevalidateHydratedSnapshot,
+    backgroundReload: isInScope,
+    fetchReload: fetchBackgroundReload,
+    onReloadApply: applyBackgroundReload,
+    onFirstPageSettled,
+    canAppend,
   });
 
   const [semanticHits, setSemanticHits] = useState<SemanticHit[]>(
@@ -784,7 +806,6 @@ export function useFolderFiles({
           ? "offered"
           : "hidden";
 
-  const scrollContainer = useScrollContainer();
   useEffect(() => {
     if (continuationState !== "open") return;
     const el = continuationSentinelRef.current;
@@ -828,59 +849,15 @@ export function useFolderFiles({
         : paginatedLoading;
   const setFiles = isWatchHistory ? setRecentFiles : setPaginatedFiles;
 
-  const hydratedFoldersRef = useRef(hydration.folders != null);
-  useEffect(() => {
-    if (isSearch) {
-      setFolders([]);
-      return;
-    }
-    if (!isSpecialView && !tagFilter) {
-      if (hydratedFoldersRef.current && !shouldRevalidateHydratedSnapshot) {
-        hydratedFoldersRef.current = false;
-        return;
-      }
-      hydratedFoldersRef.current = false;
-      getFolders(driveName, folderPath).then(setFolders).catch(() => setFolders([]));
-    } else {
-      setFolders([]);
-    }
-  }, [driveName, folderPath, isSpecialView, tagFilter, isSearch, shouldRevalidateHydratedSnapshot]);
+  const waiting =
+    isInScope &&
+    (settledListingKey !== listingKey || !paginatedAnswered || foldersPending);
+  waitingGateRef.current = waiting;
 
-  // On first render after hydration the key matches, so neither reset nor the
-  // scrollTo fires — which is exactly what we want for restoration.
-  const prevResetKeyRef = useRef("");
-  useEffect(() => {
-    const key = `${driveName}|${folderPath}|${view}|${tagFilter}|${typeFilter}|${sort}|${order}|${searchQuery ?? ""}`;
-    if (prevResetKeyRef.current && prevResetKeyRef.current !== key) {
-      reset();
-      clearListSnapshot();
-      window.scrollTo({ top: 0 });
-    }
-    prevResetKeyRef.current = key;
-  }, [driveName, folderPath, view, tagFilter, typeFilter, sort, order, searchQuery, reset]);
-
-  const [wsRefreshKey, setWsRefreshKey] = useState(0);
-  useWebSocketRefresh(
-    STRUCTURE_EVENTS,
-    () => {
-      setWsRefreshKey((k) => k + 1);
-    },
-    driveName,
-  );
-  const combinedRefreshKey = refreshKey + wsRefreshKey;
-  useEffect(() => {
-    if (combinedRefreshKey === 0) return;
-    if (!isSearch && !isSpecialView && !tagFilter) {
-      getFolders(driveName, folderPath).then(setFolders).catch(() => setFolders([]));
-    }
-    if (isWatchHistory) {
-      fetchRecentFiles();
-    } else {
-      reset();
-      clearListSnapshot();
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally triggered only by combinedRefreshKey
-  }, [combinedRefreshKey]);
+  useListingRefreshEffects({
+    listingKey, isInScope, isWatchHistory, foldersApply, waiting, pagesLoaded, sort,
+    trustFilter: trustFilter ?? null, refreshKey, driveName, reset, reload, requestFolders, scrollToTop, fetchRecentFiles,
+  });
 
   const passagesEligible =
     isSearch &&
@@ -900,7 +877,7 @@ export function useFolderFiles({
   );
 
   return {
-    files, folders, total, loading, loadingMore, hasMore, pagesLoaded, sentinelRef,
+    files, folders, total, loading, loadingMore, waiting, hasMore, pagesLoaded, sentinelRef,
     reset, setFiles, setPaginatedTotal, setFolders, isRecent, isContinue, hasProfile,
     snapshotKey,
     hydratedScrollY: hydration.scrollY,

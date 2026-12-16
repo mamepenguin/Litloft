@@ -91,6 +91,7 @@ const AT_THE_PHONE_WIDTH = [
   "view-menus.spec.ts",
   "library-filters.spec.ts",
   "name-filter.spec.ts",
+  "listing-revisit.spec.ts",
   "notes-view-menus.spec.ts",
   "clips-primary-action.spec.ts",
   "clips-view-menus.spec.ts",

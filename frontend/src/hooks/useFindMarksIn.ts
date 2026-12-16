@@ -25,16 +25,41 @@ export function useFindMarksIn(
 ): void {
   const { term, currentRow } = useFindMarks();
   const scrolledFor = useRef<FindRow | null>(null);
+  const appliedRef = useRef<{
+    container: HTMLElement;
+    term: string;
+    row: FindRow | null;
+    textSource?: FindTextSource;
+    mark: HTMLElement | null;
+  } | null>(null);
 
   useEffect(() => {
     const container = getContainer();
     if (!container) return;
-    clearFindMarks(container);
-    if (!active || !term) return;
+    if (!active || !term) {
+      if (appliedRef.current?.container === container) appliedRef.current = null;
+      clearFindMarks(container);
+      return;
+    }
 
+    const applied = appliedRef.current;
+    if (
+      applied &&
+      applied.container === container &&
+      applied.term === term &&
+      applied.row === currentRow &&
+      applied.textSource === textSource &&
+      applied.mark !== null &&
+      applied.mark.isConnected
+    ) {
+      return;
+    }
+
+    clearFindMarks(container);
     const current = currentRow && isCurrentUnit(currentRow) ? currentRow : null;
     const shouldScroll = current !== null && scrolledFor.current !== current;
     const mark = markFindOccurrences(container, term, current, textSource);
+    appliedRef.current = { container, term, row: currentRow, textSource, mark };
     if (mark && shouldScroll) {
       scrolledFor.current = current;
       mark.scrollIntoView({ block: "center", behavior: scrollBehavior() });

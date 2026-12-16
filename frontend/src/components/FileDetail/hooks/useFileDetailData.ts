@@ -12,7 +12,7 @@ import {
 } from "@/lib/api";
 import { peekFileSeed } from "@/lib/fileSeed";
 import { addRecentlyPlayed } from "@/lib/recentlyPlayed";
-import { clearListSnapshot } from "@/lib/listSnapshot";
+import { clearListSnapshot, removeDriveMemorySnapshots } from "@/lib/listSnapshot";
 import {
   FILE_CHAPTERS_UPDATED_EVENT,
   type FileChaptersUpdatedDetail,
@@ -183,6 +183,7 @@ export function useFileDetailData(fileId: string): FileDetailData {
         // open, so it can't receive the WS files.moved event triggered by
         // the rename.
         clearListSnapshot();
+        removeDriveMemorySnapshots(file.drive);
         refreshSidebar();
       } catch (err) {
         const subtitle = subtitleFailure(err, te);

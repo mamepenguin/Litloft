@@ -68,8 +68,8 @@ function resetAxes(): string[] {
 
 describe("the counted subject and the listing's reset key", () => {
   it("finds both sets", () => {
-    expect(countedAxes()).toHaveLength(6);
-    expect(resetAxes().length).toBeGreaterThanOrEqual(6);
+    expect(countedAxes()).toHaveLength(7);
+    expect(resetAxes().length).toBeGreaterThanOrEqual(7);
   });
 
   it("counts by nothing the listing does not reset on", () => {
@@ -85,6 +85,7 @@ describe("the counted subject and the listing's reset key", () => {
         "view",
         "tagFilter",
         "typeFilter",
+        "trustFilter",
         "searchQuery",
       ].sort(),
     );

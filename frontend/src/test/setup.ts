@@ -1,11 +1,12 @@
 import "@testing-library/jest-dom/vitest";
 import { configure } from "@testing-library/react";
-import { afterEach, vi } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 import enMessages from "../messages/en.json";
 import { resetLibraryFilters } from "../components/appshell/libraryFilters";
 import { resetWorkbenchPanels } from "../lib/workbenchPanels";
 import { resetWorkbenchPlayerFocus } from "../lib/workbenchPlayerFocus";
 import { resetWorkbenchSplit } from "../lib/workbenchSplit";
+import { _resetListSnapshotMemoryForTests } from "../lib/listSnapshot";
 
 // Testing Library's 1000 ms default is a wall-clock budget that a starved
 // worker can exceed on a correct wait. `testTimeout` in vitest.config.ts must
@@ -142,6 +143,10 @@ vi.mock("next-intl", () => {
 // before Testing Library's `cleanup()`, on a still-mounted tree, so a
 // component that ends a drag on a document-level `pointercancel` will run its
 // handler outside `act()`.
+beforeEach(() => {
+  _resetListSnapshotMemoryForTests();
+});
+
 afterEach(() => {
   if (typeof document !== "undefined") {
     document.dispatchEvent(new Event("pointercancel"));

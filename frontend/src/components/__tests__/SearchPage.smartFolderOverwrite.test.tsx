@@ -126,6 +126,9 @@ vi.mock("@/lib/listSnapshot", () => ({
   clearListSnapshot: vi.fn(),
   loadListSnapshot: () => snapshot.current,
   saveListSnapshot: vi.fn(),
+  loadMemorySnapshot: () => null,
+  removeListSnapshot: vi.fn(),
+  removeDriveMemorySnapshots: vi.fn(),
 }));
 vi.mock("@/components/folder/usePinnedFolders", () => ({
   usePinnedFolders: () => ({ pinnedPaths: new Set<string>(), togglePin: vi.fn() }),

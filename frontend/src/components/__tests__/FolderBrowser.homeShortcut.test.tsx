@@ -47,6 +47,9 @@ vi.mock("@/lib/listSnapshot", () => ({
   clearListSnapshot: vi.fn(),
   loadListSnapshot: () => null,
   saveListSnapshot: vi.fn(),
+  loadMemorySnapshot: () => null,
+  removeListSnapshot: vi.fn(),
+  removeDriveMemorySnapshots: vi.fn(),
 }));
 vi.mock("@/components/folder/useDriveScan", () => ({
   useDriveScan: () => ({ scanning: false, handleScan: vi.fn() }),
