@@ -43,7 +43,7 @@ interface Rec {
 function profile(nickname: string | null) {
   mockUseProfile.mockReturnValue({
     nickname,
-    setNickname: vi.fn(),
+    known: true, setNickname: vi.fn(),
     clearNickname: vi.fn(),
   });
 }

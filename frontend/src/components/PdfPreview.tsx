@@ -126,6 +126,7 @@ export function PdfPreview({
   const [page, setPage] = useState(() =>
     Number.isInteger(initialPage) && (initialPage ?? 0) > 0 ? initialPage! : 1,
   );
+  const [openingFor, setOpeningFor] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [availableWidth, setAvailableWidth] = useState(800);
   // Its own measurement rather than a share of the viewport: the box is a
@@ -155,11 +156,16 @@ export function PdfPreview({
     if (fullscreenGoToRef.current) fullscreenGoToRef.current(next);
     else setPage(next);
   }, []);
-  const { documentLoaded, pageTurned } = usePdfPageProgress({
+  const { documentLoaded, pageTurned, openingPage } = usePdfPageProgress({
     fileId,
     requestedPage: initialPage,
     goTo: goToReadingPage,
   });
+  if (openingPage !== null && openingFor !== fileId) {
+    setOpeningFor(fileId);
+    setPage(openingPage);
+  }
+  const pageReady = openingPage !== null && openingFor === fileId;
   // Read at call time: shortcut handlers are swapped in by an effect, so a
   // key pressed right after a page change would otherwise see the old page.
   const pageRef = useRef(page);
@@ -222,13 +228,14 @@ export function PdfPreview({
     setNumPages(0);
     setPageBox(null);
     setLoaded(null);
+    setRenderFailed(false);
     latestPdfRef.current = null;
     setFullscreen(false);
     // The store describes a document, and the document is changing. Left
     // alone, the page list would draw the previous file's table of contents
     // over this one, and `goToPage` would validate a jump against the
     // previous file's length — setting page 121 on a three-page PDF.
-    pdfStore.set({ numPages: 0, outline: null });
+    pdfStore.set({ numPages: 0, outline: null, loadFailed: false });
   }, [fileId, pdfStore]);
 
   useEffect(() => {
@@ -354,6 +361,7 @@ export function PdfPreview({
       const count = pdf.numPages;
       setNumPages(count);
       latestPdfRef.current = pdf;
+      pdfStore.set({ loadFailed: false });
       void Promise.resolve()
         .then(() => pdf.getViewerPreferences())
         .catch(() => null)
@@ -370,8 +378,14 @@ export function PdfPreview({
       documentLoaded(count);
       void loadOutline(pdf);
     },
-    [loadOutline, documentLoaded],
+    [loadOutline, documentLoaded, pdfStore],
   );
+
+  const handleLoadError = useCallback(() => {
+    latestPdfRef.current = null;
+    setLoaded(null);
+    pdfStore.set({ numPages: 0, outline: null, loadFailed: true });
+  }, [pdfStore]);
 
   const movePage = useCallback(
     (delta: number) => {
@@ -433,7 +447,7 @@ export function PdfPreview({
         handler: () => setFullscreen(true),
       },
     ],
-    loaded !== null && inScope && !fullscreen,
+    loaded !== null && pageReady && inScope && !fullscreen,
   );
 
   /**
@@ -506,6 +520,8 @@ export function PdfPreview({
       <Page
         pageNumber={page}
         width={drawWidth}
+        loading={null}
+        canvasBackground="transparent"
         // A budget for pixels, not for layout. The page keeps the size
         // the mode promises; only the raster behind it gets coarser, and
         // only where the browser would otherwise refuse the allocation
@@ -653,7 +669,7 @@ export function PdfPreview({
         <button
           type="button"
           onClick={() => setFullscreen(true)}
-          disabled={loaded === null}
+          disabled={loaded === null || !pageReady}
           aria-label={t("pdfFullscreen")}
           className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted hover:bg-bg-elevated disabled:opacity-30"
         >
@@ -690,12 +706,11 @@ export function PdfPreview({
         <Document
           file={src}
           onLoadSuccess={handleLoad}
+          onLoadError={handleLoadError}
           // Without this react-pdf scrolls to the target page, which is not
           // mounted: only the page in view is drawn.
           onItemClick={({ pageNumber }) => turnTo(pageNumber)}
-          loading={
-            <p className="py-16 text-sm text-text-muted">{t("pdfLoading")}</p>
-          }
+          loading={null}
           error={
             <p className="py-16 text-sm text-danger">{t("pdfLoadFailed")}</p>
           }
@@ -709,9 +724,9 @@ export function PdfPreview({
                 {t("pdfRenderTooLarge")}
               </p>
             )}
-            {pageElement}
+            {pageReady && pageElement}
           </section>
-          {fullscreen && loaded && (
+          {fullscreen && loaded && pageReady && (
             <PdfFullscreenViewer
               pdf={loaded.pdf}
               fileId={fileId}

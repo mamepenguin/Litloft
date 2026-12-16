@@ -1,0 +1,573 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [],
+  "specification_compliance": [
+    "Commit 13ef44f7 deletes the private `ordered`/`stableJson` copy from frontend/src/components/videoapp/discoverCache.ts. discoverCache.ts:2 now imports stableJson from frontend/src/lib/stableJson.ts, and discoverCache.ts:18 re-exports it. The deleted code (old discoverCache.ts lines 17-33) and lib/stableJson.ts:1-17 are the same, so every key built with stableJson keeps the same value: discoverCacheKey, the Discover memory keys, the visit keys and the card menu scope. The reading app and the video app now build their keys with one serializer. This closes r6 claude-read F5.",
+    "The commit changes no invariant-bearing behaviour. The r6 touch-point findings F1-F4, F6 and F7 are about the full change, and this commit does not address them."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "Low. One function body moves to another module and the old export name stays, so existing importers keep working without change: VideoApp.tsx:20, VideoShelfPage.tsx:25, useProviderShelfPage.ts:16 and videoapp/useDiscover.ts:34. The provider id cache (discoverCache) lives only in memory, so no persisted key format could become incompatible."
+  ],
+  "test_coverage": [
+    "No test was added or changed in this commit. The existing discoverCache, Discover memory and provider-shelf-page tests exercise stableJson indirectly through discoverCacheKey and the snapshot keys. They keep their meaning because the output is the same byte for byte."
+  ],
+  "not_verified": [
+    "I did not run the type check, the unit tests or the e2e fixtures.",
+    "I did not reread the product files from the full change beyond the diff hunks in the brief, so issues outside this commit are not checked again.",
+    "I did not open every importer of stableJson to check its compile-time types; I relied on the grep, which shows they all use the unchanged export name."
+  ],
+  "coverage": [
+    {
+      "path": "frontend/e2e-components/build-bundle.ts",
+      "read": "partial",
+      "reason": "Not changed by commit 13ef44f7; I read only the full-change diff hunk in the brief."
+    },
+    {
+      "path": "frontend/e2e-components/discover-prefix.cases.ts",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the full-change diff hunks in the brief."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/app.tsx",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the full-change diff hunks in the brief."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/discoverPrefix.tsx",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the full-change diff hunk in the brief."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/mermaidFrame.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the full-change diff; not changed by this commit."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/videoCardSpacing.tsx",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the full-change diff hunks in the brief."
+    },
+    {
+      "path": "frontend/e2e-components/mermaid-frame-desktop.spec.ts",
+      "read": "full",
+      "reason": "New three-line file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mermaid-frame.cases.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff; not changed by this commit."
+    },
+    {
+      "path": "frontend/e2e-components/mermaid-frame.spec.ts",
+      "read": "full",
+      "reason": "New three-line file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/projects.ts",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the full-change diff hunk."
+    },
+    {
+      "path": "frontend/e2e-components/spec-viewport.spec.ts",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the full-change diff hunks."
+    },
+    {
+      "path": "frontend/e2e-components/stubs/mermaid.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/video-card-spacing.cases.ts",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the full-change diff hunk."
+    },
+    {
+      "path": "frontend/src/app/globals.css",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the .mermaid-source hunk."
+    },
+    {
+      "path": "frontend/src/components/DriveHome.tsx",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the full-change diff hunks."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/ShellLayout.tsx",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the Pages tab hunk."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/pdf/usePdfState.ts",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the NO_DOCUMENT hunk."
+    },
+    {
+      "path": "frontend/src/components/FilePreview.tsx",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the full-change diff hunks."
+    },
+    {
+      "path": "frontend/src/components/MarkdownPreview.tsx",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the full-change diff hunks."
+    },
+    {
+      "path": "frontend/src/components/PdfPreview.tsx",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the full-change diff hunks."
+    },
+    {
+      "path": "frontend/src/components/ProfileProvider.tsx",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the full-change diff hunks."
+    },
+    {
+      "path": "frontend/src/components/appshell/CardFileMenu.tsx",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the clearAll hunks."
+    },
+    {
+      "path": "frontend/src/components/readingapp/DiscoverFace.tsx",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the full-change diff hunks."
+    },
+    {
+      "path": "frontend/src/components/readingapp/ReadingApp.tsx",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the full-change diff hunks."
+    },
+    {
+      "path": "frontend/src/components/readingapp/ReadingAppHeader.tsx",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the full-change diff hunks."
+    },
+    {
+      "path": "frontend/src/components/readingapp/useDiscover.ts",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read the full-change diff hunks and grepped its stableJson import (line 15)."
+    },
+    {
+      "path": "frontend/src/components/readingapp/useReadingApp.ts",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the countFailed hunks."
+    },
+    {
+      "path": "frontend/src/components/videoapp/DiscoverFace.tsx",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the full-change diff hunks."
+    },
+    {
+      "path": "frontend/src/components/videoapp/VideoApp.tsx",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read the full-change diff hunks and grepped its stableJson import (line 20)."
+    },
+    {
+      "path": "frontend/src/components/videoapp/VideoAppHeader.tsx",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the full-change diff hunks."
+    },
+    {
+      "path": "frontend/src/components/videoapp/VideoCard.tsx",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the clearAll hunks."
+    },
+    {
+      "path": "frontend/src/components/videoapp/discoverCache.ts",
+      "read": "full",
+      "reason": "Changed by this commit; I read the whole file at HEAD (lines 1-110)."
+    },
+    {
+      "path": "frontend/src/components/videoapp/useDiscover.ts",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read the full-change diff hunks and grepped its stableJson use (lines 34, 98, 275, 809)."
+    },
+    {
+      "path": "frontend/src/components/videoapp/useRemovableItems.ts",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the full-change diff hunks."
+    },
+    {
+      "path": "frontend/src/components/videoapp/useVideoApp.ts",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the countFailed hunks."
+    },
+    {
+      "path": "frontend/src/hooks/useEntryVisibility.ts",
+      "read": "full",
+      "reason": "The full-change diff covers the whole hook; not changed by this commit."
+    },
+    {
+      "path": "frontend/src/hooks/useInboxCount.ts",
+      "read": "full",
+      "reason": "The full-change diff covers the whole hook; not changed by this commit."
+    },
+    {
+      "path": "frontend/src/lib/api.ts",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the clearAll hunks."
+    },
+    {
+      "path": "frontend/src/lib/pdfController.ts",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the full-change diff hunks."
+    },
+    {
+      "path": "frontend/src/lib/pdfPageProgress.ts",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the full-change diff hunks."
+    },
+    {
+      "path": "frontend/src/lib/shelfSnapshot.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/src/lib/stableJson.ts",
+      "read": "full",
+      "reason": "Read whole at HEAD (lines 1-17) and compared it with the code the commit removed."
+    },
+    {
+      "path": "frontend/src/test/setup.ts",
+      "read": "partial",
+      "reason": "Not changed by this commit; I read only the full-change diff hunks."
+    },
+    {
+      "path": "frontend/src/__tests__/DriveHome.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only; not touched by this commit."
+    },
+    {
+      "path": "frontend/src/__tests__/ProfileProvider.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/__tests__/accent-budget.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/__tests__/driveHomeFailureState.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/__tests__/driveHomeHiddenEntries.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/__tests__/driveHomeSectionOrder.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/__tests__/driveHomeTreeClosable.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/__tests__/homeAppEntries.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/__tests__/homeAppShortcuts.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/__tests__/homeContinueDesk.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/__tests__/homeDrawOnce.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/src/__tests__/homeLoadingStates.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/src/__tests__/homeMemoryAfterTrash.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/src/__tests__/homeResumeRows.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/__tests__/homeShortcuts.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/__tests__/smartCollectionHomeIcon.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/__tests__/uploadZoneHosts.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/app/drive/[name]/__tests__/page.listingKey.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/app/drive/[name]/__tests__/page.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/__tests__/DocumentController.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunk only."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/__tests__/DocumentSideJump.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/__tests__/DocumentSideSlot.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/__tests__/FindInFile.epub.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunk only."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/__tests__/InspectorTabsSlot.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/__tests__/PdfPagesTabFromStart.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/__tests__/ViewerShell.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/components/__tests__/ArchivePreview.resume.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunk only."
+    },
+    {
+      "path": "frontend/src/components/__tests__/DriveHome.driveChange.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/components/__tests__/DriveHome.icons.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FilePreview.pdfPlaceholder.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/MarkdownPreview.mermaidMemory.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/PdfPreview.openingPage.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/PdfPreview.states.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/PdfPreview.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/components/__tests__/archiveResume.extra.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunk only."
+    },
+    {
+      "path": "frontend/src/components/__tests__/componentFixtureParity.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunk only."
+    },
+    {
+      "path": "frontend/src/components/__tests__/peakJump.shortcuts.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunk only."
+    },
+    {
+      "path": "frontend/src/components/__tests__/persistentHighlights.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunk only."
+    },
+    {
+      "path": "frontend/src/components/__tests__/readingVideoLayoutFixtureParity.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/components/__tests__/textScrollResume.extra.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunk only."
+    },
+    {
+      "path": "frontend/src/components/__tests__/textScrollResume.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunk only."
+    },
+    {
+      "path": "frontend/src/components/__tests__/watchedBand.shortcuts.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunk only."
+    },
+    {
+      "path": "frontend/src/components/appshell/__tests__/CardFileMenu.itemActionMemory.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/src/components/epub/__tests__/EpubPreview.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunk only."
+    },
+    {
+      "path": "frontend/src/components/player/MediaControls/__tests__/peakJump.controls.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunk only."
+    },
+    {
+      "path": "frontend/src/components/player/MediaControls/__tests__/peakJump.order.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunk only."
+    },
+    {
+      "path": "frontend/src/components/player/MediaControls/__tests__/watchedBand.data.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunk only."
+    },
+    {
+      "path": "frontend/src/components/player/MediaControls/__tests__/watchedBand.visibility.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunk only."
+    },
+    {
+      "path": "frontend/src/components/player/__tests__/peakJump.shell.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunk only."
+    },
+    {
+      "path": "frontend/src/components/readingapp/__tests__/ReadingApp.discover.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/components/readingapp/__tests__/ReadingApp.discoverDrawOnce.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/src/components/videoapp/__tests__/VideoApp.discoverCache.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/components/videoapp/__tests__/VideoApp.discoverDrawOnce.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/src/components/videoapp/__tests__/VideoApp.discoverPrefix.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/components/videoapp/__tests__/VideoApp.discoverProviders.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/components/videoapp/__tests__/VideoApp.menuScopes.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/components/videoapp/__tests__/VideoApp.states.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/components/videoapp/__tests__/discoverHarness.ts",
+      "read": "partial",
+      "reason": "Full-change diff hunk only."
+    },
+    {
+      "path": "frontend/src/hooks/__tests__/useEntryVisibility.test.tsx",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/hooks/__tests__/useInboxCount.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/epubProgress.test.ts",
+      "read": "partial",
+      "reason": "Full-change diff hunk only."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/pdfPageProgress.test.ts",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/playbackProgress.playedRanges.test.ts",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/playbackProgress.test.ts",
+      "read": "partial",
+      "reason": "Full-change diff hunks only."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/shelfSnapshot.test.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/shelfSnapshotApi.test.ts",
+      "read": "full",
+      "reason": "New file, read whole in the diff."
+    }
+  ],
+  "confidence": 88,
+  "trajectory": "There is one fix round since r6, commit 13ef44f7. It adds no branch, state or prediction, and it removes a duplicated helper: discoverCache.ts's private stableJson is gone and the module re-exports the shared lib/stableJson.ts. This consolidates code and does not patch the design. The other open r6 findings were about touch-point bookkeeping, and this round leaves them as they were."
+}

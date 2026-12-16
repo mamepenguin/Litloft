@@ -28,7 +28,7 @@ const mockUseProfile = vi.mocked(useProfile);
 function withProfile() {
   mockUseProfile.mockReturnValue({
     nickname: "kaori",
-    setNickname: vi.fn(),
+    known: true, setNickname: vi.fn(),
     clearNickname: vi.fn(),
   });
 }
@@ -36,7 +36,7 @@ function withProfile() {
 function withoutProfile() {
   mockUseProfile.mockReturnValue({
     nickname: null,
-    setNickname: vi.fn(),
+    known: true, setNickname: vi.fn(),
     clearNickname: vi.fn(),
   });
 }
@@ -102,16 +102,32 @@ afterEach(() => {
 });
 
 describe("usePdfPageProgress restore", () => {
-  it("goes to the stored page once the document has loaded", async () => {
+  it("reads the stored page at mount and goes to it once the document has loaded", async () => {
     stored(7);
-    const { load, goTo } = setup({ fileId: A });
-    expect(mockGetWatchProgress).not.toHaveBeenCalled();
+    const { result, load, goTo } = setup({ fileId: A });
+    expect(mockGetWatchProgress).toHaveBeenCalledWith(A);
+    expect(result.current.openingPage).toBeNull();
+    expect(goTo).not.toHaveBeenCalled();
 
     load(20);
     await flushPromises();
 
-    expect(mockGetWatchProgress).toHaveBeenCalledWith(A);
     expect(goTo).toHaveBeenCalledWith(7);
+    expect(result.current.openingPage).toBe(7);
+  });
+
+  it("opens page 1 when the stored page read fails", async () => {
+    const read = deferredStored();
+    const { result, load, goTo } = setup({ fileId: A });
+    load(20);
+    await flushPromises();
+    expect(result.current.openingPage).toBeNull();
+
+    read.reject(new Error("offline"));
+    await flushPromises();
+
+    expect(result.current.openingPage).toBe(1);
+    expect(goTo).not.toHaveBeenCalled();
   });
 
   it.each([

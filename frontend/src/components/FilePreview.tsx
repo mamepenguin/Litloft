@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, type Ref } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useRef,
+  type Ref,
+} from "react";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { FileQuestion } from "lucide-react";
@@ -27,6 +33,7 @@ import type { DocumentController } from "@/lib/documentController";
 import type { PdfController } from "@/lib/pdfController";
 import type { ArchiveController } from "@/lib/archiveController";
 import { ImageCanvas } from "./ImageCanvas";
+import { useFillHeight } from "@/hooks/useFillHeight";
 
 /**
  * `react-pdf` pulls in `pdfjs-dist`, which touches `DOMMatrix` while its
@@ -40,19 +47,26 @@ const EpubPreview = dynamic(
   { ssr: false },
 );
 
-const PdfPreview = dynamic(
-  () => import("./PdfPreview").then((m) => m.PdfPreview),
-  {
-    ssr: false,
-    loading: () => (
-      <div
-        data-viewer-frame
-        className="h-96 w-full animate-pulse rounded-xl bg-bg-card"
-        aria-hidden="true"
-      />
-    ),
-  },
-);
+const PdfPreview = lazy(async () => {
+  const mod = await import("./PdfPreview");
+  return { default: mod.PdfPreview };
+});
+
+function PdfPlaceholder({ fillCanvas }: { fillCanvas?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const fillHeight = useFillHeight(ref);
+  return (
+    <div
+      ref={ref}
+      data-viewer-frame
+      className={`w-full overflow-hidden rounded-xl bg-bg-elevated ${
+        fillCanvas ? "flex min-h-0 flex-col" : "h-[80vh]"
+      }`}
+      style={fillCanvas ? { height: fillHeight ?? 0 } : undefined}
+      aria-hidden="true"
+    />
+  );
+}
 
 interface FilePreviewProps {
   file: FileItem;
@@ -217,22 +231,27 @@ export function FilePreview({
   }
 
   if (file.mime_type === "application/pdf") {
+    if (typeof window === "undefined") {
+      return <PdfPlaceholder fillCanvas={fillCanvas} />;
+    }
     return (
-      <PdfPreview
-        fileId={file.id}
-        title={file.title || file.filename}
-        initialPage={initialPage}
-        onDocumentCaptureController={onDocumentCaptureController}
-        onPdfController={onPdfController}
-        onDocumentController={onDocumentController}
-        fillCanvas={fillCanvas}
-        documentSlotProps={{
-          fileId: file.id,
-          drive: file.drive,
-          filename: file.filename,
-          fileType: file.file_type,
-        }}
-      />
+      <Suspense fallback={<PdfPlaceholder fillCanvas={fillCanvas} />}>
+        <PdfPreview
+          fileId={file.id}
+          title={file.title || file.filename}
+          initialPage={initialPage}
+          onDocumentCaptureController={onDocumentCaptureController}
+          onPdfController={onPdfController}
+          onDocumentController={onDocumentController}
+          fillCanvas={fillCanvas}
+          documentSlotProps={{
+            fileId: file.id,
+            drive: file.drive,
+            filename: file.filename,
+            fileType: file.file_type,
+          }}
+        />
+      </Suspense>
     );
   }
 

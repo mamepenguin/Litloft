@@ -5,29 +5,59 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getInboxCount } from "@/lib/api";
 import { useWebSocketRefresh } from "@/hooks/useWebSocketRefresh";
 
-/** The open arrivals of the drive the sidebar is standing in. */
-export function useInboxCount(drive: string | null): number {
-  const [count, setCount] = useState(0);
+export interface InboxCountState {
+  count: number;
+  /** The drive the state belongs to; null until one has been selected. */
+  drive: string | null;
+  /** True once a request for this drive has settled, success or failure. */
+  answered: boolean;
+  /** True when the latest request for this drive failed. */
+  failed: boolean;
+  /** True when this drive has had a successful answer since it was selected. */
+  succeeded: boolean;
+}
+
+const UNLOADED: InboxCountState = {
+  count: 0,
+  drive: null,
+  answered: false,
+  failed: false,
+  succeeded: false,
+};
+
+export function useInboxCountState(drive: string | null): InboxCountState {
+  const [state, setState] = useState<InboxCountState>(UNLOADED);
   const requestRef = useRef(0);
 
   const load = useCallback(async () => {
     if (!drive) {
-      setCount(0);
+      setState(UNLOADED);
       return;
     }
     const request = ++requestRef.current;
     try {
       const open = await getInboxCount(drive);
-      if (requestRef.current === request) setCount(open);
+      if (requestRef.current === request) {
+        setState({ count: open, drive, answered: true, failed: false, succeeded: true });
+      }
     } catch {
-      // The next drive change or event asks again.
+      if (requestRef.current === request) {
+        // Keep the last count, as the sidebar always has.
+        setState((prev) => ({
+          count: prev.count,
+          drive,
+          answered: true,
+          failed: true,
+          succeeded: prev.succeeded,
+        }));
+      }
     }
   }, [drive]);
 
   useEffect(() => {
-    setCount(0);
+    setState({ ...UNLOADED, drive });
     void load();
-  }, [load]);
+  }, [drive, load]);
 
   useWebSocketRefresh(
     ["inbox.updated", "drive.structure_changed"],
@@ -37,5 +67,10 @@ export function useInboxCount(drive: string | null): number {
     drive ?? undefined,
   );
 
-  return count;
+  return state;
+}
+
+/** The open arrivals of the drive the sidebar is standing in. */
+export function useInboxCount(drive: string | null): number {
+  return useInboxCountState(drive).count;
 }

@@ -14,9 +14,7 @@ opens there.
 ## Discover
 
 Up to five shelves with the standard addons, in this order: **Continue**,
-**Recommended**, the addon shelves, then **New**. They are drawn from the top down:
-while the page loads, one placeholder shelf sits under the shelves already shown, and
-nothing above it moves.
+**Recommended**, the addon shelves, then **New**.
 
 - **Continue**: videos you started and have not finished, played within the last two weeks,
   most recently played first. A file set aside from **Continue** on Home does not appear

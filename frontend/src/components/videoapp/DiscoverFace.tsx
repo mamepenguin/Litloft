@@ -15,7 +15,6 @@ import type { DrawnShelf } from "./useDiscover";
 import { useRemovableItems } from "./useRemovableItems";
 import { VideoCard, type VideoCardMenu } from "./VideoCard";
 
-const noRetry = () => {};
 const EMPTY_ITEMS: ShelfItem[] = [];
 
 function DiscoverShelf({
@@ -100,7 +99,6 @@ function DiscoverShelf({
 export function DiscoverFace({
   empty,
   shelves,
-  pending,
   viewer = null,
 }: {
   drive: string;
@@ -108,8 +106,6 @@ export function DiscoverFace({
   empty: boolean;
   hasProfile: boolean;
   shelves: DrawnShelf[];
-  /** Some position has not settled; draw the single skeleton below the shelves. */
-  pending: boolean;
   /** The profile's nickname; item actions need it and check it again on undo. */
   viewer?: string | null;
 }) {
@@ -122,13 +118,14 @@ export function DiscoverFace({
   );
 
   if (empty) return <EmptyState variant="no-files" />;
+  if (shelves.length === 0) return null;
 
   const drawnShelves = shelves.filter(
     (shelf) =>
       shelf.state.status !== "loaded" ||
       lists.filter(discoverListKey(shelf.id), shelf.state.items).length > 0,
   );
-  if (!pending && shelves.length > 0 && drawnShelves.length === 0) {
+  if (drawnShelves.length === 0) {
     return <EmptyState variant="no-files" />;
   }
 
@@ -143,14 +140,6 @@ export function DiscoverFace({
           lists={lists}
         />
       ))}
-      {pending && (
-        <ShelfBlock
-          title=""
-          view={{ status: "loading" }}
-          onRetry={noRetry}
-          renderItem={() => null}
-        />
-      )}
     </div>
   );
 }

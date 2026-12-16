@@ -12,7 +12,7 @@ opens there.
 
 ## Discover
 
-Up to three shelves of 12 books, each loading on its own:
+Up to three shelves of 12 books:
 
 - **続きを読む** / **Continue reading**: books you have started and not finished, opened
   within the last two weeks, most recently opened first. A book set aside from **Continue**

@@ -17,6 +17,8 @@ import {
 
 interface ProfileContextValue {
   nickname: string | null;
+  /** False until the provider's mount effect has read the cookie. */
+  known: boolean;
   setNickname: (name: string) => void;
   clearNickname: () => void;
 }
@@ -46,13 +48,16 @@ function deleteCookie(name: string): void {
 
 export function ProfileProvider({ children }: { children: ReactNode }) {
   const [nickname, setNicknameState] = useState<string | null>(null);
+  const [known, setKnown] = useState(false);
   // A child's mount effect runs before this provider's, so a nickname it
   // wrote must not be replaced by the stored value read there.
   const wroteNickname = useRef(false);
 
   useEffect(() => {
-    if (wroteNickname.current) return;
-    setNicknameState(readCookie(COOKIE_NAME));
+    if (!wroteNickname.current) {
+      setNicknameState(readCookie(COOKIE_NAME));
+    }
+    setKnown(true);
   }, []);
 
   const setNickname = useCallback((name: string) => {
@@ -61,19 +66,21 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     writeCookie(COOKIE_NAME, clean);
     wroteNickname.current = true;
     setNicknameState(clean);
+    setKnown(true);
   }, []);
 
   const clearNickname = useCallback(() => {
     deleteCookie(COOKIE_NAME);
     wroteNickname.current = true;
     setNicknameState(null);
+    setKnown(true);
   }, []);
 
   // `children` must keep the same parent element in every render: serving
   // them bare until the cookie has been read would remount the whole page
   // subtree when the provider appears.
   return (
-    <ProfileContext value={{ nickname, setNickname, clearNickname }}>
+    <ProfileContext value={{ nickname, known, setNickname, clearNickname }}>
       {children}
     </ProfileContext>
   );
@@ -81,6 +88,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
 
 const defaultValue: ProfileContextValue = {
   nickname: null,
+  known: true,
   setNickname: () => {},
   clearNickname: () => {},
 };

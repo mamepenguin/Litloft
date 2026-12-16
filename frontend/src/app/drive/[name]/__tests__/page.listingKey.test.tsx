@@ -4,6 +4,7 @@
  * listing's mount path.
  */
 
+import { clearAll } from "@/lib/shelfSnapshot";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render } from "@testing-library/react";
 import { useEffect } from "react";
@@ -74,6 +75,10 @@ function moveFolderPage(from: { path: string[]; query?: string; drive?: string }
   view.rerender(<FolderPage />);
   return life.mounts;
 }
+
+beforeEach(() => {
+  clearAll();
+});
 
 describe("SPEC-CORE-209 I6 the drive page remounts the listing on a drive, view or tag change", () => {
   it.each([

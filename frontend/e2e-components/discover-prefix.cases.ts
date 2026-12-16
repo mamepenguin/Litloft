@@ -1,6 +1,6 @@
 /**
- * SPEC-CORE-076 I1 I2 I3: the real Discover face measured with the real stylesheet while later
- * shelves settle. jsdom lays nothing out, so a header's position is only real here.
+ * SPEC-CORE-076 I3 as revised: the real Discover face measured with the real stylesheet. It
+ * draws nothing while settling and every shelf in one frame, with no trailing skeleton.
  */
 
 import { test, expect, type Page } from "@playwright/test";
@@ -55,30 +55,18 @@ async function step(page: Page, n: number): Promise<Block[]> {
 }
 
 export function discoverPrefixCases(): void {
-  test("SPEC-CORE-076 I1 I2 I3 no drawn shelf header moves while the shelves below it settle", async ({ page }) => {
+  test("SPEC-CORE-076 I3 as revised Discover draws nothing while settling, then every shelf in one frame with no skeleton", async ({
+    page,
+  }) => {
     await open(page);
-    const steps = [await step(page, 0), await step(page, 1), await step(page, 2)];
+    const steps = [await step(page, 0), await step(page, 1)];
 
     expect(steps.map((blocks) => blocks.map((b) => (b.skeleton ? "SKELETON" : b.title)))).toEqual([
-      ["Continue", "SKELETON"],
-      ["Continue", "Recommended", "SKELETON"],
+      [],
       ["Continue", "Recommended", "New"],
     ]);
-
-    const tops = new Map<string, number>();
-    steps.forEach((blocks, i) => {
-      for (const b of blocks.filter((x) => !x.skeleton)) {
-        const first = tops.get(b.title);
-        if (first === undefined) tops.set(b.title, b.top);
-        else expect(Math.abs(b.top - first), `${b.title} at step ${i}: ${b.top} vs ${first}`).toBeLessThanOrEqual(0.5);
-      }
-      const drawn = blocks.filter((x) => !x.skeleton);
-      const skeleton = blocks.find((x) => x.skeleton);
-      if (skeleton) {
-        expect(skeleton.top, `skeleton at step ${i} sits below the drawn shelves`).toBeGreaterThanOrEqual(
-          drawn[drawn.length - 1].bottom - 0.5,
-        );
-      }
-    });
+    for (const blocks of steps) {
+      expect(blocks.some((b) => b.skeleton)).toBe(false);
+    }
   });
 }

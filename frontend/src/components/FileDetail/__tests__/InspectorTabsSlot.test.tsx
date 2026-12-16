@@ -207,10 +207,12 @@ describe("SPEC-CORE-036 I10 - an inspector-tabs entry is a tab on every file pag
       await renderKind(kind);
 
       // Silence is unavailable on this slot: nothing has been claimed yet.
-      expect(tabs()).toEqual([]);
+      expect(tabs()).toEqual(_name === "a PDF" ? ["Info", "Pages"] : []);
       report("ask", true);
 
-      expect(tabs()).toEqual(["Info", "Ask"]);
+      expect(tabs()).toEqual(
+        _name === "a PDF" ? ["Info", "Pages", "Ask"] : ["Info", "Ask"],
+      );
     },
   );
 
@@ -271,14 +273,14 @@ describe("SPEC-CORE-036 I10 - an inspector-tabs entry that has not reported is u
     expect(entryNode("ask")).toBe(before);
 
     report("ask", true);
-    expect(tabs()).toEqual(["Info", "Ask"]);
+    expect(tabs()).toEqual(["Info", "Pages", "Ask"]);
   });
 
   it.each(KINDS)("%s draws no tab for an entry that stays silent", async (_name, kind) => {
     claimSlot("inspector-tabs", [ASK]);
     await renderKind(kind);
 
-    expect(screen.queryAllByRole("tab")).toHaveLength(0);
+    expect(tabs()).toEqual(_name === "a PDF" ? ["Info", "Pages"] : []);
     expect(entryNode("ask")).toBeInTheDocument();
   });
 });

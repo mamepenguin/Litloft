@@ -4,6 +4,7 @@
  * the test does not depend on what `lib/api` names its wrapper.
  */
 
+import { clearAll } from "@/lib/shelfSnapshot";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
@@ -22,7 +23,7 @@ const DRIVE = "家族ビデオ & co";
 const OTHER = "archive";
 const enc = (drive: string) => `/drive/${encodeURIComponent(drive)}`;
 
-const mockProfile = { nickname: "Alice" as string | null, setNickname: vi.fn(), clearNickname: vi.fn() };
+const mockProfile = { known: true, nickname: "Alice" as string | null, setNickname: vi.fn(), clearNickname: vi.fn() };
 vi.mock("@/components/ProfileProvider", () => ({
   useProfile: () => mockProfile,
   ProfileProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -257,6 +258,10 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+beforeEach(() => {
+  clearAll();
 });
 
 describe("SPEC-CORE-101 I4 I5 the shortcuts in the entry row", () => {

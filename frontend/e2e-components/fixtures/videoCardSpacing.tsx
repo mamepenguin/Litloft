@@ -139,7 +139,6 @@ function Face({ face }: { face: string }): ReactElement {
           drive={DRIVE}
           empty={false}
           hasProfile
-          pending
           shelves={[
             { id: "continue", title: "Continue", state: { status: "loaded", items: items("c", 8) }, retry: noop },
             {
@@ -182,6 +181,8 @@ function Face({ face }: { face: string }): ReactElement {
           continueShelf={loaded("rc")}
           notRead={loaded("rn")}
           fresh={{ state: { status: "failed" }, retry: noop }}
+          drawn
+          settled
         />
       );
     }

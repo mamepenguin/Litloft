@@ -3,6 +3,7 @@ import type { SmartFolder, SmartFolderCreate, SmartFolderUpdate } from "@/types/
 import { ApiStatusError } from "@/lib/apiError";
 import { REQUEST_TIMEOUT_MS, type BatchAnswer } from "@/lib/batchChunks";
 import { seedFiles } from "@/lib/fileSeed";
+import { clearAll } from "@/lib/shelfSnapshot";
 import {
   noteFileRemoved,
   noteFolderRemoved,
@@ -21,6 +22,33 @@ export { ApiStatusError };
 export type { ListingFilters, OriginFilters };
 
 const API_BASE = "/api";
+
+/**
+ * The mutations whose success makes cached Home and Discover content stale.
+ * Kept in one list so the set is readable in one place; each call sits after
+ * the response succeeds, so a failed or rejected request clears nothing.
+ */
+export const SHELF_MEMORY_MUTATIONS = [
+  "deleteFile",
+  "batchDelete",
+  "deleteFolder",
+  "restoreFile",
+  "batchRestore",
+  "renameFile",
+  "moveFile",
+  "batchRename",
+  "batchMove",
+  "renameFolder",
+  "moveFolder",
+  "dismissContinueItem",
+  "deleteWatchProgress",
+  "deleteSmartFolder",
+  "updateSmartFolder",
+  "deleteCollection",
+  "updateCollection",
+  "addPin",
+  "removePin",
+] as const;
 
 export async function fetchJSON<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, { credentials: "include", ...options });
@@ -643,24 +671,29 @@ export interface FileMutationResponse extends FileItem {
 }
 
 export async function renameFile(id: string, newFilename: string): Promise<FileMutationResponse> {
-  return fetchJSONStatus<FileMutationResponse>(`${API_BASE}/files/${id}/rename`, {
+  const result = await fetchJSONStatus<FileMutationResponse>(`${API_BASE}/files/${id}/rename`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ new_filename: newFilename }),
   });
+  clearAll();
+  return result;
 }
 
 export async function moveFile(id: string, targetFolderPath: string, targetDrive?: string): Promise<FileMutationResponse> {
-  return fetchJSONStatus<FileMutationResponse>(`${API_BASE}/files/${id}/move`, {
+  const result = await fetchJSONStatus<FileMutationResponse>(`${API_BASE}/files/${id}/move`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ target_folder_path: targetFolderPath, target_drive: targetDrive }),
   });
+  clearAll();
+  return result;
 }
 
 export async function deleteFile(id: string): Promise<void> {
   const res = await fetch(`${API_BASE}/files/${id}`, { method: "DELETE", credentials: "include" });
   if (!res.ok) throw new Error(`API error: ${res.status}`);
+  clearAll();
   noteFileRemoved(id);
 }
 
@@ -687,19 +720,23 @@ export async function createFolder(drive: string, path: string, name: string): P
 }
 
 export async function renameFolder(drive: string, path: string, newName: string): Promise<Folder> {
-  return fetchJSON<Folder>(`${API_BASE}/drives/${encodeURIComponent(drive)}/folders`, {
+  const folder = await fetchJSON<Folder>(`${API_BASE}/drives/${encodeURIComponent(drive)}/folders`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ path, new_name: newName }),
   });
+  clearAll();
+  return folder;
 }
 
 export async function moveFolder(drive: string, path: string, targetPath: string): Promise<Folder> {
-  return fetchJSON<Folder>(`${API_BASE}/drives/${encodeURIComponent(drive)}/folders/move`, {
+  const folder = await fetchJSON<Folder>(`${API_BASE}/drives/${encodeURIComponent(drive)}/folders/move`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ path, target_path: targetPath }),
   });
+  clearAll();
+  return folder;
 }
 
 export async function deleteFolder(drive: string, path: string): Promise<void> {
@@ -708,6 +745,7 @@ export async function deleteFolder(drive: string, path: string): Promise<void> {
     { method: "DELETE", credentials: "include" }
   );
   if (!res.ok) throw new Error(`API error: ${res.status}`);
+  clearAll();
   noteFolderRemoved(drive, path);
 }
 
@@ -913,6 +951,7 @@ export async function batchDelete(
     body: JSON.stringify({ ids }),
     ...(options?.signal ? { signal: options.signal } : {}),
   });
+  clearAll();
   notifyAnsweredRemovals(ids, answer, "deleted");
   return answer;
 }
@@ -955,11 +994,13 @@ export async function batchMove(
   targetFolderPath: string,
   targetDrive?: string
 ): Promise<BatchMoveResponse> {
-  return fetchJSONStatus(`${API_BASE}/files/batch/move`, {
+  const result = await fetchJSONStatus<BatchMoveResponse>(`${API_BASE}/files/batch/move`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ids, target_folder_path: targetFolderPath, target_drive: targetDrive }),
   });
+  clearAll();
+  return result;
 }
 
 export async function copyFile(
@@ -987,11 +1028,13 @@ export async function batchCopy(
 }
 
 export async function batchRename(body: BatchRenameRequest): Promise<BatchRenameResponse> {
-  return fetchJSONStatus<BatchRenameResponse>(`${API_BASE}/files/batch/rename`, {
+  const result = await fetchJSONStatus<BatchRenameResponse>(`${API_BASE}/files/batch/rename`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  clearAll();
+  return result;
 }
 
 export async function batchTag(
@@ -1032,11 +1075,13 @@ export async function setHomeShortcut(
 }
 
 export async function addPin(drive: string, path: string): Promise<PinnedFolder> {
-  return fetchJSON<PinnedFolder>(`${API_BASE}/drives/${encodeURIComponent(drive)}/pins`, {
+  const pin = await fetchJSON<PinnedFolder>(`${API_BASE}/drives/${encodeURIComponent(drive)}/pins`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ path }),
   });
+  clearAll();
+  return pin;
 }
 
 export async function removePin(drive: string, path: string): Promise<void> {
@@ -1045,6 +1090,7 @@ export async function removePin(drive: string, path: string): Promise<void> {
     { method: "DELETE", credentials: "include" }
   );
   if (!res.ok) throw new Error(`API error: ${res.status}`);
+  clearAll();
 }
 
 export async function getSmartFolders(drive: string): Promise<SmartFolder[]> {
@@ -1072,7 +1118,7 @@ export async function updateSmartFolder(
   id: string,
   payload: SmartFolderUpdate,
 ): Promise<SmartFolder> {
-  return fetchJSONStatus<SmartFolder>(
+  const folder = await fetchJSONStatus<SmartFolder>(
     `${API_BASE}/drives/${encodeURIComponent(drive)}/smart-folders/${encodeURIComponent(id)}`,
     {
       method: "PATCH",
@@ -1080,6 +1126,8 @@ export async function updateSmartFolder(
       body: JSON.stringify(payload),
     },
   );
+  clearAll();
+  return folder;
 }
 
 export async function deleteSmartFolder(drive: string, id: string): Promise<void> {
@@ -1088,6 +1136,7 @@ export async function deleteSmartFolder(drive: string, id: string): Promise<void
     { method: "DELETE", credentials: "include" },
   );
   if (!res.ok) throw new Error(`API error: ${res.status}`);
+  clearAll();
 }
 
 export async function getCollections(drive: string): Promise<CollectionSummary[]> {
@@ -1129,7 +1178,7 @@ export async function updateCollection(
   id: string,
   patch: CollectionUpdate,
 ): Promise<CollectionSummary> {
-  return fetchJSONStatus<CollectionSummary>(
+  const collection = await fetchJSONStatus<CollectionSummary>(
     `${API_BASE}/drives/${encodeURIComponent(drive)}/collections/${id}`,
     {
       method: "PUT",
@@ -1137,6 +1186,8 @@ export async function updateCollection(
       body: JSON.stringify(patch),
     }
   );
+  clearAll();
+  return collection;
 }
 
 export async function deleteCollection(drive: string, id: string): Promise<void> {
@@ -1145,6 +1196,7 @@ export async function deleteCollection(drive: string, id: string): Promise<void>
     { method: "DELETE", credentials: "include" }
   );
   if (!res.ok) throw new Error(`API error: ${res.status}`);
+  clearAll();
 }
 
 export async function addCollectionItems(
@@ -1288,6 +1340,7 @@ export async function deleteWatchProgress(fileId: string): Promise<void> {
     credentials: "include",
   });
   if (!res.ok) throw new Error(`Failed to delete watch progress (${res.status})`);
+  clearAll();
 }
 
 export async function dismissContinueItem(fileId: string): Promise<void> {
@@ -1296,6 +1349,7 @@ export async function dismissContinueItem(fileId: string): Promise<void> {
     credentials: "include",
   });
   if (!res.ok) throw new Error(`Failed to dismiss continue item (${res.status})`);
+  clearAll();
 }
 
 export async function getWatchHistory(
@@ -1335,7 +1389,9 @@ export async function getTrash(
 }
 
 export async function restoreFile(id: string): Promise<FileItem> {
-  return fetchJSON<FileItem>(`${API_BASE}/files/${id}/restore`, { method: "POST" });
+  const file = await fetchJSON<FileItem>(`${API_BASE}/files/${id}/restore`, { method: "POST" });
+  clearAll();
+  return file;
 }
 
 export async function purgeFile(id: string): Promise<void> {
@@ -1388,11 +1444,16 @@ export async function getDriveSummary(drive: string): Promise<DriveSummary> {
 }
 
 export async function batchRestore(ids: string[]): Promise<{ restored: number; errors: { id: string; error: string }[] }> {
-  return fetchJSON(`${API_BASE}/files/batch/restore`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ids }),
-  });
+  const answer = await fetchJSON<{ restored: number; errors: { id: string; error: string }[] }>(
+    `${API_BASE}/files/batch/restore`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids }),
+    },
+  );
+  clearAll();
+  return answer;
 }
 
 export async function batchPurge(

@@ -64,7 +64,7 @@ beforeEach(() => {
   nickname = "kaori";
   mockUseProfile.mockImplementation(() => ({
     nickname,
-    setNickname: vi.fn(),
+    known: true, setNickname: vi.fn(),
     clearNickname: vi.fn(),
   }));
 });

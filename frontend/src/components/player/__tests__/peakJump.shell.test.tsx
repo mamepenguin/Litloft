@@ -97,7 +97,7 @@ beforeEach(() => {
   vi.mocked(saveWatchProgress).mockResolvedValue(undefined);
   vi.mocked(useProfile).mockImplementation(() => ({
     nickname: "kaori",
-    setNickname: vi.fn(),
+    known: true, setNickname: vi.fn(),
     clearNickname: vi.fn(),
   }));
   localStorage.clear();

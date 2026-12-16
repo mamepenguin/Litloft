@@ -230,7 +230,7 @@ describe.each(KINDS)("%s on the shell", (_name, kind) => {
     expect(back[0]).toHaveAttribute("href", "/drive/main/Trips");
   });
 
-  it("offers no tab strip until something has a tab to claim", async () => {
+  it("offers no addon tab strip until something has a tab to claim", async () => {
     // The addon is installed and claiming the slot, on the default
     // `beside` preference — which is the arrangement where an entry that
     // reached the strip would become a tab. `stacked` cannot show this:
@@ -240,7 +240,7 @@ describe.each(KINDS)("%s on the shell", (_name, kind) => {
     ]);
     await renderKind(kind);
 
-    expect(tabs()).toEqual([]);
+    expect(tabs()).toEqual(_name === "a PDF" ? ["Info", "Pages"] : []);
     expect(screen.queryByTestId("slot-entry-transcript")).toBeNull();
   });
 
@@ -289,7 +289,9 @@ describe.each([
     withRelations(1);
     await renderKind(kind);
 
-    expect(tabs()).toEqual(["Info", "Related"]);
+    expect(tabs()).toEqual(
+      _name === "a PDF" ? ["Info", "Pages", "Related"] : ["Info", "Related"],
+    );
     const info = document.getElementById("inspector-panel-info")!;
     expect(info).not.toContainElement(screen.getByTestId("related-panel"));
   });
@@ -328,8 +330,22 @@ describe("the PDF's page-list tab", () => {
     expect(tabs()).toEqual([]);
   });
 
-  it("does not appear for a file that publishes no document at all", async () => {
+  it("is present from the first frame for a PDF before any document is published", async () => {
     publishedPdfState.value = null;
+    await renderKind(PDF);
+    expect(tabs()).toEqual(["Info", "Pages"]);
+    expect(screen.queryByTestId("pdf-pages-tab")).toBeNull();
+  });
+
+  it("is present with an empty panel while the page count and outline are still being read", async () => {
+    publishedPdfState.value = { numPages: 225, outline: null };
+    await renderKind(PDF);
+    expect(tabs()).toEqual(["Info", "Pages"]);
+    expect(screen.queryByTestId("pdf-pages-tab")).toBeNull();
+  });
+
+  it("is removed after a failed load", async () => {
+    publishedPdfState.value = { loadFailed: true };
     await renderKind(PDF);
     expect(tabs()).toEqual([]);
   });

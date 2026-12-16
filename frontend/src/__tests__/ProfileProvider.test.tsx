@@ -88,6 +88,58 @@ describe("ProfileProvider", () => {
     expect(screen.getByTestId("nickname").textContent).toBe("none");
   });
 
+  it("reports known false until the mount effect has read the cookie, then true", () => {
+    const seen: boolean[] = [];
+    function KnownProbe() {
+      const { known } = useProfile();
+      seen.push(known);
+      return <span data-testid="known">{String(known)}</span>;
+    }
+    render(
+      <ProfileProvider>
+        <KnownProbe />
+      </ProfileProvider>
+    );
+    expect(seen[0]).toBe(false);
+    expect(seen.at(-1)).toBe(true);
+    expect(screen.getByTestId("known").textContent).toBe("true");
+  });
+
+  it("keeps known true after setNickname and clearNickname", () => {
+    function KnownActions() {
+      const { nickname, known, setNickname, clearNickname } = useProfile();
+      return (
+        <div>
+          <span data-testid="known">{String(known)}</span>
+          <span data-testid="nickname">{nickname ?? "none"}</span>
+          <button onClick={() => setNickname("Alice")}>Set</button>
+          <button onClick={() => clearNickname()}>Clear</button>
+        </div>
+      );
+    }
+    render(
+      <ProfileProvider>
+        <KnownActions />
+      </ProfileProvider>
+    );
+    expect(screen.getByTestId("known").textContent).toBe("true");
+    fireEvent.click(screen.getByText("Set"));
+    expect(screen.getByTestId("known").textContent).toBe("true");
+    expect(screen.getByTestId("nickname").textContent).toBe("Alice");
+    fireEvent.click(screen.getByText("Clear"));
+    expect(screen.getByTestId("known").textContent).toBe("true");
+    expect(screen.getByTestId("nickname").textContent).toBe("none");
+  });
+
+  it("defaults known to true outside a provider", () => {
+    function DefaultProbe() {
+      const { known } = useProfile();
+      return <span data-testid="known">{String(known)}</span>;
+    }
+    render(<DefaultProbe />);
+    expect(screen.getByTestId("known").textContent).toBe("true");
+  });
+
   it("decodes URL-encoded cookie values", () => {
     document.cookie = "lit_viewer=%E5%A4%AA%E9%83%8E; path=/; SameSite=Strict";
     render(

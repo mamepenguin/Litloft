@@ -26,7 +26,7 @@ const mockSaveProgress = vi.mocked(saveProgress);
 const mockUseProfile = vi.mocked(useProfile);
 
 function profile(nickname: string | null) {
-  mockUseProfile.mockReturnValue({ nickname, setNickname: vi.fn(), clearNickname: vi.fn() });
+  mockUseProfile.mockReturnValue({ nickname, known: true, setNickname: vi.fn(), clearNickname: vi.fn() });
 }
 
 beforeEach(() => {

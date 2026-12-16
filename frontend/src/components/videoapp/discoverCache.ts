@@ -1,4 +1,5 @@
 import type { VideoTargetParams } from "@/lib/videoAppTarget";
+import { stableJson } from "@/lib/stableJson";
 
 export interface CachedItem {
   id: string;
@@ -14,23 +15,7 @@ const stored = new Map<string, readonly CachedItem[]>();
 /** Ids removed under each cache key, with the item and index they left at. */
 const removed = new Map<string, Map<string, RemovedItem>>();
 
-/** Sorted, so a target built in another key order reads as the same target. */
-function ordered(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(ordered);
-  if (value !== null && typeof value === "object") {
-    const record = value as Record<string, unknown>;
-    return Object.fromEntries(
-      Object.keys(record)
-        .sort()
-        .map((name) => [name, ordered(record[name])]),
-    );
-  }
-  return value;
-}
-
-export function stableJson(value: unknown): string {
-  return JSON.stringify(ordered(value));
-}
+export { stableJson };
 
 export interface DiscoverCacheKey {
   drive: string;

@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, fireEvent, act } from "@testing-library/react";
 
 import { readAppPrefs, readTargetView, writeAppPrefs, writeTargetView } from "@/lib/appPrefs";
 import { VideoApp } from "../VideoApp";
@@ -150,17 +150,19 @@ afterEach(() => {
 });
 
 describe("a shelf while it loads, refetches and fails", () => {
-  it("draws one untitled skeleton, no retry and no empty state while the shelves are still loading", async () => {
+  it("draws nothing, with no skeleton, no retry and no empty state, while Discover's shelves are still loading", async () => {
     getShelves.mockImplementation(never);
     getDriveFiles.mockImplementation(never);
     const { container } = render(<VideoApp drive={DRIVE} />);
 
-    await waitFor(() => expect(container.querySelectorAll(".animate-pulse").length).toBeGreaterThan(0));
+    expect(await screen.findByRole("tab", { name: "Discover" })).toBeInTheDocument();
+    expect(container.querySelectorAll(".animate-pulse")).toHaveLength(0);
     expect(screen.queryByText("Continue")).not.toBeInTheDocument();
     expect(screen.queryByText("Recommended")).not.toBeInTheDocument();
     expect(screen.queryByText("New")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /retry/i })).not.toBeInTheDocument();
     expect(screen.queryByText("No files")).not.toBeInTheDocument();
+    expect(document.getElementById("video-app-panel")?.textContent).toBe("");
   });
 
   it("keeps the other shelves and offers retry when New fails, then recovers on retry", async () => {
@@ -203,7 +205,13 @@ describe("a shelf while it loads, refetches and fails", () => {
       return Promise.resolve(defaultFiles(d, p));
     });
     render(<VideoApp drive={DRIVE} />);
-    await screen.findByText("Resume me");
+    await waitFor(() =>
+      expect(
+        getDriveFiles.mock.calls.some(
+          ([, p]) => (p as Params).sort === "created_at" && (p as Params).tag === undefined,
+        ),
+      ).toBe(true),
+    );
 
     fireEvent.click(await screen.findByRole("button", { name: /Target/ }));
     fireEvent.click(await screen.findByText("Trips"));
@@ -211,6 +219,129 @@ describe("a shelf while it loads, refetches and fails", () => {
     await act(async () => releaseOld(null));
 
     expect(screen.queryByText("Stale answer")).not.toBeInTheDocument();
+  });
+});
+
+describe("Discover waits for each input", () => {
+  const countShown = (n: number) => new RegExp(`· ${n}\\b`).test(document.body.textContent ?? "");
+  const panelText = () => document.getElementById("video-app-panel")?.textContent ?? "";
+
+  it("draws nothing and hides the count while New loads, then draws the shelves and count together", async () => {
+    let releaseNew: ((value: unknown) => void) | null = null;
+    getDriveFiles.mockImplementation((_d: string, p: Params) => {
+      if (p.limit === 1) return Promise.resolve({ data: [], meta: { total: 37, page: 1, limit: 1 } });
+      if (p.sort === "created_at") {
+        return new Promise((resolve) => {
+          releaseNew = resolve;
+        });
+      }
+      return Promise.resolve(defaultFiles(_d, p));
+    });
+    const { container } = render(<VideoApp drive={DRIVE} />);
+    await waitFor(() =>
+      expect(getDriveFiles.mock.calls.some(([, p]) => (p as Params).sort === "created_at")).toBe(true),
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    expect(panelText()).toBe("");
+    expect(container.querySelectorAll(".animate-pulse")).toHaveLength(0);
+    expect(screen.queryByText("Resume me")).not.toBeInTheDocument();
+    expect(countShown(37)).toBe(false);
+
+    await act(async () => {
+      releaseNew?.({ data: [item("n1", "Newest one")], meta: { total: 1, page: 1, limit: 12 } });
+    });
+    expect(await screen.findByText("Resume me")).toBeInTheDocument();
+    expect(screen.getByText("Newest one")).toBeInTheDocument();
+    expect(countShown(37)).toBe(true);
+  });
+
+  it("draws the shelves without the count while the count is loading, then shows the count when it answers", async () => {
+    let releaseCount: ((value: unknown) => void) | null = null;
+    getDriveFiles.mockImplementation((_d: string, p: Params) => {
+      if (p.limit === 1) {
+        return new Promise((resolve) => {
+          releaseCount = resolve;
+        });
+      }
+      return Promise.resolve(defaultFiles(_d, p));
+    });
+    render(<VideoApp drive={DRIVE} />);
+    expect(await screen.findByText("Newest one")).toBeInTheDocument();
+    expect(screen.getByText("Resume me")).toBeInTheDocument();
+    expect(countShown(37)).toBe(false);
+
+    await act(async () => {
+      releaseCount?.({ data: [], meta: { total: 37, page: 1, limit: 1 } });
+    });
+    await waitFor(() => expect(countShown(37)).toBe(true));
+  });
+
+  it("hides the old shelves and count while a target change refetches, then draws the new target and count in one frame", async () => {
+    getSmartFolders.mockResolvedValue([
+      { id: "sf-trips", drive: DRIVE, name: "Trips", query: "tag:Trip", file_type: null, sort_by: null, sort_order: null, created_at: "", updated_at: null },
+    ]);
+    let releaseNew: ((value: unknown) => void) | null = null;
+    let releaseCount: ((value: unknown) => void) | null = null;
+    getDriveFiles.mockImplementation((_d: string, p: Params) => {
+      if (p.tag !== undefined && p.limit === 1) {
+        return new Promise((resolve) => {
+          releaseCount = resolve;
+        });
+      }
+      if (p.tag !== undefined && p.sort === "created_at") {
+        return new Promise((resolve) => {
+          releaseNew = resolve;
+        });
+      }
+      return Promise.resolve(defaultFiles(_d, p));
+    });
+    render(<VideoApp drive={DRIVE} />);
+    expect(await screen.findByText("Newest one")).toBeInTheDocument();
+    expect(countShown(42)).toBe(true);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Target/ }));
+    fireEvent.click(await screen.findByText("Trips"));
+    await waitFor(() => expect(releaseNew).not.toBeNull());
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    expect(screen.queryByText("Resume me")).not.toBeInTheDocument();
+    expect(screen.queryByText("Newest one")).not.toBeInTheDocument();
+    expect(countShown(42)).toBe(false);
+    expect(panelText()).toBe("");
+
+    await act(async () => {
+      releaseNew?.({ data: [item("n2", "Trip newest")], meta: { total: 1, page: 1, limit: 12 } });
+      releaseCount?.({ data: [], meta: { total: 9, page: 1, limit: 1 } });
+    });
+    expect(await screen.findByText("Trip newest")).toBeInTheDocument();
+    expect(screen.getByText("Resume me")).toBeInTheDocument();
+    expect(countShown(9)).toBe(true);
+  });
+
+  it("leaves the count off when it fails, and keeps the saved count when a memory visit's fresh count fails", async () => {
+    const first = render(<VideoApp drive={DRIVE} />);
+    expect(await screen.findByText("Newest one")).toBeInTheDocument();
+    expect(countShown(42)).toBe(true);
+    first.unmount();
+
+    getDriveFiles.mockImplementation((_d: string, p: Params) => {
+      if (p.limit === 1) return Promise.reject(new Error("boom"));
+      return Promise.resolve(defaultFiles(_d, p));
+    });
+    render(<VideoApp drive={DRIVE} />);
+    expect(await screen.findByText("Newest one")).toBeInTheDocument();
+    expect(countShown(42)).toBe(true);
+
+    cleanup();
+    render(<VideoApp drive="other" />);
+    expect(await screen.findByText("Newest one")).toBeInTheDocument();
+    expect(countShown(42)).toBe(false);
+    expect(/· \d/.test(document.body.textContent ?? "")).toBe(false);
   });
 });
 
@@ -367,15 +498,17 @@ describe("the Library while it pages and fails", () => {
 describe("the smart folder list as an input", () => {
   const trips = { id: "sf", drive: DRIVE, name: "Trips", query: "tag:Trip", file_type: null, sort_by: null, sort_order: null, created_at: "", updated_at: null };
 
-  it("sends nothing while the saved folder is being looked up, then asks under it", async () => {
+  it("sends nothing while the saved folder is being looked up, draws nothing in the panel, then asks under it", async () => {
     let release: (list: unknown[]) => void = () => {};
     getSmartFolders.mockImplementation(() => new Promise((resolve) => (release = resolve)));
     writeAppPrefs(DRIVE, { target: "sf" });
-    render(<VideoApp drive={DRIVE} />);
+    const { container } = render(<VideoApp drive={DRIVE} />);
 
     await screen.findByRole("button", { name: /Target/ });
     expect(getShelves).not.toHaveBeenCalled();
     expect(getDriveFiles).not.toHaveBeenCalled();
+    expect(container.querySelectorAll(".animate-pulse")).toHaveLength(0);
+    expect(document.getElementById("video-app-panel")?.textContent).toBe("");
     expect(readAppPrefs(DRIVE).target).toBe("sf");
 
     await act(async () => release([trips]));

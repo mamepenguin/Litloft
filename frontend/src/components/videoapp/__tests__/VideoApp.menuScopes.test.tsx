@@ -303,25 +303,15 @@ afterEach(() => {
 });
 
 describe("I1 only a single file opens the file menu", () => {
-  it("a shelf heading, its See all link, the tabs and a skeleton leave the browser's menu alone", async () => {
-    let releaseContinue: (() => void) | null = null;
-    getShelves.mockImplementation(async (d, p) => {
-      if (p.by === "watch") {
-        await new Promise<void>((resolve) => {
-          releaseContinue = resolve;
-        });
-      }
-      return answerShelves(d, p);
+  it("a shelf heading, its See all link, the tabs and a retried shelf's loading block leave the browser's menu alone", async () => {
+    let failNew = true;
+    getDriveFiles.mockImplementation(async (d, p) => {
+      if (p.sort === "created_at" && failNew) throw new Error("boom");
+      return answerFiles();
     });
     const view = await visit();
-    const skeleton = document.querySelector(".animate-pulse") as HTMLElement;
-    expect(skeleton).not.toBeNull();
-
-    expect(await rightClick(skeleton)).toBe(true);
-    expect(menuCount()).toBe(0);
-
-    await act(async () => releaseContinue?.());
-    await flush();
+    await screen.findByText(title("c1"));
+    expect(document.querySelector(".animate-pulse")).toBeNull();
 
     const heading = within(
       [...document.querySelectorAll("section")].find(
@@ -336,6 +326,20 @@ describe("I1 only a single file opens the file menu", () => {
     ) as HTMLElement;
     expect(await rightClick(within(newSection).getByRole("link", { name: /See all/ }))).toBe(true);
     expect(await rightClick(screen.getByRole("tab", { name: "Library" }))).toBe(true);
+    expect(menuCount()).toBe(0);
+
+    failNew = false;
+    getDriveFiles.mockImplementation(async (d, p) => {
+      if (p.sort === "created_at") return new Promise<never>(() => {});
+      return answerFiles();
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    });
+    await flush();
+    const skeleton = document.querySelector(".animate-pulse") as HTMLElement;
+    expect(skeleton).not.toBeNull();
+    expect(await rightClick(skeleton)).toBe(true);
     expect(menuCount()).toBe(0);
     view.unmount();
   });

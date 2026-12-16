@@ -13,7 +13,6 @@ import { AppTabs } from "@/components/appshell/AppTabs";
 import { NameFilter } from "@/components/appshell/NameFilter";
 import { useLibraryFilters } from "@/components/appshell/libraryFilters";
 import { RetryButton } from "@/components/appshell/RetryButton";
-import { ShelfBlock } from "@/components/appshell/ShelfBlock";
 import { PageFrame } from "@/components/PageFrame";
 import { builtinApps } from "@/lib/builtinApps";
 import { DiscoverFace } from "./DiscoverFace";
@@ -56,15 +55,6 @@ export function ReadingApp({
   const showName =
     face === "library" && state.ready && !state.empty && state.count !== 0;
 
-  const discover = useDiscover({
-    drive,
-    params: state.params,
-    requests: state.requests,
-    hasProfile: state.hasProfile,
-    wanted: state.ready && face === "discover",
-    onViewerRejected: state.rejectViewer,
-  });
-
   const cardMenu = useCardFileMenu({
     scope: JSON.stringify([
       drive,
@@ -77,6 +67,25 @@ export function ReadingApp({
     hasProfile: state.hasProfile,
     continueListKeys: [discoverListKey("continue")],
   });
+
+  const discover = useDiscover({
+    drive,
+    params: state.params,
+    requests: state.requests,
+    hasProfile: state.hasProfile,
+    nickname: state.nickname,
+    wanted: state.ready && face === "discover",
+    lists: cardMenu.context,
+    count: state.count,
+    countFailed: state.countFailed,
+    onViewerRejected: state.rejectViewer,
+  });
+  const headerCount =
+    face === "library"
+      ? state.count
+      : state.empty || discover.drawn
+        ? discover.count
+        : null;
 
   const tabs = (
     <AppTabs
@@ -103,7 +112,7 @@ export function ReadingApp({
     <CardFileMenuProvider value={cardMenu.context}>
       <PageFrame
         width="wide"
-        header={<ReadingAppHeader drive={drive} state={state} tabs={tabs} homeEntry={homeEntry} />}
+        header={<ReadingAppHeader drive={drive} state={state} count={headerCount} tabs={tabs} homeEntry={homeEntry} />}
       >
         <div
           id={PANEL_ID}
@@ -116,13 +125,7 @@ export function ReadingApp({
           ) : state.targetUnusable ? (
             <EmptyState icon={BookOpen} title={t("targetUnusable")} />
           ) : !state.ready ? (
-            <ShelfBlock
-              title=""
-              view={{ status: "loading" }}
-              onRetry={() => {}}
-              book
-              renderItem={() => null}
-            />
+            null
           ) : face === "library" ? (
             <LibraryFace
               drive={drive}
@@ -147,6 +150,8 @@ export function ReadingApp({
               continueShelf={discover.continueShelf}
               notRead={discover.notRead}
               fresh={discover.fresh}
+              drawn={discover.drawn}
+              settled={discover.settled}
             />
           )}
         </div>

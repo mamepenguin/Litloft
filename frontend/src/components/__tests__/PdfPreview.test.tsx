@@ -218,7 +218,7 @@ beforeEach(() => {
   window.localStorage.clear();
   vi.mocked(useProfile).mockReturnValue({
     nickname: null,
-    setNickname: vi.fn(),
+    known: true, setNickname: vi.fn(),
     clearNickname: vi.fn(),
   });
 });
@@ -588,8 +588,10 @@ describe("PdfPreview, the page box under pressure", () => {
     );
     expect(controller.getState().numPages).toBe(0);
     expect(controller.getState().outline).toBeNull();
+    expect(screen.queryByText(/Selectable page/)).toBeNull();
     controller.goToPage(121);
-    expect(screen.getByText("Selectable page 1")).toBeInTheDocument();
+    act(() => lastOnLoad!(pdfDoc));
+    expect(await screen.findByText("Selectable page 1")).toBeInTheDocument();
   });
 });
 
@@ -1405,12 +1407,13 @@ describe("PdfPreview resume", () => {
     expect(await screen.findByText("Selectable page 3")).toBeInTheDocument();
   });
 
-  it("takes the page read last into full screen when it arrives after opening", async () => {
+  it("takes the page read last into full screen once it arrives", async () => {
     vi.mocked(useProfile).mockReturnValue({
       nickname: "kaori",
-      setNickname: vi.fn(),
+      known: true, setNickname: vi.fn(),
       clearNickname: vi.fn(),
     });
+    vi.mocked(getWatchProgress).mockClear();
     let resolve!: (value: { position: number; duration: number }) => void;
     vi.mocked(getWatchProgress).mockReturnValue(
       new Promise((res) => {
@@ -1418,12 +1421,17 @@ describe("PdfPreview resume", () => {
       }),
     );
     renderPreview();
-    await screen.findByText("Selectable page 1");
-    await documentReady();
-    const dialog = openFullscreen();
     await act(async () => {});
+    expect(getWatchProgress).toHaveBeenCalledWith(FILE);
+    expect(screen.queryByText(/Selectable page/)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Full screen" }),
+    ).toBeDisabled();
 
     await act(async () => resolve({ position: 5, duration: 8 }));
+    expect(await screen.findByText("Selectable page 5")).toBeInTheDocument();
+    await documentReady();
+    const dialog = openFullscreen();
     expect(within(dialog).getByText("Selectable page 5")).toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: "Escape" });
@@ -1434,7 +1442,7 @@ describe("PdfPreview resume", () => {
   function withSlowRead() {
     vi.mocked(useProfile).mockReturnValue({
       nickname: "kaori",
-      setNickname: vi.fn(),
+      known: true, setNickname: vi.fn(),
       clearNickname: vi.fn(),
     });
     vi.mocked(saveWatchProgress).mockReset().mockResolvedValue(undefined);
@@ -1469,12 +1477,12 @@ describe("PdfPreview resume", () => {
     localStorage.setItem(SPREAD_MODE_KEY, "true");
     const resolveRead = withSlowRead();
     const { unmount } = renderPreview();
-    await screen.findByText("Selectable page 1");
-    await documentReady();
-    const dialog = openFullscreen();
-    await act(async () => {});
+    expect(screen.queryByText(/Selectable page/)).toBeNull();
 
     await resolveRead(5);
+    await screen.findByText("Selectable page 5");
+    await documentReady();
+    const dialog = openFullscreen();
     await act(async () => {});
     expect(within(dialog).getByText("Selectable page 4")).toBeInTheDocument();
     expect(within(dialog).getByText("Selectable page 5")).toBeInTheDocument();
@@ -1482,20 +1490,21 @@ describe("PdfPreview resume", () => {
     expect(saveWatchProgress).not.toHaveBeenCalled();
   });
 
-  it("keeps a page turned before full screen opened over a late restore", async () => {
+  it("keeps a page turned before full screen opened over the restored page", async () => {
     const resolveRead = withSlowRead();
     const { unmount } = renderPreview();
-    await screen.findByText("Selectable page 1");
-    await documentReady();
-    fireEvent.keyDown(document, { key: "PageDown" });
-    await screen.findByText("Selectable page 2");
-    const dialog = openFullscreen();
-    await act(async () => {});
+    expect(screen.queryByText(/Selectable page/)).toBeNull();
 
     await resolveRead(5);
-    expect(within(dialog).getByText("Selectable page 2")).toBeInTheDocument();
+    await screen.findByText("Selectable page 5");
+    await documentReady();
+    fireEvent.keyDown(document, { key: "PageDown" });
+    await screen.findByText("Selectable page 6");
+    const dialog = openFullscreen();
+    await act(async () => {});
+    expect(within(dialog).getByText("Selectable page 6")).toBeInTheDocument();
     unmount();
-    expect(saveWatchProgress).toHaveBeenCalledWith(FILE, 2, 8);
+    expect(saveWatchProgress).toHaveBeenCalledWith(FILE, 6, 8);
     expect(saveWatchProgress).toHaveBeenCalledTimes(1);
   });
 
@@ -1539,8 +1548,8 @@ describe("PdfPreview resume", () => {
   it("still restores after a key that moves before the first page", async () => {
     const resolveRead = withSlowRead();
     renderPreview();
-    await screen.findByText("Selectable page 1");
     await act(async () => {});
+    expect(screen.queryByText(/Selectable page/)).toBeNull();
     fireEvent.keyDown(document, { key: "PageUp" });
     await resolveRead(5);
     expect(await screen.findByText("Selectable page 5")).toBeInTheDocument();
@@ -1549,8 +1558,7 @@ describe("PdfPreview resume", () => {
   it("turns from the restored page on a key pressed as soon as it is drawn", async () => {
     const resolveRead = withSlowRead();
     const { unmount } = renderPreview();
-    await screen.findByText("Selectable page 1");
-    await act(async () => {});
+    expect(screen.queryByText(/Selectable page/)).toBeNull();
     // Pressed between the restore's commit and its passive effects, where
     // the shortcut handlers are swapped in.
     const observer = new MutationObserver(() => {
@@ -1559,8 +1567,10 @@ describe("PdfPreview resume", () => {
       fireEvent.keyDown(document, { key: "PageDown" });
     });
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-    resolveRead.now(5);
-    await waitFor(() => expect(screen.queryByText("Selectable page 1")).toBeNull());
+    await resolveRead(5);
+    await waitFor(() =>
+      expect(screen.getByText("Selectable page 6")).toBeInTheDocument(),
+    );
     observer.disconnect();
     await waitFor(() => expect(pageBox().value).not.toBe("5"));
     expect(pageBox().value).toBe("6");
@@ -1583,30 +1593,30 @@ describe("PdfPreview resume", () => {
     expect(storedPage()).toBe(6);
   });
 
-  it("still restores after a link in full screen to the page already shown", async () => {
+  it("still restores after a link to the page already shown, then opens full screen on it", async () => {
     const resolveRead = withSlowRead();
     renderPreview();
-    await screen.findByText("Selectable page 1");
-    await documentReady();
-    const dialog = openFullscreen();
-    await act(async () => {});
-    act(() => itemClick!({ pageNumber: 1 }));
-    await act(async () => {});
+    expect(screen.queryByText(/Selectable page/)).toBeNull();
     await resolveRead(5);
+    await screen.findByText("Selectable page 5");
+    await documentReady();
+    act(() => itemClick!({ pageNumber: 5 }));
+    const dialog = openFullscreen();
     expect(within(dialog).getByText("Selectable page 5")).toBeInTheDocument();
   });
 
   it("restores inline once full screen has been opened and closed", async () => {
     const resolveRead = withSlowRead();
     renderPreview();
-    await screen.findByText("Selectable page 1");
+    expect(screen.queryByText(/Selectable page/)).toBeNull();
+    await resolveRead(5);
+    await screen.findByText("Selectable page 5");
     await documentReady();
     openFullscreen();
     await act(async () => {});
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
 
-    await resolveRead(5);
     expect(await screen.findByText("Selectable page 5")).toBeInTheDocument();
     expect(pageBox().value).toBe("5");
   });

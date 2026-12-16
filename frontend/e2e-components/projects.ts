@@ -28,6 +28,7 @@ export const DESKTOP_ONLY = [
   "**/search-results-bar-smart-play-desktop.spec.ts",
   "**/home-app-entries-desktop.spec.ts",
   "**/discover-prefix-desktop.spec.ts",
+  "**/mermaid-frame-desktop.spec.ts",
   "**/scenes-section-desktop.spec.ts",
   "**/scenes-scroll-list-card-form-desktop.spec.ts",
   "**/scenes-scroll-list-desktop.spec.ts",

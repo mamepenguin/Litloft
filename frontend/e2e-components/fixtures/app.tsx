@@ -14,6 +14,7 @@ import { FolderTree, Trash2 } from "lucide-react";
 import { NextIntlClientProvider } from "next-intl";
 
 import { ActionMenuItem } from "@/components/ActionMenuItem";
+import { MermaidFrameArrangement } from "./mermaidFrame";
 import { AddButton } from "@/components/AddButton";
 import { Button } from "@/components/Button";
 import { ChromeButtons } from "@/components/ChromeButtons";
@@ -2969,6 +2970,7 @@ const ARRANGEMENTS: Record<string, () => ReactElement> = {
   "queue-page-folder": QueuePageFolderArrangement,
   "queue-page-late": QueuePageLateArrangement,
   "listing-revisit": ListingRevisitArrangement,
+  "mermaid-frame": MermaidFrameArrangement,
 };
 
 function App(): ReactElement {

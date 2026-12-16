@@ -1,3 +1,4 @@
+import { clearAll } from "@/lib/shelfSnapshot";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -6,7 +7,7 @@ import { useState } from "react";
 import { WebSocketContext } from "@/components/WebSocketProvider";
 import type { WebSocketEvent } from "@/types";
 
-const mockProfile = { nickname: null as string | null, setNickname: vi.fn(), clearNickname: vi.fn() };
+const mockProfile = { known: true, nickname: null as string | null, setNickname: vi.fn(), clearNickname: vi.fn() };
 vi.mock("@/components/ProfileProvider", () => ({
   useProfile: () => mockProfile,
   ProfileProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -30,6 +31,7 @@ vi.mock("@/components/AddonSlot", () => ({ AddonSlot: () => null }));
 vi.mock("@/components/AddonSlotsProvider", () => ({
   useAddonSlots: () => ({
     addons: {},
+    catalogueDrive: "media",
     slots: {},
     loading: false,
     getSlotEntries: () => [],
@@ -161,6 +163,10 @@ async function settleRefresh(release: () => void) {
   }
 }
 
+beforeEach(() => {
+  clearAll();
+});
+
 describe("what the drive home says when its rows have nothing to show", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -260,16 +266,15 @@ describe("what the drive home says when its rows have nothing to show", () => {
   it("says neither on the frame before any request has been made", async () => {
     // `render` flushes effects inside `act`, so the first paint is out
     // of reach of every case in this file. A server render is the frame
-    // where the rows are empty and nothing has been asked yet.
-    // Read as text rather than matched against the markup: React
-    // escapes an apostrophe, so one of these two titles is never a
-    // substring of the serialised HTML whether it rendered or not.
+    // where every request is still pending.
     const host = document.createElement("div");
     host.innerHTML = renderToStaticMarkup(<DriveHome driveName="media" />);
     expect(host.textContent).not.toContain(EMPTY_TITLE);
     expect(host.textContent).not.toContain(FAILED_TITLE);
-    // The population: this is the page and not an early return.
-    expect(host.textContent).toContain("Recently Added");
+    // The population: the header is drawn, and nothing below it is.
+    expect(host.querySelector("h1")?.textContent).toBe("Home");
+    expect(host.querySelectorAll("h2")).toHaveLength(0);
+    expect(host.querySelector("nav")).toBeNull();
   });
 
   it("says neither while every request is still out", async () => {
@@ -277,9 +282,12 @@ describe("what the drive home says when its rows have nothing to show", () => {
 
     render(<DriveHome driveName="media" />);
 
-    // The population: the rows are on screen as skeletons, so this is a
-    // page mid-fetch rather than one that never started.
-    await screen.findByText("Recently Added");
+    // SPEC-CORE-210 step 2: while waiting, nothing below the header is
+    // drawn — not the rows' headings, not a skeleton, not an empty state.
+    expect(screen.getByRole("heading", { level: 1, name: "Home" })).toBeInTheDocument();
+    expect(screen.queryAllByRole("heading", { level: 2 })).toEqual([]);
+    expect(screen.queryByRole("navigation", { name: "Apps" })).toBeNull();
+    expect(document.querySelector(".animate-pulse")).toBeNull();
     expect(pageWideState()).toEqual([]);
   });
 
@@ -447,7 +455,12 @@ describe("what the drive home says when its rows have nothing to show", () => {
 
     render(<DriveHome driveName="media" />);
 
-    await screen.findByText("Continue");
+    // The file rows may have answered, but with a profile the body waits
+    // for both watch rows too and draws nothing in the meantime.
+    expect(screen.getByRole("heading", { level: 1, name: "Home" })).toBeInTheDocument();
+    expect(screen.queryByText("Continue")).toBeNull();
+    expect(screen.queryAllByRole("heading", { level: 2 })).toEqual([]);
+    expect(document.querySelector(".animate-pulse")).toBeNull();
     expect(pageWideState()).toEqual([]);
   });
 

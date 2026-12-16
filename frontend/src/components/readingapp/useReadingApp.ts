@@ -85,6 +85,8 @@ export interface ReadingAppState {
   requests: AppRequests;
   /** Books under the target; `null` until known or when it failed. */
   count: number | null;
+  /** The count request failed. */
+  countFailed: boolean;
   chooseTarget: (id: string) => void;
 }
 
@@ -276,6 +278,7 @@ export function useReadingApp(
   );
   const { state: counted } = useLoad(loadCount);
   const count = empty ? 0 : counted.status === "loaded" ? counted.data : null;
+  const countFailed = counted.status === "failed";
 
   const resolvedTargetId =
     resolved.collection !== null
@@ -378,6 +381,7 @@ export function useReadingApp(
     retryTarget,
     requests,
     count,
+    countFailed,
     chooseTarget,
   };
 }

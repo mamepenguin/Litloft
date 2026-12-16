@@ -242,6 +242,8 @@ async function renderShape(name: string): Promise<Element> {
           continueShelf={loaded}
           notRead={loaded}
           fresh={loaded}
+          drawn
+          settled
         />,
       );
       return container.firstElementChild as Element;
@@ -259,7 +261,6 @@ async function renderShape(name: string): Promise<Element> {
             { id: "addon", title: "Addon shelf", state: shelfSource(), retry: () => {} },
             { id: "new", title: "New", state: shelfSource(), retry: () => {} },
           ]}
-          pending={false}
         />,
       );
       return container.firstElementChild as Element;
