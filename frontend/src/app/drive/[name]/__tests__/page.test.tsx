@@ -1,4 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
+import { clearAll } from "@/lib/shelfSnapshot";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 import { readFileSync } from "node:fs";
@@ -78,6 +79,10 @@ const renderAt = (params: Record<string, string> = {}) => {
   seen.folderPath = "UNSET";
   render(<DrivePage />);
 };
+
+beforeEach(() => {
+  clearAll();
+});
 
 describe("the drive route", () => {
   it("knows every view value the route branches on, and no others", () => {

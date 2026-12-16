@@ -23,7 +23,7 @@ const BODY = "line of text\n".repeat(60);
 function profile(nickname: string | null) {
   vi.mocked(useProfile).mockReturnValue({
     nickname,
-    setNickname: vi.fn(),
+    known: true, setNickname: vi.fn(),
     clearNickname: vi.fn(),
   });
 }

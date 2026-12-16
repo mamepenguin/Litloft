@@ -13,6 +13,7 @@ import { useTranslations } from "next-intl";
 import { FileContextMenu } from "@/components/FileContextMenu";
 import type { Page } from "@/components/appshell/usePaged";
 import { useToast } from "@/components/ToastProvider";
+import { clearAll } from "@/lib/shelfSnapshot";
 import type { ShelfItemAction } from "@/lib/addons";
 import {
   deleteWatchProgress,
@@ -236,6 +237,7 @@ export function useCardFileMenu({
     const { message, undo } = result as { message: string; undo?: unknown };
     const undoAction = typeof undo === "function" ? undo : undefined;
     setRunning(key, false);
+    clearAll();
     owner.onRemoved(target.item);
     toast.success(
       message,
@@ -252,6 +254,7 @@ export function useCardFileMenu({
                     toast.error(tc("saveFailed"));
                     return;
                   }
+                  clearAll();
                   if (trashedEver.current.has(target.item.id)) return;
                   owner.onRestored(target.item);
                 })();

@@ -4,6 +4,7 @@
  * I9 (failed request), I10 (drive switch). The visibility request is controlled by the test.
  */
 
+import { clearAll } from "@/lib/shelfSnapshot";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 
@@ -15,7 +16,7 @@ const DRIVE = "家族ビデオ";
 const OTHER = "archive";
 const enc = (drive: string) => `/drive/${encodeURIComponent(drive)}`;
 
-const mockProfile = { nickname: "Alice" as string | null, setNickname: vi.fn(), clearNickname: vi.fn() };
+const mockProfile = { known: true, nickname: "Alice" as string | null, setNickname: vi.fn(), clearNickname: vi.fn() };
 vi.mock("@/components/ProfileProvider", () => ({
   useProfile: () => mockProfile,
   ProfileProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -181,6 +182,10 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+beforeEach(() => {
+  clearAll();
 });
 
 describe("SPEC-CORE-114 loading state", () => {

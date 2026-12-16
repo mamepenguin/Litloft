@@ -1,6 +1,8 @@
+import { clearAll } from "@/lib/shelfSnapshot";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { FileItem, PaginatedResponse, WatchHistoryItem } from "@/types";
+import type { FileItem, PaginatedResponse, WatchHistoryItem, WebSocketEvent } from "@/types";
+import { WebSocketContext } from "@/components/WebSocketProvider";
 
 
 const getDriveFiles = vi.fn<(drive: string, params: Record<string, unknown>) => Promise<PaginatedResponse>>();
@@ -82,7 +84,7 @@ vi.mock("../CarouselSection", () => ({
 // the page a nickname before rendering.
 const profile: { nickname: string | null } = { nickname: null };
 vi.mock("../ProfileProvider", () => ({
-  useProfile: () => ({ nickname: profile.nickname }),
+  useProfile: () => ({ known: true, nickname: profile.nickname }),
 }));
 
 import { DriveHome } from "../DriveHome";
@@ -452,6 +454,18 @@ function expectedPageWithWatchRows(
   };
 }
 
+beforeEach(() => {
+  clearAll();
+});
+
+function withEvent(drive: string, lastEvent: WebSocketEvent | null = null) {
+  return (
+    <WebSocketContext.Provider value={{ lastEvent, connected: true }}>
+      <DriveHome driveName={drive} />
+    </WebSocketContext.Provider>
+  );
+}
+
 describe("DriveHome across a drive change", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -583,11 +597,20 @@ describe("DriveHome across a drive change", () => {
     // there for the rest of the visit.
     driveHasFiles(DRIVE_UNDER_TEST, DRIVE_A_FILES);
     const pageLoad = holdRowBatch(DRIVE_UNDER_TEST);
-    render(<DriveHome driveName={DRIVE_UNDER_TEST} />);
+    const view = render(withEvent(DRIVE_UNDER_TEST));
     await expectRowBatchStillHeld(pageLoad.promises);
 
+    // While the page load's shelves are still out the body draws nothing
+    // below the header (SPEC-CORE-210 step 2).
+    expect(screen.queryAllByRole("region")).toEqual([]);
+    expect(document.querySelector(".animate-pulse")).toBeNull();
+
     const refetch = holdRowBatch(DRIVE_UNDER_TEST);
-    fireEvent.click(screen.getByRole("button", { name: `act on ${SECTION_TITLES.recentAdded}` }));
+    view.rerender(withEvent(DRIVE_UNDER_TEST, {
+      event: "drive.structure_changed",
+      data: { drive: DRIVE_UNDER_TEST },
+    } as WebSocketEvent));
+    await act(async () => {});
     await expectRowBatchStillHeld(refetch.promises);
 
     // The page load's own batch lands first and is good; the refetch
@@ -599,7 +622,7 @@ describe("DriveHome across a drive change", () => {
       refetch.reject();
     });
 
-    expect(rowsOnScreen()).toEqual(expectedRows(DRIVE_A_FILES));
+    await waitFor(() => expect(rowsOnScreen()).toEqual(expectedRows(DRIVE_A_FILES)), { timeout: 2000 });
   });
 
   it("keeps the rows when the failed refetch lands before the page load", async () => {
@@ -610,11 +633,15 @@ describe("DriveHome across a drive change", () => {
     // different things and only one of them may supersede.
     driveHasFiles(DRIVE_UNDER_TEST, DRIVE_A_FILES);
     const pageLoad = holdRowBatch(DRIVE_UNDER_TEST);
-    render(<DriveHome driveName={DRIVE_UNDER_TEST} />);
+    const view = render(withEvent(DRIVE_UNDER_TEST));
     await expectRowBatchStillHeld(pageLoad.promises);
 
     const refetch = holdRowBatch(DRIVE_UNDER_TEST);
-    fireEvent.click(screen.getByRole("button", { name: `act on ${SECTION_TITLES.recentAdded}` }));
+    view.rerender(withEvent(DRIVE_UNDER_TEST, {
+      event: "drive.structure_changed",
+      data: { drive: DRIVE_UNDER_TEST },
+    } as WebSocketEvent));
+    await act(async () => {});
     await expectRowBatchStillHeld(refetch.promises);
 
     await act(async () => {
@@ -624,7 +651,7 @@ describe("DriveHome across a drive change", () => {
       pageLoad.resolve(DRIVE_A_FILES);
     });
 
-    expect(rowsOnScreen()).toEqual(expectedRows(DRIVE_A_FILES));
+    await waitFor(() => expect(rowsOnScreen()).toEqual(expectedRows(DRIVE_A_FILES)), { timeout: 2000 });
   });
 
   it("keeps the drive that was left out of the rows when this drive's batch fails", async () => {
@@ -646,12 +673,14 @@ describe("DriveHome across a drive change", () => {
       failing.reject();
     });
 
-    // Every row empty — the same thing a drive with no files
-    // draws. Not the drive that was left.
-    expect(rowsOnScreen()).toEqual({
+    // Waiting for the tile inputs' 800 ms release still draws the rows
+    // empty — the same thing a drive with no files draws, not the drive
+    // that was left.
+    expect(screen.queryAllByRole("region")).toEqual([]);
+    await waitFor(() => expect(rowsOnScreen()).toEqual({
       [SECTION_TITLES.recentAdded]: [],
       [SECTION_TITLES.favorites]: [],
-    });
+    }), { timeout: 2000 });
     for (const name of Object.values(DRIVE_A_FILES)) {
       expect(screen.queryByText(name)).toBeNull();
     }

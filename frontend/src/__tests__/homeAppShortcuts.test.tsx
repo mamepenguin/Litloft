@@ -5,6 +5,7 @@
  * visibility are answered at `fetch`. Labels are the English messages.
  */
 
+import { clearAll } from "@/lib/shelfSnapshot";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { BookOpen, Film, Library, Newspaper, NotebookPen } from "lucide-react";
@@ -21,7 +22,7 @@ const DRIVE = "家族ビデオ & co";
 const OTHER = "archive";
 const enc = (drive: string) => `/drive/${encodeURIComponent(drive)}`;
 
-const mockProfile = { nickname: "Alice" as string | null, setNickname: vi.fn(), clearNickname: vi.fn() };
+const mockProfile = { known: true, nickname: "Alice" as string | null, setNickname: vi.fn(), clearNickname: vi.fn() };
 vi.mock("@/components/ProfileProvider", () => ({
   useProfile: () => mockProfile,
   ProfileProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -224,6 +225,10 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+beforeEach(() => {
+  clearAll();
 });
 
 describe("SPEC-CORE-153 I3 I9 an app shortcut tile", () => {

@@ -1,15 +1,16 @@
 /**
- * The order of the drive home's sections.
+ * The order of the drive home's sections (SPEC-CORE-074 I5, revised by
+ * SPEC-CORE-210 I1).
  *
- * Read after the page has loaded, not on the first render: every section
- * draws its heading while its fetch is still in flight, so the skeleton
- * spells the full sequence whatever the data turns out to be.
+ * While the body is waiting nothing below the header is drawn; once every
+ * shelf has answered the rows appear together in this order.
  */
 
+import { clearAll } from "@/lib/shelfSnapshot";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 
-const mockProfile = { nickname: null as string | null };
+const mockProfile = { known: true, nickname: null as string | null };
 vi.mock("@/components/ProfileProvider", () => ({ useProfile: () => mockProfile }));
 vi.mock("@/components/ClipboardProvider", () => ({
   useClipboard: () => ({ clipboard: null, clear: vi.fn(), copy: vi.fn(), cut: vi.fn(), paste: vi.fn(), isCut: () => false }),
@@ -34,6 +35,17 @@ vi.mock("@/components/AddonSlot", () => ({
         <h2>Pickup</h2>
       </section>
     ) : null,
+}));
+
+vi.mock("@/components/AddonSlotsProvider", () => ({
+  useAddonSlots: () => ({
+    addons: {},
+    catalogueDrive: "media",
+    slots: {},
+    loading: false,
+    getSlotEntries: () => [],
+    hasSlot: () => false,
+  }),
 }));
 
 const mockGetDriveFiles = vi.fn();
@@ -109,6 +121,10 @@ const order = () =>
 /** Resolves once the fetches have landed and the rows hold their files. */
 const loaded = () => screen.findAllByText("a");
 
+beforeEach(() => {
+  clearAll();
+});
+
 describe("the drive home's section order", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -124,6 +140,8 @@ describe("the drive home's section order", () => {
   it("SPEC-CORE-074 I5 puts the watch rows first, then Favorites, the addon slot and Recently Added", async () => {
     mockProfile.nickname = "Alice";
     render(<DriveHome driveName="media" />);
+    expect(order()).toEqual([]);
+    expect(document.querySelector(".animate-pulse")).toBeNull();
     await loaded();
     expect(order()).toEqual(SECTIONS_IN_ORDER);
   });
@@ -132,6 +150,7 @@ describe("the drive home's section order", () => {
     // The slot is the only section on this page that does not need a
     // profile. Its neighbours both do, so this is what is left.
     render(<DriveHome driveName="media" />);
+    expect(order()).toEqual([]);
     await loaded();
     expect(order()).toEqual(SECTIONS_WITHOUT_A_PROFILE);
   });

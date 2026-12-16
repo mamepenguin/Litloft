@@ -124,7 +124,7 @@ const drawnPages = () =>
     .map((el) => el.textContent);
 
 function withProfile(nickname: string | null) {
-  vi.mocked(useProfile).mockReturnValue({ nickname, setNickname: vi.fn(), clearNickname: vi.fn() });
+  vi.mocked(useProfile).mockReturnValue({ nickname, known: true, setNickname: vi.fn(), clearNickname: vi.fn() });
 }
 
 beforeEach(() => {

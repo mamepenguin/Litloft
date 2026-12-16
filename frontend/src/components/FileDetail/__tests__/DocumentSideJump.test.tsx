@@ -194,7 +194,7 @@ beforeEach(() => {
   setViewport();
   mockUseProfile.mockReturnValue({
     nickname: "kaori",
-    setNickname: vi.fn(),
+    known: true, setNickname: vi.fn(),
     clearNickname: vi.fn(),
   });
   fetchMock = vi

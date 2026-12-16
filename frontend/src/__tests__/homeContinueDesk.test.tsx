@@ -4,13 +4,14 @@
  * docs/specs/home-continue-desk.md. Labels are the English messages.
  */
 
+import { clearAll } from "@/lib/shelfSnapshot";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import { ToastProvider } from "@/components/ToastProvider";
 import type { WatchHistoryItem } from "@/types";
 
-const mockProfile = { nickname: "Alice" as string | null, setNickname: vi.fn(), clearNickname: vi.fn() };
+const mockProfile = { known: true, nickname: "Alice" as string | null, setNickname: vi.fn(), clearNickname: vi.fn() };
 vi.mock("@/components/ProfileProvider", () => ({
   useProfile: () => mockProfile,
   ProfileProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -122,6 +123,10 @@ beforeEach(() => {
   );
   mockDismiss.mockResolvedValue(undefined);
   mockDeleteProgress.mockResolvedValue(undefined);
+});
+
+beforeEach(() => {
+  clearAll();
 });
 
 describe("SPEC-CORE-069 I9 Home's Continue row", () => {

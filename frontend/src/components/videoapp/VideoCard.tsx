@@ -16,6 +16,7 @@ import {
 } from "@/components/appshell/CardFileMenu";
 import { useContextMenu } from "@/hooks/useContextMenu";
 import type { ShelfItemAction } from "@/lib/addons";
+import { clearAll } from "@/lib/shelfSnapshot";
 import { thumbnailSrc, type ShelfItem } from "@/lib/api";
 import { fileLinkHref } from "@/lib/canonicalFileUrl";
 import { formatDuration } from "@/lib/format";
@@ -200,6 +201,7 @@ function VideoCardWithMenu({
     const { message, undo } = result as { message: string; undo?: unknown };
     const undoAction = typeof undo === "function" ? undo : undefined;
     setPending(null);
+    clearAll();
     onRemoved(item);
     toast.success(
       message,
@@ -216,6 +218,7 @@ function VideoCardWithMenu({
                     toast.error(tc("saveFailed"));
                     return;
                   }
+                  clearAll();
                   onRestored(item);
                 })();
               },

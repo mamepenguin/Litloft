@@ -1,3 +1,4 @@
+import { clearAll } from "@/lib/shelfSnapshot";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
@@ -6,7 +7,7 @@ import { WebSocketContext } from "@/components/WebSocketProvider";
 import type { WebSocketEvent } from "@/types";
 
 // Mock profile
-const mockProfile = { nickname: null as string | null, setNickname: vi.fn(), clearNickname: vi.fn() };
+const mockProfile = { known: true, nickname: null as string | null, setNickname: vi.fn(), clearNickname: vi.fn() };
 vi.mock("@/components/ProfileProvider", () => ({
   useProfile: () => mockProfile,
   ProfileProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -42,6 +43,7 @@ const slotIsRegistered = { current: false };
 vi.mock("@/components/AddonSlotsProvider", () => ({
   useAddonSlots: () => ({
     addons: {},
+    catalogueDrive: "media",
     slots: {},
     loading: false,
     getSlotEntries: () => [],
@@ -142,6 +144,10 @@ const makeWatchHistoryItem = (id: string): WatchHistoryItem => ({
   watch_progress: { position: 60, duration: 300 },
 });
 
+beforeEach(() => {
+  clearAll();
+});
+
 describe("DriveHome", () => {
   beforeEach(() => {
     mockRefreshTree.mockClear();
@@ -192,22 +198,23 @@ describe("DriveHome", () => {
     expect(mockGetWatchHistory).toHaveBeenCalledWith("media", 12, "not_continue");
   });
 
-  it("does not show Continue when profile is set but no items", async () => {
+  it("draws nothing below the header while waiting, and shows no Continue when profile is set but no items", async () => {
     mockProfile.nickname = "Alice";
     mockGetWatchHistory.mockResolvedValue([]);
 
     render(<DriveHome driveName="media" />);
 
-    // `ContinueWatchingSection` returns null only when it is *done*
-    // loading with nothing — while the history request is in flight it
-    // draws its heading. So waiting for the heading to go is waiting for
-    // the fetch to settle. Asserted only after it has been seen once:
-    // without that, a section that never mounted at all would satisfy
-    // the wait on its first tick.
-    expect(screen.getByText("Continue")).toBeInTheDocument();
-    await waitFor(() => {
-      expect(screen.queryByText("Continue")).toBeNull();
-    });
+    // SPEC-CORE-210 step 2: while the body is waiting nothing below the
+    // header is drawn, not even a shelf heading or a skeleton.
+    expect(screen.getByRole("heading", { level: 1, name: "Home" })).toBeInTheDocument();
+    expect(screen.queryByText("Continue")).toBeNull();
+    expect(screen.queryAllByRole("heading", { level: 2 })).toEqual([]);
+    expect(screen.queryByRole("navigation", { name: "Apps" })).toBeNull();
+    expect(document.querySelector(".animate-pulse")).toBeNull();
+
+    await screen.findByText(messages.empty.noHomeActivityTitle);
+    expect(screen.queryByText("Continue")).toBeNull();
+    expect(screen.queryByText("Recently Viewed")).toBeNull();
   });
 
   it("renders file titles from watch history", async () => {

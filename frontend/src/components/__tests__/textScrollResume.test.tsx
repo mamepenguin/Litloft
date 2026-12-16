@@ -28,7 +28,7 @@ const DOCS: Doc[] = ["text", "markdown"];
 function profile(nickname: string | null) {
   vi.mocked(useProfile).mockReturnValue({
     nickname,
-    setNickname: vi.fn(),
+    known: true, setNickname: vi.fn(),
     clearNickname: vi.fn(),
   });
 }

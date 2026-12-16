@@ -146,7 +146,7 @@ function pauseFor(state: StubState, ms: number) {
 function withProfile() {
   mockUseProfile.mockReturnValue({
     nickname: "kaori",
-    setNickname: vi.fn(),
+    known: true, setNickname: vi.fn(),
     clearNickname: vi.fn(),
   });
 }
@@ -154,7 +154,7 @@ function withProfile() {
 function withoutProfile() {
   mockUseProfile.mockReturnValue({
     nickname: null,
-    setNickname: vi.fn(),
+    known: true, setNickname: vi.fn(),
     clearNickname: vi.fn(),
   });
 }

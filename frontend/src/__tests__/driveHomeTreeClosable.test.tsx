@@ -1,3 +1,4 @@
+import { clearAll } from "@/lib/shelfSnapshot";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
@@ -19,7 +20,7 @@ vi.mock("@/components/GlobalSearch", () => ({ GlobalSearch: () => null }));
 vi.mock("@/components/quick-note", () => ({ QuickNote: () => null }));
 vi.mock("@/components/CurrentDriveProvider", () => ({ useCurrentDrive: () => "media" }));
 vi.mock("@/components/ProfileProvider", () => ({
-  useProfile: () => ({ nickname: null, setNickname: vi.fn(), clearNickname: vi.fn() }),
+  useProfile: () => ({ known: true, nickname: null, setNickname: vi.fn(), clearNickname: vi.fn() }),
 }));
 vi.mock("@/lib/api", () => ({
   getDriveFiles: vi.fn().mockResolvedValue({ data: [], meta: { total: 0, page: 1, limit: 12 } }),
@@ -61,6 +62,10 @@ function headerTreeControl(): HTMLElement {
   expect(control, "the header carries no control for the tree").not.toBeUndefined();
   return control!;
 }
+
+beforeEach(() => {
+  clearAll();
+});
 
 describe("the drive home and the tree pane", () => {
   beforeEach(() => {

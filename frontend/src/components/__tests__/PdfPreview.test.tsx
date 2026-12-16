@@ -218,7 +218,7 @@ beforeEach(() => {
   window.localStorage.clear();
   vi.mocked(useProfile).mockReturnValue({
     nickname: null,
-    setNickname: vi.fn(),
+    known: true, setNickname: vi.fn(),
     clearNickname: vi.fn(),
   });
 });
@@ -1410,7 +1410,7 @@ describe("PdfPreview resume", () => {
   it("takes the page read last into full screen once it arrives", async () => {
     vi.mocked(useProfile).mockReturnValue({
       nickname: "kaori",
-      setNickname: vi.fn(),
+      known: true, setNickname: vi.fn(),
       clearNickname: vi.fn(),
     });
     vi.mocked(getWatchProgress).mockClear();
@@ -1442,7 +1442,7 @@ describe("PdfPreview resume", () => {
   function withSlowRead() {
     vi.mocked(useProfile).mockReturnValue({
       nickname: "kaori",
-      setNickname: vi.fn(),
+      known: true, setNickname: vi.fn(),
       clearNickname: vi.fn(),
     });
     vi.mocked(saveWatchProgress).mockReset().mockResolvedValue(undefined);

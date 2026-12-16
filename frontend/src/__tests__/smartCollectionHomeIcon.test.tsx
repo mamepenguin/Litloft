@@ -4,6 +4,7 @@
  * answered at `fetch`.
  */
 
+import { clearAll } from "@/lib/shelfSnapshot";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { Library, ListFilter } from "lucide-react";
@@ -14,7 +15,7 @@ import type { WatchHistoryItem } from "@/types";
 const DRIVE = "main";
 
 vi.mock("@/components/ProfileProvider", () => ({
-  useProfile: () => ({ nickname: "Alice", setNickname: vi.fn(), clearNickname: vi.fn() }),
+  useProfile: () => ({ known: true, nickname: "Alice", setNickname: vi.fn(), clearNickname: vi.fn() }),
   ProfileProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
 
@@ -102,6 +103,10 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+beforeEach(() => {
+  clearAll();
 });
 
 describe("SPEC-CORE-106 I1 the Home shortcut of a Smart Collection", () => {

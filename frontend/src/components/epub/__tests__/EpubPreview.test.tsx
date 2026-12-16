@@ -75,7 +75,7 @@ beforeEach(() => {
   fullscreenState.isPseudo = false;
   vi.mocked(useProfile).mockReturnValue({
     nickname: "kaori",
-    setNickname: vi.fn(),
+    known: true, setNickname: vi.fn(),
     clearNickname: vi.fn(),
   });
   mockGetWatchProgress.mockResolvedValue({ position: 0.4, duration: 1 });

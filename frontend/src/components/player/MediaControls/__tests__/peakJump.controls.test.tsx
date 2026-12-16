@@ -79,7 +79,7 @@ beforeEach(() => {
   nickname = "kaori";
   vi.mocked(useProfile).mockImplementation(() => ({
     nickname,
-    setNickname: vi.fn(),
+    known: true, setNickname: vi.fn(),
     clearNickname: vi.fn(),
   }));
   localStorage.clear();

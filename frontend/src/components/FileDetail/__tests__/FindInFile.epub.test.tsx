@@ -203,7 +203,7 @@ beforeEach(() => {
   shared.intelligenceInSlots = true;
   relationMocks.value = [];
   usePolicyMock.mockReturnValue({ enabled: true, isLoading: false });
-  vi.mocked(useProfile).mockReturnValue({ nickname: "kaori", setNickname: vi.fn(), clearNickname: vi.fn() });
+  vi.mocked(useProfile).mockReturnValue({ nickname: "kaori", known: true, setNickname: vi.fn(), clearNickname: vi.fn() });
   window.localStorage.clear();
   setViewport();
 });

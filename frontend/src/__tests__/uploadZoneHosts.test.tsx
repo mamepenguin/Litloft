@@ -4,6 +4,7 @@
  * `UploadZone` is deliberately not mocked here.
  */
 
+import { clearAll } from "@/lib/shelfSnapshot";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, waitFor } from "@testing-library/react";
 
@@ -18,7 +19,7 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("@/components/AddonSlot", () => ({ AddonSlot: () => null }));
 vi.mock("@/components/AddonSlotsProvider", () => ({ useAddonSlots: () => ({ addons: {}, slots: {}, loading: false, getSlotEntries: () => [], hasSlot: () => false }) }));
-vi.mock("@/components/ProfileProvider", () => ({ useProfile: () => ({ nickname: null, loading: false }) }));
+vi.mock("@/components/ProfileProvider", () => ({ useProfile: () => ({ known: true, nickname: null, loading: false }) }));
 vi.mock("@/components/SidebarProvider", () => ({ useSidebar: () => ({ isOpen: false, isOverlay: false, close: vi.fn() }) }));
 vi.mock("@/components/ClipboardProvider", () => ({
   useClipboard: () => ({ clipboard: null, clear: vi.fn(), copy: vi.fn(), cut: vi.fn(), paste: vi.fn(), isCut: () => false }),
@@ -70,6 +71,10 @@ const SCREENS: [string, () => React.ReactElement, string][] = [
   ["All Files", () => <FolderBrowser driveName="main" view="all" />, ""],
   ["a tag at the drive root", () => <FolderBrowser driveName="main" tagFilter="soup" />, ""],
 ];
+
+beforeEach(() => {
+  clearAll();
+});
 
 describe("screens that can upload mount exactly one zone", () => {
   beforeEach(() => {

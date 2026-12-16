@@ -111,7 +111,7 @@ const FILE = "archive00001";
 function profile(nickname: string | null) {
   vi.mocked(useProfile).mockReturnValue({
     nickname,
-    setNickname: vi.fn(),
+    known: true, setNickname: vi.fn(),
     clearNickname: vi.fn(),
   });
 }

@@ -4,6 +4,7 @@
  * catalogue guard and the Inbox count. Labels are the English messages.
  */
 
+import { clearAll } from "@/lib/shelfSnapshot";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
@@ -19,7 +20,7 @@ const DRIVE = "家族ビデオ & co";
 const OTHER = "archive";
 const enc = (drive: string) => `/drive/${encodeURIComponent(drive)}`;
 
-const mockProfile = { nickname: "Alice" as string | null, setNickname: vi.fn(), clearNickname: vi.fn() };
+const mockProfile = { known: true, nickname: "Alice" as string | null, setNickname: vi.fn(), clearNickname: vi.fn() };
 vi.mock("@/components/ProfileProvider", () => ({
   useProfile: () => mockProfile,
   ProfileProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -171,6 +172,10 @@ beforeEach(() => {
   mockGetDriveFiles.mockResolvedValue(page([file("a")]));
   mockGetWatchHistory.mockResolvedValue([watched("v1")]);
   mockGetInboxCount.mockResolvedValue(0);
+});
+
+beforeEach(() => {
+  clearAll();
 });
 
 describe("SPEC-CORE-073 I1 the entry row's place", () => {
@@ -385,7 +390,14 @@ describe("SPEC-CORE-073 I3 the catalogue guard", () => {
 
     view.rerender(<Live drive={OTHER} />);
 
-    await waitFor(() => expect(entryLinks(appsNav()).map(compact)).toEqual(["Library", "Video", "Reading"]));
+    // SPEC-CORE-210 step 3(c): the Inbox never answers for OTHER and the
+    // catalogue is not ready for it, so the body waits for the 800 ms
+    // release before drawing the tile row.
+    expect(screen.queryByRole("navigation", { name: "Apps" })).toBeNull();
+    await waitFor(
+      () => expect(entryLinks(appsNav()).map(compact)).toEqual(["Library", "Video", "Reading"]),
+      { timeout: 3000 },
+    );
     expect(entryLinks(appsNav()).map((a) => opens(a, OTHER))).toEqual([
       driveHref(OTHER, "library"),
       builtinApps[0].route(OTHER),

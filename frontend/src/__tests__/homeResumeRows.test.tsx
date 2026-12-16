@@ -3,6 +3,7 @@
  * docs/specs/home-app-entries.md. Labels are the English messages.
  */
 
+import { clearAll } from "@/lib/shelfSnapshot";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
@@ -13,7 +14,7 @@ import messages from "@/messages-core/en.json";
 const DRIVE = "media";
 const OTHER = "archive";
 
-const mockProfile = { nickname: "Alice" as string | null, setNickname: vi.fn(), clearNickname: vi.fn() };
+const mockProfile = { known: true, nickname: "Alice" as string | null, setNickname: vi.fn(), clearNickname: vi.fn() };
 vi.mock("@/components/ProfileProvider", () => ({
   useProfile: () => mockProfile,
   ProfileProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -33,7 +34,7 @@ vi.mock("@/components/ClipboardProvider", () => ({
 vi.mock("@/components/AddonSlotsProvider", () => ({
   useAddonSlots: () => ({
     addons: {},
-    catalogueDrive: undefined,
+    catalogueDrive: DRIVE,
     slots: {},
     loading: false,
     getSlotEntries: () => [],
@@ -206,6 +207,10 @@ beforeEach(() => {
   mockDeleteProgress.mockResolvedValue(undefined);
 });
 
+beforeEach(() => {
+  clearAll();
+});
+
 describe("SPEC-CORE-074 I5 I7 the rows and their requests", () => {
   it("SPEC-CORE-074 I7 Recently Viewed asks for not_continue, 12 at most, and its See all opens ?view=recent", async () => {
     watchScript({ continue: [item("c1")], recent: [item("r1")] });
@@ -261,6 +266,31 @@ describe("SPEC-CORE-074 I5 I7 the rows and their requests", () => {
     await within(await section("Recently Added")).findAllByText("Video new");
     await waitFor(() => expect(sectionOf("Recently Viewed")).toBeNull());
     expect(notContinueCalls().length).toBe(1);
+  });
+
+  it("SPEC-CORE-210 I1 draws nothing below the header until both watch rows answer when the file rows already have", async () => {
+    const cont = deferred<WatchHistoryItem[]>();
+    const recent = deferred<WatchHistoryItem[]>();
+    mockGetDriveFiles.mockResolvedValue(page([file("new")]));
+    mockGetWatchHistory.mockImplementation((_drive, _limit, filter) =>
+      filter === "continue" ? cont.promise : filter === "not_continue" ? recent.promise : Promise.resolve([]),
+    );
+    const view = render(<Live drive={DRIVE} />);
+
+    await act(async () => {});
+    expect(screen.getByRole("heading", { level: 1, name: "Home" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+    expect(screen.queryByText("Video new")).toBeNull();
+    expect(document.querySelector(".animate-pulse")).toBeNull();
+
+    await act(async () => {
+      cont.resolve([item("c1")]);
+      recent.resolve([item("r1")]);
+    });
+
+    await within(await section("Continue")).findByText("Video c1");
+    await within(await section("Recently Viewed")).findByText("Video r1");
+    expect(view).toBeTruthy();
   });
 });
 

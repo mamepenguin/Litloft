@@ -1,3 +1,4 @@
+import { clearAll } from "@/lib/shelfSnapshot";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, cleanup, screen, fireEvent } from "@testing-library/react";
 import { readFileSync } from "node:fs";
@@ -69,9 +70,9 @@ vi.mock("@/components/ClipboardProvider", () => ({
 // half-watched file is a screen this file would otherwise never render —
 // the failure the `SCREENS` docblock warns about. `mockProfile` is
 // mutable and the last case below sets it.
-const mockProfile = { nickname: null as string | null };
+const mockProfile = { known: true, nickname: null as string | null };
 vi.mock("@/components/ProfileProvider", () => ({
-  useProfile: () => ({
+  useProfile: () => ({ known: true,
     nickname: mockProfile.nickname,
     setNickname: vi.fn(),
     clearNickname: vi.fn(),
@@ -247,6 +248,10 @@ const SCREENS: ReadonlyArray<{ screen: string; assertedIn: string }> = [
  */
 beforeEach(() => {
   mockClipboard.clipboard = null;
+});
+
+beforeEach(() => {
+  clearAll();
 });
 
 describe("what counts as a fill at rest", () => {
