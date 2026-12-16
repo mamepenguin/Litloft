@@ -159,6 +159,34 @@ describe("useInfiniteScroll", () => {
     expect(result.current.pagesLoaded).toBe(1);
   });
 
+  it("does not start an append from an observer notified after a background reload starts", async () => {
+    const fetchPage = vi.fn().mockReturnValue(new Promise(() => {}));
+    function Wrapper() {
+      const hook = useInfiniteScroll({
+        fetchPage,
+        limit: 30,
+        initial: {
+          items: makeItems(Array.from({ length: 30 }, (_, i) => `init-${i}`)),
+          total: 90,
+          page: 1,
+        },
+        revalidateInitial: true,
+        backgroundReload: true,
+      });
+      return createElement("div", { ref: hook.sentinelRef });
+    }
+    const { unmount } = render(createElement(Wrapper));
+
+    await waitFor(() => expect(fetchPage).toHaveBeenCalledTimes(1));
+    expect(fetchPage).toHaveBeenLastCalledWith(1, 30);
+    expect(MockIntersectionObserver.instances.length).toBeGreaterThan(0);
+
+    act(() => MockIntersectionObserver.instances[0].fire(true));
+
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+
   it("resets reachedEnd on reset()", async () => {
     const fetchPage = vi
       .fn()

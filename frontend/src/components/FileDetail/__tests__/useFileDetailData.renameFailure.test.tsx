@@ -15,7 +15,7 @@ const apiMocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/api", () => apiMocks);
 vi.mock("@/lib/recentlyPlayed", () => ({ addRecentlyPlayed: vi.fn() }));
-vi.mock("@/lib/listSnapshot", () => ({ clearListSnapshot: vi.fn() }));
+vi.mock("@/lib/listSnapshot", () => ({ clearListSnapshot: vi.fn(), removeDriveMemorySnapshots: vi.fn() }));
 vi.mock("@/components/SidebarProvider", () => ({
   useSidebar: () => ({ requestRefresh: vi.fn() }),
 }));

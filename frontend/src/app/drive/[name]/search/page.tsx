@@ -78,6 +78,7 @@ export default function SearchPage() {
     <FolderBrowser
       driveName={driveName}
       searchQuery={q}
+      searchPage
       typeFilter={typeFilter}
       smartFolderId={smartFolderId}
       includeSceneClip={includeSceneClip}

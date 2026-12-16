@@ -68,6 +68,7 @@ interface FolderContentProps {
   viewMode: ViewMode;
   loading: boolean;
   loadingMore: boolean;
+  waiting?: boolean;
   hasMore?: boolean;
   isRecent: boolean;
   isContinue?: boolean;
@@ -106,7 +107,7 @@ interface FolderContentProps {
 }
 
 export function FolderContent({
-  files, folders, filter, driveName, viewMode, loading, loadingMore, hasMore = false,
+  files, folders, filter, driveName, viewMode, loading, loadingMore, waiting = false, hasMore = false,
   isRecent, isContinue = false, hasProfile, isFavorites, isLiked, isRecentAdded, isSearch, selectable, sortQuery,
   pinnedPaths, sentinelRef, dragState, isDropTarget, getDropTargetProps,
   selectedIds, onSelect, onMetaSelect, onShiftSelect, onTogglePin, onFavoriteToggle, onRefresh,
@@ -167,7 +168,7 @@ export function FolderContent({
         </div>
       )}
 
-      {filteredFolders.length > 0 && (
+      {!waiting && filteredFolders.length > 0 && (
         <FolderShelf
           list={viewMode === "list"}
           gridRef={folderGridRef}
@@ -207,6 +208,7 @@ export function FolderContent({
         </FolderShelf>
       )}
 
+      {!waiting && (
       <FolderContextMenu
         open={folderMenuState.open}
         position={folderMenuState.position}
@@ -220,8 +222,9 @@ export function FolderContent({
           menuTarget ? () => rename.start(menuTarget.path) : undefined
         }
       />
+      )}
 
-      {loading ? (
+      {!waiting && (loading ? (
         <div className="flex items-center justify-center py-16">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-accent border-t-transparent" />
         </div>
@@ -299,16 +302,19 @@ export function FolderContent({
           onDragStart={onDragStart}
           onDragEnd={onDragEnd}
         />
-      )}
+      ))}
 
       {!isRecent && (
         <>
-          <div ref={sentinelRef} className="flex items-center justify-center py-4">
-            {loadingMore && (
+          <div
+            ref={sentinelRef}
+            className={waiting ? "hidden" : "flex items-center justify-center py-4"}
+          >
+            {!waiting && loadingMore && (
               <div className="h-6 w-6 animate-spin rounded-full border-2 border-accent border-t-transparent" />
             )}
           </div>
-          {continuationState && continuationState !== "hidden" && continuationState !== "done" && (
+          {!waiting && continuationState && continuationState !== "hidden" && continuationState !== "done" && (
             <div
               ref={continuationSentinelRef}
               className="flex items-center justify-center py-4"

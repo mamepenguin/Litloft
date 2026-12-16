@@ -6,7 +6,7 @@ import { Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import type { FileItem } from "@/types";
-import { getThumbnailUrl } from "@/lib/api";
+import { thumbnailSrc } from "@/lib/api";
 import { primaryMetaLine } from "@/lib/primaryMeta";
 import { cardGridTemplate, useCardColumns } from "@/lib/cardGrid";
 import { FileTypeIcon } from "@/components/FileTypeIcon";
@@ -136,7 +136,7 @@ export function MissingFileGrid({
               <div className="relative aspect-video bg-bg-elevated">
                 {hasThumbnail ? (
                   <img
-                    src={getThumbnailUrl(file.id)}
+                    src={thumbnailSrc(file)}
                     alt={file.title}
                     className="h-full w-full object-cover grayscale opacity-50"
                     loading="lazy"

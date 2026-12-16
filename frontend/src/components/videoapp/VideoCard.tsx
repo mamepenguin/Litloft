@@ -16,7 +16,7 @@ import {
 } from "@/components/appshell/CardFileMenu";
 import { useContextMenu } from "@/hooks/useContextMenu";
 import type { ShelfItemAction } from "@/lib/addons";
-import { getThumbnailUrl, type ShelfItem } from "@/lib/api";
+import { thumbnailSrc, type ShelfItem } from "@/lib/api";
 import { fileLinkHref } from "@/lib/canonicalFileUrl";
 import { formatDuration } from "@/lib/format";
 import { hasKnownLength } from "@/lib/primaryMeta";
@@ -70,7 +70,7 @@ function CardLink({
       <div className="relative aspect-video overflow-hidden rounded-2xl bg-bg-elevated">
         {item.has_thumbnail ? (
           <img
-            src={getThumbnailUrl(item.id)}
+            src={thumbnailSrc(item)}
             alt=""
             loading="lazy"
             draggable={false}

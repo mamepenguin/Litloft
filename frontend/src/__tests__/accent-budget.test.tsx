@@ -118,6 +118,7 @@ vi.mock("@/lib/api", () => {
     renameFile: vi.fn(),
     moveFile: vi.fn(),
     getThumbnailUrl: (id: string) => `/api/files/${id}/thumbnail`,
+    thumbnailSrc: (item: { id: string; thumbnail_url?: string | null }) => item.thumbnail_url || `/api/files/${item.id}/thumbnail`,
     getDownloadUrl: (id: string) => `/api/files/${id}/stream?download=true`,
     getStreamUrl: (id: string) => `/api/files/${id}/stream`,
     scanDrive: vi.fn(),

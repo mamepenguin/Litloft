@@ -24,11 +24,17 @@ import { useDragAndDrop } from "@/hooks/useDragAndDrop";
 import { useFolderSort, useFolderViewMode } from "@/hooks/useFolderViewMode";
 import { useSelectedFile } from "@/hooks/useSelectedFile";
 import { useTreeVisible } from "@/hooks/useTreeVisible";
-import { buildListSnapshotKey, clearListSnapshot, loadListSnapshot, saveListSnapshot } from "@/lib/listSnapshot";
+import {
+  buildListSnapshotKey,
+  loadListSnapshot,
+  loadMemorySnapshot,
+  removeListSnapshot,
+} from "@/lib/listSnapshot";
 import { useScrollContainer } from "@/lib/scrollContainer";
 import { deriveDominantKind } from "@/lib/dominantKind";
 
 import { useFolderFiles } from "@/components/folder/useFolderFiles";
+import { useListingSnapshotPersistence } from "@/components/folder/useListingSnapshotPersistence";
 import { usePinnedFolders } from "@/components/folder/usePinnedFolders";
 import { useDriveScan } from "@/components/folder/useDriveScan";
 import { useCreateFolder } from "@/components/folder/useCreateFolder";
@@ -47,20 +53,14 @@ import { parseSearchQuery } from "@/lib/searchQuery";
 import { SearchQueryHeader } from "@/components/search/SearchQueryHeader";
 import { ImageQueryDropTarget } from "@/components/search/ImageQueryDropTarget";
 
-/**
- * How long scrolling must be idle before the list snapshot is
- * re-persisted. Long enough that a continuous scroll writes once at the
- * end instead of once per frame, short enough that a quick flick
- * followed by a click still records where the user stopped.
- */
-const SNAPSHOT_SAVE_DEBOUNCE_MS = 150;
-
 interface FolderBrowserProps {
   driveName: string;
   folderPath?: string;
   view?: string | null;
   tagFilter?: string | null;
   searchQuery?: string;
+  /** The search page: its listing keeps the spinner and never touches listing snapshots. */
+  searchPage?: boolean;
   typeFilter?: FileKind | null;
   smartFolderId?: string | null;
   includeSceneClip?: boolean;
@@ -79,6 +79,7 @@ export function FolderBrowser({
   view,
   tagFilter,
   searchQuery,
+  searchPage,
   typeFilter: typeFilterProp,
   smartFolderId,
   includeSceneClip,
@@ -89,13 +90,20 @@ export function FolderBrowser({
   onImageEdit,
 }: FolderBrowserProps) {
   const isSearch = !!(searchQuery && searchQuery.trim());
+  const isSearchPage = searchPage === true;
+  const isWatchHistoryView = view === "recent" || view === "continue";
+  const inScope = !isSearchPage && !isSearch && !isWatchHistoryView;
   // The results bar's `…`, which the overwrite button hands focus to.
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
   const focusMoreTrigger = useCallback(() => {
     moreTriggerRef.current?.focus();
   }, []);
   const [initialSnapshot] = useState(() => {
-    const snap = loadListSnapshot(buildListSnapshotKey({ driveName, folderPath, view, tagFilter }));
+    if (isSearchPage || isSearch) return null;
+    const key = buildListSnapshotKey({ driveName, folderPath, view, tagFilter });
+    const snap = isWatchHistoryView
+      ? loadListSnapshot(key)
+      : loadMemorySnapshot(key) ?? loadListSnapshot(key);
     return snap?.filters.sort === "random" ? null : snap;
   });
 
@@ -178,13 +186,13 @@ export function FolderBrowser({
   const order = isFolderAnchored ? folderSort.order : localOrder;
 
   const {
-    files, folders, total, loading, loadingMore, hasMore, pagesLoaded, sentinelRef,
+    files, folders, total, loading, loadingMore, waiting = false, hasMore, pagesLoaded, reloadAppliedVersion = 0, sentinelRef,
     reset, setFiles, setPaginatedTotal, isRecent, isContinue, hasProfile,
     snapshotKey, hydratedScrollY, continuationState, onShowMore, continuationSentinelRef,
     continuationDrawnIds, updateContinuationFile, removeContinuationFiles,
     passagesApplicable, passageGroups, passagesLoading, passagesFailed, retryPassages,
     inNameBlocked, inNamePending, inNameState, retryInName,
-  } = useFolderFiles({ driveName, folderPath, view, tagFilter, typeFilter, trustFilter, sort, order, refreshKey, searchQuery, includeSceneClip, initialSnapshot });
+  } = useFolderFiles({ driveName, folderPath, view, tagFilter, typeFilter, trustFilter, sort, order, refreshKey, searchQuery, includeSceneClip, searchPage, initialSnapshot });
 
   const nameFilter = useFolderFilter(files, folders);
   const visibleFileIds = useMemo(
@@ -218,114 +226,75 @@ export function FolderBrowser({
   const scrollContainerRef = useScrollContainer();
   const hideToolbar = treeVisible && selectedFileId !== null && selectedFileId.length > 0;
 
+  const [scrollRestored, setScrollRestored] = useState(hydratedScrollY == null);
   const didRestoreScrollRef = useRef(false);
   useLayoutEffect(() => {
     if (didRestoreScrollRef.current) return;
-    didRestoreScrollRef.current = true;
-    if (hydratedScrollY == null) return;
-    const container = scrollContainerRef?.current;
+    if (hydratedScrollY == null) {
+      didRestoreScrollRef.current = true;
+      return;
+    }
     // Thumbnails use aspect-video so container heights are stable before
     // images load — a synchronous scrollTo lands on the correct row. The rAF
     // follow-up corrects any late layout shifts (e.g. folder chips resolving).
-    if (container) {
+    const applyToContainer = (container: HTMLElement) => {
       container.scrollTop = hydratedScrollY;
       requestAnimationFrame(() => { container.scrollTop = hydratedScrollY; });
-    } else {
+    };
+    const container = scrollContainerRef?.current;
+    if (container) {
+      didRestoreScrollRef.current = true;
+      applyToContainer(container);
+      setScrollRestored(true);
+      return;
+    }
+    if (!scrollContainerRef) {
+      didRestoreScrollRef.current = true;
       window.scrollTo({ top: hydratedScrollY });
       requestAnimationFrame(() => window.scrollTo({ top: hydratedScrollY }));
+      setScrollRestored(true);
+      return;
     }
+    // The section that owns the ref can mount in the same commit as this
+    // listing (arriving from a view page into the folder-tree layout), and its
+    // ref attaches after the child's layout effect. Wait for the commit to
+    // finish before giving up on the container.
+    let cancelled = false;
+    let retryRaf = 0;
+    const retry = () => {
+      if (cancelled) return;
+      const mounted = scrollContainerRef.current;
+      if (mounted) {
+        didRestoreScrollRef.current = true;
+        applyToContainer(mounted);
+        setScrollRestored(true);
+        return;
+      }
+      retryRaf = requestAnimationFrame(retry);
+    };
+    queueMicrotask(retry);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(retryRaf);
+    };
   }, [hydratedScrollY, scrollContainerRef]);
 
-  const isInitialSnapshotSaveRef = useRef(true);
-  const flushSnapshotRef = useRef<(() => void) | null>(null);
-  // Last scroll offset observed while this component's DOM was still
-  // mounted. `save` persists THIS, never a fresh DOM read: the scroll
-  // container belongs to TwoPaneLayout and outlives us, so by the time
-  // the unmount flush runs the container has collapsed and `scrollTop` reads 0.
-  const lastScrollYRef = useRef(0);
-  useEffect(() => {
-    const container = scrollContainerRef?.current ?? null;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-
-    const rememberScrollY = () => {
-      lastScrollYRef.current = container ? container.scrollTop : window.scrollY;
-    };
-    // Mount and every dependency change: the DOM is alive here, and the
-    // restore layout effect has already run, so this picks up a
-    // hydrated offset even when the user has not scrolled yet.
-    rememberScrollY();
-
-    const save = () => {
-      if (timer != null) {
-        clearTimeout(timer);
-        timer = null;
-      }
-      if (isWatchHistory) return;
-      // Don't persist search results into the folder/view snapshot —
-      // snapshotKey doesn't include searchQuery, so saving here would
-      // corrupt the root drive page's hydration.
-      if (isSearch) return;
-      if (sort === "random") return;
-      if (files.length === 0) return;
-      // A trust-filtered listing is a subset. Saving it under the ordinary
-      // key would rehydrate those rows as the complete folder on return —
-      // and keep them if revalidation then fails.
-      if (trustFilter) return;
-      saveListSnapshot({
-        key: snapshotKey,
-        scrollY: lastScrollYRef.current,
-        pagesLoaded,
-        items: files,
-        total,
-        folders,
-        filters: { sort, order, typeFilter, viewMode },
-      });
-    };
-
-    const scheduleSave = () => {
-      rememberScrollY();
-      if (timer != null) clearTimeout(timer);
-      timer = setTimeout(save, SNAPSHOT_SAVE_DEBOUNCE_MS);
-    };
-
-    // `pagehide` still has a live DOM, so refresh before writing.
-    const saveNow = () => {
-      rememberScrollY();
-      save();
-    };
-
-    // Skip the very first effect pass so we don't overwrite a freshly loaded
-    // snapshot with scrollY=0 before the restore layout effect has run.
-    if (isInitialSnapshotSaveRef.current) {
-      isInitialSnapshotSaveRef.current = false;
-    } else {
-      scheduleSave();
-    }
-
-    flushSnapshotRef.current = save;
-
-    const scrollTarget: EventTarget = container ?? window;
-    scrollTarget.addEventListener("scroll", scheduleSave, { passive: true } as AddEventListenerOptions);
-    // pagehide fires at the last moment the page is alive; skip the debounce
-    // so the synchronous write still lands before the document is torn down.
-    window.addEventListener("pagehide", saveNow);
-    return () => {
-      scrollTarget.removeEventListener("scroll", scheduleSave);
-      window.removeEventListener("pagehide", saveNow);
-      // Dropping a pending write is safe here but not on unmount: this
-      // cleanup runs on every dependency change, and the next effect
-      // pass immediately re-schedules. Unmount has no next pass, so it
-      // is handled separately below.
-      if (timer != null) clearTimeout(timer);
-    };
-  }, [files, folders, total, pagesLoaded, sort, order, typeFilter, trustFilter, viewMode, isWatchHistory, isSearch, snapshotKey, scrollContainerRef]);
-
-  // Flush a pending snapshot write on unmount. `pagehide` covers a real
-  // page teardown, but an in-app navigation unmounts this component
-  // without firing it, and the debounce means a write is usually still
-  // pending — dropping it would lose the scroll position the user is
-  // about to come back to.
-  useEffect(() => () => { flushSnapshotRef.current?.(); }, []);
+  useListingSnapshotPersistence({
+    snapshotKey,
+    files,
+    folders,
+    total,
+    pagesLoaded,
+    sort,
+    order,
+    typeFilter,
+    trustFilter,
+    viewMode,
+    inScope,
+    waiting,
+    scrollContainerRef,
+    scrollRestored,
+  });
 
   const handleProcessed = useCallback((processed: string[]) => {
     const dropped = new Set(processed);
@@ -335,8 +304,15 @@ export function FolderBrowser({
 
   const handleReshuffle = useCallback(() => {
     reset();
-    clearListSnapshot();
-  }, [reset]);
+    if (!isSearchPage && !isSearch) removeListSnapshot(snapshotKey);
+    const container = scrollContainerRef?.current;
+    if (container) {
+      if (typeof container.scrollTo === "function") container.scrollTo({ top: 0 });
+      else container.scrollTop = 0;
+    } else {
+      window.scrollTo({ top: 0 });
+    }
+  }, [reset, isSearchPage, isSearch, snapshotKey, scrollContainerRef]);
 
   const tSidebar = useTranslations("sidebar");
   const tSearch = useTranslations("search");
@@ -626,6 +602,13 @@ export function FolderBrowser({
     if (nameFilter.appliedText) keepOnly(visibleFileIds);
   }, [loading, nameFilter.appliedText, visibleFileIds, keepOnly]);
 
+  const prunedReloadVersionRef = useRef(0);
+  useEffect(() => {
+    if (reloadAppliedVersion === prunedReloadVersionRef.current) return;
+    prunedReloadVersionRef.current = reloadAppliedVersion;
+    keepOnly(files.map((f) => f.id));
+  }, [reloadAppliedVersion, files, keepOnly]);
+
   const handleMetaSelect = useCallback((id: string) => {
     setSelectable(true);
     toggleSelection(id);
@@ -667,6 +650,9 @@ export function FolderBrowser({
     view ?? "",
     tagFilter ?? "",
     typeFilter ?? "",
+    // A trust-filter change hides the count only in scope; out-of-scope
+    // listings keep the old total until the answer arrives.
+    ...(inScope ? [trustFilter ?? ""] : []),
     searchQuery ?? "",
     // NUL, because it cannot occur in a path, a tag or a query.
   ].join("\u0000");
@@ -683,6 +669,7 @@ export function FolderBrowser({
   );
   if (
     !loading &&
+    !waiting &&
     trusted === countedSubject &&
     (settled === null || settled.subject !== countedSubject || settled.total !== total)
   ) {
@@ -797,6 +784,7 @@ export function FolderBrowser({
         sort={sort}
         order={order}
         typeFilter={typeFilter}
+        waiting={waiting}
         total={total}
         folderCount={folders.length}
         selectable={selectable}
@@ -911,6 +899,7 @@ export function FolderBrowser({
         viewMode={viewMode}
         loading={loading}
         loadingMore={loadingMore}
+        waiting={waiting}
         hasMore={hasMore}
         isRecent={isWatchHistory}
         isContinue={isContinue}

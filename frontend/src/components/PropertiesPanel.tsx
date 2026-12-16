@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { ExternalLink, FileText, Film, Image as ImageIcon, Music } from "lucide-react";
-import { getFile } from "@/lib/api";
+import { getFile, thumbnailSrc } from "@/lib/api";
 import type { FileItem } from "@/types";
 import { EditableTagChips } from "@/components/EditableTagChips";
 
@@ -255,7 +255,7 @@ function SourceFileCard({ fileId }: { fileId: string }) {
       {file.has_thumbnail ? (
         /* eslint-disable-next-line @next/next/no-img-element */
         <img
-          src={file.thumbnail_url}
+          src={thumbnailSrc(file)}
           alt=""
           width={16}
           height={16}

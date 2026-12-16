@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 
 import { useSelectedFile } from "@/hooks/useSelectedFile";
 import { formatDuration } from "@/lib/format";
-import { getThumbnailUrl } from "@/lib/api";
+import { thumbnailSrc } from "@/lib/api";
 import { prefersReducedMotion, scrollBehavior } from "@/lib/reducedMotion";
 import type { CollectionItemEntry } from "@/types";
 
@@ -143,7 +143,7 @@ export function CollectionItemsPane({
               </span>
               {item.file.has_thumbnail ? (
                 <img
-                  src={getThumbnailUrl(item.file.id)}
+                  src={thumbnailSrc(item.file)}
                   alt=""
                   data-testid="queue-thumb"
                   className="h-7 w-12 flex-shrink-0 rounded object-cover pointer-coarse:h-8 pointer-coarse:w-14"

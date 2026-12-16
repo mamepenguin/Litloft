@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { FileTypeIcon } from "@/components/FileTypeIcon";
+import { thumbnailSrc } from "@/lib/api";
 import { formatDuration } from "@/lib/format";
 import {
   findTermForGroup,
@@ -202,8 +203,7 @@ function PassagePicture({
   });
   const [crop, setCrop] = useState<CropView | null>(null);
   const slotRef = useRef<HTMLSpanElement>(null);
-  const thumbnailUrl =
-    group.file?.thumbnail_url || `/api/files/${group.fileId}/thumbnail`;
+  const thumbnailUrl = thumbnailSrc(group.file ?? { id: group.fileId });
   // A fallback from a failed small frame is final, even if the large frame
   // loads afterwards.
   const cropped = source !== null && stage === "frame" && crop !== null;

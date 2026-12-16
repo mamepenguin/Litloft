@@ -4,7 +4,7 @@ import { memo } from "react";
 import { useTranslations } from "next-intl";
 
 import { useRelativeDate } from "@/hooks/useRelativeDate";
-import { getThumbnailUrl } from "@/lib/api";
+import { thumbnailSrc } from "@/lib/api";
 import { useFileNavigationOverride } from "@/lib/fileNavigationOverride";
 import { useFileCardLink } from "@/hooks/useFileCardLink";
 import { formatDuration } from "@/lib/format";
@@ -122,7 +122,7 @@ function FileListRowImpl({
       >
         {drawsThumbnail ? (
           <img
-            src={getThumbnailUrl(file.id)}
+            src={thumbnailSrc(file)}
             alt={file.title}
             className="h-full w-full object-cover"
             loading="lazy"

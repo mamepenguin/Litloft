@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R7-1",
+      "status": "confirmed",
+      "note": "Reproduced by reading the code. trustFilter is in fetchPage's deps (useFolderFiles.ts:457). trackFirstPage depends on fetchPage (482) and is passed as useInfiniteScroll's fetchPage (509), so loadPage's identity changes (useInfiniteScroll.ts:156). In scope, resetKey === key, and key includes trustFilter (useFolderFiles.ts:223, 227-228). useInfiniteScroll is called at line 508, before useListingRefreshEffects at line 864, so in the commit that changes trust the effect at useInfiniteScroll.ts:225-251 runs first and calls loadPage(1) (id N+1). The reset effect (useListingRefreshEffects.ts:66-72) then calls reset(), which bumps fetchIdRef (useInfiniteScroll.ts:160) and epoch (174). The re-render reruns the effect on the new epoch and calls loadPage(1) again. The first answer is dropped at useInfiniteScroll.ts:121. decisions.md:34-37 and 71-73 record two identical page-1 requests per in-scope trust toggle, against one on develop. That develop sends one is taken from decisions.md and was not traced in develop's code. The same doubling already occurs on develop for sort changes, per decisions.md:72-73 and the test comment at useFolderFiles.test.ts:684-688."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R7-2",
+      "status": "confirmed",
+      "note": "resetAxes (frontend/src/__tests__/folderCountSubjectParity.test.ts:65-71) slices only from `const key = \\`` to the next backtick-semicolon, so it reads only the in-scope template at useFolderFiles.ts:223. Lines 84-91 only match `isInScope ? key :` on resetKey. Nothing parses the out-of-scope template at useFolderFiles.ts:229. I looked for tests that mount the real useFolderFiles out of scope, change typeFilter, sort or order, and assert a reset-only effect. None was found. useFolderFiles.passages.test.tsx:132-136 changes typeFilter on a search but counts only semantic requests. useFolderFiles.scope.test.tsx:207-214 and 287-291 change q, not type, sort or order. FolderBrowser.passages.test.tsx:324 asserts scrollTo top 0, but it mocks useFolderFiles (line 151) and is triggered by the view chooser. The only e2e-components fixture that mounts FolderBrowser, listingRevisit.tsx, has no search, recent or continue view. The reader's path to the parity test is slightly off: it is frontend/src/__tests__/, not a folder test directory. The mutation was not executed."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 3,
+      "impact": 3,
+      "reason": "After moving or deleting a file from the file detail's File actions menu, returning to the source listing briefly draws the gone row from memory until revalidation replaces it (useFileDetailData.ts:173 removes entries only on rename), and in a listing past 16 pages the row stays and opening it fails."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 2,
+      "impact": 2,
+      "reason": "Toggling the trust filter in a folder sends page 1 twice and draws only after the second answer, so the listing appears later than on develop; on a home LAN the extra delay is small."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "When page 1 fails in a folder without subfolders (useListingSnapshotPersistence.ts:81-82), the saved memory and session entry is removed, so the next visit does a normal load instead of drawing from memory; nothing wrong is shown."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "A structure event arriving while an append is in flight clears the bottom spinner (useInfiniteScroll.ts:188), so a user parked at the end of the list may see a small scroll-offset jump and no spinner until the reload answers."
+    }
+  ],
+  "specification_compliance": [
+    "R7-1: the extra page-1 request on an in-scope trust toggle breaks no declared invariant. I4 requires only a waiting state and drawing in one frame, and the request count is not specified for in-scope listings. I10's 'same requests' applies only to out-of-scope listings.",
+    "R7-2: the out-of-scope reset key at useFolderFiles.ts:229 has no test guarding its axes; a regression there would affect I10 ('reset as before') undetected."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The hand-copied out-of-scope resetKey template (useFolderFiles.ts:229) can drift from the in-scope key with no failing test, silently dropping the scroll-to-top and row clearing for search, recent or continue on a type, sort or order change.",
+    "The doubled page-1 request on in-scope trust toggles roughly doubles the perceived latency on slow links, because the draw waits for the second answer."
+  ],
+  "test_coverage": [
+    "folderCountSubjectParity.test.ts checks the axes of the in-scope key and the shape of resetKey, but not the axes of the out-of-scope template.",
+    "useFolderFiles.test.ts:684-692 collapses duplicate requests with distinctRequests(), so the doubling is tolerated rather than asserted against.",
+    "No test mounts the real useFolderFiles out of scope and asserts reset on a type, sort or order change."
+  ],
+  "not_verified": [
+    "Develop's request count for a trust toggle: taken from decisions.md and not traced in develop's code.",
+    "No tests or mutations were executed. R7-2's claim that dropping an axis fails no test rests on static search only.",
+    "Whether file detail unmounts the source listing, which index 0 depends on, was not traced through the routing.",
+    "Backend touch points (thumbnail token, Cache-Control) were not reviewed in this pass."
+  ],
+  "confidence": 85
+}

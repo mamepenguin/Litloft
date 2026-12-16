@@ -425,3 +425,6 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-ADDON-211 | implemented | docs/specs/frame-text-new-line-windows.md | sha256:a2149a3f6b4729521c3901f5df681e3089e82f0549313caaef1e254e73fcfa45 |
 | SPEC-ADDON-212 | implemented | docs/specs/text-drive-partition.md | sha256:387e49b5a12e9a346b8a1455e5f0e41448a963819addcaa01250c90199116591 |
 | SPEC-ADDON-213 | implemented | docs/specs/keyword-drive-scope.md | sha256:b3ed52f6687867a3788c3d4c0ce4b4632265b0ad838f8ef921e9ed9676b4d56c |
+| SPEC-CORE-207 | implemented | docs/specs/listing-flicker.md | sha256:b1aef96002b2c69a718b31d1fa306ad37899f57e2a5a3ad719a4ef7a3b4ae6bf |
+| SPEC-CORE-208 | implemented | docs/specs/listing-flicker.md | sha256:b1aef96002b2c69a718b31d1fa306ad37899f57e2a5a3ad719a4ef7a3b4ae6bf |
+| SPEC-CORE-209 | implemented | docs/specs/listing-flicker.md | sha256:b1aef96002b2c69a718b31d1fa306ad37899f57e2a5a3ad719a4ef7a3b4ae6bf |

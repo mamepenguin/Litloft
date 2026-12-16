@@ -99,6 +99,7 @@ from app.services import subtitle as subtitle_service
 from app.services.subtitle import SIDECAR_MAX_BYTES, convert_srt_to_vtt, detect_subtitles
 from app.services.tagops import cleanup_orphan_tags, load_tag_index, replace_file_tags
 from app.services.origin import project_frontmatter_origin
+from app.services.thumbnail import thumbnail_version, versioned_thumbnail_url
 from app.services.zip_names import decode_zip_filename
 
 logger = logging.getLogger(__name__)
@@ -1241,7 +1242,9 @@ def _image_media_type(path: Path) -> str:
     return "image/jpeg"
 
 
-def _revalidating_image(request: Request, path: Path) -> Response:
+def _revalidating_image(
+    request: Request, path: Path, *, immutable: bool = False
+) -> Response:
     """A `no-cache` image response that answers its own revalidation.
 
     The two belong together, on every branch that sends the header.
@@ -1259,18 +1262,21 @@ def _revalidating_image(request: Request, path: Path) -> Response:
         stat_result = os.stat(path)
     except OSError:
         raise HTTPException(status_code=404, detail="Thumbnail not found")
+    cache_control = (
+        "private, max-age=31536000, immutable" if immutable else "no-cache"
+    )
     response = FastAPIFileResponse(
         str(path),
         media_type=_image_media_type(path),
         stat_result=stat_result,
-        headers={"Cache-Control": "no-cache"},
+        headers={"Cache-Control": cache_control},
     )
     etag = response.headers.get("etag")
     if not etag or not _if_none_match(request, etag):
         return response
     # RFC 9110 §15.4.5: a 304 carries the header fields a 200 would have
     # sent that are useful for updating the cached entry.
-    headers = {"ETag": etag, "Cache-Control": "no-cache"}
+    headers = {"ETag": etag, "Cache-Control": cache_control}
     last_modified = response.headers.get("last-modified")
     if last_modified:
         headers["Last-Modified"] = last_modified
@@ -1283,6 +1289,7 @@ def get_thumbnail(
     request: Request,
     db: Annotated[Session, Depends(get_db)],
     unlocked_groups: Annotated[list[str], Depends(get_unlocked_groups)],
+    v: str | None = None,
 ):
     file = _get_file_any_state_or_404(db, file_id, unlocked_groups)
 
@@ -1291,7 +1298,14 @@ def get_thumbnail(
             str(config.THUMBNAILS_DIR / file.thumbnail_path), config.DATA_DIR
         )
         if thumb_path.exists():
-            return _revalidating_image(request, thumb_path)
+            current_version = thumbnail_version(file.thumbnail_path)
+            return _revalidating_image(
+                request,
+                thumb_path,
+                immutable=v is not None
+                and current_version is not None
+                and v == current_version,
+            )
 
     if PLACEHOLDER_THUMBNAIL.exists():
         return _revalidating_image(request, PLACEHOLDER_THUMBNAIL)
@@ -2245,7 +2259,7 @@ def _related_file_summary(file: File) -> RelatedFileSummary:
         folder_path=file.folder_path,
         file_type=file.file_type,
         mime_type=file.mime_type,
-        thumbnail_url=f"/api/files/{file.id}/thumbnail",
+        thumbnail_url=versioned_thumbnail_url(file.id, file.thumbnail_path),
         has_thumbnail=file.thumbnail_path is not None,
         file_size=file.file_size,
         duration=file.duration,

@@ -12,7 +12,7 @@ import {
 } from "@/lib/api";
 import { peekFileSeed } from "@/lib/fileSeed";
 import { addRecentlyPlayed } from "@/lib/recentlyPlayed";
-import { clearListSnapshot } from "@/lib/listSnapshot";
+import { clearListSnapshot, removeDriveMemorySnapshots } from "@/lib/listSnapshot";
 import {
   FILE_CHAPTERS_UPDATED_EVENT,
   type FileChaptersUpdatedDetail,
@@ -46,6 +46,7 @@ export interface FileDetailData {
   saving: boolean;
   save: () => Promise<void>;
   rename: (newFilename: string) => Promise<void>;
+  onRenamed: (file: FileItem) => void;
   tagSaveVersion: number;
   onTagsSaved: () => void;
   refetch: () => void;
@@ -164,6 +165,14 @@ export function useFileDetailData(fileId: string): FileDetailData {
     }
   }, [file, fresh, editTitle, editDesc]);
 
+  const forgetListingSnapshots = useCallback((driveName: string) => {
+    // The FolderBrowser is unmounted while the right-pane file detail is
+    // open, so it can't receive the WS files.moved event triggered by the
+    // rename.
+    clearListSnapshot();
+    removeDriveMemorySnapshots(driveName);
+  }, []);
+
   const rename = useCallback(
     async (newFilename: string) => {
       if (!file || !fresh) return;
@@ -179,10 +188,7 @@ export function useFileDetailData(fileId: string): FileDetailData {
         // the answer.
         const refreshed = await getFile(file.id).catch(() => null);
         if (refreshed) setFile(refreshed);
-        // The FolderBrowser is unmounted while the right-pane file detail is
-        // open, so it can't receive the WS files.moved event triggered by
-        // the rename.
-        clearListSnapshot();
+        forgetListingSnapshots(file.drive);
         refreshSidebar();
       } catch (err) {
         const subtitle = subtitleFailure(err, te);
@@ -190,7 +196,14 @@ export function useFileDetailData(fileId: string): FileDetailData {
         console.error("Failed to rename file:", err);
       }
     },
-    [file, fresh, refreshSidebar, toast, te, ts],
+    [file, fresh, forgetListingSnapshots, refreshSidebar, toast, te, ts],
+  );
+
+  const onRenamed = useCallback(
+    (renamed: FileItem) => {
+      forgetListingSnapshots(renamed.drive);
+    },
+    [forgetListingSnapshots],
   );
 
   const startEditing = useCallback(() => {
@@ -220,6 +233,7 @@ export function useFileDetailData(fileId: string): FileDetailData {
     saving,
     save,
     rename,
+    onRenamed,
     tagSaveVersion,
     onTagsSaved,
     refetch,

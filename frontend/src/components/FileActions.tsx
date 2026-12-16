@@ -49,6 +49,7 @@ interface FileActionsProps {
   onUpdate?: () => void;
   onDelete?: () => void;
   onEdit?: () => void;
+  onRenamed?: (file: FileItem) => void;
   /**
    * The opt-in that renders the `file-actions-menu` slot at all: an entry
    * cannot do anything useful without knowing which file it is acting on.
@@ -61,6 +62,7 @@ export function FileActions({
   onUpdate,
   onDelete,
   onEdit,
+  onRenamed,
   addonProps,
 }: FileActionsProps) {
   const t = useTranslations("file");
@@ -136,6 +138,7 @@ export function FileActions({
           toast.error(sidecarErrorMessage(ts, carried));
         }
         setRenameOpen(false);
+        onRenamed?.(updated);
         if (onUpdate) onUpdate();
       } catch (cause) {
         const subtitle = subtitleFailureText(cause, te);
@@ -146,7 +149,7 @@ export function FileActions({
         }
       }
     },
-    [file.id, onUpdate, t, te, toast, ts]
+    [file.id, onUpdate, onRenamed, t, te, toast, ts]
   );
 
   const handleMove = useCallback(

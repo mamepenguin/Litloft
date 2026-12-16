@@ -34,11 +34,13 @@ export default function DrivePage() {
     return <DriveHome driveName={driveName} />;
   }
 
+  const listingKey = `${driveName}\u0000${view ?? ""}\u0000${tagFilter ?? ""}`;
+
   if (view || tagFilter) {
-    return <FolderBrowser driveName={driveName} view={view} tagFilter={tagFilter} />;
+    return <FolderBrowser key={listingKey} driveName={driveName} view={view} tagFilter={tagFilter} />;
   }
 
   // `""` is the root's own `folder_path`, not a missing one: the drive root is
   // a location, where a cross-folder view is not.
-  return <FolderBrowser driveName={driveName} folderPath="" />;
+  return <FolderBrowser key={listingKey} driveName={driveName} folderPath="" />;
 }

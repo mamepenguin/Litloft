@@ -92,6 +92,7 @@ interface FolderToolbarProps {
   order: SortOrder;
   typeFilter: FileKind | null;
   trustFilter?: TrustFilter | null;
+  waiting?: boolean;
   total: number;
   /** Omitted means "not known", which is treated as "not empty". */
   folderCount?: number;
@@ -139,7 +140,7 @@ interface FolderToolbarProps {
 
 export function FolderToolbar({
   isSpecialView, isWriteDestination, isSearch, search, isPassages, tagFilter, hasPlayableFiles,
-  sort, order, typeFilter, trustFilter, total, folderCount, selectable, scanning,
+  sort, order, typeFilter, trustFilter, waiting = false, total, folderCount, selectable, scanning,
   creatingFolder, newFolderName, folderError, fileIds, drive, folderPath,
   viewMode, widenTagScope,
   onSortChange, onTypeFilterChange, onTrustFilterChange, onViewChange, onToggleSelectable,
@@ -154,7 +155,7 @@ export function FolderToolbar({
   const isFiltered =
     typeFilter !== null || !!trustFilter || !!tagFilter || !!isSearch;
 
-  const hideArrangingControls = total === 0 && folderCount === 0 && !isFiltered;
+  const hideArrangingControls = !waiting && total === 0 && folderCount === 0 && !isFiltered;
   const hideArranging = hideArrangingControls || !!search?.hideArranging;
   const t = useTranslations("toolbar");
   const tShell = useTranslations("appShell");

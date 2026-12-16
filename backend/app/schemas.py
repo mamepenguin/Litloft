@@ -14,6 +14,7 @@ from pydantic import (
 
 from app.models import TRUST_TIERS
 from app.services.chapters import ChapterRow, normalise_chapters
+from app.services.thumbnail import versioned_thumbnail_url
 
 
 class _UtcDateTimeMixin:
@@ -1328,7 +1329,7 @@ def file_to_response(
         folder_path=file.folder_path,
         file_type=file.file_type,
         mime_type=file.mime_type,
-        thumbnail_url=f"/api/files/{file.id}/thumbnail",
+        thumbnail_url=versioned_thumbnail_url(file.id, file.thumbnail_path),
         has_thumbnail=file.thumbnail_path is not None,
         file_size=file.file_size,
         duration=file.duration,

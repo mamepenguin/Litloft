@@ -73,6 +73,9 @@ vi.mock("@/lib/listSnapshot", () => ({
   clearListSnapshot: vi.fn(),
   loadListSnapshot: () => null,
   saveListSnapshot: vi.fn(),
+  loadMemorySnapshot: () => null,
+  removeListSnapshot: vi.fn(),
+  removeDriveMemorySnapshots: vi.fn(),
 }));
 // `handleTogglePin` is the name `FolderBrowser` destructures: under a
 // different name the pin row is absent for every input, which looks the same

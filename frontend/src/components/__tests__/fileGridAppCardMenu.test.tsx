@@ -53,6 +53,7 @@ const moveFile = vi.fn();
 const deleteFile = vi.fn();
 vi.mock("@/lib/api", () => ({
   getThumbnailUrl: (id: string) => `/api/files/${id}/thumbnail`,
+  thumbnailSrc: (item: { id: string; thumbnail_url?: string | null }) => item.thumbnail_url || `/api/files/${item.id}/thumbnail`,
   getStreamUrl: (id: string) => `/api/files/${id}/stream`,
   getDownloadUrl: (id: string) => `/api/files/${id}/download`,
   deleteWatchProgress: vi.fn(() => Promise.resolve()),

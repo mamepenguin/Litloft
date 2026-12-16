@@ -22,6 +22,7 @@ export default function FolderPage() {
 
   return (
     <FolderBrowser
+      key={`${driveName}\u0000${folderPath}\u0000${tagFilter ?? ""}`}
       driveName={driveName}
       folderPath={folderPath}
       tagFilter={tagFilter}

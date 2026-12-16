@@ -624,6 +624,24 @@ def thumbnail_slot_rel(file_id: str) -> str:
     return f"{SLOT_DIR}/{file_id}.jpg"
 
 
+def thumbnail_version(thumbnail_path: str | None) -> str | None:
+    if not thumbnail_path:
+        return None
+    try:
+        stat_result = os.stat(config.THUMBNAILS_DIR / thumbnail_path)
+    except OSError:
+        return None
+    return f"{stat_result.st_mtime_ns:x}-{stat_result.st_size:x}"
+
+
+def versioned_thumbnail_url(file_id: str, thumbnail_path: str | None) -> str:
+    url = f"/api/files/{file_id}/thumbnail"
+    version = thumbnail_version(thumbnail_path)
+    if version is None:
+        return url
+    return f"{url}?v={version}"
+
+
 def prune_empty_dirs(directory: Path, stop_at: Path) -> None:
     current = directory
     while current != stop_at and current.is_dir():

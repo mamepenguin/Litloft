@@ -72,6 +72,9 @@ vi.mock("@/lib/listSnapshot", () => ({
   clearListSnapshot: vi.fn(),
   loadListSnapshot: () => null,
   saveListSnapshot: vi.fn(),
+  loadMemorySnapshot: () => null,
+  removeListSnapshot: vi.fn(),
+  removeDriveMemorySnapshots: vi.fn(),
 }));
 const mockTogglePin = vi.hoisted(() => vi.fn());
 const pinnedPaths = vi.hoisted(() => new Set<string>(["recipes"]));

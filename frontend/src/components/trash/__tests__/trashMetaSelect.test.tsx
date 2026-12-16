@@ -76,6 +76,7 @@ vi.mock("@/lib/api", () => ({
   purgeFile: vi.fn().mockResolvedValue({}),
   emptyTrash: vi.fn().mockResolvedValue({}),
   getThumbnailUrl: (id: string) => `/thumb/${id}`,
+  thumbnailSrc: (item: { id: string; thumbnail_url?: string | null }) => item.thumbnail_url || `/thumb/${item.id}`,
 }));
 
 vi.mock("@/hooks/useInfiniteScroll", () => ({

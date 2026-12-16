@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 
 import type { FileItem } from "@/types";
 import { getDaysRemaining } from "@/lib/trash";
-import { getThumbnailUrl } from "@/lib/api";
+import { thumbnailSrc } from "@/lib/api";
 import { primaryMetaLine } from "@/lib/primaryMeta";
 import { cardGridTemplate, useCardColumns } from "@/lib/cardGrid";
 import { FileTypeIcon } from "@/components/FileTypeIcon";
@@ -157,7 +157,7 @@ export function TrashFileGrid({
               <div className="relative aspect-video bg-bg-elevated">
                 {hasThumbnail ? (
                   <img
-                    src={getThumbnailUrl(file.id)}
+                    src={thumbnailSrc(file)}
                     alt={file.title}
                     className="h-full w-full object-cover opacity-60"
                     loading="lazy"

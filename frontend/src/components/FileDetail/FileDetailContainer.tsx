@@ -269,6 +269,7 @@ export function FileDetailContainer({
         onStartEdit={data.startEditing}
         onFileChange={setFile}
         onRefetch={data.refetch}
+        onRenamed={data.onRenamed}
         onAfterDelete={onAfterDelete}
         onRequestImageGallery={onRequestImageGallery}
         isTimedMedia={isTimedMedia}
@@ -316,6 +317,7 @@ export function FileDetailContainer({
                 onFileChange={setFile}
                 onRefetch={data.refetch}
                 onStartEdit={data.startEditing}
+                onRenamed={data.onRenamed}
                 onAfterDelete={onAfterDelete}
                 onRequestImageGallery={onRequestImageGallery}
                 videoRef={videoRef}

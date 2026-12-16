@@ -19,7 +19,7 @@ import { officeViewerFor } from "@/lib/officeFiles";
 import LoftPlayer from "./loft/LoftPlayer";
 import { PlayerSlot, usePlayerSessionBlocks } from "./player/layer";
 import { formatFileSize } from "@/lib/format";
-import { getStreamUrl, getThumbnailUrl } from "@/lib/api";
+import { getStreamUrl, getThumbnailUrl, thumbnailSrc } from "@/lib/api";
 import { playerKind } from "@/lib/playerKind";
 import type { MediaController } from "@/lib/mediaController";
 import type { DocumentCaptureController } from "@/lib/documentCapture";
@@ -109,7 +109,7 @@ export function FilePreview({
   );
 
   const kind = playerKind(file);
-  const posterUrl = file.has_thumbnail ? getThumbnailUrl(file.id) : undefined;
+  const posterUrl = file.has_thumbnail ? thumbnailSrc(file) : undefined;
   // A player kept alive from another file owns the only player until its
   // session is gone; an audio player may not read its progress before that.
   const blockedBySession = usePlayerSessionBlocks(file.id);

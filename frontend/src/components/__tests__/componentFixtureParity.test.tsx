@@ -372,6 +372,7 @@ describe("the component fixture's page", () => {
       "queue-page-overlay",
       "queue-page-folder",
       "queue-page-late",
+      "listing-revisit",
     ]);
   });
 });

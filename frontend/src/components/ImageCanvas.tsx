@@ -10,7 +10,7 @@ import {
 } from "react";
 
 import { useFindMarks } from "./FileDetail/find/FindContext";
-import { getStreamUrl, getThumbnailUrl } from "@/lib/api";
+import { getStreamUrl, thumbnailSrc } from "@/lib/api";
 import type { FindRow } from "@/lib/fileFind";
 import type { FileItem } from "@/types";
 
@@ -160,7 +160,7 @@ export function ImageCanvas({ file }: { file: FileItem }) {
   const imageRef = useRef<HTMLImageElement | null>(null);
   const currentId = useRef(file.id);
   const poster =
-    file.has_thumbnail && paintedId !== file.id ? getThumbnailUrl(file.id) : null;
+    file.has_thumbnail && paintedId !== file.id ? thumbnailSrc(file) : null;
 
   // `load` can fire before an async-decoded picture is paintable, so the
   // thumbnail under it is dropped only once `decode()` says it is. Dropped

@@ -22,6 +22,7 @@ interface FileMetaBlockProps {
   onStartEdit: () => void;
   onFileChange: (file: FileItem) => void;
   onRefetch: () => void;
+  onRenamed?: (file: FileItem) => void;
   onAfterDelete?: () => void;
   onRequestImageGallery?: () => void;
   isTimedMedia: boolean;
@@ -53,6 +54,7 @@ export function FileMetaBlock({
   onStartEdit,
   onFileChange,
   onRefetch,
+  onRenamed,
   onAfterDelete,
   onRequestImageGallery,
   isTimedMedia,
@@ -128,6 +130,7 @@ export function FileMetaBlock({
               onFileChange={onFileChange}
               onRefetch={onRefetch}
               onStartEdit={onStartEdit}
+              onRenamed={onRenamed}
               onAfterDelete={onAfterDelete}
               onRequestImageGallery={onRequestImageGallery}
               videoRef={videoRef}

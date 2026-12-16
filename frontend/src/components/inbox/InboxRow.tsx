@@ -10,7 +10,7 @@ import {
   ProcessingStageIcon,
   processingStageLabel,
 } from "@/components/ProcessingStageMark";
-import { getThumbnailUrl, type InboxItem } from "@/lib/api";
+import { thumbnailSrc, type InboxItem } from "@/lib/api";
 import type { InboxStageDisplay } from "@/lib/inboxStage";
 import { prefersReducedMotion } from "@/lib/reducedMotion";
 import { swipeCompletes } from "./swipeDecision";
@@ -241,7 +241,7 @@ export function InboxRow({
         {file.has_thumbnail ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={getThumbnailUrl(file.id)}
+            src={thumbnailSrc(file)}
             alt=""
             className={`${THUMB_CLASS} object-cover`}
           />

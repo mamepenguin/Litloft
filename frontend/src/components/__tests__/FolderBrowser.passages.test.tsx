@@ -95,6 +95,9 @@ vi.mock("@/lib/listSnapshot", () => ({
   clearListSnapshot: vi.fn(),
   loadListSnapshot: () => null,
   saveListSnapshot: vi.fn(),
+  loadMemorySnapshot: () => null,
+  removeListSnapshot: vi.fn(),
+  removeDriveMemorySnapshots: vi.fn(),
 }));
 vi.mock("@/components/folder/usePinnedFolders", () => ({
   usePinnedFolders: () => ({ pinnedPaths: new Set<string>(), homePaths: new Set<string>(), togglePin: vi.fn(), handleToggleHome: vi.fn() }),
@@ -131,6 +134,7 @@ const selection = vi.hoisted(() => ({
   toggle: vi.fn(),
   selectRange: vi.fn(),
   selectAll: vi.fn(),
+  keepOnly: vi.fn(),
 }));
 vi.mock("@/hooks/useSelection", () => ({ useSelection: () => selection }));
 

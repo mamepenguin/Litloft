@@ -34,6 +34,7 @@ vi.mock("@/lib/api", () => ({
   getSmartFolders: (...args: unknown[]) => mockGetSmartFolders(...args),
   getDriveSummary: (...args: unknown[]) => mockGetDriveSummary(...args),
   getAuthStatus: (...args: unknown[]) => mockGetAuthStatus(...args),
+  thumbnailSrc: (item: { id: string; thumbnail_url?: string | null }) => item.thumbnail_url || `/api/files/${item.id}/thumbnail`,
 }));
 
 vi.mock("@/lib/semanticSearch", () => ({

@@ -25,6 +25,7 @@ vi.mock("@/lib/api", () => ({
   deleteFile: vi.fn(() => Promise.resolve()),
   getDownloadUrl: vi.fn((id: string) => `/api/files/${id}/download`),
   getThumbnailUrl: vi.fn((id: string) => `/api/files/${id}/thumbnail`),
+  thumbnailSrc: (item: { id: string; thumbnail_url?: string | null }) => item.thumbnail_url || `/api/files/${item.id}/thumbnail`,
 }));
 
 vi.mock("../ClipboardProvider", () => ({

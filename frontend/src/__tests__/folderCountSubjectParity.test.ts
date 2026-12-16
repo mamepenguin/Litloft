@@ -40,7 +40,7 @@ function withoutStrings(text: string): string {
   return out.join("");
 }
 
-function countedAxes(): string[] {
+function countedSubjectBody(): string {
   const source = stripComments(read("components/FolderBrowser.tsx"));
   const start = source.indexOf("const countedSubject = [");
   expect(start).toBeGreaterThan(-1);
@@ -48,11 +48,15 @@ function countedAxes(): string[] {
   // suffix after the join.
   const end = source.indexOf(";", source.indexOf("].join(", start));
   expect(end).toBeGreaterThan(start);
-  const body = source.slice(start + "const countedSubject = [".length, end);
+  return source.slice(start + "const countedSubject = [".length, end);
+}
+
+function countedAxes(): string[] {
+  const body = countedSubjectBody();
   const values = withoutStrings(body).replace(/\.\s*[A-Za-z_$][\w$]*/g, "");
   const seen = new Set<string>();
   for (const [name] of values.matchAll(/[A-Za-z_$][\w$]*/g)) {
-    if (["true", "false", "null", "undefined"].includes(name)) continue;
+    if (["true", "false", "null", "undefined", "inScope"].includes(name)) continue;
     seen.add(name);
   }
   return [...seen];
@@ -68,13 +72,22 @@ function resetAxes(): string[] {
 
 describe("the counted subject and the listing's reset key", () => {
   it("finds both sets", () => {
-    expect(countedAxes()).toHaveLength(6);
-    expect(resetAxes().length).toBeGreaterThanOrEqual(6);
+    expect(countedAxes()).toHaveLength(7);
+    expect(resetAxes().length).toBeGreaterThanOrEqual(7);
   });
 
   it("counts by nothing the listing does not reset on", () => {
     const reset = new Set(resetAxes());
     expect(countedAxes().filter((axis) => !reset.has(axis))).toEqual([]);
+  });
+
+  it("counts by trustFilter only while the listing is in scope", () => {
+    expect(countedSubjectBody()).toMatch(/inScope\s*\?\s*\[\s*trustFilter/);
+    const source = stripComments(read("components/folder/useFolderFiles.ts"));
+    const start = source.indexOf("const resetKey =");
+    expect(start).toBeGreaterThan(-1);
+    const resetKey = source.slice(start, source.indexOf(";", start));
+    expect(resetKey).toMatch(/isInScope\s*\?\s*key\s*:/);
   });
 
   it("counts by exactly these axes", () => {
@@ -85,6 +98,7 @@ describe("the counted subject and the listing's reset key", () => {
         "view",
         "tagFilter",
         "typeFilter",
+        "trustFilter",
         "searchQuery",
       ].sort(),
     );
