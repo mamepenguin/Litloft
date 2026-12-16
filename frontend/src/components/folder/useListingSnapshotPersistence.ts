@@ -27,6 +27,7 @@ interface UseListingSnapshotPersistenceParams {
   inScope: boolean;
   waiting: boolean;
   scrollContainerRef: RefObject<HTMLElement | null> | null | undefined;
+  scrollRestored: boolean;
 }
 
 export function useListingSnapshotPersistence({
@@ -43,6 +44,7 @@ export function useListingSnapshotPersistence({
   inScope,
   waiting,
   scrollContainerRef,
+  scrollRestored,
 }: UseListingSnapshotPersistenceParams): void {
   const isInitialSnapshotSaveRef = useRef(true);
   const flushSnapshotRef = useRef<(() => void) | null>(null);
@@ -69,6 +71,7 @@ export function useListingSnapshotPersistence({
         timer = null;
       }
       if (!inScope) return;
+      if (!scrollRestored) return;
       if (waiting) return;
       if (sort === "random") return;
       // A trust-filtered listing is a subset. Saving it under the ordinary
@@ -93,7 +96,7 @@ export function useListingSnapshotPersistence({
     const scheduleSave = () => {
       rememberScrollY();
       if (timer != null) clearTimeout(timer);
-      if (!inScope || waiting) {
+      if (!inScope || !scrollRestored || waiting) {
         timer = null;
         return;
       }
@@ -130,7 +133,7 @@ export function useListingSnapshotPersistence({
       // is handled separately below.
       if (timer != null) clearTimeout(timer);
     };
-  }, [files, folders, total, pagesLoaded, sort, order, typeFilter, trustFilter, viewMode, inScope, waiting, snapshotKey, scrollContainerRef]);
+  }, [files, folders, total, pagesLoaded, sort, order, typeFilter, trustFilter, viewMode, inScope, waiting, snapshotKey, scrollContainerRef, scrollRestored]);
 
   // Flush a pending snapshot write on unmount. `pagehide` covers a real
   // page teardown, but an in-app navigation unmounts this component

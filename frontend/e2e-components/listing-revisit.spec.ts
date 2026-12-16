@@ -68,6 +68,44 @@ test("SPEC-CORE-209 I6 a listing opened again is at its saved scroll position on
   expect(firstFrame).toEqual({ rows: true, top: 600 });
 });
 
+test("SPEC-CORE-209 I6 a listing reopened from a view page restores its scroll position and does not save zero", async ({ page }) => {
+  await open(page);
+  await show(page, "alpha");
+  await scrollTo(page, 600);
+
+  // Leaving for a cross-folder view unmounts the folder-tree layout with its scroller.
+  await page.evaluate(() => window.__listingShow!(null));
+  await page.evaluate(() => window.__listingHold!(true));
+  const firstFrame = await page.evaluate(
+    ([selector]) =>
+      new Promise<{ rows: boolean; top: number }>((resolve) => {
+        window.__listingShow!("alpha");
+        requestAnimationFrame(() => {
+          const el = document.querySelector<HTMLElement>(selector)!;
+          resolve({
+            rows: [...el.querySelectorAll("*")].some((n) => n.textContent === "Title alpha-29"),
+            top: el.scrollTop,
+          });
+        });
+      }),
+    [SCROLLER] as const,
+  );
+
+  expect(firstFrame).toEqual({ rows: true, top: 600 });
+
+  await page.waitForTimeout(250);
+  const savedWhileOpen = await page.evaluate(() =>
+    JSON.parse(window.sessionStorage.getItem("hv_list_snapshot") ?? "null")?.scrollY,
+  );
+  expect(savedWhileOpen).toBe(600);
+
+  await page.evaluate(() => window.__listingShow!(null));
+  const savedAfterLeave = await page.evaluate(() =>
+    JSON.parse(window.sessionStorage.getItem("hv_list_snapshot") ?? "null")?.scrollY,
+  );
+  expect(savedAfterLeave).toBe(600);
+});
+
 test("SPEC-CORE-209 I8 a refresh keeps the rows and the scroll position, before and after it answers", async ({ page }) => {
   await open(page);
   await show(page, "alpha");

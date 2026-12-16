@@ -131,16 +131,16 @@ export function ListingRevisitArrangement(): ReactElement {
             <CurrentDriveProvider>
               <WebSocketContext.Provider value={{ lastEvent, connected: true }}>
                 <ScrollContainerContext.Provider value={scrollRef}>
-                  <section
-                    id="listing-scroller"
-                    ref={scrollRef}
-                    className="bg-bg-primary"
-                    style={{ height: "480px", overflowY: "auto" }}
-                  >
-                    {folder !== null && (
+                  {folder !== null && (
+                    <section
+                      id="listing-scroller"
+                      ref={scrollRef}
+                      className="bg-bg-primary"
+                      style={{ height: "480px", overflowY: "auto" }}
+                    >
                       <FolderBrowser key={mountId} driveName={LISTING_DRIVE} folderPath={folder} />
-                    )}
-                  </section>
+                    </section>
+                  )}
                 </ScrollContainerContext.Provider>
               </WebSocketContext.Provider>
             </CurrentDriveProvider>

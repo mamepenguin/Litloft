@@ -226,22 +226,57 @@ export function FolderBrowser({
   const scrollContainerRef = useScrollContainer();
   const hideToolbar = treeVisible && selectedFileId !== null && selectedFileId.length > 0;
 
+  const [scrollRestored, setScrollRestored] = useState(hydratedScrollY == null);
   const didRestoreScrollRef = useRef(false);
   useLayoutEffect(() => {
     if (didRestoreScrollRef.current) return;
-    didRestoreScrollRef.current = true;
-    if (hydratedScrollY == null) return;
-    const container = scrollContainerRef?.current;
+    if (hydratedScrollY == null) {
+      didRestoreScrollRef.current = true;
+      return;
+    }
     // Thumbnails use aspect-video so container heights are stable before
     // images load — a synchronous scrollTo lands on the correct row. The rAF
     // follow-up corrects any late layout shifts (e.g. folder chips resolving).
-    if (container) {
+    const applyToContainer = (container: HTMLElement) => {
       container.scrollTop = hydratedScrollY;
       requestAnimationFrame(() => { container.scrollTop = hydratedScrollY; });
-    } else {
+    };
+    const container = scrollContainerRef?.current;
+    if (container) {
+      didRestoreScrollRef.current = true;
+      applyToContainer(container);
+      setScrollRestored(true);
+      return;
+    }
+    if (!scrollContainerRef) {
+      didRestoreScrollRef.current = true;
       window.scrollTo({ top: hydratedScrollY });
       requestAnimationFrame(() => window.scrollTo({ top: hydratedScrollY }));
+      setScrollRestored(true);
+      return;
     }
+    // The section that owns the ref can mount in the same commit as this
+    // listing (arriving from a view page into the folder-tree layout), and its
+    // ref attaches after the child's layout effect. Wait for the commit to
+    // finish before giving up on the container.
+    let cancelled = false;
+    let retryRaf = 0;
+    const retry = () => {
+      if (cancelled) return;
+      const mounted = scrollContainerRef.current;
+      if (mounted) {
+        didRestoreScrollRef.current = true;
+        applyToContainer(mounted);
+        setScrollRestored(true);
+        return;
+      }
+      retryRaf = requestAnimationFrame(retry);
+    };
+    queueMicrotask(retry);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(retryRaf);
+    };
   }, [hydratedScrollY, scrollContainerRef]);
 
   useListingSnapshotPersistence({
@@ -258,6 +293,7 @@ export function FolderBrowser({
     inScope,
     waiting,
     scrollContainerRef,
+    scrollRestored,
   });
 
   const handleProcessed = useCallback((processed: string[]) => {
