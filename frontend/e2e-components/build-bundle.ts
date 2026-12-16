@@ -48,6 +48,7 @@ export default async function buildComponentFixture(): Promise<void> {
       // fixture's copies.
       alias: [
         { find: /^@\/lib\/addons$/, replacement: resolve(__dirname, "stubs", "addons.ts") },
+        { find: /^mermaid$/, replacement: resolve(__dirname, "stubs", "mermaid.ts") },
         // Knowledge's page and rows are drawn in the fixture so their layout
         // can be measured; only its slot module stays a stub.
         {
