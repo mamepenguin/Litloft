@@ -2,9 +2,43 @@
 
 decision:
 ran_in_app: yes
-at: a8f854f1b2ffd6996c0d399d80f64743ae7515e5
+at: b740718aacde49b6813928a1b6e3370c19966b81
 by: agent
 evidence: |
+  Re-run at b740718aa (code as of a45f5c984), limited to the a45f5c984 fix (header item count on out-of-scope
+  listings during a trust-filter answer) and the in-scope rule beside it (208 step 3). Stack: this worktree's own
+  stack, rebuilt from b740718aa via `scripts/dev/r5_stack.py clone --with-drives` + `up` (frontend image built
+  17:52, after a45f5c984), opened at http://video-share-listing-flicker.localhost:3101; the develop stack on :3000
+  was left running and only read (GET requests). Playwright Chromium, desktop 1440x900, viewer cookie set. Each
+  toggle: Filter menu opened unthrottled, then 1500 ms browser latency added (CDP), radio clicked; header text read
+  500 ms after the click and after the answer, header screenshot at both points, per-frame (rAF) log of header
+  count, rows and spinner. Probe scripts: /private/tmp/claude-502/s/074383021450/scratchpad/r5c/s40_count.mjs,
+  s41_reqtiming.mjs; raw logs in .../r5c/out/*.json. Screenshots copied to
+  docs/process/reviews/feature-listing-flicker/r5/s4x-*.png (gitignored).
+
+  U1. The fix. Search page, blank q (/drive/<d>/search?q=): "Verified only" -> branch frames 918 items (30 rows)
+     -> 918 items (0 rows, spinner) at 53 ms -> 911 items (30 rows) at 1545 ms; "All" -> 911 items kept with the
+     spinner -> 918 items at 1550 ms. Develop: the same frames (918 -> 918 + spinner at 66 ms -> 911 at 1556 ms;
+     911 -> 918 at 1549 ms). Header 500 ms into the wait on both: "動画 / 918 items / Play / Grid view"
+     (s4x-br-search-verified-waiting.png, s4x-dev-search-verified-waiting.png). Same single request per toggle on
+     both (trust=verified page 1, then page 1 without trust). ?view=recent: "Verified only" and "All" on both
+     stacks: 50 items (50 rows) -> 50 items (0 rows, spinner) at ~60 ms -> 50 items (50 rows) at ~1560 ms; header
+     500 ms into the wait "動画 / 50 items / Grid view / Newest first" on both (s4x-br-recent-verified-waiting.png,
+     s4x-dev-recent-verified-waiting.png); one watch-history request per toggle on both. The count stayed drawn
+     while waiting and changed value on the answer, as on develop. The difference recorded in the previous run is
+     no longer observed.
+  U2. In-scope rule, folder YouTube (249 files): "Verified only" -> frames 249 items (30 rows) -> no count, 0 rows,
+     no spinner at 52 ms -> 248 items with 30 rows in one frame at 3063 ms; "All" -> no count at 66 ms -> 249 items
+     with the rows at 3091 ms. Header 500 ms into the wait "動画 / YouTube / Add / Grid view" (no count)
+     (s4x-br-folder-verified-waiting.png, s4x-br-folder-verified-answered.png). Matches 208 step 3.
+     Observed alongside (as in the previous run): each folder trust toggle sends two identical page-1 requests,
+     here started 40 and 55 ms after the click; under the emulated 1500 ms latency they finished at 1550 and
+     3045 ms, and the rows and count were drawn at 3059 ms, after the second. The first answer was not drawn.
+     Develop, same folder and latency: one request per toggle; count kept with a spinner while waiting, rows and
+     248 items drawn at 1551 ms. Whether real network latency spaces the two answers the same way as the CDP
+     emulation was not measured.
+
+  Earlier run at a8f854f1b (not re-run here):
   Re-run at a8f854f1b, limited to the review fixes since 5f2a70fc7 (62c016b24 trust reset key out of scope,
   d469ea451 no append during a background reload) and one in-scope regression point. Stack: this worktree's own
   stack, rebuilt from a8f854f1b via `scripts/dev/r5_stack.py clone --with-drives` + `up`, opened at
