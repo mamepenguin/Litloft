@@ -428,6 +428,6 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-CORE-207 | implemented | docs/specs/listing-flicker.md | sha256:b1aef96002b2c69a718b31d1fa306ad37899f57e2a5a3ad719a4ef7a3b4ae6bf |
 | SPEC-CORE-208 | implemented | docs/specs/listing-flicker.md | sha256:b1aef96002b2c69a718b31d1fa306ad37899f57e2a5a3ad719a4ef7a3b4ae6bf |
 | SPEC-CORE-209 | implemented | docs/specs/listing-flicker.md | sha256:b1aef96002b2c69a718b31d1fa306ad37899f57e2a5a3ad719a4ef7a3b4ae6bf |
-| SPEC-CORE-210 | approved | docs/specs/shelf-detail-flicker.md | sha256:8bb7d97e338d83b789d4a2e09fb1803f49991dd5b8c640ff0092b448593ef265 |
-| SPEC-CORE-211 | approved | docs/specs/shelf-detail-flicker.md | sha256:8bb7d97e338d83b789d4a2e09fb1803f49991dd5b8c640ff0092b448593ef265 |
-| SPEC-CORE-212 | approved | docs/specs/shelf-detail-flicker.md | sha256:8bb7d97e338d83b789d4a2e09fb1803f49991dd5b8c640ff0092b448593ef265 |
+| SPEC-CORE-210 | implemented | docs/specs/shelf-detail-flicker.md | sha256:8bb7d97e338d83b789d4a2e09fb1803f49991dd5b8c640ff0092b448593ef265 |
+| SPEC-CORE-211 | implemented | docs/specs/shelf-detail-flicker.md | sha256:8bb7d97e338d83b789d4a2e09fb1803f49991dd5b8c640ff0092b448593ef265 |
+| SPEC-CORE-212 | implemented | docs/specs/shelf-detail-flicker.md | sha256:8bb7d97e338d83b789d4a2e09fb1803f49991dd5b8c640ff0092b448593ef265 |

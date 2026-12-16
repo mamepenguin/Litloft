@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [],
+  "unspecified_scores": [],
+  "specification_compliance": [
+    "No findings or unspecified behaviors were submitted for verification, so there was nothing to reproduce or reject.",
+    "Spot check of frontend/src/lib/shelfSnapshot.ts: memory lives only in the module (no sessionStorage), allows at most 8 entries per surface with the least recently saved dropped first (lines 8 and 47-54), expires entries after 2 hours on read (lines 9 and 28-31), and drops a write that started before a clearAll (line 41). This matches the I2 and I3 limits on age and count and the I3 clearing rule.",
+    "clearAll() is called from the mutation helpers in frontend/src/lib/api.ts (19 call sites) and from the item-action and file-menu paths in VideoCard.tsx and CardFileMenu.tsx. DriveHome.tsx and both useDiscover.ts files capture shelfMemoryGeneration() before sending requests. This is consistent with I3's rule that saved entries are cleared after a mutation and that a write started before the clear is not stored."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "Whether every mutation listed in step 1 of 'keeping memory current' calls clearAll was not checked one by one. A missing call would leave a stale Home or Discover entry visible for up to 2 hours.",
+    "The expiry check only runs when an entry is read, so an expired entry still takes one of the 8 slots until it is read or pushed out. This does not affect what is drawn."
+  ],
+  "test_coverage": [
+    "frontend/src/lib/__tests__/shelfSnapshot.test.ts covers the per-surface cap, re-save moving a key to most recent, clearAll across all surfaces, and dropping a write that started before a clear.",
+    "Tests for clearing memory after a mutation exist in frontend/src/lib/__tests__/shelfSnapshotApi.test.ts, CardFileMenu.itemActionMemory.test.tsx and homeMemoryAfterTrash.test.tsx."
+  ],
+  "not_verified": [
+    "That the working tree matches commit 13ef44f71ce623036cc4a74c76c5a695f72d1491; I could not run git.",
+    "I1, I4 and I5, the frame-by-frame drawing rules in DriveHome.tsx and the Discover components.",
+    "I6, unchanged useProfile, Inbox badge and visibility timing.",
+    "I7 and I8, PDF placeholder and Pages tab behaviour; and I9, mermaid frame and SVG memory limit.",
+    "I10, layout-shift (CLS) measurements, which need a real browser.",
+    "A one-by-one check that every api.ts mutation listed in the spec calls clearAll, and that playback progress saves do not."
+  ],
+  "confidence": 72
+}
