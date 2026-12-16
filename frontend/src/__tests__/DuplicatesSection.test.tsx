@@ -10,6 +10,7 @@ vi.mock("@/lib/api", () => ({
   getDuplicates: (...args: unknown[]) => mockGetDuplicates(...args),
   batchDelete: (...args: unknown[]) => mockBatchDelete(...args),
   getThumbnailUrl: (id: string) => `/api/files/${id}/thumbnail`,
+  thumbnailSrc: (item: { id: string; thumbnail_url?: string | null }) => item.thumbnail_url || `/api/files/${item.id}/thumbnail`,
 }));
 
 import { DuplicatesSection } from "@/components/DuplicatesSection";

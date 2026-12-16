@@ -12,6 +12,7 @@ vi.mock("@/lib/openGhost", () => ({ showOpenGhost: ghost }));
 
 vi.mock("@/lib/api", () => ({
   getThumbnailUrl: (id: string) => `/api/files/${id}/thumbnail`,
+  thumbnailSrc: (item: { id: string; thumbnail_url?: string | null }) => item.thumbnail_url || `/api/files/${item.id}/thumbnail`,
   getStreamUrl: (id: string) => `/api/files/${id}/stream`,
 }));
 

@@ -53,6 +53,7 @@ vi.mock("@/lib/api", () => ({
   initUpload: vi.fn(),
   completeUpload: vi.fn().mockResolvedValue(undefined),
   getThumbnailUrl: (id: string) => `/api/files/${id}/thumbnail`,
+  thumbnailSrc: (item: { id: string; thumbnail_url?: string | null }) => item.thumbnail_url || `/api/files/${item.id}/thumbnail`,
 }));
 
 import { DriveHome } from "@/components/DriveHome";

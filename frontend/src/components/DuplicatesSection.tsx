@@ -12,7 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 
-import { batchDelete, getDrives, getDuplicates, getThumbnailUrl } from "@/lib/api";
+import { batchDelete, getDrives, getDuplicates, thumbnailSrc } from "@/lib/api";
 import { formatFileSize } from "@/lib/format";
 import { primaryMetaLine } from "@/lib/primaryMeta";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -106,7 +106,7 @@ function FileRow({
         className="h-4 w-4 shrink-0 border-bg-border accent-accent"
       />
       <img
-        src={getThumbnailUrl(file.id)}
+        src={thumbnailSrc(file)}
         alt=""
         className="h-10 w-10 shrink-0 rounded-lg object-cover bg-bg-elevated"
         loading="lazy"

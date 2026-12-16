@@ -2,7 +2,7 @@ import { useRelativeDate } from "@/hooks/useRelativeDate";
 import { memo, type ReactNode } from "react";
 import type { FileItem, WatchProgress, WatchedRange } from "@/types";
 import { formatDuration } from "@/lib/format";
-import { getThumbnailUrl } from "@/lib/api";
+import { thumbnailSrc } from "@/lib/api";
 import { useFileCardLink } from "@/hooks/useFileCardLink";
 import { CardProgress } from "./CardProgress";
 import { useClipboard } from "./ClipboardProvider";
@@ -127,7 +127,7 @@ function FileCardImpl({
         >
           {drawsThumbnail ? (
             <img
-              src={getThumbnailUrl(file.id)}
+              src={thumbnailSrc(file)}
               alt={file.title}
               className="h-full w-full object-cover"
               loading="lazy"

@@ -2,7 +2,7 @@
 
 import { memo } from "react";
 import type { FileItem } from "@/types";
-import { getThumbnailUrl } from "@/lib/api";
+import { thumbnailSrc } from "@/lib/api";
 import { formatDuration } from "@/lib/format";
 import { hasKnownLength } from "@/lib/primaryMeta";
 import { hasThumbnail, showsTextExcerpt } from "@/lib/textExcerpt";
@@ -110,7 +110,7 @@ function JustifiedFileCellImpl({
       >
         {drawsThumbnail ? (
           <img
-            src={getThumbnailUrl(file.id)}
+            src={thumbnailSrc(file)}
             // Empty on purpose. The cell is named by `aria-label` on the
             // link itself — a filled `alt` would say it a second time.
             alt=""

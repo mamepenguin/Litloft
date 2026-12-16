@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 
 import { useCardFileMenuHandlers } from "@/components/appshell/CardFileMenu";
-import { getThumbnailUrl, type ShelfItem } from "@/lib/api";
+import { thumbnailSrc, type ShelfItem } from "@/lib/api";
 import { fileLinkHref } from "@/lib/canonicalFileUrl";
 import { formatRelativeAge } from "@/lib/format";
 import { bookFormat, folderLabel } from "./labels";
@@ -55,7 +55,7 @@ export function ReadingCard({
       >
         {item.has_thumbnail ? (
           <img
-            src={getThumbnailUrl(item.id)}
+            src={thumbnailSrc(item)}
             alt=""
             loading="lazy"
             draggable={false}

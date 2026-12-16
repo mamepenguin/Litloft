@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 
 import type { FileItem } from "@/types";
 import { getDaysRemaining } from "@/lib/trash";
-import { getThumbnailUrl } from "@/lib/api";
+import { thumbnailSrc } from "@/lib/api";
 import { formatDuration } from "@/lib/format";
 import { hasKnownLength, primaryMetaText } from "@/lib/primaryMeta";
 import { FileTypeIcon } from "@/components/FileTypeIcon";
@@ -115,7 +115,7 @@ export function TrashFileList({
               <div className="relative h-14 w-24 flex-shrink-0 overflow-hidden rounded-lg bg-bg-elevated sm:h-14 sm:w-24">
                 {hasThumbnail ? (
                   <img
-                    src={getThumbnailUrl(file.id)}
+                    src={thumbnailSrc(file)}
                     alt={file.title}
                     className="h-full w-full object-cover opacity-60"
                     loading="lazy"

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
-import type { RelatedFileSummary } from "@/lib/api";
+import { thumbnailSrc, type RelatedFileSummary } from "@/lib/api";
 import { buildCanonicalFileUrl } from "@/lib/canonicalFileUrl";
 import { formatDuration } from "@/lib/format";
 import type { FileType } from "@/types";
@@ -31,7 +31,7 @@ export function RelatedFileRow({ file }: { file: RelatedFileSummary }) {
         <span className="relative h-8 w-14 shrink-0 overflow-hidden rounded-lg bg-bg-elevated">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={file.thumbnail_url}
+            src={thumbnailSrc(file)}
             alt=""
             loading="lazy"
             className="h-full w-full object-cover"

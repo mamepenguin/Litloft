@@ -46,6 +46,7 @@ vi.mock("@/lib/api", () => ({
   getSmartFolders: () => Promise.resolve([]),
   getDriveSummary: () => Promise.resolve({ missing_count: 0 }),
   getAuthStatus: () => Promise.resolve({ is_admin: false }),
+  thumbnailSrc: (item: { id: string; thumbnail_url?: string | null }) => item.thumbnail_url || `/api/files/${item.id}/thumbnail`,
 }));
 
 const mockFetchSemanticHits = vi.fn();

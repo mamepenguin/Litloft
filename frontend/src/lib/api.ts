@@ -579,6 +579,10 @@ export function getThumbnailUrl(id: string): string {
   return `${API_BASE}/files/${id}/thumbnail`;
 }
 
+export function thumbnailSrc(item: { id: string; thumbnail_url?: string | null }): string {
+  return item.thumbnail_url ? item.thumbnail_url : getThumbnailUrl(item.id);
+}
+
 export function getRenderUrl(id: string): string {
   return `${API_BASE}/files/${id}/render`;
 }
