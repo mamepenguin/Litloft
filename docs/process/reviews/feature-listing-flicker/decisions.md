@@ -2,9 +2,61 @@
 
 decision:
 ran_in_app: yes
-at: 02c4310271a1a8106852a1ba705a220bffa94814
+at: a8f854f1b2ffd6996c0d399d80f64743ae7515e5
 by: agent
 evidence: |
+  Re-run at a8f854f1b, limited to the review fixes since 5f2a70fc7 (62c016b24 trust reset key out of scope,
+  d469ea451 no append during a background reload) and one in-scope regression point. Stack: this worktree's own
+  stack, rebuilt from a8f854f1b via `scripts/dev/r5_stack.py clone --with-drives` + `up`, opened at
+  http://video-share-listing-flicker.localhost:3101; the develop stack on :3000 was left running and only read
+  (GET requests, no writes). Playwright Chromium, desktop 1440x900, viewer cookie set so the watch-history views
+  have rows. Probe scripts: /private/tmp/claude-502/s/074383021450/scratchpad/r5b/s30_trust.mjs, s31_count.mjs,
+  s32_dup.mjs, s33_append.mjs; raw logs in .../r5b/out/*.json. Screenshots copied to
+  docs/process/reviews/feature-listing-flicker/r5/s3x-*.png (gitignored). A per-frame (rAF) logger recorded rows,
+  spinner, header count and scroll offset; every scrollTop write, Element.scrollTo and window.scrollTo was
+  instrumented.
+
+  T1. Trust filter on out-of-scope listings, branch vs develop, each run unthrottled and at 4x CPU + 150 ms.
+     Search page, blank q (/drive/<d>/search?q=, window-scrolled), scrolled to 3000: Filter -> "Verified only",
+     then -> "All". Both stacks: no scroll write recorded by the hooks (scrollTop setter, Element.scrollTo,
+     window.scrollTo; window.scroll, scrollBy and scrollIntoView were not hooked); rows 60 -> 30 -> 60 with the
+     offset 3000 -> 1978 -> 3000 (throttled: 3000 -> 24 with a spinner -> 1978 -> 2002 -> 3000); final offset 3000; requests trust=verified page 1 then page 2 (and back without trust), identical on
+     both. ?view=recent (50 rows), scrolled to 2825: both stacks end at offset 0 after "Verified only" with no
+     scroll write recorded by the same hooks on either; one watch-history request each. ?view=continue has no rows on this data
+     ("Nothing in progress"; s3x-br-continue.png), so it was not scrolled. Scroll: same on both stacks.
+     DIFFERENCE: the header item count. On the branch it disappears from the frame after the click until the
+     answer, on the search page (918 items -> none -> 911 items) and on recent (50 items -> none -> 50 items).
+     On develop it stays drawn while waiting and changes on the answer. With 1500 ms latency, read 500 ms after the
+     click: branch "動画 / Play / Grid view", develop "動画 / 918 items / Play / Grid view"; recent the same
+     (s3x-br-search-count-waiting.png vs s3x-dev-search-count-waiting.png, s3x-*-recent-count-waiting.png).
+     Spec I10 says these listings show the same loading look as before.
+  T2. Regression, in-scope folder (YouTube, 249 files), scrolled to 3600 (90 rows): "Verified only" -> one
+     Element.scrollTo({top:0}) on the scroller; next frame 0 rows, 0 folders, no spinner, count hidden, offset 0;
+     then 3 folders + 30 rows + "248 items" together (unthrottled 30 ms later, throttled 380 ms later). "All"
+     the same back to "249 items" (s3x-br-folder-t0-verified.png, s3x-br-folder-t1-verified.png). Matches 208
+     step 6. Observed alongside: each trust toggle in the folder sends two identical page-1 requests 4-14 ms
+     apart, both completing 200 (develop sends one for a trust toggle; both stacks send two for a sort change and
+     on first load).
+  T3. Append and reload (D-2), YouTube, 60 rows loaded, parked 1400 px above the end; rename of the 6th file via
+     PUT /api/files/{id}/rename while the wheel scrolls to the end. Runs: rename first at browser latency 0, 150,
+     600 and 1500 ms; wheel first (append triggered, then rename) at 0 (four runs), 150, 600 and 1500 ms.
+     (a) Rename first, every latency: WS structure_changed -> reload page=1&limit=60; no append request started
+     until it answered (page 3 requested 9-390 ms after). (b) Wheel first at 600 and 1500 ms: page 3 was in flight
+     when the reload page=1&limit=60 started; its answer arrived before the reload's and was not drawn (rows stayed
+     60); page 3 was requested again after the reload answered, then drawn. At 0 and 150 ms the append answered
+     before the rename, so there was no overlap. In every run: after scrolling to the end, 249 rows, 0 duplicates,
+     0 missing, order identical to the API's full list; renames reverted and confirmed. The renamed card showed the
+     new name once the reload had answered; in the first 1500 ms wheel-first run the check came 4 s after the
+     event, before the reload answered, and read 60 rows with the old name; rerun with a 9 s wait it read 90 rows
+     and the new name. Scroll: in (a) and the no-overlap runs the offset never decreased.
+     DIFFERENCE (against "the scroll must not jump"): in (b), at both 600 and 1500 ms, the offset went 3542 -> 3518
+     (24 px up) in the frame the in-flight append's spinner disappeared as the reload started; my reading, not
+     measured, is that the shorter content clamped the offset since the user was at the end. No spinner was then
+     drawn while the reload ran (about 2.5 s at 600 ms latency, about 7 s at 1500 ms), with the user at the end of 60
+     rows; the spinner came back with the re-requested page 3 (s3x-append-append-first-600.png,
+     s3x-append-append-first-1500.png, s3x-append-rename-first-1500.png).
+
+  Earlier run at 02c431027 (not re-run here):
   Re-run at 02c431027, limited to the two paths fixed since 9c2d38682 (414752f7c, 02c431027) and one
   regression point each. Stack: this worktree's own stack, rebuilt from 02c431027 via
   `scripts/dev/r5_stack.py clone --with-drives` + `up`, opened at http://video-share-listing-flicker.localhost:3101
