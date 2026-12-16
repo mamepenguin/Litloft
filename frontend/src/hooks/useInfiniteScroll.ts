@@ -260,7 +260,11 @@ export function useInfiniteScroll<T>({
     // never takes effect.
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting && (canAppendRef.current?.() ?? true)) {
+        if (
+          entry.isIntersecting &&
+          !reloadActiveRef.current &&
+          (canAppendRef.current?.() ?? true)
+        ) {
           loadPage(pageRef.current + 1, true);
         }
       },
