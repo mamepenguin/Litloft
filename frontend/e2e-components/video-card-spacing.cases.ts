@@ -249,41 +249,16 @@ export function videoCardSpacingCases(w: SpacingWidths): void {
     expect(m.bylineHeight).toBeLessThanOrEqual(20 + PX);
   });
 
-  test(`SPEC-CORE-080 I5 I6 Discover's video shelves and its trailing skeleton are 40px apart, 16px under their headers, and a loading shelf's skeleton matches the loaded grid, ${at}`, async ({
+  test(`SPEC-CORE-080 I5 as revised Discover's video shelves and a retried shelf's loading block are 40px apart and 16px under their headers, ${at}`, async ({
     page,
   }) => {
     await open(page, w.viewport, { face: "video-discover", w: w.discover[0].host });
     const m = await measure(page);
 
-    expect(m.sections.map((s) => s.title)).toEqual(["Continue", "Subscriptions", "Recently added", ""]);
+    expect(m.sections.map((s) => s.title)).toEqual(["Continue", "Subscriptions", "Recently added"]);
     expectShelfStack(m.sections, "video Discover");
-
-    const loadedGrid = m.sections[0].grids[0];
-    const loadedColumns = expectVideoGrid(loadedGrid, "Continue");
-    for (const s of m.sections.slice(2)) {
-      expect(s.grids, `${s.title || "trailing skeleton"} has one grid`).toHaveLength(1);
-      const grid = s.grids[0];
-      expect(grid.cells.every((c) => c.skeleton), `${s.title || "trailing skeleton"} is all skeleton`).toBe(true);
-      expect(Math.abs(grid.width - loadedGrid.width)).toBeLessThanOrEqual(PX);
-      expect(expectVideoGrid(grid, s.title || "trailing skeleton")).toBe(loadedColumns);
-      expect(grid.cells).toHaveLength(loadedColumns * rowsFor(loadedColumns));
-    }
-
-    const bar = await page.evaluate(() => {
-      const section = [...document.querySelectorAll("#video-card-spacing-host section")].find(
-        (s) => s.querySelector("h1, h2, h3, h4, h5, h6")?.textContent?.trim() === "Recently added",
-      )!;
-      const li = section.querySelector("li")!;
-      const leaves = [...li.querySelectorAll("*")]
-        .filter((el) => el.children.length === 0)
-        .map((el) => el.getBoundingClientRect())
-        .filter((r) => r.width > 0 && r.height > 0)
-        .sort((a, b) => a.top - b.top);
-      if (leaves.length < 2) throw new Error(`a skeleton card has ${leaves.length} drawn parts`);
-      return { gap: leaves[1].top - leaves[0].bottom, height: leaves[1].height };
-    });
-    expect(Math.abs(bar.gap - 12), `skeleton title bar ${bar.gap}px under its thumbnail`).toBeLessThanOrEqual(PX);
-    expect(Math.abs(bar.height - 22), `skeleton title bar ${bar.height}px tall`).toBeLessThanOrEqual(PX);
+    expect(m.sections[2].grids, "retried shelf has one loading grid").toHaveLength(1);
+    expect(m.sections[2].grids[0].cells.every((c) => c.skeleton), "retried shelf shows its loading block").toBe(true);
   });
 
   for (const app of ["video", "reading"] as const) {

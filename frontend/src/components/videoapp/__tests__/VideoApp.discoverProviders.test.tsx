@@ -31,7 +31,6 @@ vi.mock("@/lib/cardGrid", async (importOriginal) => ({
 const { faceRenders } = vi.hoisted(() => ({
   faceRenders: [] as {
     shelves: { id: string; status: string; ids: string[] }[];
-    pending: unknown;
   }[],
 }));
 vi.mock("../DiscoverFace", async (importOriginal) => {
@@ -44,7 +43,6 @@ vi.mock("../DiscoverFace", async (importOriginal) => {
           status: state.status,
           ids: state.status === "loaded" ? state.items.map((item) => item.id) : [],
         })),
-        pending: props.pending,
       });
       return actual.DiscoverFace(props);
     },
@@ -610,7 +608,7 @@ describe("SPEC-CORE-068 addon shelves from video-discover-shelves", () => {
     expect(screen.queryByRole("button", { name: /retry/i })).not.toBeInTheDocument();
   });
 
-  it.runIf(addonsLinked)("SPEC-CORE-068 I5 draws nothing below a pending provider, and New follows it once it settles", async () => {
+  it.runIf(addonsLinked)("SPEC-CORE-068 I5 as revised holds every shelf while a provider is pending, then draws them once it settles", async () => {
     const pending = deferred<string[]>();
     media["shelf-a"] = vi.fn<Provider>(async ({ restrict }) => {
       await restrict(["a1"]);
@@ -620,14 +618,26 @@ describe("SPEC-CORE-068 addon shelves from video-discover-shelves", () => {
     renderApp();
 
     await waitFor(() => expect(media["shelf-a"]).toHaveBeenCalled());
-    await screen.findByText("Resume me");
+    await waitFor(() =>
+      expect(
+        getShelves.mock.calls.some(([, p]) => (p as Params).by === "watch" && (p as Params).key === "continue"),
+      ).toBe(true),
+    );
+    await waitFor(() =>
+      expect(getDriveFiles.mock.calls.some(([, p]) => (p as Params).sort === "created_at")).toBe(true),
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(screen.queryByText("Resume me")).not.toBeInTheDocument();
     expect(screen.queryByText("Shelf Alpha")).not.toBeInTheDocument();
     expect(screen.queryByText("Newest one")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /retry/i })).not.toBeInTheDocument();
-    expect(document.querySelector(".animate-pulse")).not.toBeNull();
+    expect(document.querySelector(".animate-pulse")).toBeNull();
 
     await act(async () => pending.resolve(["a1"]));
 
+    expect(await screen.findByText("Resume me")).toBeInTheDocument();
     expect(await screen.findByText("Shelf Alpha")).toBeInTheDocument();
     expect(await screen.findByText("Newest one")).toBeInTheDocument();
     expect(screen.getByText(title("a1"))).toBeInTheDocument();
@@ -758,21 +768,23 @@ describe("SPEC-CORE-068 when the providers run", () => {
     expect(screen.getByText("New")).toBeInTheDocument();
   });
 
-  it.runIf(addonsLinked)("SPEC-CORE-068 I11 calls no provider until the catalogue has loaded, and draws New after it", async () => {
+  it.runIf(addonsLinked)("SPEC-CORE-068 I11 calls no provider until the catalogue has loaded, and draws the shelves after it", async () => {
     catalogue.loading = true;
     const shelfA = restricting(["a1"]);
     media["shelf-a"] = shelfA;
     declare({ shelves: [SHELF_A] });
     const view = renderApp();
-    await screen.findByText("Resume me");
     await settle();
     expect(shelfA).not.toHaveBeenCalled();
+    expect(screen.queryByText("Resume me")).not.toBeInTheDocument();
     expect(screen.queryByText("Newest one")).not.toBeInTheDocument();
 
     catalogue.loading = false;
     view.rerender(<VideoApp drive={DRIVE} />);
 
     expect(await screen.findByText(title("a1"))).toBeInTheDocument();
+    expect(await screen.findByText("Resume me")).toBeInTheDocument();
+    expect(await screen.findByText("Newest one")).toBeInTheDocument();
     expect(shelfA).toHaveBeenCalledTimes(1);
   });
 
@@ -782,15 +794,16 @@ describe("SPEC-CORE-068 when the providers run", () => {
     media["shelf-a"] = shelfA;
     declare({ shelves: [SHELF_A] });
     const view = renderApp();
-    await screen.findByText("Resume me");
     await settle();
     expect(shelfA).not.toHaveBeenCalled();
+    expect(screen.queryByText("Resume me")).not.toBeInTheDocument();
     expect(screen.queryByText("Shelf Alpha")).not.toBeInTheDocument();
 
     catalogue.catalogueDrive = DRIVE;
     view.rerender(<VideoApp drive={DRIVE} />);
 
     expect(await screen.findByText(title("a1"))).toBeInTheDocument();
+    expect(await screen.findByText("Resume me")).toBeInTheDocument();
   });
 
   it.runIf(addonsLinked)("SPEC-CORE-068 I13 calls no provider before Discover is shown, and keeps the result across a face switch", async () => {
@@ -862,6 +875,9 @@ describe("SPEC-CORE-068 when the providers run", () => {
     await waitFor(() => expect(call).toBe(2));
     await waitFor(() => expect(screen.queryByText(title("a1"))).not.toBeInTheDocument());
     expect(screen.queryByText("Shelf Alpha")).not.toBeInTheDocument();
+    expect(screen.queryByText("Resume me")).not.toBeInTheDocument();
+    expect(screen.queryByText("Newest one")).not.toBeInTheDocument();
+    expect(document.querySelector(".animate-pulse")).toBeNull();
 
     fireEvent.click(await screen.findByRole("button", { name: /Target/ }));
     fireEvent.click(await screen.findByText("Cats"));

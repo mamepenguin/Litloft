@@ -87,6 +87,8 @@ export interface VideoAppState {
   requests: AppRequests;
   /** Videos under the target; `null` until known or when it failed. */
   count: number | null;
+  /** The count request failed. */
+  countFailed: boolean;
   chooseTarget: (id: string) => void;
 }
 
@@ -276,6 +278,7 @@ export function useVideoApp(
   );
   const { state: counted } = useLoad(loadCount);
   const count = empty ? 0 : counted.status === "loaded" ? counted.data : null;
+  const countFailed = counted.status === "failed";
 
   const resolvedTargetId =
     resolved.collection !== null
@@ -378,6 +381,7 @@ export function useVideoApp(
     retryTarget,
     requests,
     count,
+    countFailed,
     chooseTarget,
   };
 }

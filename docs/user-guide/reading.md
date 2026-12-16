@@ -12,7 +12,10 @@ opens there.
 
 ## Discover
 
-Up to three shelves of 12 books, each loading on its own:
+Up to three shelves of 12 books. They all appear together once all three have answered,
+with the count in the header; while the page loads nothing is shown there. Opening
+Reading again in the same tab draws the last visit at once, then updates it in place. A
+shelf whose **Retry** is pressed shows its own loading block while it loads again:
 
 - **続きを読む** / **Continue reading**: books you have started and not finished, opened
   within the last two weeks, most recently opened first. A book set aside from **Continue**

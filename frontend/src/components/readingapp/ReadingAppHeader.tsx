@@ -16,6 +16,7 @@ function isUsableTarget(folder: SmartFolder): boolean {
 export function ReadingAppHeader({
   drive,
   state,
+  count,
   title,
   breadcrumb,
   actions,
@@ -24,6 +25,8 @@ export function ReadingAppHeader({
 }: {
   drive: string;
   state: ReadingAppState;
+  /** The count to draw; defaults to the app's own count. */
+  count?: number | null;
   title?: string;
   breadcrumb?: ReactNode;
   /** Below the tabs on a phone, beside the Target at `sm` and wider. */
@@ -34,13 +37,14 @@ export function ReadingAppHeader({
 }) {
   const t = useTranslations("readingApp");
   const locale = useLocale();
+  const shownCount = count === undefined ? state.count : count;
 
   const countDetail =
-    state.count === null
+    shownCount === null
       ? null
       : t("bookCount", {
-          count: state.count,
-          formatted: new Intl.NumberFormat(locale).format(state.count),
+          count: shownCount,
+          formatted: new Intl.NumberFormat(locale).format(shownCount),
         });
 
   return (
@@ -60,7 +64,7 @@ export function ReadingAppHeader({
         folders: state.smartFolders,
         collections: { list: state.collections, retry: state.retryCollections },
         selectedId: state.targetId,
-        currentCount: state.count,
+        currentCount: shownCount,
         label: t("target"),
         defaultLabel: t("allBooks"),
         unavailableLabel: t("targetUnavailable"),

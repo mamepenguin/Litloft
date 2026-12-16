@@ -15,8 +15,10 @@ import {
   type SlotEntry,
 } from "@/lib/addons";
 import type { AppRequests } from "@/lib/memberTarget";
+import { readShelfSnapshot, writeShelfSnapshot } from "@/lib/shelfSnapshot";
 import { slotEntryLabel } from "@/lib/slotLabel";
 import type { VideoTargetParams } from "@/lib/videoAppTarget";
+import { discoverListKey, type CardFileLists } from "@/components/appshell/CardFileMenu";
 import type { ShelfView } from "@/components/appshell/ShelfBlock";
 import { useLoad, type LoadState } from "@/components/appshell/useLoad";
 import { useAddonSlots } from "@/components/AddonSlotsProvider";
@@ -33,10 +35,12 @@ import {
 import { drawnPrefix } from "./discoverPrefix";
 import { createRestrict } from "./restrict";
 import { providerShelfHref, videoShelfHref } from "./shelfLinks";
+import { useRemovableItemsVersion } from "./useRemovableItems";
 
 export const DISCOVER_SHELF_SIZE = 12;
 const RECOMMENDED_SLOT = "video-discover-recommended";
 const SHELVES_SLOT = "video-discover-shelves";
+const SNAPSHOT_SURFACE = "discover:video";
 
 /** Past this, a provider shelf not yet settled is left out for the rest of the visit. */
 export const PROVIDER_DEADLINE_MS = 800;
@@ -55,6 +59,48 @@ export interface DrawnShelf {
 }
 
 const noRetry = () => {};
+
+interface SavedShelf {
+  id: string;
+  href?: string;
+  items: ShelfItem[];
+  bylines?: [string, string][];
+  itemActions?: ShelfItemAction[];
+  cacheKey?: string;
+  label?: string;
+  i18nKey?: string;
+}
+
+interface DiscoverSnapshot {
+  shelves: SavedShelf[];
+  count: number | null;
+}
+
+function snapshotKey({
+  drive,
+  params,
+  requestKey,
+  hasProfile,
+  nickname,
+  locale,
+}: {
+  drive: string;
+  params: VideoTargetParams;
+  requestKey: string;
+  hasProfile: boolean;
+  nickname: string | null;
+  locale: string;
+}): string {
+  return stableJson({
+    app: "video",
+    drive,
+    params,
+    requestKey,
+    hasProfile,
+    nickname,
+    locale,
+  });
+}
 
 /** The entry fields whose change makes a stored Recommended list belong to another key. */
 function entriesKey(entries: readonly SlotEntry[]): string {
@@ -187,6 +233,9 @@ export function useDiscover({
   hasProfile,
   nickname,
   wanted,
+  lists,
+  count: freshCount,
+  countFailed,
   onViewerRejected,
 }: {
   drive: string;
@@ -196,16 +245,20 @@ export function useDiscover({
   nickname: string | null;
   /** Discover is the face on screen. Once true, it stays asked for. */
   wanted: boolean;
+  lists: CardFileLists;
+  count: number | null;
+  countFailed: boolean;
   onViewerRejected: () => void;
 }) {
   const { slots, loading: catalogueLoading, catalogueDrive } = useAddonSlots();
   const locale = useLocale();
   const tGlobal = useTranslations();
   const t = useTranslations("videoApp.shelves");
+  useRemovableItemsVersion();
 
   const [asked, setAsked] = useState(false);
   if (wanted && !asked) setAsked(true);
-  const active = asked && params !== null;
+  const active = (asked || wanted) && params !== null;
   const catalogueReady = !catalogueLoading && catalogueDrive === drive;
 
   const visitKey = useMemo(
@@ -574,48 +627,188 @@ export function useDiscover({
   };
 
   const drawn = drawnPrefix(positions.map(settledAt));
+  const freshReady =
+    active && current !== null && positions.length > 0 && drawn === positions.length;
   const shelves: DrawnShelf[] = [];
-  for (const position of positions.slice(0, drawn)) {
-    if (position.kind === "core") {
-      const state = position.shelf === "continue" ? continueState : newState;
-      if (state.status === "idle") continue;
-      if (state.status === "loaded" && state.data.length === 0) continue;
-      const shelfHref =
-        position.shelf === "continue"
-          ? videoShelfHref(drive, "watch", "continue", undefined, "discover")
-          : videoShelfHref(drive, "all", "all", undefined, "discover");
+  if (freshReady) {
+    for (const position of positions.slice(0, drawn)) {
+      if (position.kind === "core") {
+        const state = position.shelf === "continue" ? continueState : newState;
+        if (state.status === "idle") continue;
+        if (state.status === "loaded" && state.data.length === 0) continue;
+        const shelfHref =
+          position.shelf === "continue"
+            ? videoShelfHref(drive, "watch", "continue", undefined, "discover")
+            : videoShelfHref(drive, "all", "all", undefined, "discover");
+        shelves.push({
+          id: position.id,
+          title: t(position.shelf === "continue" ? "continue" : "new"),
+          href: shelfHref,
+          state: viewOf(state),
+          retry: position.shelf === "continue" ? retryContinue : retryNew,
+        });
+        continue;
+      }
+      if (position.kind !== "provider" || current === null) continue;
+      const runtime = current.states.get(position.id);
+      if (runtime === undefined || runtime.status !== "loaded" || runtime.items.length === 0) continue;
       shelves.push({
         id: position.id,
-        title: t(position.shelf === "continue" ? "continue" : "new"),
-        href: shelfHref,
-        state: viewOf(state),
-        retry: position.shelf === "continue" ? retryContinue : retryNew,
+        title: position.title,
+        ...(position.href ? { href: position.href } : {}),
+        ...(runtime.bylines.size > 0 ? { bylines: runtime.bylines } : {}),
+        ...(position.id === "recommended" && runtime.itemActions.length > 0
+          ? { itemActions: runtime.itemActions, cacheKey: runtime.cacheKey }
+          : {}),
+        state: { status: "loaded", items: runtime.items },
+        retry: noRetry,
       });
-      continue;
     }
-    if (position.kind !== "provider" || current === null) continue;
-    const runtime = current.states.get(position.id);
-    if (runtime === undefined || runtime.status !== "loaded" || runtime.items.length === 0) continue;
-    shelves.push({
-      id: position.id,
-      title: position.title,
-      ...(position.href ? { href: position.href } : {}),
-      ...(runtime.bylines.size > 0 ? { bylines: runtime.bylines } : {}),
-      ...(position.id === "recommended" && runtime.itemActions.length > 0
-        ? { itemActions: runtime.itemActions, cacheKey: runtime.cacheKey }
-        : {}),
-      state: { status: "loaded", items: runtime.items },
-      retry: noRetry,
-    });
   }
 
-  const coreSettled = [continueState, newState].every(
+  const coreStates = [continueState, newState];
+  const coreSettled = coreStates.every(
     (state) => state.status === "loaded" || state.status === "idle",
   );
-  const coreEmpty = [continueState, newState].every(
+  const coreEmpty = coreStates.every(
     (state) =>
       state.status === "idle" || (state.status === "loaded" && state.data.length === 0),
   );
+  const empty = active && coreSettled && coreEmpty;
+
+  const memoryKey =
+    requests.fileIds === null && params !== null
+      ? snapshotKey({
+          drive,
+          params,
+          requestKey: requests.key,
+          hasProfile,
+          nickname,
+          locale,
+        })
+      : null;
+  const saved =
+    memoryKey === null
+      ? undefined
+      : readShelfSnapshot<DiscoverSnapshot>(SNAPSHOT_SURFACE, memoryKey);
+
+  let displayedShelves: DrawnShelf[] = freshReady ? shelves : [];
+  if (!freshReady && !empty && saved !== undefined) {
+    displayedShelves = saved.shelves.map((shelf) => {
+      const title =
+        shelf.id === "continue"
+          ? t("continue")
+          : shelf.id === "new"
+            ? t("new")
+            : shelf.id === "recommended"
+              ? t("recommended")
+              : shelf.i18nKey !== undefined
+                ? tGlobal(shelf.i18nKey)
+                : shelf.label ?? shelf.id;
+      return {
+        id: shelf.id,
+        title,
+        ...(shelf.href !== undefined ? { href: shelf.href } : {}),
+        ...(shelf.bylines !== undefined ? { bylines: new Map(shelf.bylines) } : {}),
+        ...(shelf.itemActions !== undefined ? { itemActions: shelf.itemActions } : {}),
+        ...(shelf.cacheKey !== undefined ? { cacheKey: shelf.cacheKey } : {}),
+        state: { status: "loaded", items: shelf.items },
+        retry: noRetry,
+      };
+    });
+  }
+  if (empty) displayedShelves = [];
+
+  const failedCore = coreStates.some((state) => state.status === "failed");
+  const loadingCore = coreStates.some((state) => state.status === "loading");
+  let saveShelves: SavedShelf[] | null = null;
+  if (memoryKey !== null && freshReady && !empty && !failedCore && !loadingCore) {
+    const next: SavedShelf[] = [];
+    for (const shelf of shelves) {
+      if (shelf.state.status !== "loaded") continue;
+      let items = lists.filter(discoverListKey(shelf.id), shelf.state.items);
+      if (shelf.cacheKey !== undefined) {
+        const kept = new Set(
+          withoutRemovedItems(
+            shelf.cacheKey,
+            items.map((item) => ({ id: item.id })),
+          ).map((item) => item.id),
+        );
+        items = items.filter((item) => kept.has(item.id));
+      }
+      if (items.length === 0) continue;
+      const keptIds = new Set(items.map((item) => item.id));
+      const bylines = shelf.bylines
+        ? [...shelf.bylines.entries()].filter(([id]) => keptIds.has(id))
+        : [];
+      const entry =
+        current !== null && shelf.id.startsWith("addon:")
+          ? current.entries?.addons.find(
+              (candidate) => `addon:${candidate.id}` === shelf.id,
+            )
+          : undefined;
+      next.push({
+        id: shelf.id,
+        ...(shelf.href !== undefined ? { href: shelf.href } : {}),
+        items,
+        ...(bylines.length > 0 ? { bylines } : {}),
+        ...(shelf.itemActions !== undefined && shelf.itemActions.length > 0
+          ? { itemActions: shelf.itemActions }
+          : {}),
+        ...(shelf.cacheKey !== undefined ? { cacheKey: shelf.cacheKey } : {}),
+        ...(entry
+          ? {
+              label: entry.label,
+              ...(entry.i18n_key !== undefined ? { i18nKey: entry.i18n_key } : {}),
+            }
+          : {}),
+      });
+    }
+    saveShelves = next;
+  }
+
+  const savedCount = saved?.count ?? null;
+  const shownCount =
+    countFailed ? savedCount : freshCount !== null ? freshCount : savedCount;
+
+  const saveSignature =
+    memoryKey !== null && saveShelves !== null && saveShelves.length > 0
+      ? stableJson({
+          key: memoryKey,
+          count: shownCount,
+          shelves: saveShelves.map((shelf) => ({
+            id: shelf.id,
+            href: shelf.href ?? null,
+            items: shelf.items,
+            bylines: shelf.bylines ?? null,
+            actions:
+              shelf.itemActions?.map((action) => [action.id, action.label]) ??
+              null,
+            cacheKey: shelf.cacheKey ?? null,
+            label: shelf.label ?? null,
+            i18nKey: shelf.i18nKey ?? null,
+          })),
+        })
+      : null;
+  const pendingSnapshot = useRef<DiscoverSnapshot | null>(null);
+  pendingSnapshot.current =
+    saveSignature !== null && saveShelves !== null
+      ? { shelves: saveShelves, count: shownCount }
+      : null;
+  useEffect(() => {
+    if (
+      saveSignature === null ||
+      memoryKey === null ||
+      pendingSnapshot.current === null
+    ) {
+      return;
+    }
+    writeShelfSnapshot<DiscoverSnapshot>(
+      SNAPSHOT_SURFACE,
+      memoryKey,
+      pendingSnapshot.current,
+    );
+  }, [saveSignature, memoryKey]);
 
   const cacheKeys =
     current === null
@@ -627,9 +820,10 @@ export function useDiscover({
         ];
 
   return {
-    shelves,
+    shelves: displayedShelves,
     cacheKeys,
-    pending: positions.length > 0 && drawn < positions.length,
-    empty: active && coreSettled && coreEmpty,
+    drawn: active && (freshReady || empty || saved !== undefined),
+    count: shownCount,
+    empty,
   };
 }

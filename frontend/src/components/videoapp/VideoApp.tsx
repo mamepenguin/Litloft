@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { Film } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -12,7 +13,6 @@ import { AppTabs } from "@/components/appshell/AppTabs";
 import { NameFilter } from "@/components/appshell/NameFilter";
 import { useLibraryFilters } from "@/components/appshell/libraryFilters";
 import { RetryButton } from "@/components/appshell/RetryButton";
-import { ShelfBlock } from "@/components/appshell/ShelfBlock";
 import { EmptyState } from "@/components/EmptyState";
 import { PageFrame } from "@/components/PageFrame";
 import { builtinApps } from "@/lib/builtinApps";
@@ -56,16 +56,7 @@ export function VideoApp({
   const filters = useLibraryFilters("video", drive, state.hasProfile);
   const showName =
     face === "library" && state.ready && !state.empty && state.count !== 0;
-
-  const discover = useDiscover({
-    drive,
-    params: state.params,
-    requests: state.requests,
-    hasProfile: state.hasProfile,
-    nickname: state.nickname,
-    wanted: state.ready && face === "discover",
-    onViewerRejected: state.rejectViewer,
-  });
+  const discoverCacheKeys = useRef<string[]>([]);
 
   const cardMenu = useCardFileMenu({
     scope: stableJson([
@@ -79,9 +70,29 @@ export function VideoApp({
     hasProfile: state.hasProfile,
     continueListKeys: [discoverListKey("continue")],
     onTrashed: (id) => {
-      for (const key of discover.cacheKeys) removeCachedItem(key, id);
+      for (const key of discoverCacheKeys.current) removeCachedItem(key, id);
     },
   });
+
+  const discover = useDiscover({
+    drive,
+    params: state.params,
+    requests: state.requests,
+    hasProfile: state.hasProfile,
+    nickname: state.nickname,
+    wanted: state.ready && face === "discover",
+    lists: cardMenu.context,
+    count: state.count,
+    countFailed: state.countFailed,
+    onViewerRejected: state.rejectViewer,
+  });
+  discoverCacheKeys.current = discover.cacheKeys;
+  const headerCount =
+    face === "library"
+      ? state.count
+      : state.empty || discover.drawn
+        ? discover.count
+        : null;
 
   const tabs = (
     <AppTabs
@@ -108,7 +119,7 @@ export function VideoApp({
     <CardFileMenuProvider value={cardMenu.context}>
       <PageFrame
         width="wide"
-        header={<VideoAppHeader drive={drive} state={state} tabs={tabs} homeEntry={homeEntry} />}
+        header={<VideoAppHeader drive={drive} state={state} count={headerCount} tabs={tabs} homeEntry={homeEntry} />}
       >
         <div
           id={PANEL_ID}
@@ -121,12 +132,7 @@ export function VideoApp({
           ) : state.targetUnusable ? (
             <EmptyState icon={Film} title={t("targetUnusable")} />
           ) : !state.ready ? (
-            <ShelfBlock
-              title=""
-              view={{ status: "loading" }}
-              onRetry={() => {}}
-              renderItem={() => null}
-            />
+            null
           ) : face === "library" ? (
             <LibraryFace
               drive={drive}
@@ -149,7 +155,6 @@ export function VideoApp({
               empty={state.empty || discover.empty}
               hasProfile={state.hasProfile}
               shelves={discover.shelves}
-              pending={discover.pending}
               viewer={state.nickname}
             />
           )}

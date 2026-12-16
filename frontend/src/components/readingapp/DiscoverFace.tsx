@@ -41,6 +41,8 @@ export function DiscoverFace({
   continueShelf,
   notRead,
   fresh,
+  drawn,
+  settled,
 }: {
   drive: string;
   /** The target intersects no book kind. */
@@ -49,6 +51,10 @@ export function DiscoverFace({
   continueShelf: ShelfSource;
   notRead: ShelfSource;
   fresh: ShelfSource;
+  /** The visit's shelves or its saved entry are on screen. */
+  drawn: boolean;
+  /** The visit's three shelves have settled. */
+  settled: boolean;
 }) {
   const t = useTranslations("readingApp");
   const lists = useCardFileLists();
@@ -82,13 +88,10 @@ export function DiscoverFace({
     .map((shelf) => ({ ...shelf, items: filtered(lists, shelf.id, shelf.source) }))
     .filter((shelf) => shelf.items !== null);
 
-  const settled = [continueShelf, notRead, fresh].every(
-    (source) => source.state.status === "loaded" || source.state.status === "idle",
-  );
-
   if (empty) {
     return <EmptyState icon={BookOpen} title={t("targetUnusable")} />;
   }
+  if (!drawn) return null;
   if (settled && shelves.length === 0) {
     return <EmptyState icon={BookOpen} title={t("noBooks")} />;
   }

@@ -14,9 +14,11 @@ opens there.
 ## Discover
 
 Up to five shelves with the standard addons, in this order: **Continue**,
-**Recommended**, the addon shelves, then **New**. They are drawn from the top down:
-while the page loads, one placeholder shelf sits under the shelves already shown, and
-nothing above it moves.
+**Recommended**, the addon shelves, then **New**. They all appear together once every
+shelf has answered, with the count in the header; while the page loads nothing is shown
+there. Opening Video again in the same tab draws the last visit at once, then updates it
+in place. A shelf whose **Retry** is pressed shows its own loading block while it loads
+again.
 
 - **Continue**: videos you started and have not finished, played within the last two weeks,
   most recently played first. A file set aside from **Continue** on Home does not appear

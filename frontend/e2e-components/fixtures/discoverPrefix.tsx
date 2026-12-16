@@ -53,9 +53,8 @@ const RECOMMENDED = shelf("recommended", "Recommended", 7);
 const NEW = shelf("new", "New", 12);
 
 const STEPS = [
-  { shelves: [CONTINUE], pending: true },
-  { shelves: [CONTINUE, RECOMMENDED], pending: true },
-  { shelves: [CONTINUE, RECOMMENDED, NEW], pending: false },
+  { shelves: [] },
+  { shelves: [CONTINUE, RECOMMENDED, NEW] },
 ];
 
 export interface DiscoverPrefixApi {

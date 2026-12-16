@@ -4,7 +4,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { writeAppPrefs } from "@/lib/appPrefs";
 import { ReadingApp } from "../ReadingApp";
@@ -262,6 +262,168 @@ describe("Discover's empty states", () => {
     expect(await screen.findByText("This target cannot be used")).toBeInTheDocument();
     expect(getShelves).not.toHaveBeenCalled();
     expect(getDriveFiles).not.toHaveBeenCalled();
+  });
+});
+
+describe("Discover waits for each input", () => {
+  type Kind = "cont" | "unread" | "fresh";
+  const deferred = <T,>() => {
+    let resolve!: (value: T) => void;
+    let reject!: (error: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  };
+  const countShown = (n: number) => new RegExp(`· ${n}\\b`).test(document.body.textContent ?? "");
+  const panelText = () => document.getElementById("reading-app-panel")?.textContent ?? "";
+
+  it.each<[Kind, string]>([
+    ["cont", "Continue reading"],
+    ["unread", "Not read yet"],
+    ["fresh", "New"],
+  ])("Retry on a failed %s shelf puts only that shelf into its loading block", async (kind, heading) => {
+    const pending = deferred<unknown>();
+    let calls = 0;
+    getShelves.mockImplementation(async (d, p: Params) => {
+      const watched =
+        (kind === "cont" && p.by === "watch" && p.key === "continue") ||
+        (kind === "unread" && p.by === "watch" && p.key === "unwatched");
+      if (watched) {
+        calls += 1;
+        if (calls === 1) throw new Error("boom");
+        return pending.promise;
+      }
+      return defaultShelves(d, p);
+    });
+    getDriveFiles.mockImplementation(async (d, p: Params) => {
+      if (kind === "fresh" && p.sort === "created_at") {
+        calls += 1;
+        if (calls === 1) throw new Error("boom");
+        return pending.promise;
+      }
+      return defaultFiles(d, p);
+    });
+    render(<ReadingApp drive={DRIVE} />);
+    const retry = await screen.findByRole("button", { name: /retry/i });
+    expect(screen.getByText("Continue reading")).toBeInTheDocument();
+    expect(screen.getByText("Not read yet")).toBeInTheDocument();
+    expect(screen.getByText("New")).toBeInTheDocument();
+    expect(countShown(3)).toBe(true);
+
+    fireEvent.click(retry);
+    await act(async () => {
+      await new Promise((r) => setImmediate(r));
+    });
+    const loading = [...document.querySelectorAll("section")].filter(
+      (section) => section.querySelector(".animate-pulse") !== null,
+    );
+    expect(loading).toHaveLength(1);
+    expect(loading[0].querySelector("h1, h2, h3, h4, h5, h6")?.textContent).toBe(heading);
+    expect(countShown(3)).toBe(true);
+    if (kind !== "cont") expect(screen.getByText("Resume me")).toBeInTheDocument();
+    if (kind !== "unread") expect(screen.getByText("Pick me")).toBeInTheDocument();
+    if (kind !== "fresh") expect(screen.getByText("Newest one")).toBeInTheDocument();
+
+    await act(async () => {
+      pending.resolve(
+        kind === "cont"
+          ? oneShelf("continue", [book("c1", "Resume me", { watch_progress: { position: 30, duration: 120 } })])
+          : kind === "unread"
+            ? oneShelf("unwatched", [book("r1", "Pick me")])
+            : { data: [book("n1", "Newest one")], meta: { total: 1, page: 1, limit: 12 } },
+      );
+    });
+    await waitFor(() =>
+      expect(document.querySelectorAll("section .animate-pulse")).toHaveLength(0),
+    );
+    expect(screen.getByText("Resume me")).toBeInTheDocument();
+    expect(screen.getByText("Pick me")).toBeInTheDocument();
+    expect(screen.getByText("Newest one")).toBeInTheDocument();
+  });
+
+  it("draws the shelves without the count while it loads, then shows the count when it answers", async () => {
+    const count = deferred<unknown>();
+    getShelves.mockImplementation((d, p: Params) =>
+      p.by === "all" ? count.promise : Promise.resolve(defaultShelves(d, p)),
+    );
+    render(<ReadingApp drive={DRIVE} />);
+    expect(await screen.findByText("Resume me")).toBeInTheDocument();
+    expect(screen.getByText("Newest one")).toBeInTheDocument();
+    expect(countShown(23)).toBe(false);
+
+    await act(async () => {
+      count.resolve({
+        by: "all",
+        total_shelves: 1,
+        shelves: [{ key: "all", label: "", count: 23, items: [] }],
+      });
+    });
+    await waitFor(() => expect(countShown(23)).toBe(true));
+  });
+
+  it("hides the old shelves and count while a target change refetches, then draws the new target and count", async () => {
+    getSmartFolders.mockResolvedValue([
+      {
+        id: "sf-trips",
+        drive: DRIVE,
+        name: "Trips",
+        query: "tag:Trip",
+        file_type: null,
+        sort_by: null,
+        sort_order: null,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: null,
+      },
+    ]);
+    const tripContinue = deferred<unknown>();
+    getShelves.mockImplementation((d, p: Params) =>
+      p.by === "watch" && p.key === "continue" && p.tag !== undefined
+        ? tripContinue.promise
+        : Promise.resolve(defaultShelves(d, p)),
+    );
+    render(<ReadingApp drive={DRIVE} />);
+    expect(await screen.findByText("Resume me")).toBeInTheDocument();
+    expect(countShown(3)).toBe(true);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Target/ }));
+    fireEvent.click(await screen.findByText("Trips"));
+    await act(async () => {
+      await new Promise((r) => setImmediate(r));
+    });
+
+    expect(screen.queryByText("Resume me")).not.toBeInTheDocument();
+    expect(screen.queryByText("Pick me")).not.toBeInTheDocument();
+    expect(screen.queryByText("Newest one")).not.toBeInTheDocument();
+    expect(panelText()).toBe("");
+    expect(countShown(3)).toBe(false);
+
+    await act(async () => {
+      tripContinue.resolve(oneShelf("continue", [book("c2", "Resume me", { watch_progress: { position: 30, duration: 120 } })]));
+    });
+    expect(await screen.findByText("Resume me")).toBeInTheDocument();
+    expect(screen.getByText("Pick me")).toBeInTheDocument();
+    expect(countShown(3)).toBe(true);
+  });
+
+  it("leaves the count off when it fails, and keeps the saved count when a memory visit's fresh count fails", async () => {
+    const first = render(<ReadingApp drive={DRIVE} />);
+    expect(await screen.findByText("Resume me")).toBeInTheDocument();
+    expect(countShown(3)).toBe(true);
+    first.unmount();
+
+    getShelves.mockImplementation((d, p: Params) =>
+      p.by === "all" ? Promise.reject(new Error("boom")) : Promise.resolve(defaultShelves(d, p)),
+    );
+    render(<ReadingApp drive={DRIVE} />);
+    expect(await screen.findByText("Resume me")).toBeInTheDocument();
+    expect(countShown(3)).toBe(true);
+
+    cleanup();
+    render(<ReadingApp drive="other" />);
+    expect(await screen.findByText("Resume me")).toBeInTheDocument();
+    expect(/· \d/.test(document.body.textContent ?? "")).toBe(false);
   });
 });
 

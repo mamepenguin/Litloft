@@ -14,11 +14,11 @@ import { resolve, dirname } from "node:path";
 
 import { ApiStatusError } from "@/lib/api";
 import { writeAppPrefs } from "@/lib/appPrefs";
+import { clearAll } from "@/lib/shelfSnapshot";
 import { VideoApp } from "../VideoApp";
 import {
   PICKUP,
   SHELF_A,
-  SKELETON,
   advance,
   continueAnswer,
   deferred,
@@ -278,7 +278,8 @@ describe("SPEC-CORE-077 the rebuild on the next visit", () => {
     await visit();
 
     expect(idsSince(from)).toEqual([["r1", "r2"]]);
-    expect(layout()).toEqual(["Continue", SKELETON]);
+    expect(layout()).toEqual(["Continue", "Recommended", "New"]);
+    expect(shelfCards("Recommended")).toEqual([title("r1"), title("r2")]);
 
     await act(async () => answer.resolve([]));
     await flush();
@@ -295,7 +296,8 @@ describe("SPEC-CORE-077 the rebuild on the next visit", () => {
     const from = restrictCalls().length;
     await visit();
     expect(idsSince(from)).toEqual([["r1"]]);
-    expect(layout()).toEqual(["Continue", SKELETON]);
+    expect(layout()).toEqual(["Continue", "Recommended", "New"]);
+    expect(shelfCards("Recommended")).toEqual([title("r1")]);
 
     await advance(801);
     expect(layout()).toEqual(["Continue", "New"]);
@@ -317,7 +319,7 @@ describe("SPEC-CORE-077 the rebuild on the next visit", () => {
     await visit();
 
     expect(idsSince(from)).toEqual([["r1"]]);
-    expect(layout()).toEqual(["Continue", "Recommended", SKELETON]);
+    expect(layout()).toEqual(["Continue", "Recommended", "New"]);
 
     await act(async () => answer.resolve([]));
     await flush();
@@ -341,7 +343,8 @@ describe("SPEC-CORE-077 the rebuild on the next visit", () => {
     await visit();
 
     expect(idsSince(from)).toEqual([["r1"]]);
-    expect(layout()).toEqual(["Continue", SKELETON]);
+    expect(layout()).toEqual(["Continue", "Recommended", "New"]);
+    expect(shelfCards("Recommended")).toEqual([title("r1")]);
 
     await act(async () => answer.resolve([]));
     await flush();
@@ -387,7 +390,7 @@ describe("SPEC-CORE-077 which answer is drawn", () => {
     const from = restrictCalls().length;
     await visit();
     expect(idsSince(from)).toEqual([["r1"]]);
-    expect(layout()).toEqual(["Continue", SKELETON]);
+    expect(layout()).toEqual(["Continue", "Recommended", "New"]);
 
     await advance(801);
     expect(layout()).toEqual(["Continue", "New"]);
@@ -565,6 +568,7 @@ describe("SPEC-CORE-077 I7 the key", () => {
     let from = restrictCalls().length;
     (await visit()).unmount();
     expect(idsSince(from), "same key").toEqual([["k1"]]);
+    clearAll();
 
     v.change();
     from = restrictCalls().length;
@@ -585,7 +589,10 @@ describe("SPEC-CORE-077 I7 the key", () => {
     await visit(other);
 
     expect(idsSince(from)).toEqual([]);
-    expect(layout()).toEqual(["Continue", SKELETON]);
+    expect(layout()).toEqual([]);
+    expect(document.querySelector(".animate-pulse")).toBeNull();
+    await advance(801);
+    expect(layout()).toEqual(["Continue", "New"]);
   });
 });
 

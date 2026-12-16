@@ -21,6 +21,8 @@ interface Departed {
 // a shelf that has since unmounted, so the mounted one subscribes.
 const operationsByKey = new Map<string, Operation[]>();
 const listenersByKey = new Map<string, Set<() => void>>();
+const anyListeners = new Set<() => void>();
+let operationsVersion = 0;
 const NO_OPERATIONS: Operation[] = [];
 
 function subscribeKey(key: string, listener: () => void): () => void {
@@ -35,9 +37,27 @@ function subscribeKey(key: string, listener: () => void): () => void {
   };
 }
 
+function subscribeAny(listener: () => void): () => void {
+  anyListeners.add(listener);
+  return () => {
+    anyListeners.delete(listener);
+  };
+}
+
 function updateKey(key: string, update: (prev: Operation[]) => Operation[]): void {
   operationsByKey.set(key, update(operationsByKey.get(key) ?? NO_OPERATIONS));
+  operationsVersion += 1;
   for (const listener of listenersByKey.get(key) ?? []) listener();
+  for (const listener of anyListeners) listener();
+}
+
+/** Bumps on every item-action removal or undo, for a reader outside the shelf. */
+export function useRemovableItemsVersion(): number {
+  return useSyncExternalStore(
+    subscribeAny,
+    () => operationsVersion,
+    () => 0,
+  );
 }
 
 /**

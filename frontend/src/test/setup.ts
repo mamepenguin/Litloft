@@ -3,6 +3,7 @@ import { configure } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 import enMessages from "../messages/en.json";
 import { resetLibraryFilters } from "../components/appshell/libraryFilters";
+import { clearAll } from "../lib/shelfSnapshot";
 import { resetWorkbenchPanels } from "../lib/workbenchPanels";
 import { resetWorkbenchPlayerFocus } from "../lib/workbenchPlayerFocus";
 import { resetWorkbenchSplit } from "../lib/workbenchSplit";
@@ -144,6 +145,7 @@ vi.mock("next-intl", () => {
 // component that ends a drag on a document-level `pointercancel` will run its
 // handler outside `act()`.
 beforeEach(() => {
+  clearAll();
   _resetListSnapshotMemoryForTests();
 });
 

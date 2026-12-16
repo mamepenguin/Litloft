@@ -125,7 +125,7 @@ export function useFakeClock() {
 
 /**
  * The Discover shelves in document order: a shelf by its title, with " (loading)" while its own
- * skeleton grid shows, and an untitled skeleton shelf as SKELETON.
+ * loading block shows. SKELETON marks an untitled pulsing shelf, which Discover no longer draws.
  */
 export function layout(root: ParentNode = document): string[] {
   return [...root.querySelectorAll("section")]
