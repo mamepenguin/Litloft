@@ -1,0 +1,649 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "R7-1",
+      "origin": "reviewer",
+      "claim": "In a listing in scope, a trust-filter toggle now sends two identical page-1 file requests and throws away the answer to the first.",
+      "impact": "Every trust toggle in a folder, view or tag listing costs one extra full page-1 request. The rows wait for the second answer. Under the emulated 1500 ms latency recorded in decisions.md U2, the rows were drawn at about 3060 ms, against 1551 ms on develop, which sends one request. On a home LAN the cost is one wasted backend query. A sort or type change already did the same on develop.",
+      "evidence": "The fetchPage deps include trustFilter (useFolderFiles.ts:457), and resetKey includes trustFilter in scope (useFolderFiles.ts:223, 227-229). In the commit that changes trust, the loadPage effect (useInfiniteScroll.ts:225-251) reruns on the new loadPage identity and calls loadPage(1). The reset-key effect (useListingRefreshEffects.ts:66-72) then calls reset(), which bumps epoch and fetchIdRef, so the effect runs loadPage(1) a second time and the first answer is dropped at useInfiniteScroll.ts:121. useFolderFiles.test.ts:684-692 already documents this doubling for location changes. decisions.md U2 and T2 record two page-1 requests per in-scope trust toggle, against one on develop.",
+      "repro": "not_reproduced by me (no commands available). Observed in the author's R-5 record: decisions.md lines 34-39 (U2) and 70-73 (T2).",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Breaks no declared invariant. I4 only asks that the area stays empty and then draws in one frame, and it does. It is a wasted request that follows the pre-existing sort/type pattern.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Skip the loadPage(1) the fetchPage-identity change triggers when the reset key changed in the same commit, or make the reset path the only one that starts page 1 for an in-scope arrangement change."
+    },
+    {
+      "id": "R7-2",
+      "origin": "reviewer",
+      "claim": "The out-of-scope reset key at useFolderFiles.ts:229 is a hand-copied template, and no test checks it. Dropping an axis from it, such as typeFilter, sort or order, would fail no test.",
+      "impact": "Suppose a later edit drops typeFilter from the copy. The search page and Recently viewed / Continue would then stop resetting and scrolling to the top on a type change, which I10 requires to stay as before, and the suite would stay green.",
+      "evidence": "folderCountSubjectParity.test.ts:65-71 (resetAxes) reads only the `const key =` template. Lines 84-91 only check that resetKey starts with `isInScope ? key :`. FolderBrowser.outOfScopeTrust.test.tsx exercises only a trust toggle. A grep for top-0 scroll assertions under frontend/src finds only the in-scope FolderBrowser.firstLoad and FolderBrowser.revisit tests and the unrelated textScrollResume tests. The out-of-scope count still works without the axis, because fetchPage changes, loadPage(1) sets loading, and `trusted` is set.",
+      "repro": "Mutation (reasoned, not run): delete `${typeFilter ?? \"\"}\\u0000` from the template at useFolderFiles.ts:229. Predicted result: survives in every listed test.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Test gap. The code as written satisfies I10.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Build both keys from one parts array, with trust omitted out of scope, or extend the parity test to scan the out-of-scope template."
+    }
+  ],
+  "specification_compliance": [
+    "The reviewed commit ab2cd70e8 is docs-only. It appends the R-5 re-run record to docs/process/reviews/feature-listing-flicker/decisions.md and changes no product code.",
+    "r6 D-1 (bucket A, I10) is fixed by 62c016b24. resetKey drops trustFilter for listings out of scope (useFolderFiles.ts:227-229), and the reset effect keys on it (useListingRefreshEffects.ts:66-72). On the blank-q search page and on recent/continue, a trust toggle now only changes fetchPage or fetchRecentFiles, as before. FolderBrowser.outOfScopeTrust.test.tsx would fail if trust were put back into the out-of-scope key: one more request, and a scroll to 0.",
+    "a45f5c984 fixes a second symptom with the same root cause (trust added to the shared subject). countedSubject includes trustFilter only in scope (FolderBrowser.tsx:653-655), so out-of-scope listings keep their count while the answer is out, as on develop (decisions.md U1). In scope, the count is still hidden through a trust change (208 step 3).",
+    "r6 D-2 is fixed by d469ea451. The observer callback also refuses while reloadActiveRef is set (useInfiniteScroll.ts:263-267). The new test in useInfiniteScroll.test.ts fires the first observer after the mount revalidation started; without the guard it would see a second fetchPage call.",
+    "r6 T-1 is covered by FolderBrowser.refreshWhileWaiting.test.tsx. Deleting the waiting branch at useListingRefreshEffects.ts:81-85 would route the event into reload(). That bumps fetchIdRef, so the first page never sets answered, waiting never ends, and the final ['Title fresh'] assertion fails.",
+    "r6 T-2 is covered by thumbnailSrcSurfaces.versionedExtras.test.tsx. It renders versioned thumbnail_url items for RelatedFileRow, PropertiesPanel and PassageList and asserts only the versioned URL.",
+    "No out-of-scope consumer of trustFilter or listingKey is left unguarded. listingKey only feeds settledListingKey and waiting, and both are gated by isInScope (useFolderFiles.ts:860-861). FolderBrowser.inScope (line 95) and useFolderFiles.isInScope (line 221) are computed separately but are equivalent.",
+    "I1/I2 (backend) are unchanged since r6. get_thumbnail runs _get_file_any_state_or_404 before choosing a header, and sends immutable only when v equals thumbnail_version(...). The placeholder always gets no-cache, and the 304 branch reuses cache_control (files.py:1245-1313; thumbnail.py:627-642)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "A move or delete from the file detail's File actions menu removes no memory entry, so the source listing is drawn from memory with the gone row until its revalidation answers. In a listing past 16 pages, the row stays until the next structure event.",
+      "frequency": 3,
+      "impact": 3,
+      "reason": "After moving or trashing a file from file detail and going Back, the user briefly sees the gone row; for a deep listing it stays until something else changes in the drive. Only rename got the onRenamed removal."
+    },
+    {
+      "behavior": "In a listing in scope, each trust-filter toggle sends two identical page-1 requests and discards the first answer.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Toggling Verified only or All in a folder costs one wasted backend query, and the rows wait for the later answer; develop sent one request for a trust toggle."
+    },
+    {
+      "behavior": "When the first page fails in a folder with no subfolders, the answered state holds neither files nor folders, so the save path removes that key from memory and from the sessionStorage slot.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "A transient network failure on opening such a folder deletes its saved entry, so the next visit shows the waiting look instead of the saved rows."
+    },
+    {
+      "behavior": "When a background reload starts while a page append is in flight, the sentinel's spinner is removed at once (setLoadingMore(false)), no spinner shows while the reload runs, and a user parked at the end of the list can see the offset clamp up by the spinner's height.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "It needs a structure event to land while an append is outstanding. With 600 ms or more of latency the author measured a 24 px upward shift and a spinnerless wait at the list end (decisions.md T3(b))."
+    }
+  ],
+  "regression_risks": [
+    "Every drive.file_updated or drive.structure_changed event on a listing in scope issues one request of pagesLoaded x 30 items plus the folder list. Bursts are serialized into sequential full-depth reloads.",
+    "An in-scope trust toggle now sends two page-1 requests (R7-1), as sort and type changes already did.",
+    "The in-scope versus out-of-scope split is now decided separately in three places: FolderBrowser.inScope, useFolderFiles.isInScope, and the two trust-conditional keys (resetKey, countedSubject). A future change to the scope rule has to update all of them together.",
+    "A burst of structure events while a listing is waiting restarts the first-page load each time, so a folder opened during continuous scan events can stay blank longer."
+  ],
+  "test_coverage": [
+    "New since r6: FolderBrowser.outOfScopeTrust.test.tsx covers no reset, no scroll-to-top and a kept count on a trust toggle for the blank-q search page and for ?view=recent. ?view=continue is not covered.",
+    "New since r6: FolderBrowser.refreshWhileWaiting.test.tsx covers I9's refresh-while-waiting restart, and it drops the pre-event answers.",
+    "New since r6: useInfiniteScroll.test.ts covers an observer notified after a background reload started not appending (D-2).",
+    "New since r6: thumbnailSrcSurfaces.versionedExtras.test.tsx covers versioned URLs for RelatedFileRow, PropertiesPanel and PassageList.",
+    "folderCountSubjectParity.test.ts now pins `inScope ? [trustFilter` in countedSubject and `isInScope ? key :` in resetKey. It does not scan the out-of-scope template's axes (R7-2).",
+    "Gap: no test asserts that an out-of-scope listing (search page, recent, continue) still resets and scrolls to the top on a sort or type change (R7-2).",
+    "Gap: no test pins the number of requests an in-scope trust toggle sends (R7-1)."
+  ],
+  "not_verified": [
+    "I ran no test, mutation or app. Every mutation outcome is reasoned, and R7-1 rests on code reading plus the author's R-5 record.",
+    "I did not re-read FileActions.tsx handleMove/handleDelete. The move/delete unspecified entry relies on r6's verified reading and on no fix commit touching that file.",
+    "I did not check whether the double request in R7-1 is serialized by the backend under real LAN latency, or only under CDP emulation.",
+    "I did not read the enclosing components of most one-line thumbnailSrc hunks beyond the supplied diff.",
+    "I did not check ?view=continue's trust-toggle behaviour with rows present. The author's data had none.",
+    "I did not check React StrictMode double effects against the hydratedRef and hydratedFoldersRef skip logic."
+  ],
+  "coverage": [
+    {
+      "path": "backend/app/routers/files.py",
+      "read": "partial",
+      "reason": "Read lines 1225-1316 (_image_media_type, _revalidating_image, get_thumbnail). Saw the import hunk and the _related_file_summary hunk (around line 2262) in the diff and via grep."
+    },
+    {
+      "path": "backend/app/schemas.py",
+      "read": "partial",
+      "reason": "Saw only the import hunk and the file_to_response thumbnail_url hunk (line 1332), in the diff and via grep."
+    },
+    {
+      "path": "backend/app/services/thumbnail.py",
+      "read": "partial",
+      "reason": "Read lines 618-647 (thumbnail_slot_rel, thumbnail_version, versioned_thumbnail_url)."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/app.tsx",
+      "read": "partial",
+      "reason": "Only the import and ARRANGEMENTS hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/listingRevisit.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the supplied diff."
+    },
+    {
+      "path": "frontend/e2e-components/listing-revisit.spec.ts",
+      "read": "full",
+      "reason": "New file, read whole in the supplied diff."
+    },
+    {
+      "path": "frontend/e2e-components/spec-viewport.spec.ts",
+      "read": "partial",
+      "reason": "Only the one-line list hunk in the supplied diff."
+    },
+    {
+      "path": "frontend/src/app/drive/[name]/[...path]/page.tsx",
+      "read": "partial",
+      "reason": "Only the key hunk in the supplied diff."
+    },
+    {
+      "path": "frontend/src/app/drive/[name]/page.tsx",
+      "read": "partial",
+      "reason": "Only the listingKey hunk (around lines 34-46) in the supplied diff."
+    },
+    {
+      "path": "frontend/src/app/drive/[name]/search/page.tsx",
+      "read": "partial",
+      "reason": "Only the searchPage prop hunk in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/CollectionItemsPane.tsx",
+      "read": "partial",
+      "reason": "Only the import and img src hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/DuplicatesSection.tsx",
+      "read": "partial",
+      "reason": "Only the import and FileRow img src hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/FileActions.tsx",
+      "read": "partial",
+      "reason": "Only the onRenamed prop and handleRename hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/FileCard.tsx",
+      "read": "partial",
+      "reason": "Only the import and img src hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/FileActionRow.tsx",
+      "read": "partial",
+      "reason": "Only the onRenamed prop hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/FileDetailContainer.tsx",
+      "read": "partial",
+      "reason": "Only the onRenamed hunks (around lines 269 and 317) in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/FileMetaBlock.tsx",
+      "read": "partial",
+      "reason": "Only the onRenamed prop hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/hooks/useFileDetailData.ts",
+      "read": "partial",
+      "reason": "Only the import, forgetListingSnapshots, rename, onRenamed and return hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/related/RelatedFileRow.tsx",
+      "read": "partial",
+      "reason": "Only the import and img src hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/FileListRow.tsx",
+      "read": "partial",
+      "reason": "Only the import and img src hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/FilePreview.tsx",
+      "read": "partial",
+      "reason": "Only the import and posterUrl hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/FolderBrowser.tsx",
+      "read": "partial",
+      "reason": "Read lines 590-700 (selection pruning, countedSubject, trusted/settled count). Also read every diff hunk, and grepped trustFilter uses (lines 125-131, 291, 579, 805-806, 878, 953)."
+    },
+    {
+      "path": "frontend/src/components/ImageCanvas.tsx",
+      "read": "partial",
+      "reason": "Only the import and poster hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/JustifiedFileCell.tsx",
+      "read": "partial",
+      "reason": "Only the import and img src hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/PropertiesPanel.tsx",
+      "read": "partial",
+      "reason": "Only the import and SourceFileCard img src hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/folder/FolderContent.tsx",
+      "read": "partial",
+      "reason": "Only the waiting hunks (props, folders, context menu, content, sentinel, continuation) in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/folder/FolderToolbar.tsx",
+      "read": "partial",
+      "reason": "Only the waiting prop and hideArrangingControls hunks in the supplied diff, plus a grep of its trustFilter uses."
+    },
+    {
+      "path": "frontend/src/components/folder/useFolderFiles.ts",
+      "read": "partial",
+      "reason": "Read lines 170-529 (keys, resetKey, hydration, fetchPage, useListingFolders and useInfiniteScroll wiring). Also read every diff hunk (waiting, refresh effects call, return) and grepped trustFilter uses (lines 756-795, 860-866)."
+    },
+    {
+      "path": "frontend/src/components/folder/useListingFolders.ts",
+      "read": "full",
+      "reason": "New file, read whole in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/folder/useListingRefreshEffects.ts",
+      "read": "full",
+      "reason": "New file, read whole in the supplied diff, together with the 62c016b24 resetKey hunk."
+    },
+    {
+      "path": "frontend/src/components/folder/useListingSnapshotPersistence.ts",
+      "read": "full",
+      "reason": "New file, read whole in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/inbox/InboxRow.tsx",
+      "read": "partial",
+      "reason": "Only the import and img src hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/missing/MissingFileGrid.tsx",
+      "read": "partial",
+      "reason": "Only the import and img src hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/missing/MissingFileList.tsx",
+      "read": "partial",
+      "reason": "Only the import and img src hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/readingapp/ReadingCard.tsx",
+      "read": "partial",
+      "reason": "Only the import and img src hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/search/MergedResultItem.tsx",
+      "read": "partial",
+      "reason": "Only the import and img src hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/search/PassageList.tsx",
+      "read": "partial",
+      "reason": "Only the import and thumbnailUrl hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/trash/TrashFileGrid.tsx",
+      "read": "partial",
+      "reason": "Only the import and img src hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/trash/TrashFileList.tsx",
+      "read": "partial",
+      "reason": "Only the import and img src hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/videoapp/VideoCard.tsx",
+      "read": "partial",
+      "reason": "Only the import and img src hunks in the supplied diff."
+    },
+    {
+      "path": "frontend/src/hooks/useInfiniteScroll.ts",
+      "read": "full",
+      "reason": "Read lines 60-281 in the file. The diff covers lines 1-59 (options and return types)."
+    },
+    {
+      "path": "frontend/src/lib/api.ts",
+      "read": "partial",
+      "reason": "Only the thumbnailSrc hunk (around lines 578-584) in the supplied diff."
+    },
+    {
+      "path": "frontend/src/lib/listSnapshot.ts",
+      "read": "full",
+      "reason": "Read lines 1-100 in the file. The diff covers the rest (save, loadMemorySnapshot, remove functions, test reset)."
+    },
+    {
+      "path": "frontend/src/test/setup.ts",
+      "read": "partial",
+      "reason": "Only the import and beforeEach reset hunks in the supplied diff."
+    },
+    {
+      "path": "backend/tests/test_thumbnail_version.py",
+      "read": "full",
+      "reason": "New file, read whole in the supplied diff."
+    },
+    {
+      "path": "frontend/src/__tests__/DriveHome.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/__tests__/DuplicatesSection.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/__tests__/FileCard.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/__tests__/accent-budget.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/__tests__/driveHomeFailureState.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/__tests__/driveHomeSectionOrder.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/__tests__/folderCountSubjectParity.test.ts",
+      "read": "full",
+      "reason": "Opened the whole file."
+    },
+    {
+      "path": "frontend/src/__tests__/helpers/listingHarness.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the supplied diff."
+    },
+    {
+      "path": "frontend/src/__tests__/section-rows.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/app/drive/[name]/__tests__/page.listingKey.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/__tests__/FileDetail.renameListings.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/__tests__/useFileDetailData.renameFailure.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/ContinueWatchingSection.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FilePreview.slot.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FilePreview.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FolderBrowser.batchParents.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FolderBrowser.continueView.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FolderBrowser.firstLoad.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FolderBrowser.folderAnchor.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FolderBrowser.hasMore.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FolderBrowser.header.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FolderBrowser.homeShortcut.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FolderBrowser.imageQuery.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FolderBrowser.outOfScopeTrust.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the supplied diff (final version after a45f5c984)."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FolderBrowser.passages.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot and selection mock hunks only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FolderBrowser.paste.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FolderBrowser.playAll.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FolderBrowser.refreshWhileWaiting.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FolderBrowser.revisit.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FolderBrowser.sceneUrl.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FolderBrowser.searchPageMemory.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FolderBrowser.selectionFilter.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FolderBrowser.snapshotScroll.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/GlobalSearch.jump.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/GlobalSearch.scope.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/GlobalSearch.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/ImageCanvas.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/SearchPage.filtered.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/SearchPage.inSmartCollection.loading.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/SearchPage.inSmartCollection.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/SearchPage.negation.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/SearchPage.queryHeader.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/SearchPage.resultsBar.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/SearchPage.semanticContinuation.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/SearchPage.smartCollectionPlay.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/SearchPage.smartCollectionSlot.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/SearchPage.smartFolderOverwrite.test.tsx",
+      "read": "partial",
+      "reason": "listSnapshot mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/componentFixtureParity.test.tsx",
+      "read": "partial",
+      "reason": "Arrangement-list hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/fileGridAppCardMenu.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/fileMenuExtraRows.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/justifiedGrid.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/justifiedGridFixtureParity.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/listMetaRendering.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/listRowFurnitureFixtureParity.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/openGhostFromCards.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/primaryMetaRendering.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/sourceCardExcerpt.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/sourceCardExcerptText.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/thumbnailSrcSurfaces.fetching.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/thumbnailSrcSurfaces.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/thumbnailSrcSurfaces.versionedExtras.test.tsx",
+      "read": "full",
+      "reason": "New file, read whole in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/trash/__tests__/trashMetaSelect.test.tsx",
+      "read": "partial",
+      "reason": "Mock hunk only, in the diff."
+    },
+    {
+      "path": "frontend/src/hooks/__tests__/useInfiniteScroll.test.ts",
+      "read": "partial",
+      "reason": "Read the new test hunk in the diff and grepped the MockIntersectionObserver class (lines 7-22) and its fire() uses."
+    },
+    {
+      "path": "frontend/src/lib/__tests__/api.thumbnailSrc.test.ts",
+      "read": "full",
+      "reason": "New file, read whole in the supplied diff."
+    }
+  ],
+  "confidence": 80,
+  "trajectory": "Yes: the design is being patched. Rounds add guards and branches for the same rule, and none has been removed.\n\n- 62c016b24 adds an isInScope branch to the reset key, as a second hand-copied key template that omits trustFilter.\n- a45f5c984 fixes a later symptom of the same root cause: trust was added unconditionally to a shared key. It adds a second branch of the same shape, `inScope ? [trustFilter] : []`, to countedSubject in FolderBrowser.tsx.\n- The scope decision itself is computed separately, in two places: FolderBrowser.inScope and useFolderFiles.isInScope.\n- d469ea451 adds a third guard for 'no append during a reload': reloadActiveRef in the observer callback. It sits beside the `reloading` state dependency of the sentinel effect and the canAppend/waiting gate.\n- b1a944dcc adds tests only.\n- ab2cd70e8 (the reviewed commit) is docs-only.\n\nA grep of trustFilter and listingKey consumers found no third unguarded out-of-scope use. The scope split is now spread across those places, and the parity test checks only part of it (R7-2)."
+}

@@ -1,6 +1,13 @@
 # Decisions
 
 decision:
+author_resolutions:
+- claude-read:R7-1 accept: a trust toggle in a listing in scope sends page 1 twice and draws the later answer; both requests leave together, so on the home LAN the cost is one extra query, the same doubling develop already has for sort and type changes.
+- claude-read:R7-2 accept: the out-of-scope reset key is a copied template no test pins; dropping an axis later would only stop a reset on the search page or watch-history views (frequency low, impact 3), below the fix threshold.
+- claude-read:0 accept: a move or delete from file detail leaves the gone row in the memory entry until revalidation (one round trip; past 16 pages, until the next structure event); the spec's failure cases accept stale rows from a memory entry, and an action on the gone row fails as it does today.
+- claude-read:1 accept: same as R7-1.
+- claude-read:2 accept: a failed first page in a folder with no subfolders drops its saved entry, so the next visit loads normally instead of drawing from memory; nothing wrong is shown.
+- claude-read:3 accept: a reload starting during a page append removes the bottom spinner, and a viewer parked at the end can see a 24 px offset clamp; it needs a structure event to land during an append, and no row is lost or duplicated (R-5 T3).
 ran_in_app: yes
 at: b740718aacde49b6813928a1b6e3370c19966b81
 by: agent
