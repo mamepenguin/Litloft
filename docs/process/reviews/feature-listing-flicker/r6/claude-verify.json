@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-1",
+      "status": "confirmed",
+      "note": "docs/process/reviews/feature-listing-flicker/r6/product-files.txt:13 lists FileActions.tsx as changed. FileActions.tsx:52 declares onRenamed and :141 calls onRenamed?.(updated) before onUpdate (:142). The only production render is FileDetail/FileActionRow.tsx:97. The touch-point list names only useFileDetailData.ts for the rename path."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-2",
+      "status": "confirmed",
+      "note": "product-files.txt:15 lists FileActionRow.tsx. FileActionRow.tsx:20 adds onRenamed to the props, :37 destructures it, and :102 passes it to <FileActions>. The file is not in the touch-point list."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-3",
+      "status": "confirmed",
+      "note": "product-files.txt:16 lists FileDetailContainer.tsx. It passes onRenamed={data.onRenamed} at :272 and :320. The file is not in the touch-point list."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-4",
+      "status": "confirmed",
+      "note": "product-files.txt:17 lists FileMetaBlock.tsx. It declares onRenamed at :25, destructures it at :57 and passes it on at :133. The file is not in the touch-point list."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-5",
+      "status": "confirmed",
+      "note": "product-files.txt:29 lists the file. useListingFolders.ts is 159 lines. It holds foldersPending (:61), settledListingKey (:64), canAppend (:74), fetchBackgroundReload, which runs Promise.all over files and getFolders (:79-94), requestFolders (:107-122) and the mount scroll-to-top (:140-146). The touch points assign this behavior to useFolderFiles.ts."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-6",
+      "status": "confirmed",
+      "note": "product-files.txt:30 lists the file. useListingRefreshEffects.ts:66-72 holds the reset-on-listingKey effect. :74-102 holds the refresh dispatch: the waiting restart (:81-85), the >16 pages / random / trust reset (:86-95), the in-place reload (:96) and the out-of-scope reset (:99-100). The file is not in the touch-point list."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-7",
+      "status": "confirmed",
+      "note": "product-files.txt:31 lists the file. useListingSnapshotPersistence.ts:68-94 holds save(). It guards on inScope, scrollRestored, waiting, random and trust (:73-80), and calls removeListSnapshot when files and folders are both empty (:81-83). It also holds the 150ms debounce (:14, :103) and the unmount flush (:143). The touch points put this in FolderBrowser.tsx."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "TP-8",
+      "status": "confirmed",
+      "note": "product-files.txt:44 lists frontend/src/test/setup.ts as changed. setup.ts:9 imports _resetListSnapshotMemoryForTests, and :146-148 calls it in a global beforeEach. listSnapshot.ts:160-162 exports it, and it clears the module-level map. Neither the file nor the export is in the touch-point list."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "D-1",
+      "status": "confirmed",
+      "note": "Reproduced by reading the code. useFolderFiles.ts:223 builds listingKey with trustFilter. useListingRefreshEffects.ts:66-72 calls reset() and scrollToTop() on any key change, with no isInScope check. The control is reachable on all three listings: FolderBrowser.tsx:129 makes trustFilterAvailable = !isSearch, which is true for the blank-q search page (search/page.tsx:78-81 mounts FolderBrowser with searchPage and q='') and for recent/continue. FolderToolbar.tsx:386-392 renders FilterMenu with the trust handler whenever !isSearch and the arranging controls are not hidden (:158). On the blank-q search page, reset() empties the paginated rows, and the reload then runs on the epoch bump (useInfiniteScroll.ts:159-175, :225-251). Before, only the fetchPage identity changed, so loadPage(1) ran with the rows kept. On recent/continue, useInfiniteScroll is disabled and the rows come from recentFiles, which fetchRecentFiles re-fetches as before, so the only visible change there is the scroll to the top. I10 requires these listings to 'reset as before'. I could not read the base revision, so 'before it did neither' rests on the reader's quoted old key and on docs/specs/listing-flicker.md:85 and :232, which say a trust toggle used to keep the scroll position."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "D-2",
+      "status": "confirmed",
+      "note": "useListingFolders.ts:74: canAppend = () => !waitingGateRef.current, with no reload check. useInfiniteScroll.ts:263 consults only canAppendRef. The only reload gate is the `reloading` dependency of the sentinel effect (:254). runReload calls setReloading(true) (:186) inside the mount effect (:237) or a refresh effect, and the sentinel effect of that same commit has already read reloading=false (:253-271). An IntersectionObserver callback delivered before the re-render's cleanup disconnects the observer would start an append. runReload's fetchIdRef++ (:187) drops only appends already in flight, not one started after it. The test at FolderBrowser.revisit.test.tsx:534-550 calls reachSentinel only after `await emitStructureEvent()` has flushed the re-render, so it never exercises this window."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "T-1",
+      "status": "confirmed",
+      "note": "Every emitStructureEvent in FolderBrowser.revisit.test.tsx (:358, :415, :452, :466, :482, :493, :514-519, :536, :559, :573-575, :660, :717) fires after the first page and the folders have answered, or on a hydrated >16-page listing that is not waiting (:712-717). FolderBrowser.firstLoad.test.tsx has no WebSocket event or refresh trigger; its 'while waiting' matches (:254, :276) are toolbar tests. useFolderFiles.test.ts:853-858 bumps refreshKey only after loading is false. In e2e-components/listing-revisit.spec.ts:116-123, __listingEvent fires after the rows are drawn. Nothing exercises useListingRefreshEffects.ts:81-85."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "T-2",
+      "status": "confirmed",
+      "note": "thumbnailSrcSurfaces.test.tsx:282-294 tests RelatedFileRow and PropertiesPanel only with thumbnail_url ''. PassageList is not in CASES (:194-273). The PassageList*.test.tsx files use '/api/files/{id}/thumbnail', which equals the fallback. Other tests: RelatedPanel.test.tsx:40 uses the per-id URL. PropertiesPanel.test.tsx:16 uses '/thumb/{id}.jpg' but never asserts src. relatedFilesFixtureParity.test.tsx:114 uses a URL different from the id's, but its fixture declares \"src\": \"*\" (related-files.html:37, :86), a presence-only check. Reverting the three components to getThumbnailUrl(id) would fail none of these."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "A failed first page (or step-7 reset) in a folder with no subfolders on a home LAN is rare; removeListSnapshot (listSnapshot.ts:125-142) then drops the memory entry and the matching slot, so the next visit to that folder loads fresh instead of drawing instantly."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 3,
+      "impact": 3,
+      "reason": "After a move or delete from the full-page file detail (FileActions.tsx:155-181 never calls forgetListingSnapshots), going back draws the gone row from memory for one round trip, and in a listing loaded past 16 pages it stays until the next refresh event because no revalidation runs."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Toggling the trust filter on the blank-q search page or on Recently viewed / Continue (reachable via FolderToolbar.tsx:386-392) now scrolls to the top, and on the search page it also empties the rows until page 1 answers."
+    }
+  ],
+  "specification_compliance": [
+    "D-1 is a deviation from I10 ('reset as before' for the search page and the recent/continue views). Toggling the trust filter there now runs reset() and scrollToTop() through the unscoped reset-key effect (useListingRefreshEffects.ts:66-72) with the key from useFolderFiles.ts:223.",
+    "I9's 'no page append starts during it' rests only on the sentinel effect's `reloading` dependency (useInfiniteScroll.ts:254). canAppend checks only `waiting` (useListingFolders.ts:74), so a narrow same-commit window is left (D-2).",
+    "The rename path removes every memory entry of the drive (useFileDetailData.ts:168-207, threaded through FileActions → FileActionRow → FileMetaBlock/FileDetailContainer), which is consistent with I7.",
+    "Snapshot save guards (useListingSnapshotPersistence.ts:73-83) match I10's 'nothing saved or removed while waiting' and the trust/random exclusions."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The trust filter toggle on out-of-scope listings (blank-q search page, recent, continue) now scrolls to the top, and on the search page it also empties the rows during the reload.",
+    "An append could start in the window between setReloading(true) and the re-render that disconnects the sentinel observer, for example on a hydrated mount when the restored scroll position is near the sentinel.",
+    "Move and delete from the file detail leave stale memory entries. They are visible for one round trip, or until the next event in listings past 16 pages."
+  ],
+  "test_coverage": [
+    "No test exercises a refresh (WebSocket structure event or refreshKey) while the listing is waiting (T-1).",
+    "No test would fail if RelatedFileRow, PropertiesPanel or PassageList ignored a versioned thumbnail_url (T-2).",
+    "The I9 append-during-reload test reaches the sentinel only after the reload's re-render has flushed, so it does not exercise the same-commit window (D-2).",
+    "I8 in-place refresh, I9 single-flight/stale, I7 rename removal and the trust/random step-7 resets each have explicit tests in FolderBrowser.revisit.test.tsx."
+  ],
+  "not_verified": [
+    "The base revision (origin/develop) and the actual diff were not viewed; claims about prior behavior (the old reset key without trustFilter) rely on the reader's quote and on docs/specs/listing-flicker.md:85/:232.",
+    "No tests were run (vitest, Playwright e2e-components, or backend pytest).",
+    "Backend files (schemas.py, routers/files.py, services/thumbnail.py) and the backend tests were not read.",
+    "Other refresh triggers in tests (scan, paste, upload in FolderBrowser.paste.test.tsx and uploadLock.test.tsx) were not individually read for a refresh fired before the first page answers.",
+    "Real-browser timing of IntersectionObserver delivery relative to React's re-render (D-2) was not measured."
+  ],
+  "confidence": 84
+}
