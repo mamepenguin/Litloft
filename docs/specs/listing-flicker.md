@@ -4,7 +4,7 @@ SPEC-ID: SPEC-CORE-207
 SPEC-ID: SPEC-CORE-208
 SPEC-ID: SPEC-CORE-209
 
-Approval:
+Approval: sha256:b1aef96002b2c69a718b31d1fa306ad37899f57e2a5a3ad719a4ef7a3b4ae6bf Yuichi Senga 2026-12-16
 
 ## Summary
 
