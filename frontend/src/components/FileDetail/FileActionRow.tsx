@@ -17,6 +17,7 @@ export interface FileActionRowProps {
   onFileChange: (file: FileItem) => void;
   onRefetch: () => void;
   onStartEdit: () => void;
+  onRenamed?: (file: FileItem) => void;
   onAfterDelete?: () => void;
   onRequestImageGallery?: () => void;
   videoRef: RefObject<HTMLVideoElement | null>;
@@ -33,6 +34,7 @@ export function FileActionRow({
   onFileChange,
   onRefetch,
   onStartEdit,
+  onRenamed,
   onAfterDelete,
   onRequestImageGallery,
   videoRef,
@@ -97,6 +99,7 @@ export function FileActionRow({
         onUpdate={onRefetch}
         onDelete={() => onAfterDelete?.()}
         onEdit={onStartEdit}
+        onRenamed={onRenamed}
         addonProps={addonSlotProps}
       />
     </div>
