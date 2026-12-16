@@ -650,7 +650,9 @@ export function FolderBrowser({
     view ?? "",
     tagFilter ?? "",
     typeFilter ?? "",
-    trustFilter ?? "",
+    // A trust-filter change hides the count only in scope; out-of-scope
+    // listings keep the old total until the answer arrives.
+    ...(inScope ? [trustFilter ?? ""] : []),
     searchQuery ?? "",
     // NUL, because it cannot occur in a path, a tag or a query.
   ].join("\u0000");

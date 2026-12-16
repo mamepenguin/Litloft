@@ -4,20 +4,32 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import {
   answer,
   createListingServer,
+  deferred,
   flush,
+  headerCount,
   makeFile,
   page,
 } from "@/__tests__/helpers/listingHarness";
 
 const server = vi.hoisted(() => ({ current: null as null | ReturnType<typeof createListingServer> }));
-const watchHistory = vi.hoisted(() => ({ resolve: [] as ReturnType<typeof makeFile>[] }));
+const watchHistory = vi.hoisted(() => ({
+  resolve: [] as ReturnType<typeof makeFile>[],
+  pending: null as null | Promise<ReturnType<typeof makeFile>[]>,
+}));
 
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
   getDriveFiles: (drive: string, params: Record<string, unknown>) =>
     server.current!.getDriveFiles(drive, params),
   getFolders: (drive: string, path?: string) => server.current!.getFolders(drive, path),
-  getWatchHistory: vi.fn(() => Promise.resolve(watchHistory.resolve)),
+  getWatchHistory: vi.fn(() => {
+    if (watchHistory.pending) {
+      const pending = watchHistory.pending;
+      watchHistory.pending = null;
+      return pending;
+    }
+    return Promise.resolve(watchHistory.resolve);
+  }),
 }));
 
 vi.mock("@/components/EmptyState", async (importOriginal) => ({
@@ -111,10 +123,22 @@ const chooseTrustFilter = async () => {
 beforeEach(() => {
   server.current = createListingServer();
   scroller.current = makeScroller();
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    },
+  );
   window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
   window.sessionStorage.clear();
   window.localStorage.clear();
   watchHistory.resolve = [];
+  watchHistory.pending = null;
 });
 
 describe("SPEC-CORE-209 I10 out-of-scope listings keep their reset behaviour on a trust toggle", () => {
@@ -123,9 +147,10 @@ describe("SPEC-CORE-209 I10 out-of-scope listings keep their reset behaviour on 
       <FolderBrowser driveName="main" searchPage searchQuery="" />,
     );
     await flush();
-    await answer(server.current!.files[0].answer, page([makeFile("a"), makeFile("b")]));
+    await answer(server.current!.files[0].answer, page([makeFile("a"), makeFile("b")], 918));
     await answer(server.current!.folders[0].answer, []);
     expect(await screen.findByText("Title a")).toBeInTheDocument();
+    expect(headerCount()).toBe("918 items");
 
     scroller.current!.scrollTop = 500;
     const before = server.current!.files.length;
@@ -134,18 +159,28 @@ describe("SPEC-CORE-209 I10 out-of-scope listings keep their reset behaviour on 
 
     expect(scroller.current!.scrollTop).toBe(500);
     expect(server.current!.files.length).toBe(before + 1);
+    expect(headerCount()).toBe("918 items");
+    await answer(server.current!.files.at(-1)!.answer, page([makeFile("a")], 911));
+    expect(headerCount()).toBe("911 items");
     view.unmount();
   });
 
-  it("SPEC-CORE-209 I10 the recent view does not scroll to the top", async () => {
-    watchHistory.resolve = [makeFile("r1")];
+  it("SPEC-CORE-209 I10 the recent view does not scroll to the top and keeps its count while the answer is out", async () => {
+    watchHistory.resolve = [makeFile("r1"), makeFile("r2")];
     const view = render(<FolderBrowser driveName="main" view="recent" />);
     expect(await screen.findByText("Title r1")).toBeInTheDocument();
+    expect(headerCount()).toBe("2 items");
 
+    const next = deferred<ReturnType<typeof makeFile>[]>();
+    watchHistory.pending = next.promise;
     scroller.current!.scrollTop = 500;
     await chooseTrustFilter();
 
     expect(scroller.current!.scrollTop).toBe(500);
+    expect(headerCount()).toBe("2 items");
+    await answer(next, [makeFile("r1")]);
+    await flush();
+    expect(headerCount()).toBe("1 items");
     view.unmount();
   });
 });
