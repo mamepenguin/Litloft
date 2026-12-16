@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useMemo, useRef } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useHighlightPassage } from "@/hooks/useHighlightPassage";
 import { useFindMarksIn } from "@/hooks/useFindMarksIn";
 import { useFindTextBody } from "@/components/FileDetail/find/FindContext";
@@ -28,6 +28,8 @@ export type { WikiResolveResult };
 // Initialize only once so that calling mermaid.initialize() on subsequent
 // re-renders doesn't reset internal state.
 let mermaidRenderCount = 0;
+const MERMAID_SVG_LIMIT = 32;
+const mermaidSvgCache = new Map<string, string>();
 const getMermaid = (() => {
   let promise: Promise<typeof import("mermaid")["default"]> | null = null;
   return () => {
@@ -40,6 +42,30 @@ const getMermaid = (() => {
     return promise;
   };
 })();
+
+function rememberMermaidSvg(source: string, svg: string) {
+  mermaidSvgCache.delete(source);
+  mermaidSvgCache.set(source, svg);
+  if (mermaidSvgCache.size > MERMAID_SVG_LIMIT) {
+    const oldest = mermaidSvgCache.keys().next().value;
+    if (oldest !== undefined) mermaidSvgCache.delete(oldest);
+  }
+}
+
+function takeMermaidSvg(source: string): string | undefined {
+  const svg = mermaidSvgCache.get(source);
+  if (svg === undefined) return undefined;
+  mermaidSvgCache.delete(source);
+  mermaidSvgCache.set(source, svg);
+  return svg;
+}
+
+function replaceWithDiagram(el: Element, svg: string) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "mermaid-diagram";
+  wrapper.innerHTML = svg;
+  el.replaceWith(wrapper);
+}
 
 /**
  * data-wiki-target carries the *raw* target so consumers can identify the
@@ -485,6 +511,20 @@ export function MarkdownPreview({
     { text: source, bodyStartLine: frontmatterLines, mode: "markdown" },
   );
 
+  useLayoutEffect(() => {
+    if (!mermaid) return;
+    const container = containerRef.current;
+    if (!container) return;
+
+    for (const el of container.querySelectorAll<HTMLPreElement>(
+      "pre.mermaid-source",
+    )) {
+      const svg = takeMermaidSvg(el.textContent ?? "");
+      if (svg === undefined) continue;
+      replaceWithDiagram(el, svg);
+    }
+  });
+
   // Deliberately does NOT depend on [html]: React may re-apply
   // dangerouslySetInnerHTML when the parent re-renders, wiping out
   // previously-rendered SVG and restoring the placeholders.
@@ -500,28 +540,33 @@ export function MarkdownPreview({
 
     let active = true;
 
-    getMermaid().then(async (mermaid) => {
-      for (const el of pendingEls) {
-        if (!active || !el.isConnected) continue;
+    getMermaid()
+      .then(async (mermaid) => {
+        for (const el of pendingEls) {
+          if (!active || !el.isConnected) continue;
 
-        const src = el.textContent ?? "";
-        const id = `mermaid-${++mermaidRenderCount}`;
-        const wrapper = document.createElement("div");
-        wrapper.className = "mermaid-diagram";
-        try {
-          const { svg } = await mermaid.render(id, src);
-          if (!active || !el.isConnected) continue;
-          wrapper.innerHTML = svg;
-          el.replaceWith(wrapper);
-        } catch (err) {
-          if (!active || !el.isConnected) continue;
-          const errEl = document.createElement("div");
-          errEl.className = "mermaid-error";
-          errEl.textContent = `Diagram error: ${err instanceof Error ? err.message : String(err)}`;
-          el.replaceWith(errEl);
+          const src = el.textContent ?? "";
+          const id = `mermaid-${++mermaidRenderCount}`;
+          try {
+            const { svg } = await mermaid.render(id, src);
+            rememberMermaidSvg(src, svg);
+            if (!active || !el.isConnected) continue;
+            replaceWithDiagram(el, svg);
+          } catch (err) {
+            if (!active || !el.isConnected) continue;
+            const errEl = document.createElement("div");
+            errEl.className = "mermaid-error";
+            errEl.textContent = `Diagram error: ${err instanceof Error ? err.message : String(err)}`;
+            el.replaceWith(errEl);
+          }
         }
-      }
-    });
+      })
+      .catch(() => {
+        if (!active) return;
+        for (const el of pendingEls) {
+          if (el.isConnected) el.classList.remove("mermaid-source");
+        }
+      });
 
     return () => {
       active = false;

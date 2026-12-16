@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getWatchProgress, saveWatchProgress } from "./api";
 import { getSavedProgress, saveProgress } from "./recentlyPlayed";
 import { useProfile } from "@/components/ProfileProvider";
@@ -23,6 +23,11 @@ export interface UsePdfPageProgressResult {
    * reader chose, and are never saved.
    */
   pageTurned: (page: number) => void;
+  /**
+   * The page the viewer opens on, or `null` until both the document and
+   * any resume read have answered.
+   */
+  openingPage: number | null;
 }
 
 interface PendingSave {
@@ -57,11 +62,35 @@ export function usePdfPageProgress({
   const goToRef = useRef(goTo);
   goToRef.current = goTo;
 
+  const [opening, setOpening] = useState<{
+    visit: number;
+    fileId: string;
+    page: number;
+  } | null>(null);
+  const visitRef = useRef(0);
+  const previousFileIdRef = useRef(fileId);
+
   const loadedRef = useRef<{ fileId: string; numPages: number } | null>(null);
-  /** The read in flight; replacing or clearing it abandons that read. */
-  const restoreRef = useRef<object | null>(null);
+  const readRef = useRef<{
+    fileId: string;
+    done: boolean;
+    saved: number | null;
+  } | null>(null);
+  const readTokenRef = useRef<object | null>(null);
+  const openingRef = useRef<{ visit: number; fileId: string; page: number } | null>(
+    null,
+  );
   const pendingRef = useRef<PendingSave | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  if (previousFileIdRef.current !== fileId) {
+    previousFileIdRef.current = fileId;
+    visitRef.current += 1;
+    loadedRef.current = null;
+    readRef.current = null;
+    readTokenRef.current = null;
+    openingRef.current = null;
+  }
 
   const write = useCallback((save: PendingSave) => {
     if (hasProfileRef.current) {
@@ -83,46 +112,115 @@ export function usePdfPageProgress({
     if (pending) write(pending);
   }, [write]);
 
+  const resolveOpening = useCallback(() => {
+    const id = fileIdRef.current;
+    const loaded = loadedRef.current;
+    if (!loaded || loaded.fileId !== id) return;
+    if (openingRef.current?.visit === visitRef.current) return;
+
+    const requested = requestedPageRef.current;
+    let page: number;
+    let restored = false;
+    if (isPage(requested)) {
+      page = Math.min(Math.max(1, requested), loaded.numPages);
+    } else {
+      const read = readRef.current;
+      if (!read || read.fileId !== id || !read.done) return;
+      const saved = read.saved;
+      if (
+        typeof saved === "number" &&
+        Number.isInteger(saved) &&
+        saved >= 2 &&
+        saved < loaded.numPages
+      ) {
+        page = saved;
+        restored = true;
+      } else {
+        page = 1;
+      }
+    }
+
+    const resolved = { visit: visitRef.current, fileId: id, page };
+    openingRef.current = resolved;
+    setOpening(resolved);
+    if (restored) goToRef.current(page);
+  }, []);
+
   useEffect(() => {
     return () => {
       flush();
       loadedRef.current = null;
-      restoreRef.current = null;
     };
   }, [fileId, flush]);
 
-  const documentLoaded = useCallback((numPages: number) => {
-    const id = fileIdRef.current;
-    if (loadedRef.current?.fileId === id) {
-      loadedRef.current = { fileId: id, numPages };
-      return;
-    }
-    loadedRef.current = { fileId: id, numPages };
-    if (isPage(requestedPageRef.current)) return;
+  useEffect(() => {
+    const id = fileId;
+    const token = {};
+    readTokenRef.current = token;
+    readRef.current = null;
 
-    const restore = {};
-    restoreRef.current = restore;
+    if (isPage(requestedPageRef.current)) {
+      resolveOpening();
+      return () => {
+        if (readTokenRef.current === token) readTokenRef.current = null;
+      };
+    }
+
     const read = hasProfileRef.current
       ? getWatchProgress(id).then((p) => p.position)
       : Promise.resolve(getSavedProgress(id));
-    read
-      .then((saved) => {
-        if (restoreRef.current !== restore) return;
-        restoreRef.current = null;
-        if (isPage(requestedPageRef.current)) return;
-        if (!Number.isInteger(saved) || saved < 2 || saved >= numPages) return;
-        goToRef.current(saved);
-      })
-      .catch(() => {
-        // A page we cannot read leaves the reader where the document opened.
-      });
-  }, []);
+
+    read.then(
+      (saved) => {
+        if (readTokenRef.current !== token) return;
+        readRef.current = {
+          fileId: id,
+          done: true,
+          saved: typeof saved === "number" ? saved : null,
+        };
+        resolveOpening();
+      },
+      () => {
+        if (readTokenRef.current !== token) return;
+        readRef.current = { fileId: id, done: true, saved: null };
+        resolveOpening();
+      },
+    );
+
+    return () => {
+      if (readTokenRef.current === token) readTokenRef.current = null;
+    };
+  }, [fileId, resolveOpening]);
+
+  useEffect(() => {
+    if (!isPage(requestedPage)) return;
+    readTokenRef.current = null;
+    readRef.current = null;
+    resolveOpening();
+  }, [requestedPage, fileId, resolveOpening]);
+
+  const documentLoaded = useCallback(
+    (numPages: number) => {
+      const id = fileIdRef.current;
+      if (loadedRef.current?.fileId === id) {
+        loadedRef.current = { fileId: id, numPages };
+        return;
+      }
+      loadedRef.current = { fileId: id, numPages };
+      resolveOpening();
+    },
+    [resolveOpening],
+  );
 
   const pageTurned = useCallback(
     (page: number) => {
       const loaded = loadedRef.current;
       if (!loaded) return;
-      restoreRef.current = null;
+      readTokenRef.current = null;
+      if (openingRef.current?.visit !== visitRef.current) {
+        readRef.current = { fileId: loaded.fileId, done: true, saved: null };
+        resolveOpening();
+      }
       if (!Number.isInteger(page) || page < 2 || page > loaded.numPages) return;
       pendingRef.current = {
         fileId: loaded.fileId,
@@ -137,8 +235,15 @@ export function usePdfPageProgress({
         if (pending) write(pending);
       }, PDF_PAGE_SAVE_DELAY_MS);
     },
-    [write],
+    [resolveOpening, write],
   );
 
-  return { documentLoaded, pageTurned };
+  const openingPage =
+    opening &&
+    opening.visit === visitRef.current &&
+    opening.fileId === fileId
+      ? opening.page
+      : null;
+
+  return { documentLoaded, pageTurned, openingPage };
 }

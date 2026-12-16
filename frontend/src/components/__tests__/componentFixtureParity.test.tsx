@@ -373,6 +373,7 @@ describe("the component fixture's page", () => {
       "queue-page-folder",
       "queue-page-late",
       "listing-revisit",
+      "mermaid-frame",
     ]);
   });
 });

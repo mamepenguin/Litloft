@@ -277,8 +277,7 @@ const selectedTab = () =>
     .find((tab) => tab.getAttribute("aria-selected") === "true")
     ?.textContent?.trim();
 
-/** The page count arrives after the viewer mounts; until then `goTo` is ignored. */
-const waitForPagesTab = () => screen.findByRole("tab", { name: "Pages" });
+const waitForPagesTab = () => screen.findByText("Selectable page 1");
 
 describe("SPEC-CORE-132 I8 - a jump to the open file moves its viewer in place", () => {
   beforeEach(() => {

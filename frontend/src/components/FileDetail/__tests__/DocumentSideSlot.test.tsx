@@ -283,7 +283,9 @@ describe("SPEC-CORE-132 I3 - a document-side entry is an inspector tab once it r
       expect(tabs()).not.toContain(DETAIL_LABEL);
 
       report("detailed-summary", true);
-      expect(tabs()).toEqual(["Info", DETAIL_LABEL]);
+      expect(tabs()).toEqual(
+        _name === "a PDF" ? ["Info", "Pages", DETAIL_LABEL] : ["Info", DETAIL_LABEL],
+      );
     },
   );
 
@@ -317,7 +319,7 @@ describe("SPEC-CORE-132 I3 - a document-side entry is an inspector tab once it r
     report("late", true);
     report("early", true);
 
-    expect(tabs()).toEqual(["Info", "Scenes", "Transcript"]);
+    expect(tabs()).toEqual(["Info", "Pages", "Scenes", "Transcript"]);
   });
 
   it("takes the tab away when the entry reports unavailable again", async () => {

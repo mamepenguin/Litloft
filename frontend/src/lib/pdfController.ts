@@ -11,6 +11,7 @@ export interface PdfDocumentState {
   page: number;
   /** `null` until the document has answered; `[]` means it has none. */
   outline: PdfOutlineItem[] | null;
+  loadFailed: boolean;
 }
 
 /**
@@ -25,7 +26,13 @@ export interface PdfController {
 }
 
 export class PdfDocumentStore implements PdfController {
-  private state: PdfDocumentState = { src: "", numPages: 0, page: 1, outline: null };
+  private state: PdfDocumentState = {
+    src: "",
+    numPages: 0,
+    page: 1,
+    outline: null,
+    loadFailed: false,
+  };
   private listeners = new Set<() => void>();
 
   getState(): PdfDocumentState {
@@ -42,7 +49,8 @@ export class PdfDocumentStore implements PdfController {
       merged.src === this.state.src &&
       merged.numPages === this.state.numPages &&
       merged.page === this.state.page &&
-      merged.outline === this.state.outline
+      merged.outline === this.state.outline &&
+      merged.loadFailed === this.state.loadFailed
     ) {
       return;
     }

@@ -653,6 +653,13 @@ div[data-citation-section-path]:not(tr) {
 [data-theme="dark"] .hljs-attribute { color: #79c0ff; }
 [data-theme="dark"] .hljs-meta { color: #e3b341; }
 
+.markdown-body .mermaid-source {
+  height: 10rem;
+  border-radius: 8px;
+  color: transparent;
+  overflow: hidden;
+}
+
 .mermaid-diagram {
   margin-bottom: 1em;
   overflow-x: auto;

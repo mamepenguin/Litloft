@@ -524,13 +524,23 @@ export function ShellLayout({
         {
           id: "pages",
           label: tabLabels("pages"),
-          content: pdfController ? (
-            pdfState.numPages > 1 || (pdfState.outline ?? []).length > 0 ? (
-              <PdfPagesTab controller={pdfController} />
-            ) : null
-          ) : archiveController && archiveState.entries.length > 1 ? (
-            <ArchivePagesPanel controller={archiveController} fileId={fileId} />
-          ) : null,
+          content:
+            file.mime_type === "application/pdf" ? (
+              pdfState.loadFailed ? null : pdfState.numPages > 0 &&
+                pdfState.outline !== null ? (
+                pdfState.numPages > 1 || pdfState.outline.length > 0 ? (
+                  pdfController ? (
+                    <PdfPagesTab controller={pdfController} />
+                  ) : (
+                    <div className="h-full w-full" />
+                  )
+                ) : null
+              ) : (
+                <div className="h-full w-full" />
+              )
+            ) : archiveController && archiveState.entries.length > 1 ? (
+              <ArchivePagesPanel controller={archiveController} fileId={fileId} />
+            ) : null,
         },
         {
           id: "chapters",
