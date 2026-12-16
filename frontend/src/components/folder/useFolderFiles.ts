@@ -113,6 +113,7 @@ interface UseFolderFilesReturn {
   waiting: boolean;
   hasMore: boolean;
   pagesLoaded: number;
+  reloadAppliedVersion: number;
   sentinelRef: React.RefObject<HTMLDivElement | null>;
   reset: () => void;
   setFiles: Dispatch<SetStateAction<FileItem[]>>;
@@ -495,6 +496,7 @@ export function useFolderFiles({
     sentinelRef,
     reset,
     reload,
+    reloadAppliedVersion,
     answered: paginatedAnswered,
     setItems: setPaginatedFiles,
     setTotal: setPaginatedTotal,
@@ -877,7 +879,7 @@ export function useFolderFiles({
   );
 
   return {
-    files, folders, total, loading, loadingMore, waiting, hasMore, pagesLoaded, sentinelRef,
+    files, folders, total, loading, loadingMore, waiting, hasMore, pagesLoaded, reloadAppliedVersion, sentinelRef,
     reset, setFiles, setPaginatedTotal, setFolders, isRecent, isContinue, hasProfile,
     snapshotKey,
     hydratedScrollY: hydration.scrollY,

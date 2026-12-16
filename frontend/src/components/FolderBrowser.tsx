@@ -186,7 +186,7 @@ export function FolderBrowser({
   const order = isFolderAnchored ? folderSort.order : localOrder;
 
   const {
-    files, folders, total, loading, loadingMore, waiting = false, hasMore, pagesLoaded, sentinelRef,
+    files, folders, total, loading, loadingMore, waiting = false, hasMore, pagesLoaded, reloadAppliedVersion = 0, sentinelRef,
     reset, setFiles, setPaginatedTotal, isRecent, isContinue, hasProfile,
     snapshotKey, hydratedScrollY, continuationState, onShowMore, continuationSentinelRef,
     continuationDrawnIds, updateContinuationFile, removeContinuationFiles,
@@ -566,10 +566,12 @@ export function FolderBrowser({
     if (nameFilter.appliedText) keepOnly(visibleFileIds);
   }, [loading, nameFilter.appliedText, visibleFileIds, keepOnly]);
 
+  const prunedReloadVersionRef = useRef(0);
   useEffect(() => {
-    if (loading || waiting) return;
+    if (reloadAppliedVersion === prunedReloadVersionRef.current) return;
+    prunedReloadVersionRef.current = reloadAppliedVersion;
     keepOnly(files.map((f) => f.id));
-  }, [files, loading, waiting, keepOnly]);
+  }, [reloadAppliedVersion, files, keepOnly]);
 
   const handleMetaSelect = useCallback((id: string) => {
     setSelectable(true);

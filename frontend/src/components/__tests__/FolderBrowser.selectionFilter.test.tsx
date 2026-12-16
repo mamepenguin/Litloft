@@ -196,7 +196,7 @@ describe("FolderBrowser — selection under the name filter", () => {
     listing.files = FILES.slice(0, 2);
     listing.loading = false;
     view.rerender(<FolderBrowser driveName="d" folderPath="" />);
-    expect(selected()).toBe("a");
+    expect(selected()).toBe("a,c");
   });
 
   it("waits for a reload before pruning against newly typed text", async () => {

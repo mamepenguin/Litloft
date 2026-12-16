@@ -44,6 +44,7 @@ export interface UseInfiniteScrollReturn<T> {
   sentinelRef: RefObject<HTMLDivElement | null>;
   reset: () => void;
   reload: () => void;
+  reloadAppliedVersion: number;
   answered: boolean;
   setItems: Dispatch<SetStateAction<T[]>>;
   setTotal: Dispatch<SetStateAction<number>>;
@@ -69,6 +70,7 @@ export function useInfiniteScroll<T>({
   const [reachedEnd, setReachedEnd] = useState(false);
   const [answered, setAnswered] = useState(() => initial != null);
   const [reloading, setReloading] = useState(false);
+  const [reloadAppliedVersion, setReloadAppliedVersion] = useState(0);
   const [epoch, setEpoch] = useState(0);
   const pageRef = useRef(initial?.page ?? 1);
   const hydratedRef = useRef(initial != null);
@@ -200,6 +202,7 @@ export function useInfiniteScroll<T>({
         pageRef.current = pages;
         setPagesLoaded(pages);
         latestApply?.(result);
+        setReloadAppliedVersion((version) => version + 1);
       } catch {
         if (!mountedRef.current || seq !== reloadSeqRef.current) return;
       } finally {
@@ -269,6 +272,6 @@ export function useInfiniteScroll<T>({
 
   return {
     items, total, loading, loadingMore, hasMore, pagesLoaded, sentinelRef,
-    reset, reload, answered, setItems, setTotal,
+    reset, reload, reloadAppliedVersion, answered, setItems, setTotal,
   };
 }
