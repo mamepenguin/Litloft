@@ -1,6 +1,18 @@
 # Decisions
 
 decision:
+author_resolutions:
+- claude-read:F1 accept: pdfController.ts and usePdfState.ts carry the load-failure flag the Pages-tab rule (I8) needs; PdfDocumentState is core-internal (not in docs/ADDON-DEVELOPMENT.md), so no addon reader is affected.
+- claude-read:F2 accept: the clear sits in CardFileMenu.tsx and VideoCard.tsx, the shared success path that Discover and the Recommended See all page both use; clearing on the same actions from other surfaces is what I3 asks for.
+- claude-read:F3 accept: the removal version is how videoapp/useDiscover saves the items as drawn without removed cards (I3); one re-render per item action is cheap.
+- claude-read:F4 accept: countFailed lets the header keep the saved count after a failed count, as the spec's count rule needs; the interface change is internal to the two apps.
+- claude-read:F5 fix: videoapp/discoverCache.ts now re-exports stableJson from lib/stableJson.ts, so both apps build keys with one serializer.
+- claude-read:F6 accept: module memory would otherwise leak between unit tests; clearing per test keeps them independent, and memory within one test is unaffected.
+- claude-read:F7 accept: the user guide is a manual and carries no loading behaviour (CLAUDE.md); the edit removes the staged-loading sentence the change made false.
+- claude-read:unspecified 1 accept: Full screen and shortcuts wait for the opening page, which the resume read decides; the wait is one progress round trip.
+- claude-read:unspecified 2 accept: the resume read starts at mount so it runs in parallel with the document load (212 step 2); an extra GET for a broken PDF is invisible.
+- claude-read:unspecified 3 accept: clearing on every successful card trash or item action is what I3 asks for; the next visit draws fresh once.
+- claude-read:unspecified 4 accept: needs the mermaid chunk itself to fail; the source stays readable, only unstyled.
 ran_in_app: yes
 at: 1b8f3ed340450c6fdbd8404183d1b935d8b5823e
 by: agent

@@ -1,0 +1,706 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "The diff changes the shared PDF document state shape (a new `loadFailed` field) in frontend/src/lib/pdfController.ts and frontend/src/components/FileDetail/pdf/usePdfState.ts, and neither file is in the touch-point list.",
+      "impact": "`PdfDocumentState`/`PdfController` is the controller handed out through `onPdfController`. A reviewer working from the touch-point list would not check other readers of this state, such as the Pages panel or any addon that reads the controller, against the new field.",
+      "evidence": "frontend/src/lib/pdfController.ts: `loadFailed: boolean` is added to PdfDocumentState and to the change check in `set`. frontend/src/components/FileDetail/pdf/usePdfState.ts: NO_DOCUMENT gains `loadFailed: false`. ShellLayout.tsx reads `pdfState.loadFailed` to remove the Pages tab.",
+      "repro": "Compare the touch-point list (212 lists FilePreview, PdfPreview, PdfCanvas, pdfPageProgress, ShellLayout, MarkdownPreview, globals.css, messages-core) with the diff's file list.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Unplanned touch point. The field is additive and no declared invariant is broken.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Add pdfController.ts and usePdfState.ts to the spec's 212 touch points. If the controller is part of an addon-facing surface, check whether docs/ADDON-DEVELOPMENT.md needs a line."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "The item-action memory clear is in frontend/src/components/appshell/CardFileMenu.tsx and frontend/src/components/videoapp/VideoCard.tsx, neither of which is a touch point. VideoShelfPage.tsx, the planned place, is not changed.",
+      "impact": "The clear now runs wherever a card with item actions or the card file menu is used. That is wider than 'run from Discover or from the Recommended See all page', and reviewers checking the planned files would miss it.",
+      "evidence": "VideoCard.tsx:204 and :221 call `clearAll()` on item-action success and on undo success. CardFileMenu.tsx calls `clearAll()` before `owner.onRemoved` and on undo. Grep shows VideoShelfPage.tsx has no clearAll.",
+      "repro": "grep clearAll in frontend/src/components: matches in VideoCard.tsx and CardFileMenu.tsx, none in VideoShelfPage.tsx or videoapp/useDiscover.ts.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Unplanned touch point. The behaviour still satisfies the I3 clearing requirement.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Name VideoCard.tsx and CardFileMenu.tsx in the 'Shared memory and its upkeep' touch points in place of VideoShelfPage.tsx."
+    },
+    {
+      "id": "F3",
+      "origin": "reviewer",
+      "claim": "frontend/src/components/videoapp/useRemovableItems.ts gains a module-wide version counter and `useRemovableItemsVersion` subscription, and the file is not in the touch-point list.",
+      "impact": "Every item-action removal or undo anywhere now re-renders the video app's useDiscover. A reader working from the touch-point list would not look for this cross-component coupling.",
+      "evidence": "useRemovableItems.ts adds `anyListeners`, `operationsVersion` and `useRemovableItemsVersion()`. videoapp/useDiscover.ts calls `useRemovableItemsVersion()` so that `withoutRemovedItems` filtering is reflected in the save.",
+      "repro": "Read the diff of useRemovableItems.ts and its import in videoapp/useDiscover.ts.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Unplanned touch point with no invariant impact.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "F4",
+      "origin": "reviewer",
+      "claim": "frontend/src/components/videoapp/useVideoApp.ts and frontend/src/components/readingapp/useReadingApp.ts gain a `countFailed` field on the app state, and neither file is in the touch-point list.",
+      "impact": "The app-state interface used by both apps' headers and shelf pages changes outside the planned files.",
+      "evidence": "useVideoApp.ts and useReadingApp.ts each add `countFailed: counted.status === \"failed\"` to the returned state and to the interface.",
+      "repro": "Compare the diff file list with the 211 touch points.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Unplanned touch point, additive only.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "F5",
+      "origin": "reviewer",
+      "claim": "A new module frontend/src/lib/stableJson.ts is added outside the touch-point list, and it duplicates the `stableJson` already exported by videoapp/discoverCache.ts.",
+      "impact": "The two apps now build memory keys with two separate serializers. If one is changed later, the reading app's and the video app's key rules can drift apart without anything noticing.",
+      "evidence": "lib/stableJson.ts is a new file. readingapp/useDiscover.ts imports `@/lib/stableJson`. VideoApp.tsx:20 and VideoShelfPage.tsx:25 import `stableJson` from `./discoverCache`.",
+      "repro": "grep stableJson in frontend/src.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Unplanned new module that duplicates an existing helper.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "F6",
+      "origin": "reviewer",
+      "claim": "The global test setup frontend/src/test/setup.ts now clears shelf memory before every test, and the file is not listed among the planned test touch points.",
+      "impact": "Every unit test in the suite resets the memory. A suite that depends on memory surviving across tests can only see it within one test.",
+      "evidence": "setup.ts imports `clearAll` from ../lib/shelfSnapshot and calls it in the global beforeEach.",
+      "repro": "Read the diff of frontend/src/test/setup.ts.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Unplanned test-infrastructure touch point.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "F7",
+      "origin": "reviewer",
+      "claim": "The diff edits docs/user-guide/reading.md and docs/user-guide/video.md, and neither page is in the touch-point list.",
+      "impact": "The user guide changes outside the plan. The edits only remove the description of staged loading, which CLAUDE.md requires to stay in step with the behaviour.",
+      "evidence": "docs/user-guide/video.md removes the placeholder-shelf sentence. docs/user-guide/reading.md drops 'each loading on its own'.",
+      "repro": "Look at the diff headers for docs/user-guide/*.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Unplanned but expected doc touch point.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    }
+  ],
+  "specification_compliance": [
+    "Touch points named in the spec that the diff does not reach: frontend/src/components/home/HomeAppEntries.tsx, frontend/src/components/videoapp/discoverCache.ts, frontend/src/components/pdf/PdfCanvas.tsx, frontend/src/messages-core/en.json and ja.json, frontend/src/components/videoapp/VideoShelfPage.tsx, and DESIGN.md §7. The DESIGN.md loading rule is listed under 'Design rule' and is not written.",
+    "The spec's I1 Home waiting gate, the memory key, the 8-entry and 2-hour limits, the generation-guarded saves and the clearing on the listed api.ts mutations are implemented in DriveHome.tsx, shelfSnapshot.ts and api.ts as the spec describes.",
+    "The Discover trailing skeleton and the not-ready skeleton are removed in videoapp/DiscoverFace.tsx, VideoApp.tsx and ReadingApp.tsx, as the revised SPEC-CORE-076 I3 requires."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "The PDF viewer's Full screen button and keyboard shortcuts stay disabled until the opening page is resolved (document loaded and any resume read answered), on top of the earlier document-loaded gate.",
+      "frequency": 5,
+      "impact": 1,
+      "reason": "Opening any PDF with a profile delays the shortcuts by the resume read's round trip. A key pressed in that window does nothing."
+    },
+    {
+      "behavior": "The resume read (`getWatchProgress`) is now sent when the PDF viewer mounts, before the document has loaded, so it is sent even for a PDF that then fails to load.",
+      "frequency": 3,
+      "impact": 1,
+      "reason": "Opening a broken PDF with a profile sends one extra progress request, which the user does not see."
+    },
+    {
+      "behavior": "The card file menu and the Discover item-action path clear every Home and Discover memory entry on any successful card trash or item action, on every surface that uses these components, including the Library faces.",
+      "frequency": 5,
+      "impact": 2,
+      "reason": "Trashing a card from an app's Library makes the next Home or Discover visit draw fresh instead of from memory. This is consistent with the api.ts clear, but the spec's wording ties the item-action clear to Discover and Recommended See all only."
+    },
+    {
+      "behavior": "When the mermaid module fails to load, the fence loses its `mermaid-source` class and shows its source as an unstyled `pre`, not as a `code-block`-styled block. Each later application of the HTML briefly brings back the hidden 10rem frame until the effect removes the class again.",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "This needs the mermaid chunk to fail to load. The user would see a brief empty frame, then plain source text."
+    }
+  ],
+  "regression_risks": [
+    "DriveHome was rewritten from staged per-row loading to session-keyed state with memory. WebSocket refetches, set-aside and remove-from-history now go through override sets keyed by session, and a missed session check could drop an in-flight refresh after a nickname change.",
+    "Discover memory replays saved Recommended and addon shelves without the current visit's restrict until the visit settles. This is accepted by the revised SPEC-CORE-067 I3, but it means stale provider items can show for up to 800 ms.",
+    "The pdfPageProgress rewrite changes when goTo is called for restores, and the existing PdfPreview resume tests were rewritten around the new order."
+  ],
+  "test_coverage": [
+    "The new homeDrawOnce, homeLoadingStates, homeMemoryAfterTrash, VideoApp.discoverDrawOnce, ReadingApp.discoverDrawOnce, shelfSnapshot, shelfSnapshotApi, CardFileMenu.itemActionMemory, PdfPreview.openingPage, PdfPreview.states, FilePreview.pdfPlaceholder, MarkdownPreview.mermaidMemory and PdfPagesTabFromStart tests cover I1–I9 at unit level.",
+    "I10 (CLS) is measured in e2e-components only for the mermaid memory case and for the Discover component fixture. The diff adds no real-browser CLS measurement for Home or for a PDF opened after its code has loaded.",
+    "shelfSnapshotApi checks the clear list against the api.ts functions one by one, so a new mutation added to api.ts later would not be caught unless someone adds it to the list."
+  ],
+  "not_verified": [
+    "I did not run any tests or the e2e fixtures.",
+    "I did not read whole files for DriveHome.tsx, PdfPreview.tsx, the two useDiscover.ts files or pdfPageProgress.ts outside the diff hunks.",
+    "I did not check whether PdfController or PdfDocumentState is exposed to addons through a documented extension point.",
+    "I did not check whether the outline loader sets `outline` to [] on failure, which the Pages tab's removal rule depends on."
+  ],
+  "coverage": [
+    {
+      "path": "frontend/e2e-components/build-bundle.ts",
+      "read": "partial",
+      "reason": "diff hunk only (mermaid alias)"
+    },
+    {
+      "path": "frontend/e2e-components/discover-prefix.cases.ts",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/app.tsx",
+      "read": "partial",
+      "reason": "diff hunks only (import and arrangement entry)"
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/discoverPrefix.tsx",
+      "read": "partial",
+      "reason": "diff hunk only (STEPS)"
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/mermaidFrame.tsx",
+      "read": "full",
+      "reason": "new file, read whole in diff"
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/videoCardSpacing.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/e2e-components/mermaid-frame-desktop.spec.ts",
+      "read": "full",
+      "reason": "new file, read whole in diff"
+    },
+    {
+      "path": "frontend/e2e-components/mermaid-frame.cases.ts",
+      "read": "full",
+      "reason": "new file, read whole in diff"
+    },
+    {
+      "path": "frontend/e2e-components/mermaid-frame.spec.ts",
+      "read": "full",
+      "reason": "new file, read whole in diff"
+    },
+    {
+      "path": "frontend/e2e-components/projects.ts",
+      "read": "partial",
+      "reason": "diff hunk only"
+    },
+    {
+      "path": "frontend/e2e-components/spec-viewport.spec.ts",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/e2e-components/stubs/mermaid.ts",
+      "read": "full",
+      "reason": "new file, read whole in diff"
+    },
+    {
+      "path": "frontend/e2e-components/video-card-spacing.cases.ts",
+      "read": "partial",
+      "reason": "diff hunk only (Discover spacing case)"
+    },
+    {
+      "path": "frontend/src/app/globals.css",
+      "read": "partial",
+      "reason": "diff hunk only (.mermaid-source rule)"
+    },
+    {
+      "path": "frontend/src/components/DriveHome.tsx",
+      "read": "partial",
+      "reason": "all diff hunks, which cover most of the component; unchanged surrounding lines not opened"
+    },
+    {
+      "path": "frontend/src/components/FileDetail/ShellLayout.tsx",
+      "read": "partial",
+      "reason": "diff hunk only (pages tab content)"
+    },
+    {
+      "path": "frontend/src/components/FileDetail/pdf/usePdfState.ts",
+      "read": "partial",
+      "reason": "diff hunk only (NO_DOCUMENT)"
+    },
+    {
+      "path": "frontend/src/components/FilePreview.tsx",
+      "read": "partial",
+      "reason": "diff hunks only (lazy PdfPreview, placeholder, PDF branch)"
+    },
+    {
+      "path": "frontend/src/components/MarkdownPreview.tsx",
+      "read": "partial",
+      "reason": "diff hunks plus repository lines 270-309 and 460-579"
+    },
+    {
+      "path": "frontend/src/components/PdfPreview.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/ProfileProvider.tsx",
+      "read": "partial",
+      "reason": "diff hunks covering the provider body and default value"
+    },
+    {
+      "path": "frontend/src/components/appshell/CardFileMenu.tsx",
+      "read": "partial",
+      "reason": "diff hunks only (clearAll calls)"
+    },
+    {
+      "path": "frontend/src/components/readingapp/DiscoverFace.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/readingapp/ReadingApp.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/readingapp/ReadingAppHeader.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/readingapp/useDiscover.ts",
+      "read": "partial",
+      "reason": "diff hunks, which cover nearly the whole hook"
+    },
+    {
+      "path": "frontend/src/components/readingapp/useReadingApp.ts",
+      "read": "partial",
+      "reason": "diff hunks only (countFailed)"
+    },
+    {
+      "path": "frontend/src/components/videoapp/DiscoverFace.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/videoapp/VideoApp.tsx",
+      "read": "partial",
+      "reason": "diff hunks plus a grep of its imports"
+    },
+    {
+      "path": "frontend/src/components/videoapp/VideoAppHeader.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/videoapp/VideoCard.tsx",
+      "read": "partial",
+      "reason": "diff hunks plus grep for clearAll"
+    },
+    {
+      "path": "frontend/src/components/videoapp/useDiscover.ts",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/videoapp/useRemovableItems.ts",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/videoapp/useVideoApp.ts",
+      "read": "partial",
+      "reason": "diff hunks only (countFailed)"
+    },
+    {
+      "path": "frontend/src/hooks/useEntryVisibility.ts",
+      "read": "full",
+      "reason": "diff covers the whole hook"
+    },
+    {
+      "path": "frontend/src/hooks/useInboxCount.ts",
+      "read": "full",
+      "reason": "diff covers the whole hook"
+    },
+    {
+      "path": "frontend/src/lib/api.ts",
+      "read": "partial",
+      "reason": "diff hunks only (clearAll after each listed mutation)"
+    },
+    {
+      "path": "frontend/src/lib/pdfController.ts",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/lib/pdfPageProgress.ts",
+      "read": "partial",
+      "reason": "diff hunks, which cover most of the hook"
+    },
+    {
+      "path": "frontend/src/lib/shelfSnapshot.ts",
+      "read": "full",
+      "reason": "new file, read whole in diff"
+    },
+    {
+      "path": "frontend/src/lib/stableJson.ts",
+      "read": "full",
+      "reason": "new file, read whole in diff"
+    },
+    {
+      "path": "frontend/src/test/setup.ts",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/__tests__/DriveHome.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/__tests__/ProfileProvider.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/__tests__/accent-budget.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/__tests__/driveHomeFailureState.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/__tests__/driveHomeHiddenEntries.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/__tests__/driveHomeSectionOrder.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/__tests__/driveHomeTreeClosable.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/__tests__/homeAppEntries.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/__tests__/homeAppShortcuts.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/__tests__/homeContinueDesk.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/__tests__/homeDrawOnce.test.tsx",
+      "read": "full",
+      "reason": "new file, read whole in diff"
+    },
+    {
+      "path": "frontend/src/__tests__/homeLoadingStates.test.tsx",
+      "read": "full",
+      "reason": "new file, read whole in diff"
+    },
+    {
+      "path": "frontend/src/__tests__/homeMemoryAfterTrash.test.tsx",
+      "read": "full",
+      "reason": "new file, read whole in diff"
+    },
+    {
+      "path": "frontend/src/__tests__/homeResumeRows.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/__tests__/homeShortcuts.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/__tests__/smartCollectionHomeIcon.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/__tests__/uploadZoneHosts.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/app/drive/[name]/__tests__/page.listingKey.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/app/drive/[name]/__tests__/page.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/FileDetail/__tests__/DocumentController.test.tsx",
+      "read": "partial",
+      "reason": "diff hunk only"
+    },
+    {
+      "path": "frontend/src/components/FileDetail/__tests__/DocumentSideJump.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/FileDetail/__tests__/DocumentSideSlot.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/FileDetail/__tests__/FindInFile.epub.test.tsx",
+      "read": "partial",
+      "reason": "diff hunk only"
+    },
+    {
+      "path": "frontend/src/components/FileDetail/__tests__/InspectorTabsSlot.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/FileDetail/__tests__/PdfPagesTabFromStart.test.tsx",
+      "read": "full",
+      "reason": "new file, read whole in diff"
+    },
+    {
+      "path": "frontend/src/components/FileDetail/__tests__/ViewerShell.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/__tests__/ArchivePreview.resume.test.tsx",
+      "read": "partial",
+      "reason": "diff hunk only"
+    },
+    {
+      "path": "frontend/src/components/__tests__/DriveHome.driveChange.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/__tests__/DriveHome.icons.test.tsx",
+      "read": "partial",
+      "reason": "diff covers nearly the whole file"
+    },
+    {
+      "path": "frontend/src/components/__tests__/FilePreview.pdfPlaceholder.test.tsx",
+      "read": "full",
+      "reason": "new file, read whole in diff"
+    },
+    {
+      "path": "frontend/src/components/__tests__/MarkdownPreview.mermaidMemory.test.tsx",
+      "read": "full",
+      "reason": "new file, read whole in diff"
+    },
+    {
+      "path": "frontend/src/components/__tests__/PdfPreview.openingPage.test.tsx",
+      "read": "full",
+      "reason": "new file, read whole in diff"
+    },
+    {
+      "path": "frontend/src/components/__tests__/PdfPreview.states.test.tsx",
+      "read": "full",
+      "reason": "new file, read whole in diff"
+    },
+    {
+      "path": "frontend/src/components/__tests__/PdfPreview.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/__tests__/archiveResume.extra.test.tsx",
+      "read": "partial",
+      "reason": "diff hunk only"
+    },
+    {
+      "path": "frontend/src/components/__tests__/componentFixtureParity.test.tsx",
+      "read": "partial",
+      "reason": "diff hunk only"
+    },
+    {
+      "path": "frontend/src/components/__tests__/peakJump.shortcuts.test.tsx",
+      "read": "partial",
+      "reason": "diff hunk only"
+    },
+    {
+      "path": "frontend/src/components/__tests__/persistentHighlights.test.tsx",
+      "read": "partial",
+      "reason": "diff hunk only"
+    },
+    {
+      "path": "frontend/src/components/__tests__/readingVideoLayoutFixtureParity.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/__tests__/textScrollResume.extra.test.tsx",
+      "read": "partial",
+      "reason": "diff hunk only"
+    },
+    {
+      "path": "frontend/src/components/__tests__/textScrollResume.test.tsx",
+      "read": "partial",
+      "reason": "diff hunk only"
+    },
+    {
+      "path": "frontend/src/components/__tests__/watchedBand.shortcuts.test.tsx",
+      "read": "partial",
+      "reason": "diff hunk only"
+    },
+    {
+      "path": "frontend/src/components/appshell/__tests__/CardFileMenu.itemActionMemory.test.tsx",
+      "read": "full",
+      "reason": "new file, read whole in diff"
+    },
+    {
+      "path": "frontend/src/components/epub/__tests__/EpubPreview.test.tsx",
+      "read": "partial",
+      "reason": "diff hunk only"
+    },
+    {
+      "path": "frontend/src/components/player/MediaControls/__tests__/peakJump.controls.test.tsx",
+      "read": "partial",
+      "reason": "diff hunk only"
+    },
+    {
+      "path": "frontend/src/components/player/MediaControls/__tests__/peakJump.order.test.tsx",
+      "read": "partial",
+      "reason": "diff hunk only"
+    },
+    {
+      "path": "frontend/src/components/player/MediaControls/__tests__/watchedBand.data.test.tsx",
+      "read": "partial",
+      "reason": "diff hunk only"
+    },
+    {
+      "path": "frontend/src/components/player/MediaControls/__tests__/watchedBand.visibility.test.tsx",
+      "read": "partial",
+      "reason": "diff hunk only"
+    },
+    {
+      "path": "frontend/src/components/player/__tests__/peakJump.shell.test.tsx",
+      "read": "partial",
+      "reason": "diff hunk only"
+    },
+    {
+      "path": "frontend/src/components/readingapp/__tests__/ReadingApp.discover.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/readingapp/__tests__/ReadingApp.discoverDrawOnce.test.tsx",
+      "read": "full",
+      "reason": "new file, read whole in diff"
+    },
+    {
+      "path": "frontend/src/components/videoapp/__tests__/VideoApp.discoverCache.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/videoapp/__tests__/VideoApp.discoverDrawOnce.test.tsx",
+      "read": "full",
+      "reason": "new file, read whole in diff"
+    },
+    {
+      "path": "frontend/src/components/videoapp/__tests__/VideoApp.discoverPrefix.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/videoapp/__tests__/VideoApp.discoverProviders.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/videoapp/__tests__/VideoApp.menuScopes.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/videoapp/__tests__/VideoApp.states.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/components/videoapp/__tests__/discoverHarness.ts",
+      "read": "partial",
+      "reason": "diff hunk only"
+    },
+    {
+      "path": "frontend/src/hooks/__tests__/useEntryVisibility.test.tsx",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/hooks/__tests__/useInboxCount.test.tsx",
+      "read": "full",
+      "reason": "new file, read whole in diff"
+    },
+    {
+      "path": "frontend/src/lib/__tests__/epubProgress.test.ts",
+      "read": "partial",
+      "reason": "diff hunk only"
+    },
+    {
+      "path": "frontend/src/lib/__tests__/pdfPageProgress.test.ts",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/lib/__tests__/playbackProgress.playedRanges.test.ts",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/lib/__tests__/playbackProgress.test.ts",
+      "read": "partial",
+      "reason": "diff hunks only"
+    },
+    {
+      "path": "frontend/src/lib/__tests__/shelfSnapshot.test.ts",
+      "read": "full",
+      "reason": "new file, read whole in diff"
+    },
+    {
+      "path": "frontend/src/lib/__tests__/shelfSnapshotApi.test.ts",
+      "read": "full",
+      "reason": "new file, read whole in diff"
+    }
+  ],
+  "confidence": 75
+}
