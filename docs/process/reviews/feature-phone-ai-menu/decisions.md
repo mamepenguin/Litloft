@@ -22,3 +22,4 @@ author_resolutions:
 - claude-read:R7 accept: nothing at 768px and wider changed; the missing assertion would only guard a later edit of the desktop scrim.
 - claude-read:unspecified accept: rows move by one height when an offer arrives or goes while the panel is open; it needs the menu to be opened before the sections have loaded.
 - claude-read:R1 fix: (r2) the Escape cases read the menu on the frame after the key, before the sheet can take it away; all six fail when the handler does not close the menu.
+- after r3 fix: the whole suite failed the Escape cases now and then. A key pressed in the task or two between a menu being drawn and the shortcut stack hearing of it is not the menu's; every menu shares that and no hand is that fast. The cases wait for the page to be idle before the key.

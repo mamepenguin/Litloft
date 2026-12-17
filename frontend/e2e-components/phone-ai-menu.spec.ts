@@ -70,9 +70,13 @@ async function pressOutsideMenu(page: Page): Promise<void> {
 /**
  * Read on the frame after the key: the sheet answers the same press and takes
  * the menu with it when it has left, which would hide a menu that did not close.
+ *
+ * The idle wait: a menu is drawn a task or two before the shortcut stack hears
+ * of it, and a key pressed between the two is not the menu's.
  */
 async function menuOnTheFrameAfterEscape(page: Page): Promise<string | undefined> {
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
+    await new Promise((resolve) => requestIdleCallback(resolve));
     window.addEventListener(
       "keydown",
       () =>
