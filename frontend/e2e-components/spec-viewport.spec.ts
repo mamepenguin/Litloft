@@ -198,6 +198,7 @@ const AT_THE_DESKTOP_WIDTH = [
   "markdown-image-sizes-desktop.spec.ts",
   "panel-motion-desktop.spec.ts",
   "mini-player-fill-desktop.spec.ts",
+  "editor-image-sizes-desktop.spec.ts",
 ] as const;
 
 test.describe("the component fixture lays out at the width it was given", () => {

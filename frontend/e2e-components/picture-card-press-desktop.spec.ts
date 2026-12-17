@@ -48,7 +48,14 @@ declare global {
     __touchCard: (card: string, type: string) => void;
     __wait: (ms: number) => Promise<void>;
     __frame: () => Promise<number>;
+    __fadeAfterRemoval: (card: string, layer: HTMLElement | null, ms: number) => Promise<FadeRun>;
   }
+}
+
+/** Frames timed from the moment the press look left the card (`data-pressed` removed). */
+interface FadeRun {
+  removedAt: number;
+  frames: Array<{ t: number; alpha: number; pressed: boolean }>;
 }
 
 function helpers(): void {
@@ -131,6 +138,39 @@ function helpers(): void {
       layerAlpha: layer ? window.__alpha(layer) : 0,
     };
   };
+
+  window.__fadeAfterRemoval = (card, layer, ms) =>
+    new Promise((resolve) => {
+      const root = window.__cardRoot(card);
+      let removedAt = -1;
+      let target = layer;
+      // Reading the style at the removal starts the fade there, as the next frame
+      // would; a stalled frame would otherwise move its start.
+      const observer = new MutationObserver(() => {
+        if (removedAt < 0 && !root.hasAttribute("data-pressed")) {
+          removedAt = performance.now();
+          target ??= window.__layerOf(card);
+          if (target) void getComputedStyle(target).opacity;
+        }
+      });
+      observer.observe(root, { attributes: true, attributeFilter: ["data-pressed"] });
+      const raw: Array<{ t: number; alpha: number; pressed: boolean }> = [];
+      const finish = () => {
+        observer.disconnect();
+        resolve({ removedAt, frames: raw.map((f) => ({ ...f, t: f.t - removedAt })) });
+      };
+      const tick = () => {
+        const now = performance.now();
+        target ??= window.__layerOf(card);
+        raw.push({ t: now, alpha: target ? window.__alpha(target) : 0, pressed: root.hasAttribute("data-pressed") });
+        if ((removedAt >= 0 && now - removedAt > ms) || raw.length > 600) {
+          finish();
+          return;
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
 
   window.__touchCard = (card, type) => {
     const root = window.__cardRoot(card);
@@ -218,22 +258,80 @@ for (const card of CARDS) {
         await window.__wait(150);
         const layer = window.__layerOf(card);
         const pressed = window.__cardFrame(card, layer);
+        const fade = window.__fadeAfterRemoval(card, layer, 260);
         window.__touchCard(card, "pointerup");
         const released = performance.now();
-        const after: Array<{ t: number; alpha: number }> = [];
-        while (performance.now() - released < 260) {
-          await window.__frame();
-          after.push({ t: performance.now() - released, alpha: layer ? window.__alpha(layer) : 0 });
-        }
-        return { rest, pressed, found: layer !== null, after };
+        const run = await fade;
+        return { rest, pressed, found: layer !== null, released, run };
       }, card);
       expect(result.found).toBe(true);
       expect(result.pressed.rect).toBe(result.rest.rect);
       expect(result.pressed.shadow).toBe(result.rest.shadow);
       expect(result.pressed.layerAlpha).toBeCloseTo(0.1, 2);
-      for (const f of result.after.filter((f) => f.t >= 150 + FRAME_MS)) {
-        expect(f.alpha, `t=${f.t.toFixed(0)}`).toBe(0);
-      }
+      expect(result.run.removedAt, "the press look left at the pointerup").toBeGreaterThan(0);
+      expect(result.run.removedAt - result.released).toBeLessThanOrEqual(FRAME_MS);
+      const late = result.run.frames.filter((f) => f.t >= 150 + FRAME_MS);
+      expect(late.length).toBeGreaterThan(0);
+      for (const f of late) expect(f.alpha, `t=${f.t.toFixed(0)}`).toBe(0);
+    });
+
+    test("a quick tap keeps the layer through its 100 ms flash, and the layer is gone within 150 ms of the flash's end", async ({
+      page,
+    }) => {
+      await open(page);
+      const result = await page.evaluate(async (card) => {
+        window.__touchCard(card, "pointerdown");
+        await window.__wait(30);
+        const fade = window.__fadeAfterRemoval(card, null, 260);
+        window.__touchCard(card, "pointerup");
+        const released = performance.now();
+        const run = await fade;
+        return { released, run };
+      }, card);
+      expect(result.run.removedAt, "the flash ended").toBeGreaterThan(0);
+      expect(result.run.removedAt - result.released, "the flash lasted about 100 ms").toBeGreaterThanOrEqual(100 - FRAME_MS);
+      const during = result.run.frames.filter((f) => f.pressed);
+      expect(during.length).toBeGreaterThan(0);
+      for (const f of during) expect(f.alpha, `during the flash, t=${f.t.toFixed(0)}`).toBeCloseTo(0.1, 2);
+      const late = result.run.frames.filter((f) => f.t >= 150 + FRAME_MS);
+      expect(late.length).toBeGreaterThan(0);
+      for (const f of late) expect(f.alpha, `t=${f.t.toFixed(0)} after the flash`).toBe(0);
+    });
+
+    test("after a mouse press the layer is gone within 150 ms of the pointerup", async ({ page }) => {
+      await open(page);
+      const at = await imgCentre(page, card);
+      await page.evaluate(() => {
+        (window as unknown as { __upAt: number }).__upAt = 0;
+        window.addEventListener(
+          "pointerup",
+          () => ((window as unknown as { __upAt: number }).__upAt = performance.now()),
+          { capture: true },
+        );
+        window.addEventListener("click", (e) => e.preventDefault(), { capture: true });
+      });
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      await page.waitForTimeout(150);
+      const pressedAlpha = await page.evaluate((card) => {
+        const layer = window.__layerOf(card);
+        return layer ? window.__alpha(layer) : 0;
+      }, card);
+      await page.mouse.up();
+      const after = await page.evaluate(async (card) => {
+        const layer = window.__layerOf(card);
+        const upAt = (window as unknown as { __upAt: number }).__upAt;
+        const frames: Array<{ t: number; alpha: number }> = [];
+        while (performance.now() - upAt < 360) {
+          await window.__frame();
+          frames.push({ t: performance.now() - upAt, alpha: layer ? window.__alpha(layer) : 0 });
+        }
+        return frames;
+      }, card);
+      expect(pressedAlpha).toBeCloseTo(0.1, 2);
+      const late = after.filter((f) => f.t >= 150 + FRAME_MS);
+      expect(late.length).toBeGreaterThan(0);
+      for (const f of late) expect(f.alpha, `t=${f.t.toFixed(0)}`).toBe(0);
     });
   });
 }

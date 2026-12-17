@@ -79,6 +79,7 @@ export const DESKTOP_ONLY = [
   "**/markdown-image-sizes-desktop.spec.ts",
   "**/panel-motion-desktop.spec.ts",
   "**/mini-player-fill-desktop.spec.ts",
+  "**/editor-image-sizes-desktop.spec.ts",
 ];
 
 /** Literals rather than a device preset, which can change under it. */

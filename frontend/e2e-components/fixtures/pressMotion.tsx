@@ -10,6 +10,8 @@
 
 import {
   useEffect,
+  useMemo,
+  useState,
   type ComponentType,
   type ReactElement,
   type ReactNode,
@@ -41,7 +43,19 @@ import type { ShelfItem } from "@/lib/api";
 import type { FileItem } from "@/types";
 import enMessages from "@/messages-core/en.json";
 
-import { installFetch, installMedia } from "./inspectorResponsive";
+import KnowledgeEditSection from "@/addons/knowledge/KnowledgeEditSection";
+import knowledgeEn from "@/addons/knowledge/messages/en.json";
+import {
+  MarkdownChromeProvider,
+  type MarkdownViewMode,
+} from "@/lib/markdownChromeContext";
+
+import {
+  deepMerge,
+  installFetch,
+  installMedia,
+  type Messages,
+} from "./inspectorResponsive";
 
 declare global {
   interface Window {
@@ -54,6 +68,9 @@ declare global {
     __bodyAt?: number;
     __batchRelease?: () => void;
     __treeYieldStore?: typeof treeYieldStore;
+    __editorOpen?: (fileId: string, mode: MarkdownViewMode) => void;
+    __streamAt?: Record<string, number>;
+    __batchTimes?: number[];
   }
 }
 
@@ -577,6 +594,211 @@ function MarkdownSizesArrangement(): ReactElement {
 }
 
 /* ------------------------------------------------------------------ */
+/* editor-sizes: knowledge's Editor in the file-detail slot            */
+/* ------------------------------------------------------------------ */
+
+export const ED_NOTES = {
+  pics: "ednpics00001",
+  same: "ednsame00001",
+  start: "ednstart0001",
+  none: "ednnone00001",
+  text: "ednplaintxt1",
+};
+export const ED_SIZES: Record<string, [number, number]> = {
+  edimg0000001: [1200, 600],
+  edimg0000002: [400, 800],
+};
+const ED_IMAGES = Object.keys(ED_SIZES);
+
+const ED_FILLER = Array.from(
+  { length: 40 },
+  (_, i) => `Filler paragraph ${i + 1} so the note scrolls.\n`,
+);
+
+const ED_DOCS: Record<string, { body: string; mime: string; filename: string }> = {
+  [ED_NOTES.pics]: {
+    mime: "text/markdown",
+    filename: "pictures.md",
+    body: [
+      "# A note with pictures",
+      "",
+      "Before the first picture.",
+      "",
+      `![first](loft://${ED_IMAGES[0]})`,
+      "",
+      "AFTER-FIRST paragraph that follows the first picture.",
+      "",
+      `![second](loft://${ED_IMAGES[1]})`,
+      "",
+      "AFTER-SECOND paragraph that follows the second picture.",
+      "",
+      ...ED_FILLER,
+    ].join("\n"),
+  },
+  [ED_NOTES.same]: {
+    mime: "text/markdown",
+    filename: "same-pictures.md",
+    body: [
+      "SAME-MARK the same pictures again.",
+      "",
+      `![first](loft://${ED_IMAGES[0]})`,
+      "",
+      `![second](loft://${ED_IMAGES[1]})`,
+    ].join("\n"),
+  },
+  [ED_NOTES.start]: {
+    mime: "text/markdown",
+    filename: "start.md",
+    body: "START-MARK a note without pictures to start from.",
+  },
+  [ED_NOTES.none]: {
+    mime: "text/markdown",
+    filename: "none.md",
+    body: "NONE-MARK a note without pictures.",
+  },
+  [ED_NOTES.text]: {
+    mime: "text/plain",
+    filename: "plain.txt",
+    body: `TXT-MARK a plain-text document naming loft://${ED_IMAGES[0]}\n![x](loft://${ED_IMAGES[1]})`,
+  },
+};
+
+let editorFetchInstalled = false;
+function installEditorFetch(): void {
+  if (editorFetchInstalled) return;
+  editorFetchInstalled = true;
+  window.__batchCalls = [];
+  window.__batchTimes = [];
+  window.__streamAt = {};
+  const hold = PARAMS.get("batch") === "hold";
+  const delay = Number(PARAMS.get("batchDelay") ?? 300);
+  const inner = window.fetch.bind(window);
+  const json = (value: unknown, status = 200) =>
+    new Response(JSON.stringify(value), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    });
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url;
+    if (url.includes("/api/files/batch/get")) {
+      const parsed = JSON.parse(String(init?.body ?? "{}")) as unknown;
+      const ids = Array.isArray(parsed)
+        ? (parsed as string[])
+        : ((Object.values(parsed as Record<string, unknown>).find(
+            Array.isArray,
+          ) as string[]) ?? []);
+      window.__batchCalls!.push(ids);
+      window.__batchTimes!.push(performance.now());
+      const answer = () =>
+        json(
+          ids
+            .filter((id) => ED_SIZES[id])
+            .map((id) => ({
+              ...file({ id }),
+              image_width: ED_SIZES[id][0],
+              image_height: ED_SIZES[id][1],
+            })),
+        );
+      if (hold) return new Promise<Response>(() => {});
+      return new Promise<Response>((resolve) =>
+        setTimeout(() => resolve(answer()), delay),
+      );
+    }
+    if (url.includes("/addon-policies")) {
+      return Promise.resolve(
+        json({
+          addons: { knowledge: { default: true, features: { editor: true } } },
+        }),
+      );
+    }
+    if (url.includes("/wiki-resolutions")) {
+      return Promise.resolve(json({ resolutions: {} }));
+    }
+    const stream = url.match(/\/api\/files\/([^/?]+)\/stream/);
+    if (stream && ED_DOCS[stream[1]]) {
+      window.__streamAt![stream[1]] = performance.now();
+      return Promise.resolve(
+        new Response(ED_DOCS[stream[1]].body, {
+          status: 200,
+          headers: { etag: '"e1"' },
+        }),
+      );
+    }
+    const meta = url.match(/\/api\/files\/([^/?]+)$/);
+    if (meta && ED_DOCS[meta[1]]) {
+      const doc = ED_DOCS[meta[1]];
+      return Promise.resolve(
+        json({
+          id: meta[1],
+          mime_type: doc.mime,
+          filename: doc.filename,
+          folder_path: "",
+        }),
+      );
+    }
+    return inner(input, init);
+  };
+}
+
+const EDITOR_MESSAGES = deepMerge(
+  enMessages as unknown as Messages,
+  knowledgeEn as unknown as Messages,
+);
+
+function EditorSizesHost(): ReactElement {
+  const [state, setState] = useState<{ fileId: string; mode: MarkdownViewMode }>(() => ({
+    fileId: PARAMS.get("file") ?? ED_NOTES.pics,
+    mode: (PARAMS.get("mode") as MarkdownViewMode | null) ?? "preview",
+  }));
+  window.__editorOpen = (fileId, mode) => setState({ fileId, mode });
+  const value = useMemo(
+    () => ({
+      viewMode: state.mode,
+      setViewMode: (mode: MarkdownViewMode) =>
+        setState((current) => ({ ...current, mode })),
+      publishSaveState: () => undefined,
+      isMobile: false,
+    }),
+    [state.mode],
+  );
+  return (
+    <MarkdownChromeProvider value={value}>
+      <main
+        data-scroll-host
+        style={{ height: "100vh", overflow: "auto", padding: 24 }}
+      >
+        <KnowledgeEditSection
+          fileId={state.fileId}
+          drive={DRIVE}
+          plainTextDocument={ED_DOCS[state.fileId]?.mime === "text/plain"}
+        />
+      </main>
+    </MarkdownChromeProvider>
+  );
+}
+
+function EditorSizesArrangement(): ReactElement {
+  installFetch();
+  installEditorFetch();
+  return (
+    <NextIntlClientProvider locale="en" messages={EDITOR_MESSAGES}>
+      <ToastProvider>
+        <ClipboardProvider>
+          <ShortcutsProvider>
+            <EditorSizesHost />
+          </ShortcutsProvider>
+        </ClipboardProvider>
+      </ToastProvider>
+    </NextIntlClientProvider>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* panel-motion: the shell's sidebar and the tree beside a 300-file grid, */
 /* or beside the file page named by `?query=file=…`                      */
 /* ------------------------------------------------------------------ */
@@ -697,4 +919,5 @@ export const PRESS_MOTION_ARRANGEMENTS: Record<string, () => ReactElement> = {
   "gallery-turn": GalleryArrangement,
   "markdown-sizes": MarkdownSizesArrangement,
   "panel-motion": PanelMotionArrangement,
+  "editor-sizes": EditorSizesArrangement,
 };
