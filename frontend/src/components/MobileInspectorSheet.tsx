@@ -87,7 +87,7 @@ export function sheetStateForSnap(snap: number | string | null): SheetState {
 /**
  * The drawer is mounted only while expanded, and the peek strip is drawn
  * outside it: an open drawer is a Radix layer, which takes every Escape on
- * the page, and vaul lifts it over the keyboard for any focused field.
+ * the page.
  *
  * Not modal, so the page and the player stay usable while it is up. vaul
  * draws no backdrop for a drawer that is not modal.
@@ -187,9 +187,15 @@ export function MobileInspectorSheet({
     knobSamples.current = null;
     if (!samples) return;
     const velocity = releaseVelocity(samples, event.timeStamp);
+    const clientHeight = document.documentElement.clientHeight;
+    const keyboardScroll = Math.max(0, clientHeight - window.innerHeight);
+    // iOS scrolls the page for the keyboard; boxes shift up with the page
+    // while the snap is still solved against the full page height.
     const dismisses = knobReleaseDismisses({
       sheetTop: event.currentTarget.getBoundingClientRect().top,
-      halfTop: sheetTopAtSnap(window.innerHeight, halfSnap),
+      halfTop:
+        sheetTopAtSnap(Math.max(window.innerHeight, clientHeight), halfSnap) -
+        keyboardScroll,
       viewportHeight: window.innerHeight,
       velocity,
     });
@@ -236,6 +242,7 @@ export function MobileInspectorSheet({
       }}
       modal={false}
       handleOnly
+      repositionInputs={false}
       onOpenChange={(next) => {
         if (!next) dismiss({ velocity: knobReleaseVelocity.current });
       }}

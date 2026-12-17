@@ -1,0 +1,204 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "R1",
+      "origin": "reviewer",
+      "claim": "On a phone the error message's measured width (roomPx) survives after the message disappears, so a later, longer message is first drawn at the earlier message's maximum width and can stay on the narrow side of the button.",
+      "impact": "In the raised sheet, with the file menu button in the left half of the row, a short failure that fitted on the button's left side makes a following long refusal (a move refused because of a subtitle) appear as a tall column about 100px wide, although the other side has about 300px. The text is hard to read in its 3 seconds. It stays on screen.",
+      "evidence": "useAnchoredDirection.ts:124 keeps roomPx in state and nothing clears it when open becomes false (line 127 returns early). FileActions.tsx:362-366 applies maxWidth = roomPx - 8 on the new message's first render. The hook then measures that already limited box (line 137), so at line 163 panelRect.width is at most preferred - 8, flip is false, and line 167 stores the same narrow room again. Without the stale value the natural width would exceed preferred and the message would move to the wider side. decisions.md records the button at [64,108] in the raised video sheet on a 402px page, which gives rooms of 108px on one side and 338px on the other.",
+      "repro": "Static trace, not executed. Raised sheet, button wrapper at x 64-108: (1) a failure whose message is at most 108px wide ('Failed to move' is estimated at about 106px) does not flip and stores roomPx = 108; (2) after it disappears, in the same raised sheet, a move answers 409 subtitle_name_taken with a name. The box starts at maxWidth 100 and stays on the 108px side. Every e2e case raises exactly one message per page load, so none reaches this. A message that flipped the first time, or lowering and raising the sheet in between (the component remounts), avoids it.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "I12 asks only that the message's rectangle lies inside the screen, and it does; the message is needlessly narrow, and only after two different failures in one raised sheet."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Give the limit no memory: reset roomPx to null when the panel closes, or compute the side from the message's unconstrained width."
+    },
+    {
+      "id": "R2",
+      "origin": "reviewer",
+      "claim": "The new refusal cases use a file name made of short words, so they stay green when the rule that breaks a long unbroken name (wrap-anywhere) is removed.",
+      "impact": "An ordinary subtitle name without spaces, such as a long name joined by underscores, could run out of the red box and off the phone screen again after a later edit, and no test would fail.",
+      "evidence": "FileActions.tsx:358 sets 'w-max wrap-anywhere'. The only refusal fixture is phoneSheetMenu.tsx:145, 'holidays/2026/Fixture clip with a long name.en.vtt'. Its longest unbroken piece, 'holidays/2026/Fixture', is 21 characters, about 125px at 12px text, which fits even half of a 320px screen. phone-sheet-menu.spec.ts:852-858 checks the box and scrollWidth <= clientWidth, which normal wrapping at spaces already satisfies. No other test renders this message below 768px with a name.",
+      "repro": "Thought mutation, not executed: change 'w-max wrap-anywhere' to 'w-max' at FileActions.tsx:358. The nine 'a refusal that names a file fits' cases are expected to stay green, because every word fits the box.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "The product code is correct today, and the box itself would stay inside the screen under the mutation; only the text would overflow. This is a gap in the test input, not a broken invariant."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Make the fixture's name one long unbroken token (for example underscores instead of spaces) in the existing refusal cases; no new test is needed."
+    }
+  ],
+  "specification_compliance": [
+    "Earlier R1 (Edit opening on another tab) is fixed by reading: ShellLayout.tsx:396-402 requests the Info tab and raises the sheet in one handler, so the request replaces any tab left pending by closing Find. InspectorShell.tsx:94-105 applies and retires it on mount, and Info is always listed (tabs.ts:72). I6 holds.",
+    "Earlier R2 (long refusal off the screen) is fixed by reading: below 768px the message wraps within the room on its side less 8px. The side and the width settle, because after the first measurement the box is never wider than the stored room less 8px. I12 holds for the box's rectangle.",
+    "Earlier R3 (vacuous no-navigation check) is improved: the test now taps the page's real back link and then shows that the same tap navigates once the menu is closed.",
+    "I4 holds: from 768px the message keeps whitespace-nowrap and follows the menu's side, and the menu's classes and wrapper are unchanged. The compact override is only passed by the resting strip, which exists below 768px.",
+    "I1, I2, I3, I5, I7, I8, I9 and I13: the code they rest on (PhoneMenuSheet, DismissScrim, MobileInspectorSheet, useViewportHeight) was not changed by the fix commits, and reading it again found no break.",
+    "The fixes changed three product files that the spec's Touch points do not name: FileDetailPresenter.tsx (a type), ShellLayout.tsx (the Info request) and the shared hook useAnchoredDirection.ts. The hook's other callers do not pass measureRoom, so their behavior and render count are unchanged."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "When a move or rename from the phone menu fails, the message is drawn under the still-open dialog's blurred backdrop and disappears after three seconds, so the now fully visible refusal text, including the file name, still cannot be read unless the dialog is cancelled at once.",
+      "frequency": 1,
+      "impact": 4,
+      "reason": "Triggered by a refused or failed move or rename; the user sees the dialog stay open without a readable reason. It is older than this change and already recorded in the first review and in decisions.md."
+    },
+    {
+      "behavior": "Raising the sheet by the strip's file name after closing Find opens it on the tab used before Find, while Edit from the same strip opens it on Info.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Triggered by opening and closing Find from the resting strip and then tapping the name; the user sees the earlier tab instead of Info, one tap away from it. decisions.md records the same observation, and it is older than this change."
+    }
+  ],
+  "regression_risks": [
+    "useAnchoredDirection is shared by the file, Add, tag, folder picker, filter, trash and toolbar popups; a later edit to measure() for the error message would reach all of them.",
+    "The error message's side now depends on a box whose width the hook itself limits; code that changes the limit without changing the flip rule could keep the message on the narrow side (see R1).",
+    "raiseSheet is a toggle (FileDetailShell.tsx:440-451); raiseSheetOnInfo is safe only because it is offered on the resting strip, and calling it from a raised sheet would lower the sheet.",
+    "The half position is still derived from the player's drawn rectangle, so a player resize while iOS has scrolled the page derives a wrong half; the spec accepts this."
+  ],
+  "test_coverage": [
+    "The new I6 case (Pages selected, Find opened and closed, then Edit) would fail if the Info request were removed: the Pages tab would be applied on mount and the title input would be in a hidden panel. The case itself has no control step showing that the Pages request was pending; decisions.md records that observation in the simulator.",
+    "The nine refusal cases (320, 375 and 700px at peek, half and full) would fail if the maximum width were removed or the wrapping class were put back to nowrap. They do not detect the removal of wrap-anywhere (R2), and each raises a single message (R1).",
+    "useAnchoredDirection.test.tsx has no case that passes measureRoom, so the stored room is held only by the end-to-end refusal cases.",
+    "In the rewritten SPEC-CORE-200 I9 case the router call count alone cannot detect a leaked tap, because the back link leads to a full page load in the fixture; a leaked tap would be caught indirectly, by the marked video being gone.",
+    "The refusal cases check the message's rectangle with toBeVisible and boundingBox while the move dialog is still open over it, so they say nothing about whether the text can be read."
+  ],
+  "not_verified": [
+    "No test, build or browser was run; every finding and every mutation result comes from reading the code.",
+    "The pixel widths of 'Failed to move' and of the fixture's longest word were estimated from character counts and one recorded measurement, not measured.",
+    "I10 and the iOS keyboard behavior were not checked independently; only the recorded R-5 notes were read, not the screenshots.",
+    "I11 and the AI menu in addons/intelligence are not part of this commit and were not examined.",
+    "vaul's source and the installed Tailwind version were not read; wrap-anywhere was seen in the checked-out fixture stylesheet and in other components only.",
+    "Android Chrome's resize path (I9) was not checked on a device.",
+    "The author's statement that the rewritten back-link case fails when the press is let through was not reproduced."
+  ],
+  "coverage": [
+    {
+      "path": "frontend/e2e-components/fixtures/app.tsx",
+      "read": "full",
+      "reason": "Both changed hunks: the import, and the whole ARRANGEMENTS table with App and the mount code (lines 2755 to the end)."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/inspectorResponsive.tsx",
+      "read": "full",
+      "reason": "The only change is exporting one top-level constant; read with lines 1-80 around it."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/phoneSheetMenu.tsx",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-phone.spec.ts",
+      "read": "full",
+      "reason": "The changed test in full with its enclosing describe (lines 440 to the end), plus lines 1-260 for the helpers."
+    },
+    {
+      "path": "frontend/e2e-components/phone-sheet-menu.spec.ts",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/e2e-components/spec-viewport.spec.ts",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/e2e-components/stubs/addons.ts",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/e2e-components/stubs/fileActionsMenuSlot.tsx",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/e2e-layout/file-actions-menu.spec.ts",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/e2e-layout/fixtures/file-actions-menu.html",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/src/components/FileActions.tsx",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/FileActionRow.tsx",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/FileDetailContainer.tsx",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/FileDetailPresenter.tsx",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/ShellLayout.tsx",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/src/components/MobileInspectorSheet.tsx",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/src/components/PhoneMenuSheet.tsx",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/src/hooks/useAnchoredDirection.ts",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/src/hooks/useViewportHeight.ts",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/src/__tests__/popup-dismissal.test.ts",
+      "read": "full",
+      "reason": "Every changed hunk with its enclosing block, lines 60 to the end."
+    },
+    {
+      "path": "frontend/src/components/__tests__/fileActionsMenuFixtureParity.test.tsx",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/src/components/__tests__/phoneSheetKeyboard.test.tsx",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/src/components/__tests__/phoneSheetMenu.test.tsx",
+      "read": "full",
+      "reason": "Whole file."
+    }
+  ],
+  "confidence": 84,
+  "trajectory": "Yes for the error message, no for the rest. Before the first review the message already had its own direction measurement and a compact override that forces it upward on the strip. Commit c41411b88 added a third layer, a remembered width (roomPx state) and a separate phone class and style branch. Commit 165b03bfa then added a measureRoom option to the shared hook, only to switch off the cost of the state the commit before it had added. Each step added a state or a condition to the same small box and none removed one, so the message's placement is being patched; R1 comes from that remembered width. The Edit fix in c41411b88 adds a second raise callback but reuses the existing tab request mechanism without new state or prediction; it handles the leftover request where Edit uses it and leaves the request itself in place for the strip's name. Commit 75bec70ac changes records only. No commit in this round removed a branch or a state from product code; the rewritten mini player test did remove a point search."
+}

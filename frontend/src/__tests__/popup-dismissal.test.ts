@@ -130,6 +130,10 @@ const POPUPS: Record<string, PopupEntry> = {
     dismissedIn: "frontend/src/components/FileActions.tsx",
     why: "the file's own ⋮ menu",
   },
+  "frontend/src/components/PhoneMenuSheet.tsx": {
+    dismissedIn: "frontend/src/components/PhoneMenuSheet.tsx",
+    why: "the sheet form of the file and AI menus",
+  },
   "frontend/src/components/FolderPicker.tsx": {
     dismissedIn: "frontend/src/components/FolderPicker.tsx",
     why: "the destination-folder panel, inside several dialogs",
@@ -548,7 +552,7 @@ describe("An outside press", () => {
 
 /**
  * Nothing drawn inside the Bottom Sheet or its resting strip may spell the
- * `fixed inset-x-2 bottom-…` form; a third file here is a decision to make.
+ * `fixed inset-x-2 bottom-…` form; each file here is a decision to make.
  */
 describe("the pinned-to-the-screen menu form", () => {
   const SHEET_FORM = /fixed inset-x-2 bottom-/;
@@ -563,8 +567,9 @@ describe("the pinned-to-the-screen menu form", () => {
     return out.sort();
   }
 
-  it("is spelled in the two bar menus and nowhere else in core", () => {
+  it("is spelled in the two bar menus, the phone menu sheet and nowhere else in core", () => {
     expect(filesSpellingSheetForm()).toEqual([
+      "frontend/src/components/PhoneMenuSheet.tsx",
       "frontend/src/components/SortButton.tsx",
       "frontend/src/components/ToolbarMenu.tsx",
     ]);

@@ -33,11 +33,13 @@ interface Measurement {
   column: Box | null;
   menu: Box | null;
   toast: Box | null;
+  strip: Box | null;
 }
 
 declare global {
   interface Window {
     buildStrip: (spec: { direction: "up" | "down"; items: number }) => void;
+    buildSheetMenu: (spec: { items: number }) => void;
     buildColumn: (spec: {
       direction: "up" | "down";
       align: "left" | "right";
@@ -61,18 +63,22 @@ const PHONES = [
   { width: 375, height: 667, label: "iPhone SE viewport" },
   { width: 393, height: 852, label: "iPhone 15 Pro viewport" },
 ];
+const ANCHORED_PHONES = [
+  { width: 768, height: 667, label: "768px viewport" },
+  { width: 900, height: 852, label: "900px viewport" },
+];
 const ITEM_COUNTS = [1, 7, 14];
 
 const registeredStripCases: string[] = [];
 
-const stripCaseId = (phone: (typeof PHONES)[number], items: number) =>
-  `${phone.width}x${phone.height} @ ${items}`;
+const stripCaseId = (phone: { width: number }, items: number) =>
+  `${phone.width}x${items}`;
 
 /**
  * Registers and records in one call, so the two cannot be separated.
  */
 function stripCase(
-  phone: (typeof PHONES)[number],
+  phone: { width: number; height: number; label: string },
   items: number,
   title: string,
   body: (args: { page: Page }) => Promise<void>,
@@ -83,11 +89,17 @@ function stripCase(
 
 test("registers exactly the screens and menus this file measures", () => {
   expect(registeredStripCases).toEqual(
-    PHONES.flatMap((phone) => ITEM_COUNTS.map((n) => stripCaseId(phone, n))),
+    [...PHONES, ...ANCHORED_PHONES].flatMap((phone) =>
+      ITEM_COUNTS.map((n) => stripCaseId(phone, n)),
+    ),
   );
   expect(PHONES.map((p) => `${p.width}x${p.height}`)).toEqual([
     "375x667",
     "393x852",
+  ]);
+  expect(ANCHORED_PHONES.map((p) => `${p.width}x${p.height}`)).toEqual([
+    "768x667",
+    "900x852",
   ]);
   expect(ITEM_COUNTS).toEqual([1, 7, 14]);
 });
@@ -102,43 +114,108 @@ test.describe("the file menu on the Bottom Sheet's resting strip", () => {
       stripCase(
         phone,
         items,
-        `hangs off the bottom of a ${phone.label} at ${items} items, and comes back when flipped`,
+        `draws the sheet form inside a ${phone.label} at ${items} items`,
         async ({ page }) => {
-        await page.setViewportSize({ width: phone.width, height: phone.height });
-        await page.goto(FIXTURE);
+          await page.setViewportSize({ width: phone.width, height: phone.height });
+          await page.goto(FIXTURE);
+          await page.evaluate(
+            (n) => window.buildSheetMenu({ items: n }),
+            items,
+          );
+          const m = await page.evaluate(() => window.measureAnchor());
 
-        await page.evaluate(
-          (n) => window.buildStrip({ direction: "down", items: n }),
-          items,
-        );
-        const down = await page.evaluate(() => window.measureAnchor());
+          expect(m.menu).not.toBeNull();
+          expect(m.strip).not.toBeNull();
+          expect(m.menu!.left).toBeGreaterThanOrEqual(8 - 0.5);
+          expect(m.menu!.right).toBeLessThanOrEqual(phone.width - 8 + 0.5);
+          expect(m.menu!.top).toBeGreaterThanOrEqual(-0.5);
+          expect(m.menu!.bottom).toBeLessThanOrEqual(phone.height + 0.5);
+          expect(m.menu!.bottom).toBeLessThanOrEqual(m.strip!.top + 0.5);
+          expect(m.strip!.top - m.menu!.bottom).toBeCloseTo(16, 0);
+          expect(m.menu!.height).toBeLessThanOrEqual(phone.height * 0.6 + 0.5);
 
-        await page.evaluate(
-          (n) => window.buildStrip({ direction: "up", items: n }),
-          items,
-        );
-        const up = await page.evaluate(() => window.measureAnchor());
+          const rows = page.getByRole("menuitem");
+          expect(await rows.count()).toBe(items);
+          for (let index = 0; index < items; index += 1) {
+            const measured = await rows.nth(index).evaluate((el) => {
+              el.scrollIntoView({ block: "nearest" });
+              const r = el.getBoundingClientRect();
+              const panel = el
+                .closest<HTMLElement>('[role="menu"]')!
+                .getBoundingClientRect();
+              const hit = document.elementFromPoint(
+                r.left + r.width / 2,
+                r.top + r.height / 2,
+              );
+              return {
+                top: r.top,
+                bottom: r.bottom,
+                left: r.left,
+                right: r.right,
+                panelTop: panel.top,
+                panelBottom: panel.bottom,
+                panelLeft: panel.left,
+                panelRight: panel.right,
+                hit:
+                  hit === el ||
+                  (hit !== null && el.contains(hit)),
+              };
+            });
+            expect(measured.top).toBeGreaterThanOrEqual(measured.panelTop - 0.5);
+            expect(measured.bottom).toBeLessThanOrEqual(
+              measured.panelBottom + 0.5,
+            );
+            expect(measured.left).toBeGreaterThanOrEqual(measured.panelLeft - 0.5);
+            expect(measured.right).toBeLessThanOrEqual(measured.panelRight + 0.5);
+            expect(measured.hit).toBe(true);
+          }
+        },
+      );
+    }
+  }
 
-        // What is left below the trigger moves with the strip's border,
-        // so it is bounded by the menu's height rather than stated.
-        expect(down.trigger.height).toBe(44);
-        expect(phone.height - down.trigger.bottom).toBeLessThan(
-          down.menu!.height,
-        );
+  for (const phone of ANCHORED_PHONES) {
+    for (const items of ITEM_COUNTS) {
+      stripCase(
+        phone,
+        items,
+        `anchors the menu above the strip on a ${phone.label} at ${items} items, and flips it down`,
+        async ({ page }) => {
+          await page.setViewportSize({ width: phone.width, height: phone.height });
+          await page.goto(FIXTURE);
 
-        expect(phone.height - down.menu!.top).toBeLessThan(GAP_PX);
-        expect(down.menu!.bottom).toBeGreaterThan(phone.height);
+          await page.evaluate(
+            (n) => window.buildStrip({ direction: "down", items: n }),
+            items,
+          );
+          const down = await page.evaluate(() => window.measureAnchor());
 
-        expect(up.menu!.top).toBeGreaterThanOrEqual(0);
-        expect(up.menu!.bottom).toBeLessThanOrEqual(phone.height);
+          await page.evaluate(
+            (n) => window.buildStrip({ direction: "up", items: n }),
+            items,
+          );
+          const up = await page.evaluate(() => window.measureAnchor());
 
-        // Same size both ways, which is what lets a `ResizeObserver` on
-        // the menu drive the flip without oscillating.
-        expect(up.menu!.height).toBe(down.menu!.height);
-        expect(up.menu!.width).toBe(down.menu!.width);
+          // What is left below the trigger moves with the strip's border,
+          // so it is bounded by the menu's height rather than stated.
+          expect(down.trigger.height).toBe(44);
+          expect(phone.height - down.trigger.bottom).toBeLessThan(
+            down.menu!.height,
+          );
 
-        expect(down.menu!.top - down.trigger.bottom).toBeCloseTo(GAP_PX, 1);
-        expect(up.trigger.top - up.menu!.bottom).toBeCloseTo(GAP_PX, 1);
+          expect(phone.height - down.menu!.top).toBeLessThan(GAP_PX);
+          expect(down.menu!.bottom).toBeGreaterThan(phone.height);
+
+          expect(up.menu!.top).toBeGreaterThanOrEqual(0);
+          expect(up.menu!.bottom).toBeLessThanOrEqual(phone.height);
+
+          // Same size both ways, which is what lets a `ResizeObserver` on
+          // the menu drive the flip without oscillating.
+          expect(up.menu!.height).toBe(down.menu!.height);
+          expect(up.menu!.width).toBe(down.menu!.width);
+
+          expect(down.menu!.top - down.trigger.bottom).toBeCloseTo(GAP_PX, 1);
+          expect(up.trigger.top - up.menu!.bottom).toBeCloseTo(GAP_PX, 1);
         },
       );
     }
@@ -158,7 +235,7 @@ test.describe("the error toast against its column's left edge", () => {
   test("crosses the edge when it keeps right-0 and the menu flips without it", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 375, height: 667 });
+    await page.setViewportSize({ width: 768, height: 667 });
     await page.goto(FIXTURE);
     await page.evaluate(
       (c) =>
@@ -183,7 +260,7 @@ test.describe("the error toast against its column's left edge", () => {
   });
 
   test("stays inside it when it follows the menu", async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 667 });
+    await page.setViewportSize({ width: 768, height: 667 });
     await page.goto(FIXTURE);
     await page.evaluate(
       (c) =>

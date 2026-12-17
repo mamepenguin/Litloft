@@ -7,7 +7,7 @@ import type { MediaController } from "@/lib/mediaController";
 import type { DocumentCaptureController } from "@/lib/documentCapture";
 import type { DocumentController } from "@/lib/documentController";
 import { ShellLayout } from "./ShellLayout";
-import type { SheetPeek } from "../MobileInspectorSheet";
+import type { FileSheetPeek } from "./ShellLayout";
 import type { CompanionMetrics } from "./hooks/useCompanionMetrics";
 import type { SlotAvailability } from "./hooks/useSlotAvailability";
 
@@ -48,7 +48,7 @@ export interface FileDetailPresenterProps {
   onBack?: () => void;
   meta: ReactNode;
   subtitlesSection: ReactNode;
-  sheetPeek?: SheetPeek;
+  sheetPeek?: FileSheetPeek;
 }
 
 export function FileDetailPresenter({

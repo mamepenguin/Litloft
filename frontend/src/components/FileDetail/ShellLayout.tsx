@@ -74,6 +74,15 @@ import { HighlightFileContext } from "@/lib/highlightStore";
 import { useQueuePage } from "../queue/QueuePageContext";
 
 
+/**
+ * `raiseSheetOnInfo` also selects the Info tab. A plain raise can open on
+ * the tab Find puts back when it closes.
+ */
+export type FileSheetPeek = (
+  raiseSheet: () => void,
+  raiseSheetOnInfo: () => void,
+) => ReactNode;
+
 export interface ShellLayoutProps {
   file: FileItem;
   fileId: string;
@@ -111,7 +120,7 @@ export interface ShellLayoutProps {
   onBack?: () => void;
   meta: ReactNode;
   subtitlesSection: ReactNode;
-  sheetPeek?: SheetPeek;
+  sheetPeek?: FileSheetPeek;
 }
 
 function PanelTabBody({ item }: { item: WorkbenchPanelItem }) {
@@ -383,6 +392,14 @@ export function ShellLayout({
   useEffect(() => {
     if (find.selectRequest) requestTab(find.selectRequest.tabId);
   }, [find.selectRequest, requestTab]);
+
+  const peek: SheetPeek | undefined =
+    sheetPeek &&
+    ((raiseSheet) =>
+      sheetPeek(raiseSheet, () => {
+        requestTab("info");
+        raiseSheet();
+      }));
 
   const lowerInspector = useLowerInspector();
   const openInViewer = useCallback(
@@ -703,7 +720,7 @@ export function ShellLayout({
         }
         inspector={inspector}
         mobileSheet={mobileSheet}
-        sheetPeek={sheetPeek}
+        sheetPeek={peek}
         halfSnap={sheetHalfSnap}
         raiseSheetRequest={sheetRaiseRequest}
         inspectorWide={inspectorWide}
@@ -752,7 +769,7 @@ export function ShellLayout({
       onScrollRootChange={attachScrollRoot}
       inspector={inspector}
       mobileSheet={mobileSheet}
-      sheetPeek={sheetPeek}
+      sheetPeek={peek}
       resetKey={fileId}
       previewOnly={isHtmlPreview}
       plainText={plainTextDocument}

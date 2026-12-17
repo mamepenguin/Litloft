@@ -556,7 +556,7 @@ test.describe("SPEC-CORE-200 I9: the player's own controls and keys in the phone
     await expectBoxWithMarkedVideo(page, "after dismissing the sidebar");
   });
 
-  test("SPEC-CORE-200 I9: with a file menu open over the box, a tap at the box's position closes the menu and does not navigate", async ({
+  test("SPEC-CORE-200 I9: with a file menu open over the box, the panel covers the box and a tap outside closes the menu without navigating", async ({
     page,
   }) => {
     await boxFromListing(page);
@@ -569,14 +569,38 @@ test.describe("SPEC-CORE-200 I9: the player's own controls and keys in the phone
     const menu = page.getByRole("menu");
     await expect(menu).toBeVisible();
     const m = (await menu.boundingBox())!;
-    const point = [0.1, 0.3, 0.5, 0.7, 0.9]
-      .flatMap((fx) => [0.2, 0.5, 0.8].map((fy) => ({ x: box.rect.left + box.rect.width * fx, y: box.rect.top + box.rect.height * fy })))
-      .find((p) => p.x < m.x || p.x > m.x + m.width || p.y < m.y || p.y > m.y + m.height);
-    expect(point, "a point of the box outside the menu").toBeDefined();
 
-    await page.touchscreen.tap(point!.x, point!.y);
+    const uncovered = await page.evaluate((r) => {
+      const missed: string[] = [];
+      for (const fx of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+        for (const fy of [0.2, 0.5, 0.8]) {
+          const hit = document.elementFromPoint(
+            r.left + r.width * fx,
+            r.top + r.height * fy,
+          );
+          if (!hit?.closest('[role="menu"], [data-dismiss-scrim]')) {
+            missed.push(`${fx},${fy}: ${hit?.tagName ?? "nothing"}`);
+          }
+        }
+      }
+      return missed;
+    }, box.rect);
+    expect(uncovered, "points of the box a tap could reach").toEqual([]);
+
+    const back = (await page
+      .getByTestId("file-detail-back")
+      .first()
+      .boundingBox())!;
+    const point = { x: back.x + back.width / 2, y: back.y + back.height / 2 };
+    expect(point.y, "outside the menu").toBeLessThan(m.y);
+
+    await page.touchscreen.tap(point.x, point.y);
     await expect(menu).toHaveCount(0);
     expect((await routerCalls(page)).length, "no navigation").toBe(callsBefore);
     await expectBoxWithMarkedVideo(page, "after dismissing the menu");
+
+    const leaves = page.waitForRequest((request) => request.isNavigationRequest());
+    await page.touchscreen.tap(point.x, point.y);
+    await leaves;
   });
 });
