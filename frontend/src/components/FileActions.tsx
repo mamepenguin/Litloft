@@ -57,6 +57,11 @@ interface FileActionsProps {
    * cannot do anything useful without knowing which file it is acting on.
    */
   addonProps?: Record<string, unknown>;
+  /**
+   * Drawn on the resting strip. The room under its trigger is the home
+   * indicator's, so the error message always goes above.
+   */
+  compact?: boolean;
 }
 
 export function FileActions({
@@ -66,6 +71,7 @@ export function FileActions({
   onEdit,
   onRenamed,
   addonProps,
+  compact = false,
 }: FileActionsProps) {
   const t = useTranslations("file");
   const tt = useTranslations("trash");
@@ -99,7 +105,7 @@ export function FileActions({
     open: isMobile && error !== null,
     gapPx: MENU_GAP_PX,
   });
-  const errorOpenUp = isMobile ? errorDirection.openUp : openUp;
+  const errorOpenUp = compact || (isMobile ? errorDirection.openUp : openUp);
   const errorSide = isMobile ? errorDirection.side : side;
 
   useEffect(() => {

@@ -779,4 +779,26 @@ test.describe("SPEC-CORE-216 I12 a failed menu action's message stays wholly on 
       }
     }
   }
+
+  test("shows above the strip's button over a home indicator", async ({ page }) => {
+    await open(page, { hash: "phone-sheet", query: "state=peek", width: 375 });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", {
+      insets: { bottom: 34 },
+    });
+    await expect
+      .poll(async () => (await rect(page, PEEK))?.height)
+      .toBeGreaterThan(85);
+
+    await openMenu(page, "peek");
+    await ACTIONS[0].trigger(page);
+    const message = page.getByText(ACTIONS[0].message, { exact: true });
+    await expect(message).toBeVisible();
+    const box = (await message.boundingBox())!;
+    const button = (await page
+      .getByTestId("mobile-inspector-peek")
+      .getByRole("button", { name: "File actions" })
+      .boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(button.y);
+  });
 });
