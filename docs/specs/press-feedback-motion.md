@@ -151,7 +151,7 @@ The existing reveal checks keep checking the same sites in their new form. `fron
 
   No existing child changes its z-order.
 - It never changes the card's size, shadow or position.
-- It appears in one frame and fades out over 150 ms on release.
+- It appears in one frame and fades out within 150 ms of the release.
 
 **Video card long press.** On a touch screen, holding a video card for 500 ms opens its context menu (`useContextMenu`) as today.
 
@@ -212,16 +212,18 @@ The durations are unchanged.
 - an id the answer omits, or a file with no `image_width` or `image_height`, is stored as "no size", so it is never asked again in the tab and never waited for;
 - the ids of a failed chunk are not stored. They are asked again by the next lookup, but each `MarkdownPreview` asks for an id at most once while it is mounted.
 
-**`MarkdownPreview`, every caller.** This covers the file page, the Notes pane, the knowledge editor's preview, Ask answers, summaries and active summaries.
+**`MarkdownPreview`, every caller.** This covers `MarkdownFileViewer`, the Notes pane, the knowledge editor's preview, Ask answers, summaries and active summaries.
 
 - A loft image (`![alt](loft://<id>)`) whose size is in the map is drawn with `width` and `height` attributes equal to the stored size and a `bg-bg-elevated` fill until it loads. Its box has its final aspect ratio before any image bytes arrive; the backend's size is already the displayed size after EXIF orientation.
 - The image renderer reads the map whenever the HTML is generated, so a rebuild (a new `source` or `wikiResolution`) keeps every known size.
 - For loft ids not yet in the map, `MarkdownPreview` starts the lookup when it renders. Requests already in flight for an id are not repeated.
 - When sizes arrive, it sets the attributes and the fill directly on the matching `<img>` elements already in its DOM. A size arrival does not regenerate the HTML, so no `<img>`, find mark or citation mark is replaced by it.
-- On a LAN the lookup normally answers before the image bytes, so the box has its size before the picture arrives. It does not wait otherwise: the Notes pane and the other callers draw at once, as today.
+- On a LAN the lookup normally answers before the image bytes, so the box has its size before the picture arrives. Beyond the two bodies below, nothing waits: the Notes pane and the other callers draw at once, as today.
 - External images draw exactly as today.
 
-**The Markdown file page (`MarkdownFileViewer`).**
+**The Markdown file page.** A `.md` file's page draws its body in one of two places. With the knowledge addon installed and enabled for the drive, the body is knowledge's `Editor` in the file-detail slot. Otherwise it is core's `MarkdownFileViewer`. Both wait for sizes as follows. The wait is one shared function in `lib/loftImageSizes.ts`.
+
+**`MarkdownFileViewer`.**
 
 - When the fetched body contains loft images whose sizes are not in the map, the viewer looks them up before it treats the body as loaded.
 - Until every chunk of the lookup has answered or failed, or 800 ms pass, whichever comes first, it keeps showing what it shows while the body is fetched today. On a first mount that is the `text.loading` card. On a file change or a reload, it is the previous body.
@@ -229,7 +231,12 @@ The durations are unchanged.
 - A body without loft images, or whose loft images' sizes are all in the map, is treated as loaded as soon as it is fetched, as today, with no request.
 - A reload of the same file (`externalReloadKey`) keeps today's behaviour while the new body is fetched. Its looked-up sizes are drawn with it.
 
-Only this viewer waits, because it restores the reading position from the body's height.
+**knowledge's `Editor`.** On the body load that runs when it opens a file (on mount and on a file change), for a `.md` file, while its view mode shows the preview (`preview` or `split`):
+
+- It waits as `MarkdownFileViewer` does: at most 800 ms, and only for loft images whose sizes are not in the map. Meanwhile it keeps showing what it shows while the body is fetched today.
+- In `edit` mode, for a plain-text document, and on the reloads after a save, a restore or a conflict, it loads as today, with no wait.
+
+Only these two bodies wait. `MarkdownFileViewer` restores the reading position from the body's height. The editor's preview is what the owner sees as the file page.
 
 **Video hover preview.**
 
@@ -261,6 +268,7 @@ Only this viewer waits, because it restores the reading position from the body's
 | intelligence | `Page.tsx` | the source thumbnails get a fill | 215 |
 | cloud-sync | `SyncDriveCard.tsx` | the bar fills with `scaleX` | 214 |
 | knowledge | `clipsapp/ClipCard.tsx` | the picture card's press layer | 213 |
+| knowledge | `Editor.tsx` | waiting for loft image sizes on a file-open load while the preview is shown | 215 |
 
 The order is the one CLAUDE.md gives: each addon change is merged in its own repository, then the core moves the submodule pointers in this change's PR. `group-hover-only/cue:` needs the core's new variant. Under an older core it generates no CSS, and the cue's actions stay hidden until the bump; addon CI checks class strings only. The behaviour is verified in the core PR, with the pointers bumped.
 
@@ -307,7 +315,7 @@ Not allowed:
 
 Not allowed: a frame drawing the panel at a partial transform except during `opening`.
 
-**Markdown file page.**
+**Markdown file page** (`MarkdownFileViewer`, and the `Editor`'s file-open load while its preview is shown).
 
 | From | To | When |
 |---|---|---|
@@ -509,6 +517,7 @@ The acceptance tests drive the tracker with synthetic `PointerEvent`s whose `poi
 - `addons/intelligence/frontend/Page.tsx`
 - `addons/cloud-sync/frontend/SyncDriveCard.tsx`
 - `addons/knowledge/frontend/clipsapp/ClipCard.tsx`
+- `addons/knowledge/frontend/Editor.tsx`
 - Submodule pointers: `addons/intelligence`, `addons/cloud-sync`, `addons/knowledge`
 
 **Fixtures and docs**
@@ -549,6 +558,8 @@ I8. On the Markdown file page with `batch/get` responses delayed by 300 ms and i
 
 A body without loft images, or with all of their sizes in memory, sends no `batch/get` and is drawn in the frame its fetch resolves. With `batch/get` unanswered, the body is drawn by 800 ms after its fetch resolved, with unsized images.
 
+The first two bullets and this paragraph also hold for knowledge's `Editor` in the file-detail slot opening a `.md` file in `preview` mode, measured the same way in the running app with the knowledge addon enabled. In `edit` mode it sends no `batch/get` before drawing.
+
 I9. While a video card's hover preview has fired neither `playing` nor `loadeddata`, its `<video>` has computed `opacity: 0` and the thumbnail is visible. A touch press, including a 500 ms long press and the compatibility mouse events it causes, mounts no `<video>`.
 
 I10. In the gallery, turning to a face whose pictures decode within 500 ms draws no spinner and no frame without a picture. The counter shows the new page in the frame after the turn.
@@ -570,7 +581,7 @@ I10. In the gallery, turning to a face whose pictures decode within 500 ms draws
 - **A darker press step than the hover colour.** The owner chose the hover colours.
 - **Scale on press** (apple-design §1). Forbidden by DESIGN.md §5 and §9.
 - **Animating the content column's edge with `transform`, alongside the sidebar.** The owner chose to snap the content.
-- **Making the Notes pane, Ask answers and summaries wait for sizes.** They look sizes up and set them on their images without waiting. Only the file page, where the reading position is restored, waits.
+- **Making the Notes pane, Ask answers and summaries wait for sizes.** They look sizes up and set them on their images without waiting. Only the two file-page bodies wait.
 - **Invariants for the tap-highlight colour and the small thumbnail fills.** Each is one static class or declaration that its acceptance test checks; neither has behaviour that a later change could break quietly.
 - **Sliding the tree on phones.** The page behind the full-width pane is hidden while it is open, so a slide would show 150 ms of empty screen.
 - **Sliding the tree out on close, and timing the inline sidebar's return to the aside's width change.** Both need the overlay switch in `SidebarProvider` moved out of its passive effect. That switch is pinned by SPEC-CORE-082 I7, SPEC-CORE-128 I2/I4 and SPEC-CORE-190 I17 through yield and focus layout. Closing is instant, and the one-frame gap between the aside's width and the sidebar's padding, which exists today, is left.
