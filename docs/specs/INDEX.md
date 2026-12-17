@@ -431,7 +431,7 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-CORE-210 | implemented | docs/specs/shelf-detail-flicker.md | sha256:8bb7d97e338d83b789d4a2e09fb1803f49991dd5b8c640ff0092b448593ef265 |
 | SPEC-CORE-211 | implemented | docs/specs/shelf-detail-flicker.md | sha256:8bb7d97e338d83b789d4a2e09fb1803f49991dd5b8c640ff0092b448593ef265 |
 | SPEC-CORE-212 | implemented | docs/specs/shelf-detail-flicker.md | sha256:8bb7d97e338d83b789d4a2e09fb1803f49991dd5b8c640ff0092b448593ef265 |
-| SPEC-CORE-213 | draft | docs/specs/press-feedback-motion.md | |
-| SPEC-CORE-214 | draft | docs/specs/press-feedback-motion.md | |
-| SPEC-CORE-215 | draft | docs/specs/press-feedback-motion.md | |
-| SPEC-ADDON-214 | draft | docs/specs/press-feedback-motion.md | |
+| SPEC-CORE-213 | approved | docs/specs/press-feedback-motion.md | sha256:7ff8ed891253ab1ade12e7bd869ed693cbece484d346519107d85d66ecf33952 |
+| SPEC-CORE-214 | approved | docs/specs/press-feedback-motion.md | sha256:7ff8ed891253ab1ade12e7bd869ed693cbece484d346519107d85d66ecf33952 |
+| SPEC-CORE-215 | approved | docs/specs/press-feedback-motion.md | sha256:7ff8ed891253ab1ade12e7bd869ed693cbece484d346519107d85d66ecf33952 |
+| SPEC-ADDON-214 | approved | docs/specs/press-feedback-motion.md | sha256:7ff8ed891253ab1ade12e7bd869ed693cbece484d346519107d85d66ecf33952 |
