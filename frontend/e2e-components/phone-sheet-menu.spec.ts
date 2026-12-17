@@ -168,6 +168,14 @@ async function tapAt(page: Page, selector: string): Promise<void> {
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
 }
 
+/**
+ * Not Escape: a raised sheet answers the same press and starts to leave, so
+ * what is read next would depend on how far it has got.
+ */
+async function pressOutsideMenu(page: Page): Promise<void> {
+  await page.touchscreen.tap(page.viewportSize()!.width / 2, 4);
+}
+
 interface FileKindCase {
   kind: string;
   hash: string;
@@ -300,7 +308,7 @@ test.describe("SPEC-CORE-216 I2 opening or closing the file menu leaves the insp
           await openMenu(page, "sheet");
           expect(await read()).toEqual(before);
 
-          await page.keyboard.press("Escape");
+          await pressOutsideMenu(page);
           await expect(page.getByRole("menu")).toHaveCount(0);
           expect(await read()).toEqual(before);
         });

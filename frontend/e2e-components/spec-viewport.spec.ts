@@ -72,6 +72,7 @@ const AT_THE_PHONE_WIDTH = [
   "viewer-zoom.spec.ts",
   "sheet-gesture.spec.ts",
   "phone-sheet-menu.spec.ts",
+  "phone-ai-menu.spec.ts",
   "segmented-control.spec.ts",
   "document-bleed.spec.ts",
   "document-summary-inspector.spec.ts",
