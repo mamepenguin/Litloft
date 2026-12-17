@@ -11,3 +11,13 @@ evidence: Mobile Safari, iPhone simulator iOS 27.2 (sheet-menu-272, 9D919B15-B47
   4. Compared with the file menu at the same state (video half): file menu panel [8,283,394,698] (video-half-file-menu.png) and AI panel [8,580,394,698] share left 8, right 394, bottom 698; same white panel, rounded corners, border and shadow, 36px rows, same icon and text style, and the same dim over header, page and sheet. Only the number of rows (and so the top) differs.
   Observations: the AI menu has 3 rows when the video's chapter row is absent and 4 rows after it appears (same video, two moments); rows are all enabled (no disabled/aria-disabled).
 pending: Check 5 (a row whose job is running stays disabled) not run: no file with a running job was found and none was started. Check 6 (768px or wider, anchored to the button) not run: the simulator could not be rotated to landscape from the command line. Android Chrome and a real device not checked. Pressing a row (starting a generation) not done by instruction.
+
+author_resolutions:
+- claude-read:R5 fix: each menu has a case again that presses Escape over the raised sheet and asserts that the menu is gone.
+- claude-read:R1 accept: the browser spec for I11; the approved spec's touch point list is not edited.
+- claude-read:R2 accept: the fixture that spec draws on.
+- claude-read:R3 accept: the stub that mounts the real AI button in it.
+- claude-read:R4 accept: the registration every new browser spec needs.
+- claude-read:R6 accept: older than this change, and the approved spec leaves Escape as it is.
+- claude-read:R7 accept: nothing at 768px and wider changed; the missing assertion would only guard a later edit of the desktop scrim.
+- claude-read:unspecified accept: rows move by one height when an offer arrives or goes while the panel is open; it needs the menu to be opened before the sections have loaded.

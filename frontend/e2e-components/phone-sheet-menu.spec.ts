@@ -317,6 +317,24 @@ test.describe("SPEC-CORE-216 I2 opening or closing the file menu leaves the insp
   }
 });
 
+test.describe("SPEC-CORE-216 Escape closes the open file menu over the raised sheet", () => {
+  for (const width of [375, 700]) {
+    for (const state of ["half", "full"]) {
+      test(`at ${width}px, sheet ${state}`, async ({ page }) => {
+        await open(page, {
+          hash: "phone-sheet",
+          query: `state=${state}&player=0`,
+          width,
+        });
+        await settleRect(page, SHEET);
+        await openMenu(page, "sheet");
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("menu")).toHaveCount(0);
+      });
+    }
+  }
+});
+
 test.describe("SPEC-CORE-216 I3 a press outside the open file menu is swallowed", () => {
   const WIDTHS = [375, 700];
   const TARGETS = [

@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R1",
+      "status": "confirmed",
+      "note": "The file exists (163 lines) and is in r1/product-files.txt. A search of docs/specs/phone-sheet-menu-keyboard.md for phone-ai-menu finds nothing; line 220 names only phone-sheet-menu.spec.ts, and invariants.md records no revision."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R2",
+      "status": "confirmed",
+      "note": "The file is in r1/product-files.txt and carries the AI offers at :39-64, :155-164 and :286-288. The spec does not mention phoneSheetMenu anywhere, and invariants.md records no revision."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R3",
+      "status": "confirmed",
+      "note": "stubs/addons.ts:3 imports FileAIActionsButton and :34 registers it. The file is in r1/product-files.txt and the spec does not mention it."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R4",
+      "status": "confirmed",
+      "note": "spec-viewport.spec.ts:75 lists phone-ai-menu.spec.ts, and the test at :196-218 compares the lists with the directory, so the entry is required by the new spec file. The touch-point list does not name this file."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R5",
+      "status": "confirmed",
+      "note": "phone-sheet-menu.spec.ts:311 closes with pressOutsideMenu; the Escape presses at :524 and :585 have no menu open; phone-ai-menu.spec.ts has Escape only in a comment (:63). The other browser specs that touch sheets or the file menu (sheet-gesture.spec.ts:419 and :607, file-header-row.spec.ts:314 and :345) press Escape with no such menu open, and e2e-layout has no Escape. That the earlier version pressed Escape was not seen directly, since no diff was available; the comment at :171-174 and the subject of commit d988ef034 agree with it."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R6",
+      "status": "confirmed",
+      "note": "Traced statically, not run. Radix listens on document in capture and only calls preventDefault before onDismiss (react-dismissable-layer dist/index.mjs:59-67); vaul passes the close to onOpenChange and the local patch does not change that; MobileInspectorSheet.tsx:246-248 then starts dismiss(). ShortcutsProvider.tsx:82-128 never checks defaultPrevented, so the same press also runs the menu handler (FileAIActionsButton.tsx:90-93, FileActions.tsx:135-138). PhoneMenuSheet.tsx:26-33 is a plain portal and no Radix layer. Both browser specs describe the same behavior in comments. The spec says at :151 that Escape is not changed and nothing new is promised for it."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R7",
+      "status": "confirmed",
+      "note": "The scrim at FileAIActionsButton.tsx:267 is untinted, so this is a missing assertion and not a wrong result. phone-ai-menu.spec.ts:144-163 does not read the scrim, no addon test of this button checks its class, componentFixtureParity.test.tsx:91-138 reads only the menu class list, and popup-dismissal.test.ts:38 skips the addon directory."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 2,
+      "impact": 3,
+      "reason": "Opening the AI menu on a phone before every section has finished loading lets a late offer grow the bottom-anchored panel, so the rows above it jump up by one row height and a tap made at that moment can start a different generation job than intended."
+    }
+  ],
+  "specification_compliance": [
+    "I11, rows reachable and sheet still: below 768px the AI menu is drawn by PhoneMenuSheet in document.body (FileAIActionsButton.tsx:254-258, PhoneMenuSheet.tsx:26-33), outside the inspector scroller, so opening it cannot change that scroller's scrollHeight or scrollTop.",
+    "I11, press outside: DismissScrim answers the press in the capture phase and swallows the click it produces (DismissScrim.tsx:109-122), and the AI menu uses it in both forms.",
+    "I11, 768px and wider: the menu stays a descendant of the trigger's wrapper, absolute, with an untinted scrim (FileAIActionsButton.tsx:260-287).",
+    "I11, running job: both forms render the same menuRows, which set disabled from action.busy (FileAIActionsButton.tsx:205-220).",
+    "The 768px decision uses useIsMobile, whose threshold is innerWidth below 768 (useIsMobile.ts:5-12), as the spec requires for 640-767px too."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "When a section withdraws its offer while the phone AI menu is open, for example because its content has arrived, the bottom-anchored panel shrinks and every row above the withdrawn one moves down by one row height.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "It needs a job to finish or a section to load its content during the few seconds the menu is open, and the user sees the rows shift under the finger."
+    }
+  ],
+  "regression_risks": [
+    "The AI menu on a phone now depends on core's PhoneMenuSheet, so a later change to that component's position, layer or dismissal changes the file menu and the AI menu together.",
+    "The browser cases for both menus avoid Escape over a raised sheet, so a change in how the sheet and the menu share that key would not be caught in a browser."
+  ],
+  "test_coverage": [
+    "phone-ai-menu.spec.ts covers I11 at 375px and 700px, at half and full: reachable rows with hit tests, sheet and scroller unchanged on open and close with short and long content, and a disabled first row.",
+    "The press-outside case for the AI menu runs only at full and only on a button inside the sheet; a page link, the phone mini player and the half state are covered for the shared dismissal through the file menu only, and there at peek or full.",
+    "The addon unit tests cover the 767px and 768px boundary, the disabled row in both forms, running a row, and Escape with focus return at 375px without a sheet.",
+    "No test asserts that the AI menu has no dim at 768px and wider (R7), and no browser case closes either menu with Escape over a raised sheet (R5)."
+  ],
+  "not_verified": [
+    "No test, build or browser was run; every conclusion comes from reading the code.",
+    "No diff or git history could be read, so what the change added or removed is inferred from r1/product-files.txt, commit subjects and the files as they stand.",
+    "The working tree was matched to the commit by the branch ref (83ae3f8e2) and the clean status only; that the commit's submodule pointer equals the checked-out addon commit 9a5ceda was not read from the commit itself.",
+    "R6 was traced through the code and not reproduced in a browser.",
+    "Behavior on a real iOS device, on Android Chrome and in the iOS app was not checked, and the simulator results in decisions.md were not repeated.",
+    "I5 to I10, I12 and I13 belong to the already merged core change and were not re-checked."
+  ],
+  "confidence": 90
+}

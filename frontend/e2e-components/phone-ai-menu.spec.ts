@@ -141,6 +141,17 @@ for (const width of [375, 700]) {
   });
 }
 
+for (const state of ["half", "full"]) {
+  test(`SPEC-ADDON-215 I11 Escape closes the menu over the sheet at ${state}`, async ({
+    page,
+  }) => {
+    await openSheet(page, { state, width: 375 });
+    await openMenu(page);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+  });
+}
+
 test("SPEC-ADDON-215 I11 at 768px the menu hangs from its button", async ({ page }) => {
   await openSheet(page, { state: "full", width: 768 });
   await openMenu(page);
