@@ -106,6 +106,7 @@ export function FileActions({
     panelRef: errorBoxRef,
     open: isMobile && error !== null,
     gapPx: MENU_GAP_PX,
+    measureRoom: true,
   });
   const errorOpenUp = compact || (isMobile ? errorDirection.openUp : openUp);
   const errorSide = isMobile ? errorDirection.side : side;

@@ -32,12 +32,14 @@ export interface AnchoredDirectionOptions {
   open: boolean;
   gapPx: number;
   preferSide?: AnchoredSide;
+  /** Fills `roomPx`, at the cost of one more render when the panel opens. */
+  measureRoom?: boolean;
 }
 
 export interface AnchoredDirection {
   openUp: boolean;
   side: AnchoredSide;
-  /** The width available on `side`, or null until the panel is measured. */
+  /** The width available on `side`; null until measured with `measureRoom`. */
   roomPx: number | null;
 }
 
@@ -115,6 +117,7 @@ export function useAnchoredDirection({
   open,
   gapPx,
   preferSide = "right",
+  measureRoom = false,
 }: AnchoredDirectionOptions): AnchoredDirection {
   const [openUp, setOpenUp] = useState(false);
   const [side, setSide] = useState<AnchoredSide>(preferSide);
@@ -161,7 +164,7 @@ export function useAnchoredDirection({
       setSide(
         flip ? (preferSide === "right" ? "left" : "right") : preferSide,
       );
-      setRoomPx(flip ? other : preferred);
+      if (measureRoom) setRoomPx(flip ? other : preferred);
     };
 
     measure();
@@ -187,7 +190,7 @@ export function useAnchoredDirection({
       viewport.removeEventListener("resize", measure);
       vv?.removeEventListener("scroll", measure);
     };
-  }, [open, gapPx, preferSide, triggerRef, panelRef]);
+  }, [open, gapPx, preferSide, measureRoom, triggerRef, panelRef]);
 
   return { openUp, side, roomPx };
 }
