@@ -107,6 +107,8 @@ export interface PanelOpen {
   sidebar: boolean;
   tree: boolean;
   reducedMotion?: boolean;
+  /** The right pane's query, e.g. `file=…` for a file page; the listing without it. */
+  query?: string;
 }
 
 export async function openPanels(page: Page, options: PanelOpen): Promise<void> {
@@ -125,9 +127,12 @@ export async function openPanels(page: Page, options: PanelOpen): Promise<void> 
   await page.addInitScript(helpers);
   await page.setViewportSize({ width: options.width, height: options.height });
   if (options.reducedMotion) await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto(`${FIXTURE_URL}?run=${++navigation}#panel-motion`);
+  const params = new URLSearchParams({ run: String(++navigation) });
+  if (options.query) params.set("query", options.query);
+  await page.goto(`${FIXTURE_URL}?${params}#panel-motion`);
   await expect(page.locator("body[data-ready='1']")).toHaveCount(1);
-  await expect(page.getByTestId("fixture-listing")).toBeVisible();
+  if (options.query) await expect(page.getByTestId("chrome-buttons")).toBeVisible();
+  else await expect(page.getByTestId("fixture-listing")).toBeVisible();
   await page.waitForTimeout(500);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });

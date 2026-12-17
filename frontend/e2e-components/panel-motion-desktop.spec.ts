@@ -4,7 +4,7 @@
  * tree's opening by its button slides the panel.
  */
 
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
 import {
   expectNoLayoutTransition,
@@ -87,4 +87,57 @@ test.describe("SPEC-CORE-214 I6 the tree, with the inline sidebar open", () => {
       if (tree) expectNoPartialPanel(frames);
     });
   }
+});
+
+const FILE_PAGE = "file=video0000001";
+
+const treeWidth = (page: Page) =>
+  page.evaluate(() => {
+    const aside = [...document.querySelectorAll("aside")].find(
+      (a) => !a.classList.contains("inspector-pane") && !a.className.includes("z-40"),
+    );
+    return aside ? Math.round(aside.getBoundingClientRect().width) : -1;
+  });
+
+const headerInert = (page: Page) =>
+  page.evaluate(() => {
+    const header = document.querySelector("header");
+    return !!header && (header.inert || !!header.closest("[inert]"));
+  });
+
+test.describe("SPEC-CORE-214 I6 the tree on a file page: every change but the button's open is instant", () => {
+  test("the tree button's reopen from a yield draws no frame with the panel at a partial transform", async ({ page }) => {
+    await openPanels(page, { ...SIZE, sidebar: false, tree: true, query: FILE_PAGE });
+    await page.evaluate(() => window.__treeYieldStore!.collapse("fixture"));
+    await expect.poll(() => treeWidth(page)).toBe(0);
+    await page.waitForTimeout(300);
+
+    const frames = await toggle(page, "tree");
+
+    expect(await treeWidth(page), "the button reopened the pane").toBe(280);
+    expect(await page.evaluate(() => window.__treeYieldStore!.get("fixture").reopened)).toBe(true);
+    expectNoPartialPanel(frames);
+  });
+
+  test("the tree button pressed in focus layout leaves it and shows the tree with no frame at a partial transform", async ({
+    page,
+  }) => {
+    await openPanels(page, { ...SIZE, sidebar: false, tree: true, query: FILE_PAGE });
+    await expect.poll(() => treeWidth(page)).toBe(280);
+    await page
+      .locator("header")
+      .getByRole("button", { name: /^Focus mode \(T\)$/ })
+      .click();
+    await expect.poll(() => headerInert(page)).toBe(true);
+    await expect.poll(() => treeWidth(page)).toBe(0);
+    await page.mouse.move(SIZE.width / 2, 300);
+    await page.mouse.move(SIZE.width / 2, 3, { steps: 4 });
+    await expect.poll(() => headerInert(page)).toBe(false);
+
+    const frames = await toggle(page, "tree");
+
+    expect(await headerInert(page), "focus layout ended").toBe(false);
+    await expect.poll(() => treeWidth(page)).toBe(280);
+    expectNoPartialPanel(frames);
+  });
 });

@@ -29,6 +29,7 @@ import { ShortcutsProvider } from "@/components/ShortcutsProvider";
 import { SidebarProvider } from "@/components/SidebarProvider";
 import { ToastProvider } from "@/components/ToastProvider";
 import { TwoPaneLayout } from "@/components/folder/TwoPaneLayout";
+import { treeYieldStore } from "@/lib/treeYieldStore";
 import {
   CardFileMenuProvider,
   useCardFileMenu,
@@ -52,6 +53,7 @@ declare global {
     __batchAt?: number;
     __bodyAt?: number;
     __batchRelease?: () => void;
+    __treeYieldStore?: typeof treeYieldStore;
   }
 }
 
@@ -575,12 +577,14 @@ function MarkdownSizesArrangement(): ReactElement {
 }
 
 /* ------------------------------------------------------------------ */
-/* panel-motion: the shell's sidebar and the tree beside a 300-file grid */
+/* panel-motion: the shell's sidebar and the tree beside a 300-file grid, */
+/* or beside the file page named by `?query=file=…`                      */
 /* ------------------------------------------------------------------ */
 
 if ((PARAMS.get("arrangement") ?? location.hash.slice(1)) === "panel-motion") {
   window.__fixturePathname = `/drive/${DRIVE}`;
-  window.__fixtureSearchParams = new URLSearchParams("");
+  window.__fixtureSearchParams = new URLSearchParams(PARAMS.get("query") ?? "");
+  window.__treeYieldStore = treeYieldStore;
 }
 
 let panelFetchInstalled = false;
