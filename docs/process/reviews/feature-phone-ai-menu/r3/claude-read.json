@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [],
+  "specification_compliance": [
+    "The fix commit changes only two browser specs, so the product behavior reviewed in r1 and r2 is unchanged.",
+    "r2's R1 is resolved, by reading. Healthy path: the window capture listener queues an animation frame (phone-ai-menu.spec.ts:74-89, phone-sheet-menu.spec.ts:183-198). The menu's handler then runs in the same native keydown dispatch (ShortcutsProvider.tsx:109-132). React 19.2.4 gives an update made during keydown the discrete priority and flushes it in a microtask (react-dom-client.production.js:829-834, 12088-12096, 15433-15470), so the menu is gone before the frame callback reads it.",
+    "r2's R1, broken-handler path: with the Escape entry removed from FileAIActionsButton.tsx:81-98 or FileActions.tsx:126-143, nothing else removes the menu within one frame. The sheet unmounts only after its 320 ms transition ends or the 100 ms grace timer fires (useSheetDismissMotion.ts:77-100, sheetDismiss.ts:23-24), so the read is \"open\" and the case fails.",
+    "I11 is unchanged by this commit: below 768px the AI menu's rows are drawn by PhoneMenuSheet in document.body, outside the inspector scroller (FileAIActionsButton.tsx:254-258, PhoneMenuSheet.tsx:26-33). At 768px and wider the menu stays in the trigger's wrapper with an untinted scrim (FileAIActionsButton.tsx:260-287). Both forms take disabled from action.busy (FileAIActionsButton.tsx:205-220)."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "When an AI offer arrives or is withdrawn while the phone AI menu is open, the bottom-anchored panel grows or shrinks and the rows above the change move by one row height.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Opening the AI menu before a section has finished loading, or just as its content arrives, moves the rows under the finger, so a tap made at that moment can start a neighbouring generation job. Already recorded and accepted in r1 and r2; this commit does not change it."
+    }
+  ],
+  "regression_risks": [
+    "The six Escape cases now assert what is on screen on the first frame after the key. An exit animation on PhoneMenuSheet, or a close deferred past one frame, would turn them red even if the menu still closes for the user.",
+    "The cases separate the menu's own close from the sheet's collapse only while the sheet takes longer than one frame to leave. If the sheet's dismissal became instant, they would again pass with a broken menu handler.",
+    "The menu's Escape entry is pushed from an effect after the menu is drawn. The old polling assertion hid a key that arrived before it; the new one would report it as a failure. Several browser round trips lie between the menu becoming visible and the key, so this is unlikely, and it would be a visible failure rather than a silent pass."
+  ],
+  "test_coverage": [
+    "Escape over a raised sheet is now covered in the browser for each menu's own handler: the AI menu at 375px, and the file menu at 375px and 700px, both at half and full.",
+    "By reading, these cases would also fail if the shortcut stack began to ignore a key that the sheet's layer had already called preventDefault on. The jsdom cases without a sheet cannot catch that.",
+    "Each case opens a fresh page and the recorded attribute starts absent, so a value from an earlier press cannot satisfy the wait. openMenu requires the menu to be visible before the key is pressed.",
+    "Focus returning to the button after Escape is asserted only in jsdom, not in these browser cases.",
+    "Gap: the AI menu's Escape case runs at 375px only.",
+    "Gap, accepted in r1: no test asserts that the AI menu has no dim at 768px and wider.",
+    "Gap: the AI browser cases never set a non-zero scrollTop, while the file menu cases set 120.",
+    "Gap: no case adds or withdraws an offer while the phone form is open."
+  ],
+  "not_verified": [
+    "No unit, browser or type check was run; the passing and failing outcomes above are derived from reading the code.",
+    "The statement in decisions.md that all six cases fail when the handler does not close the menu was not reproduced.",
+    "The React flush path was read in the production build of react-dom; which build the fixture bundle uses was not checked.",
+    "Whether another Escape entry on the shortcut stack outranks the menu's in this fixture was not traced through orderContexts.",
+    "The sheet's collapse time was derived from constants and not measured in Chromium.",
+    "The submodule was read from the working tree and its HEAD was not compared again with the pinned commit.",
+    "The simulator checks recorded as pending in decisions.md (a row with a running job, 768px and wider), Android Chrome and a physical device remain unchecked.",
+    "I5 to I10, I12 and I13 were not re-checked."
+  ],
+  "coverage": [
+    {
+      "path": "frontend/e2e-components/phone-ai-menu.spec.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/e2e-components/phone-sheet-menu.spec.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    }
+  ],
+  "trajectory": "There are two fix rounds, both limited to the browser tests. The first, acee9153b, added six Escape cases that waited for the menu to be gone eventually. The second, 699faf49e, adds no case and no product branch or state. It removes that eventual-absence assertion from the same six cases and replaces it with a read on the first frame after the key. So both rounds touched the same assertion, but the second replaces the first's prediction instead of stacking another on it. It does what it claims, by reading, and the product design is not being patched.",
+  "confidence": 90
+}
