@@ -176,6 +176,27 @@ async function pressOutsideMenu(page: Page): Promise<void> {
   await page.touchscreen.tap(page.viewportSize()!.width / 2, 4);
 }
 
+/**
+ * Read on the frame after the key: the sheet answers the same press and takes
+ * the menu with it when it has left, which would hide a menu that did not close.
+ */
+async function menuOnTheFrameAfterEscape(page: Page): Promise<string | undefined> {
+  await page.evaluate(() => {
+    window.addEventListener(
+      "keydown",
+      () =>
+        requestAnimationFrame(() => {
+          const menu = document.querySelector('[role="menu"]');
+          document.body.dataset.menuAfterEscape = menu ? "open" : "closed";
+        }),
+      { once: true, capture: true },
+    );
+  });
+  await page.keyboard.press("Escape");
+  await expect(page.locator("body")).toHaveAttribute("data-menu-after-escape", /./);
+  return page.evaluate(() => document.body.dataset.menuAfterEscape);
+}
+
 interface FileKindCase {
   kind: string;
   hash: string;
@@ -328,8 +349,7 @@ test.describe("SPEC-CORE-216 Escape closes the open file menu over the raised sh
         });
         await settleRect(page, SHEET);
         await openMenu(page, "sheet");
-        await page.keyboard.press("Escape");
-        await expect(page.getByRole("menu")).toHaveCount(0);
+        expect(await menuOnTheFrameAfterEscape(page)).toBe("closed");
       });
     }
   }

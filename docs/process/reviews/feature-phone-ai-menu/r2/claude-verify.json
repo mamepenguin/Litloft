@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R1",
+      "status": "confirmed",
+      "note": "Traced by reading; nothing was executed. (1) The only assertion after Escape is that role=menu reaches count 0: frontend/e2e-components/phone-ai-menu.spec.ts:150-151 (2 cases) and frontend/e2e-components/phone-sheet-menu.spec.ts:331-332 (4 cases). (2) The sheet takes the same key: Radix's hook listens on document in the capture phase (react-use-escape-keydown dist/index.mjs:12) and the highest layer is dismissed (react-dismissable-layer dist/index.mjs:59-67). PhoneMenuSheet.tsx:26-33 is a plain portal, not a Radix layer. vaul (dist/index.mjs:1344-1352, 881-885) then calls onOpenChange(false), which runs dismiss() at MobileInspectorSheet.tsx:246-248. (3) With velocity 0 the motion lasts 320 ms (sheetDismiss.ts:24) and has a 100 ms fallback grace (useSheetDismissMotion.ts:100), after which the state becomes peek. (4) At peek MobileInspectorSheet.tsx:218-231 renders only the strip, so the FileMetaBlock that owns both open menus unmounts with their portals. The strip's row has no AI slot (FileActionRow.tsx:90-96) and its FileActions is a new instance with menuOpen false. (5) playwright-components.config.ts sets no expect timeout, so the count is polled for longer than that. Mutation by reading: with the escape entry removed from FileAIActionsButton.tsx:81-98 or FileActions.tsx:126-143, the menu still disappears once the sheet reaches peek, so all six cases stay green. The jsdom tests without a sheet do still cover the handlers (FileAIActionsButton.test.tsx:738-745, FileActions.test.tsx:859-867)."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 2,
+      "impact": 3,
+      "reason": "It is triggered when a section's request or job finishes during the few seconds the phone AI menu is open, and the user sees the rows above the change jump by one row height, so a tap at that instant can land on the neighbouring action."
+    }
+  ],
+  "specification_compliance": [
+    "I11, I1 part: the AI menu below 768px is drawn through PhoneMenuSheet in document.body (FileAIActionsButton.tsx:254-258), outside the inspector scroller, with a 60vh cap and its own scrolling (PhoneMenuSheet.tsx:10-11).",
+    "I11, disabled row: both forms draw the same menuRows with disabled={action.busy} (FileAIActionsButton.tsx:205-220).",
+    "I11, 768px and wider: the menu stays anchored in its wrapper with a scrim that has no dim (FileAIActionsButton.tsx:260-287).",
+    "The spec says Escape is not changed and nothing new is promised for it (docs/specs/phone-sheet-menu-keyboard.md:151), so R1 concerns the strength of a test and breaks no declared invariant."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "If either menu's Escape handler stops working while the sheet is raised, the browser suite stays green because the sheet's collapse removes the menu; only the jsdom tests, which render no sheet, would fail."
+  ],
+  "test_coverage": [
+    "The six browser Escape cases show that the menu is gone after Escape, but not that the menu's own handler closed it.",
+    "The menus' own Escape handlers, including focus return, are covered in jsdom without a sheet: FileAIActionsButton.test.tsx:738-745 at 375px and FileActions.test.tsx:859-867.",
+    "The AI menu's swallowed-press case uses one target, #sheet-button at full (phone-ai-menu.spec.ts:126-141), while the file menu has six targets (phone-sheet-menu.spec.ts:340-365); both menus share DismissScrim through PhoneMenuSheet."
+  ],
+  "not_verified": [
+    "No test, build or browser was run; R1 and its mutation were traced by reading only.",
+    "The collapse time of about 320 to 420 ms was derived from constants and not measured in Chromium.",
+    "The link inside Radix Dialog from onDismiss to onOpenChange(false) was not read: a search for it in the installed package returned nothing. It is inferred from the existing browser cases at phone-sheet-menu.spec.ts:542-543 and :603-605, which expect Escape to lower the sheet.",
+    "No diff or git history was available; that the working tree equals acee9153b rests on r2/head.txt and the status snapshot.",
+    "The checked-out addons/intelligence commit was not matched to the submodule pointer of the reviewed commit.",
+    "I5 to I10, I12 and I13 were not re-checked.",
+    "Behavior on iOS Safari, Android Chrome and a physical device was not checked."
+  ],
+  "confidence": 93
+}

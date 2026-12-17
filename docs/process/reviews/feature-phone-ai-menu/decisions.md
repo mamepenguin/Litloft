@@ -21,3 +21,4 @@ author_resolutions:
 - claude-read:R6 accept: older than this change, and the approved spec leaves Escape as it is.
 - claude-read:R7 accept: nothing at 768px and wider changed; the missing assertion would only guard a later edit of the desktop scrim.
 - claude-read:unspecified accept: rows move by one height when an offer arrives or goes while the panel is open; it needs the menu to be opened before the sections have loaded.
+- claude-read:R1 fix: (r2) the Escape cases read the menu on the frame after the key, before the sheet can take it away; all six fail when the handler does not close the menu.
