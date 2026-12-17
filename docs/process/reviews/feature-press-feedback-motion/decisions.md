@@ -37,6 +37,20 @@ pending: |
   bar with a configured provider; the Ask source thumbnail fill on an Ask run.
   Run 2 observations not re-measured in run 3: the I5 fade values against "+-1 frame" and the 81-113 ms press delay.
 
+author_resolutions: |
+  - claude-read:F1 accept: the ci.yml changes (vitest shards with --retry=1, Node 24) are cloud-sync commits 04c8d3c and 92d68fd, already merged on cloud-sync main through its own PRs #11 and #12; the core pointer only catches up to them.
+  - claude-read:F2 accept: the README rewrite is cloud-sync commit 95514d1, already merged on cloud-sync main through PR #13; same catch-up.
+  - claude-read:F3 accept: the press tracker listens to pointer events only to set data-pressed and never dismisses or prevents anything (no preventDefault or stopPropagation in pressTracker.ts); the exemption carries that reason.
+  - claude-read:F4 accept: registering the new suites and absorbing the new press-layer span in VideoCard's pinned tree; nothing a user sees.
+  - claude-read:F5 accept: F1 x I5 = 5, below the fix threshold; it reaches only a drive with the knowledge editor disabled (every drive here runs the editor, which already guards the parse), and the failure is shown, not silent.
+  - unspecified:1 accept: same as claude-read:F1.
+  - unspecified:2 accept: same as claude-read:F5.
+  - unspecified:3 accept: F0, a mouse click within 100 ms of a touch on a hybrid device leaves a highlight for at most one flash.
+  - unspecified:4 accept: F1 x I1, only a missing press look on an explicitly non-editable island, if one exists.
+  - r5:I8 accept: with batch/get unanswered for over 750 ms the body is drawn 801-832 ms after its fetch on two notes; the timer fires at 750 ms and the rest is the note's own render (about 60 ms on the heaviest). It needs a lookup that hangs, which a LAN does not do in normal use, and costs tens of milliseconds.
+  - r5:I5 accept: the fade ends 148-165 ms after the press look is removed, within 150 ms plus one 60 Hz frame.
+  - r5:press-delay accept: 103-113 ms from pointerdown to the press look in the first seconds after a load (81-82 ms once the page is idle); the 80 ms timer runs on a busy main thread, as any JS timer does.
+
 ## History: run 2 (at 1b838bf599901554d1f7d62efc08ddda37f95860, ran_in_app yes, by agent)
 
 Evidence:

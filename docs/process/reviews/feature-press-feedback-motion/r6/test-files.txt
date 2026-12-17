@@ -1,0 +1,15 @@
+addons/knowledge/frontend/__tests__/Editor.loftImageSizes.test.tsx
+frontend/src/__tests__/helpers/motionClasses.ts
+frontend/src/__tests__/hover-only-reveals.test.ts
+frontend/src/__tests__/motionTransitions.test.tsx
+frontend/src/__tests__/popup-dismissal.test.ts
+frontend/src/__tests__/progressBarsScaleX.test.tsx
+frontend/src/__tests__/row-action-reveal.test.ts
+frontend/src/__tests__/uploadProgressScaleX.test.tsx
+frontend/src/components/__tests__/CollectionItemsPane.thumbFill.test.tsx
+frontend/src/components/__tests__/FileListRowActions.test.tsx
+frontend/src/components/__tests__/ImageGallery.decodeTurn.test.tsx
+frontend/src/components/__tests__/MarkdownFileViewer.imageSizes.test.tsx
+frontend/src/components/__tests__/MarkdownPreview.loftImageSizes.test.tsx
+frontend/src/components/__tests__/VideoPreview.test.tsx
+frontend/src/components/videoapp/__tests__/VideoCard.compat.test.tsx

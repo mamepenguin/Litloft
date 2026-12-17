@@ -1,0 +1,316 @@
+{
+  "risk": "HIGH",
+  "score": 7,
+  "base": 3,
+  "zone_max": "MEDIUM",
+  "modifiers": [],
+  "promotions": [],
+  "zones_touched": [
+    {
+      "path": "DESIGN.md",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "addons/cloud-sync",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "addons/intelligence",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "addons/knowledge",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "docs/specs/INDEX.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/specs/press-feedback-motion.md",
+      "level": "LOW"
+    },
+    {
+      "path": "frontend/e2e-components/editor-image-sizes-desktop.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/app.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/pressMotion.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/gallery-turn-desktop.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/markdown-image-sizes-desktop.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-fill-desktop.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/panel-motion-desktop.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/panel-motion-phone.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/panel-motion.measure.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/picture-card-press-desktop.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/press-feedback-desktop.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/press-feedback.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/projects.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/spec-viewport.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/toast-transition.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-components/video-preview-ready-desktop.spec.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-layout/fixtures/inbox-rows.html",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-layout/fixtures/justified-grid.html",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-layout/fixtures/list-row-furniture.html",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/e2e-layout/fixtures/sidebar-shell.html",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/__tests__/helpers/motionClasses.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/__tests__/hover-only-reveals.test.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/__tests__/motionTransitions.test.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/__tests__/popup-dismissal.test.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/__tests__/progressBarsScaleX.test.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/__tests__/row-action-reveal.test.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/__tests__/uploadProgressScaleX.test.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/app/admin/markdown-images/MarkdownImagesPresenter.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/app/admin/page.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/app/globals.css",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/app/layout.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/AppShell.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/BatchRenameDialog.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/CollectionItemsPane.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/FileCard.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/FileDetail/SubtitlesSection.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/ImageGallery.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/JustifiedFileCell.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/MarkdownFileViewer.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/MarkdownPreview.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/MatchOverlay.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/PressTracker.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/PropertiesPanel.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/ToastProvider.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/UploadProgress.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/VideoPreview.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionItemsPane.thumbFill.test.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/__tests__/FileListRowActions.test.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/__tests__/ImageGallery.decodeTurn.test.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/__tests__/MarkdownFileViewer.imageSizes.test.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/__tests__/MarkdownPreview.loftImageSizes.test.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/__tests__/VideoPreview.test.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/epub/EpubPositionBar.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/folder/TwoPaneLayout.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/inbox/InboxRow.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/missing/MissingFileGrid.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/missing/MissingFileList.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/office/excelAdapter.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayer.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/readingapp/ReadingCard.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/rowFurniture.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/sidebar/ItemDragHandle.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/sidebar/SectionDragHandle.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/trash/TrashFileGrid.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/trash/TrashFileList.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/videoapp/VideoCard.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/components/videoapp/__tests__/VideoCard.compat.test.tsx",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/lib/loftImageSizes.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "frontend/src/lib/pressTracker.ts",
+      "level": "MEDIUM"
+    }
+  ],
+  "human_zones_touched": [],
+  "protected_paths_touched": [],
+  "docs_only": false,
+  "reasons": [
+    "highest zone MEDIUM (4 points)"
+  ]
+}
