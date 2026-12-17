@@ -1,0 +1,5 @@
+frontend/e2e-components/fixtures/phoneSheetMenu.tsx
+frontend/e2e-components/phone-ai-menu.spec.ts
+frontend/e2e-components/phone-sheet-menu.spec.ts
+frontend/e2e-components/spec-viewport.spec.ts
+frontend/e2e-components/stubs/addons.ts
