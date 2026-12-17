@@ -570,14 +570,22 @@ test.describe("SPEC-CORE-200 I9: the player's own controls and keys in the phone
     await expect(menu).toBeVisible();
     const m = (await menu.boundingBox())!;
 
-    const covered = await page.evaluate((r) => {
-      const hit = document.elementFromPoint(
-        r.left + r.width / 2,
-        r.top + r.height / 2,
-      );
-      return hit !== null && hit.closest('[role="menu"]') !== null;
+    const uncovered = await page.evaluate((r) => {
+      const missed: string[] = [];
+      for (const fx of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+        for (const fy of [0.2, 0.5, 0.8]) {
+          const hit = document.elementFromPoint(
+            r.left + r.width * fx,
+            r.top + r.height * fy,
+          );
+          if (!hit?.closest('[role="menu"], [data-dismiss-scrim]')) {
+            missed.push(`${fx},${fy}: ${hit?.tagName ?? "nothing"}`);
+          }
+        }
+      }
+      return missed;
     }, box.rect);
-    expect(covered, "the menu panel covers the box").toBe(true);
+    expect(uncovered, "points of the box a tap could reach").toEqual([]);
 
     const point = await page.evaluate((menuRect) => {
       for (let y = 10; y < window.innerHeight; y += 24) {

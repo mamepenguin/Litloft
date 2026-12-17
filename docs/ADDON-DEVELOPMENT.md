@@ -1051,8 +1051,9 @@ not leave the menu stuck.
   On a phone the menu is drawn outside the sheet, at the end of
   `document.body`, as a bottom panel; `@/components/PhoneMenuSheet` draws that
   shared form for the file menu and the AI menu. It takes `onDismiss`, an
-  optional `disabled`, an optional `label` and the rows. Dialogs still port
-  through `useDialogPortalTarget()` so a host can hand them its own layer.
+  optional `disabled`, an optional `label` and the rows. A dialog is portalled
+  to the node `useDialogPortalTarget()` returns, so a host can hand it its own
+  layer.
 - The menu is narrow and clips overflow. Keep labels short, and put larger
   content in a dialog rather than a nested popover.
 - Return `null` when the entry does not apply. The host drops the separator

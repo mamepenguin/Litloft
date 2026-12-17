@@ -283,7 +283,7 @@ test.describe("SPEC-CORE-216 I2 opening or closing the file menu leaves the insp
         });
         await settleRect(page, SHEET);
         await page.evaluate((sel) => {
-          document.querySelector<HTMLElement>(sel)!.scrollTop = 160;
+          document.querySelector<HTMLElement>(sel)!.scrollTop = 120;
         }, SCROLLER);
         const read = () =>
           page.evaluate((sel) => {
