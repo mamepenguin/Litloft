@@ -66,6 +66,10 @@ export function ReadingCard({
             {item.title}
           </div>
         )}
+        <span
+          aria-hidden="true"
+          className="picture-card-press-layer pointer-events-none absolute inset-0 opacity-0 group-active:opacity-100"
+        />
         <span className="absolute bottom-[10px] left-2 rounded-full bg-black/70 px-2 py-0.5 text-xs font-semibold text-white">
           {t(`formats.${format}`)}
         </span>

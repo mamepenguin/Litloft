@@ -305,7 +305,7 @@ function PressCardsArrangement(): ReactElement {
         <ClipboardProvider>
           <ShortcutsProvider>
             <PressTrackerMount />
-            <div className="flex flex-col gap-8 p-6">
+            <div className="flex flex-wrap items-start gap-8 p-6 text-text-primary">
               <div data-card="file-card" className="w-64">
                 <FileCard
                   file={file({

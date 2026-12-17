@@ -1223,6 +1223,16 @@ pre mark.ask-citation-highlight {
   transition-duration: 0s;
 }
 
+.picture-card-press-layer {
+  background-color: rgba(0, 0, 0, 0.1);
+  transition: opacity 140ms ease-out;
+}
+
+.group[data-pressed] .picture-card-press-layer,
+.group:where(:not(html[data-input="touch"] *)):active .picture-card-press-layer {
+  transition-duration: 0s;
+}
+
 .media-detail-workbench-body {
   display: flex;
   flex: 1 1 auto;

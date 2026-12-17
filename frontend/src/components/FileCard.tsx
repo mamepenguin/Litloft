@@ -143,6 +143,10 @@ function FileCardImpl({
               <FileTypeIcon fileType={file.file_type} size={48} className="text-text-muted" />
             </div>
           )}
+          <span
+            aria-hidden="true"
+            className="picture-card-press-layer pointer-events-none absolute inset-0 opacity-0 group-active:opacity-100"
+          />
           {file.file_type === "video" && (
             <VideoPreview fileId={file.id} />
           )}

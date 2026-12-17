@@ -82,6 +82,10 @@ function CardLink({
             <FileTypeIcon fileType={item.file_type} size={40} className="text-text-muted" />
           </div>
         )}
+        <span
+          aria-hidden="true"
+          className="picture-card-press-layer pointer-events-none absolute inset-0 opacity-0 group-active:opacity-100"
+        />
         {hasKnownLength(item) && (
           <span className="absolute bottom-2 right-2 rounded-lg bg-black/70 px-1.5 py-0.5 text-xs font-medium tabular-nums text-white">
             {formatDuration(item.duration)}

@@ -132,6 +132,10 @@ function JustifiedFileCellImpl({
             />
           </div>
         )}
+        <span
+          aria-hidden="true"
+          className="picture-card-press-layer pointer-events-none absolute inset-0 opacity-0 group-active:opacity-100"
+        />
         {/* No `VideoPreview` here, deliberately — `.justified-grid-host`
             is a `container-type` context, and a containment context
             around a `<video>` renders its whole subtree rotated and
