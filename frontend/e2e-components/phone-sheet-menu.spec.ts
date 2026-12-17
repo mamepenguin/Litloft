@@ -271,37 +271,40 @@ test.describe("SPEC-CORE-216 I1 every row of the open file menu is reachable wit
 test.describe("SPEC-CORE-216 I2 opening or closing the file menu leaves the inspector scroller alone", () => {
   const WIDTHS = [375, 700];
   const STATES = ["half", "full"] as const;
+  const CONTENT = ["short", "long"] as const;
 
   for (const width of WIDTHS) {
     for (const state of STATES) {
-      test(`at ${width}px, sheet ${state}`, async ({ page }) => {
-        await open(page, {
-          hash: "phone-sheet",
-          query: `state=${state}&player=0`,
-          width,
-          height: PHONE_HEIGHT,
-        });
-        await settleRect(page, SHEET);
-        await page.evaluate((sel) => {
-          document.querySelector<HTMLElement>(sel)!.scrollTop = 120;
-        }, SCROLLER);
-        const read = () =>
-          page.evaluate((sel) => {
-            const scroller = document.querySelector<HTMLElement>(sel)!;
-            return {
-              scrollHeight: scroller.scrollHeight,
-              scrollTop: scroller.scrollTop,
-            };
+      for (const content of CONTENT) {
+        test(`at ${width}px, sheet ${state}, ${content} content`, async ({ page }) => {
+          await open(page, {
+            hash: "phone-sheet",
+            query: `state=${state}&player=0&content=${content}`,
+            width,
+            height: PHONE_HEIGHT,
+          });
+          await settleRect(page, SHEET);
+          await page.evaluate((sel) => {
+            document.querySelector<HTMLElement>(sel)!.scrollTop = 120;
           }, SCROLLER);
-        const before = await read();
+          const read = () =>
+            page.evaluate((sel) => {
+              const scroller = document.querySelector<HTMLElement>(sel)!;
+              return {
+                scrollHeight: scroller.scrollHeight,
+                scrollTop: scroller.scrollTop,
+              };
+            }, SCROLLER);
+          const before = await read();
 
-        await openMenu(page, "sheet");
-        expect(await read()).toEqual(before);
+          await openMenu(page, "sheet");
+          expect(await read()).toEqual(before);
 
-        await page.keyboard.press("Escape");
-        await expect(page.getByRole("menu")).toHaveCount(0);
-        expect(await read()).toEqual(before);
-      });
+          await page.keyboard.press("Escape");
+          await expect(page.getByRole("menu")).toHaveCount(0);
+          expect(await read()).toEqual(before);
+        });
+      }
     }
   }
 });

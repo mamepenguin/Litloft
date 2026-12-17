@@ -163,6 +163,7 @@ function PhoneSheetArrangement(): ReactElement {
         : SHEET_STATE_PEEK;
   const withPlayer = QUERY.get("player") !== "0";
   const editingInitially = QUERY.get("editing") === "1";
+  const longContent = QUERY.get("content") !== "short";
 
   const [state, setState] = useState<SheetState>(initial);
   const [file, setFile] = useState<FileItem>(SHEET_FILE);
@@ -299,7 +300,7 @@ function PhoneSheetArrangement(): ReactElement {
             inspector
           />
         </div>
-        <div className="h-[2000px]" aria-hidden="true" />
+        {longContent && <div className="h-[2000px]" aria-hidden="true" />}
       </MobileInspectorSheet>
     </Providers>
   );
