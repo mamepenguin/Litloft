@@ -11,7 +11,10 @@ type StoredLoftImageSize = LoftImageSize | null;
 type SizeWaiter = (id: string, size: StoredLoftImageSize | undefined) => void;
 
 const LOFT_SIZE_BATCH = 100;
-const LOFT_SIZE_WAIT_MS = 800;
+// The body must be drawn by 800 ms after its fetch resolved. This timer
+// starts after the ids are parsed, and the render that follows it takes a
+// frame or two, so it stops short of 800.
+const LOFT_SIZE_WAIT_MS = 750;
 
 /** Absent means unknown; `null` means known to have no stored size. */
 const storedSizes = new Map<string, StoredLoftImageSize>();
