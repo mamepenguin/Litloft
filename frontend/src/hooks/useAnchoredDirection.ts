@@ -37,6 +37,8 @@ export interface AnchoredDirectionOptions {
 export interface AnchoredDirection {
   openUp: boolean;
   side: AnchoredSide;
+  /** The width available on `side`, or null until the panel is measured. */
+  roomPx: number | null;
 }
 
 interface Frame {
@@ -116,6 +118,7 @@ export function useAnchoredDirection({
 }: AnchoredDirectionOptions): AnchoredDirection {
   const [openUp, setOpenUp] = useState(false);
   const [side, setSide] = useState<AnchoredSide>(preferSide);
+  const [roomPx, setRoomPx] = useState<number | null>(null);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -158,6 +161,7 @@ export function useAnchoredDirection({
       setSide(
         flip ? (preferSide === "right" ? "left" : "right") : preferSide,
       );
+      setRoomPx(flip ? other : preferred);
     };
 
     measure();
@@ -185,5 +189,5 @@ export function useAnchoredDirection({
     };
   }, [open, gapPx, preferSide, triggerRef, panelRef]);
 
-  return { openUp, side };
+  return { openUp, side, roomPx };
 }

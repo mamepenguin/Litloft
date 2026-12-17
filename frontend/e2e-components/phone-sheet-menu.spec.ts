@@ -500,6 +500,36 @@ test.describe("SPEC-CORE-217 I6 the resting strip's Edit raises the sheet", () =
       await expect(page.getByTestId("mobile-inspector-sheet")).toHaveCount(0);
     });
   }
+
+  test("shows the title after Find was closed with another tab remembered", async ({
+    page,
+  }) => {
+    const pdf = FILE_KINDS.find((entry) => entry.kind === "pdf")!;
+    await openFilePage(page, pdf, 375);
+    await raiseSheetToHalf(page);
+    const sheet = page.getByTestId("mobile-inspector-sheet");
+    await sheet.getByRole("tab", { name: "Pages" }).click();
+    await expect(sheet.getByRole("tab", { name: "Pages" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+
+    await page.getByRole("button", { name: enMessages.find.button }).click();
+    await expect(sheet).toBeVisible();
+    await page.getByRole("button", { name: enMessages.find.close }).click();
+    await expect(sheet).toHaveCount(0);
+
+    const strip = page.getByTestId("mobile-inspector-peek");
+    await strip.getByRole("button", { name: "File actions" }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    await expect(sheet).toHaveAttribute("data-snap", "half");
+    await settleRect(page, SHEET);
+    const input = sheet.locator('input[type="text"]').first();
+    await expect(input).toBeVisible();
+    await expect(input).toHaveValue(pdf.title);
+  });
 });
 
 test.describe("SPEC-CORE-217 I7 Edit in a raised sheet", () => {
@@ -801,4 +831,32 @@ test.describe("SPEC-CORE-216 I12 a failed menu action's message stays wholly on 
       .boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual(button.y);
   });
+
+  for (const width of [320, 375, 700]) {
+    for (const state of [...STATES, "full"] as const) {
+      test(`a refusal that names a file fits from ${state} at ${width}px`, async ({
+        page,
+      }) => {
+        await open(page, {
+          hash: "phone-sheet",
+          query: `state=${state}&refusal=subtitle`,
+          width,
+        });
+        if (state !== "peek") await settleRect(page, SHEET);
+        await openMenu(page, state === "peek" ? "peek" : "sheet");
+        await ACTIONS[1].trigger(page);
+
+        const message = page.getByText("Fixture clip with a long name.en.vtt");
+        await expect(message).toBeVisible();
+        const box = (await message.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(width);
+        expect(box.y + box.height).toBeLessThanOrEqual(PHONE_HEIGHT);
+        expect(
+          await message.evaluate((el) => el.scrollWidth <= el.clientWidth),
+        ).toBe(true);
+      });
+    }
+  }
 });

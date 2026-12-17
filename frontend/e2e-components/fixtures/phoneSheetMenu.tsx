@@ -136,6 +136,19 @@ function installSheetFetch(): void {
     const fileMatch = path.match(/\/api\/files\/([^/]+)(\/.*)?$/);
     if (fileMatch) {
       const rest = fileMatch[2] ?? "";
+      if (rest === "/move" && QUERY.get("refusal") === "subtitle") {
+        return Promise.resolve(
+          json(
+            {
+              detail: {
+                code: "subtitle_name_taken",
+                names: ["holidays/2026/Fixture clip with a long name.en.vtt"],
+              },
+            },
+            409,
+          ),
+        );
+      }
       if (rest === "/rename" || rest === "/move" || (rest === "" && method === "DELETE")) {
         return Promise.resolve(json({ detail: "boom" }, 500));
       }

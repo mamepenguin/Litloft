@@ -23,3 +23,7 @@ evidence: Run at 9e6d3020e (iOS 27.2). `xcrun simctl list devices booted` printe
   Download observed: choosing Download left the menu mounted while the iOS prompt was shown; after dismissing the prompt the page had reloaded (performance.now reset) and the sheet was at peek.
   Not run: SPEC-ADDON-215 / I11 (AI menu), as instructed.
 pending: The AI menu (SPEC-ADDON-215, I11) is not in this change and was not run. Android Chrome and a real device are not checked. The iOS app run on 26.5 is in r5-ios-app.md.
+author_resolutions:
+- claude-read:R3 fix: the case now presses the header's way back, which navigates once the menu is closed, and fails when the press is let through.
+- claude-read:R4 accept: the strip's row passes the one fact FileActions needs to place the message; the touch point list is in the approved spec and is not edited.
+- claude-read:R5 accept: registrations, one exported constant and stubs that the new browser spec needs; no product code.

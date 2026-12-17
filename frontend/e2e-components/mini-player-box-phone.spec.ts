@@ -587,30 +587,20 @@ test.describe("SPEC-CORE-200 I9: the player's own controls and keys in the phone
     }, box.rect);
     expect(uncovered, "points of the box a tap could reach").toEqual([]);
 
-    const point = await page.evaluate((menuRect) => {
-      for (let y = 10; y < window.innerHeight; y += 24) {
-        for (let x = 10; x < window.innerWidth; x += 24) {
-          if (
-            x >= menuRect.x &&
-            x <= menuRect.x + menuRect.width &&
-            y >= menuRect.y &&
-            y <= menuRect.y + menuRect.height
-          ) {
-            continue;
-          }
-          const hit = document.elementFromPoint(x, y);
-          if (!hit) continue;
-          if (hit.closest("a,button,input,iframe,video")) continue;
-          return { x, y };
-        }
-      }
-      return null;
-    }, m);
-    expect(point, "a point of the page outside the menu").not.toBeNull();
+    const back = (await page
+      .getByTestId("file-detail-back")
+      .first()
+      .boundingBox())!;
+    const point = { x: back.x + back.width / 2, y: back.y + back.height / 2 };
+    expect(point.y, "outside the menu").toBeLessThan(m.y);
 
-    await page.touchscreen.tap(point!.x, point!.y);
+    await page.touchscreen.tap(point.x, point.y);
     await expect(menu).toHaveCount(0);
     expect((await routerCalls(page)).length, "no navigation").toBe(callsBefore);
     await expectBoxWithMarkedVideo(page, "after dismissing the menu");
+
+    const leaves = page.waitForRequest((request) => request.isNavigationRequest());
+    await page.touchscreen.tap(point.x, point.y);
+    await leaves;
   });
 });

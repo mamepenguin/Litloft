@@ -45,6 +45,8 @@ import { useToast } from "./ToastProvider";
  * space below is kept downward and its final pixels sit past the edge.
  */
 export const MENU_GAP_PX = ANCHORED_VERTICAL[1].px;
+/** Kept clear between the error message and the edge it extends towards. */
+const ERROR_EDGE_PX = 8;
 
 interface FileActionsProps {
   file: FileItem;
@@ -347,13 +349,20 @@ export function FileActions({
         {error && (
           <div
             ref={errorBoxRef}
-            /* This box does not wrap, so its width is whatever the message
-               is: on a trigger near its column's left edge a `right-0` toast
+            /* From 768px this box does not wrap, so its width is whatever the
+               message is: on a trigger near its column's left edge a `right-0` toast
                crosses exactly the edge the side decision exists to keep the
                menu inside. */
-            className={`absolute z-30 whitespace-nowrap rounded-2xl bg-danger px-3 py-1.5 text-xs text-white ${
+            className={`absolute z-30 ${
+              isMobile ? "w-max wrap-anywhere" : "whitespace-nowrap"
+            } rounded-2xl bg-danger px-3 py-1.5 text-xs text-white ${
               ANCHORED_VERTICAL[1][errorOpenUp ? "up" : "down"]
             } ${errorSide === "left" ? "left-0" : "right-0"}`}
+            style={
+              isMobile && errorDirection.roomPx !== null
+                ? { maxWidth: errorDirection.roomPx - ERROR_EDGE_PX }
+                : undefined
+            }
           >
             {error}
           </div>

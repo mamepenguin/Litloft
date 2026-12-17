@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R1",
+      "status": "confirmed",
+      "note": "Confirmed by tracing the code; not run. Preconditions: Find is enabled (intelligence addon present), the sheet last reported a tab other than Info (for example Chapters, Pages or Related) and was then lowered, and Find was opened from the resting strip and closed. openWithQuery stores that last reported tab (useFindInFile.ts:289-295; reportedRef is never cleared on lowering, :393-395) and closeFind requests it (:311-314). If the sheet was not touched meanwhile, ShellLayout.tsx:383-385 sets tabRequest in the same passive-effect flush in which FileDetailShell.tsx:314-318 returns the sheet to the remembered peek. MobileInspectorSheet.tsx:218-231 then draws only the strip, so InspectorShell unmounts without retiring the request. If the sheet was lowered by hand while Find was open, the shell is likewise unmounted when the request is made. FileDetailContainer.tsx:319-322 only calls startEditing() and raiseSheet(), so the next InspectorShell mount resets to the first tab (InspectorShell.tsx:73-79) and then applies the stale request (:94-105). The title editor is in the header drawn only inside the info panel (:253), and unselected panels are hidden (:242). When the remembered tab is Info, or the sheet had never been raised, nothing wrong is visible. The stale request itself predates this change (raising by the strip's name has it too), but Edit from the strip is the path that promises the Info tab."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R2",
+      "status": "confirmed",
+      "note": "Confirmed by tracing the code; the pixel width is an estimate, not a measurement. A refused move answers 409 with detail {code, names} (fileops.py:551-558, called at :678), the names are drive-relative paths (subtitle.py:358-374), api.ts:74-94 parses both into ApiStatusError, and moveFile uses fetchJSONStatus (api.ts:683-688). FileActions.tsx:184 then shows subtitleFailure(), which appends every name on the same line (subtitleErrors.ts:51-58, 65-73). The box is absolute and whitespace-nowrap with no max width (FileActions.tsx:354), and useAnchoredDirection only picks a side (useAnchoredDirection.ts:151-160). The English sentence alone is 55 characters at 12px, so with a path it exceeds a 375px screen; subtitle_owner_change is longer still. A short Japanese message with a short path can fit. Rename is not affected, because its subtitle refusals are shown inside the dialog (FileActions.tsx:161-164)."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R3",
+      "status": "confirmed",
+      "note": "mini-player-box-phone.spec.ts:590-608 skips every point whose hit matches closest('a,button,input,iframe,video'), and the menu's scrim is pointer-events: none (DismissScrim.tsx:147), so the chosen point is a non-interactive part of the page. The 'no navigation' assertion at :613 would therefore pass without the click being swallowed. The same test does assert that the box is covered (:573-588) and that the menu closes (:612). phoneSheetMenu.tsx:224-230 draws the I3 mini player as a plain fixed anchor, and the spec file is not named in the Touch points section. The statement that the earlier version tapped the box itself was not checked, because git history was not readable with the tools available."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R4",
+      "status": "confirmed",
+      "note": "FileActionRow.tsx:104 passes compact={compact}; FileActions.tsx:60-64 declares the prop and :108 uses it to force the message upward. FileActionRow.tsx is listed in r1/product-files.txt as changed and is not named in the spec's Touch points. The behavior itself matches section 2 of the spec ('above the trigger on the resting strip')."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R5",
+      "status": "confirmed",
+      "note": "All six files are in r1/product-files.txt and none is named in the spec's Touch points. Observed: app.tsx:128 and :2951, inspectorResponsive.tsx:39 (exported WEBM_BASE64), phoneSheetMenu.tsx:490-493, stubs/addons.ts:8 and :32, stubs/fileActionsMenuSlot.tsx, spec-viewport.spec.ts:74. They are test scaffolding for the declared phone-sheet-menu.spec.ts."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 4,
+      "reason": "Triggered when a move, or a rename for a reason other than a subtitle refusal, fails from the phone menu: the dialog stays open at z-50 with a blurred backdrop over the z-30 message, which disappears after 3 seconds, so the user sees the action not happen but cannot read why unless they cancel the dialog at once."
+    }
+  ],
+  "specification_compliance": [
+    "I6 is broken in one sequence: after Find is closed with a non-Info tab remembered, Edit from the resting strip can open the sheet on that tab with the title field hidden (R1).",
+    "I12 is broken for a move refused because of a subtitle file, whose one-line message is wider than a phone screen (R2).",
+    "I4 holds by reading: at 768px and wider the menu keeps its wrapper, its anchored classes and a scrim without a dim (FileActions.tsx:317-336).",
+    "I5 holds by reading: the phone form passes disabled={anyDialogOpen} and keeps the rows mounted, and onRequestClose returns focus to the trigger (FileActions.tsx:270-276, 338-345).",
+    "I7 holds by reading: startEditing only sets the editing flag and does not overwrite typed text (useFileDetailData.ts:209-211).",
+    "I13 holds by reading for the geometry recorded by R-5: innerHeight 518 with scrollY 196 on a 714px page equals clientHeight minus innerHeight, which is the shift used at MobileInspectorSheet.tsx:190-201.",
+    "The DESIGN.md and known-issues touch points are done: the body-drawn menu is described at DESIGN.md:924-928 and no known-issues entry about a focused field lifting the sheet was found."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The stale tab request left by closing Find also affects raising the sheet by the strip's name; a fix limited to the Edit path would leave that older behavior in place.",
+    "useSheetHalfSnap still measures the player with getBoundingClientRect, so a player resize while iOS has scrolled the page derives a wrong half; the spec lists this as accepted."
+  ],
+  "test_coverage": [
+    "The I6 end-to-end cases start from a freshly opened file page and never open or close Find; the phone-file fixture returns no addons, so Find is not available there. R1 is not covered.",
+    "The I12 end-to-end cases answer every failed request with a 500 and a plain string (phoneSheetMenu.tsx:139-141), so only the short fixed messages are measured. R2 is not covered.",
+    "The rewritten SPEC-CORE-200 I9 file-menu test cannot detect a click that is not swallowed (R3); the swallow is checked in phone-sheet-menu.spec.ts I3, against a plain anchor rather than the real mini player.",
+    "The I13 unit test covers one keyboard scroll distance (292px) with a stubbed sheet rectangle."
+  ],
+  "not_verified": [
+    "No test, build or browser was run; every result comes from reading the code at the checked-out commit.",
+    "The rendered pixel width of the subtitle refusal message in R2 was estimated from character count, not measured.",
+    "The git diff was not readable, so which files changed is taken from r1/product-files.txt, and the earlier version of the SPEC-CORE-200 I9 test in R3 was not seen.",
+    "I10 and the rest of the iOS keyboard behavior were not checked independently; only the recorded R-5 notes were read.",
+    "I11 and the AI menu in addons/intelligence were not examined.",
+    "Android Chrome behavior for I9 was not checked."
+  ],
+  "confidence": 86
+}

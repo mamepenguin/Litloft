@@ -1,0 +1,229 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "R1",
+      "origin": "reviewer",
+      "claim": "Edit from the resting strip raises the sheet without selecting the Info tab, so a tab request left over from closing Find opens the sheet on another tab and the title field is hidden.",
+      "impact": "On a phone, a user who last left the sheet on Pages, Related or Chapters, then opened and closed Find from the resting strip, chooses Edit and gets a sheet at half showing that other tab. No editor is visible, which is the symptom SPEC-CORE-217 was meant to remove.",
+      "evidence": "FileDetailContainer.tsx:319-322 calls only startEditing() and raiseSheet(); nothing requests the Info tab. useFindInFile.ts:307-315 closeFind emits requestTab(remembered), where remembered is the last tab the sheet reported (line 290; the report is not cleared when the sheet is lowered). ShellLayout.tsx:383-385 copies that into tabRequest in the same passive-effect flush in which FileDetailShell.tsx:315-317 puts the sheet back to peek, so InspectorShell unmounts before it can retire the request. The next InspectorShell mount applies it at InspectorShell.tsx:94-105 (setActiveId(selectRequest.tabId), after the reset to the first tab). The header holding MetadataEditor is drawn only in the info panel (InspectorShell.tsx:253), and other panels are hidden (line 242).",
+      "repro": "Static trace, not executed. On a phone-width PDF page with the intelligence addon: raise the sheet, select Pages, lower the sheet; press Find in the header (the sheet rises on Find); close Find (the sheet returns to the strip); open the strip's menu and choose Edit. Expected by the trace: the sheet is at half on Pages and the title input is in a hidden panel. The I6 tests in phone-sheet-menu.spec.ts only choose Edit on a freshly loaded page, so they stay green.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "invariant_ref": "I6",
+        "reason": "I6 requires the title field on screen at half after choosing Edit from the resting strip; here the sheet is at half with the field hidden."
+      },
+      "severity": "MEDIUM",
+      "proposed_fix": "Have the strip's Edit also request the info tab (or drop any pending tab request) when it raises the sheet, and add an I6 case that leaves the sheet on another tab, opens and closes Find, then chooses Edit."
+    },
+    {
+      "id": "R2",
+      "origin": "reviewer",
+      "claim": "A move refused because of a subtitle file shows a one-line, non-wrapping message that is wider than a phone screen, so its rectangle extends past the screen edge.",
+      "impact": "On a phone, moving a video whose subtitle name already exists in the destination shows a message whose beginning is cut off at the left from the strip, or whose end is cut off from the raised sheet, so the reason or the file name cannot be read.",
+      "evidence": "FileActions.tsx:184 sets the error to subtitleFailure(...), which appends every named file (subtitleErrors.ts:51-58). The English text is 'A subtitle with that name is already in the destination.' (messages-core/en.json:596) followed by drive-relative paths; the backend returns those names for a single move (fileops.py:551-558, called at 678). The box is 'absolute whitespace-nowrap ... text-xs' with no max width (FileActions.tsx:354). On the strip the trigger's right edge is about 16px from the screen edge, leaving about 359px at a 375px width, while the English sentence plus a short path is roughly 75 characters, about 450px. useAnchoredDirection only chooses a side and cannot make it fit.",
+      "repro": "Static calculation, not executed. At 375px, choose Move from the strip's menu for a video with clip.en.vtt into a folder that already holds a different clip.en.vtt; the API answers 409 subtitle_name_taken with names. The I12 e2e cases only exercise a 500 answer, which gives the short 'Failed to move', so they do not reach this text.",
+      "introduced": "pre-existing",
+      "bucket_proposal": {
+        "bucket": "A",
+        "invariant_ref": "I12",
+        "reason": "I12 requires the message's rectangle to lie wholly inside the screen after a failed move, from the strip and from the raised sheet; this failure message does not fit."
+      },
+      "severity": "MEDIUM",
+      "proposed_fix": "Below 768px let the message wrap within a max width of the viewport less its margins, and add an I12 case whose move answer is a 409 with a subtitle code and a name."
+    },
+    {
+      "id": "R3",
+      "origin": "reviewer",
+      "claim": "The rewritten SPEC-CORE-200 I9 file-menu test taps a point chosen to have no link, button, input, iframe or video under it, so its 'no navigation' assertion passes even if the click is not swallowed; this spec file is also outside the declared touch points.",
+      "impact": "A regression that lets the dismissing tap through would not be caught here. The only remaining check for the mini player is a stand-in anchor in the phone-sheet fixture, not the real box.",
+      "evidence": "mini-player-box-phone.spec.ts:590-614 skips any hit matching closest('a,button,input,iframe,video') and then asserts that the router call count did not change. The earlier version tapped a point of the box itself. phoneSheetMenu.tsx:224-230 draws the I3 'phone mini player' as a plain fixed anchor at the top of the page. The file does not appear in the spec's Touch points section.",
+      "repro": "Thought mutation, not executed: remove swallowTheClickThisPressProduces(e) from DismissScrim.tsx:117. The menu still closes and the tapped element has no click target that navigates, so this test stays green. The link and button cases of I3 in phone-sheet-menu.spec.ts would go red.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "No invariant is broken: the same test asserts that the panel covers the box, and the swallow is covered by the I3 cases. The assertion in this test is vacuous."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Tap a point over a page link or button outside the panel, or drop the navigation claim from this test and keep the coverage assertion."
+    },
+    {
+      "id": "R4",
+      "origin": "reviewer",
+      "claim": "The diff changes frontend/src/components/FileDetail/FileActionRow.tsx and adds a compact prop to FileActions, and FileActionRow.tsx is not in the declared touch-point list.",
+      "impact": "No user-visible harm; the plan did not name a product file that the error-direction rule for the strip now depends on.",
+      "evidence": "FileActionRow.tsx:104 passes compact={compact}; FileActions.tsx:60-64 and 108 use it to force the message upward. The touch points describe the error message only as measuring its own direction.",
+      "repro": "Compare the diff's product files with the spec's Touch points section.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "An unplanned but small and correct pass-through; no invariant is affected."
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "R5",
+      "origin": "reviewer",
+      "claim": "The diff changes end-to-end test scaffolding that is not in the declared touch-point list: the fixtures app.tsx, inspectorResponsive.tsx and phoneSheetMenu.tsx, the stubs addons.ts and fileActionsMenuSlot.tsx, and spec-viewport.spec.ts.",
+      "impact": "None for a user; a reader of the plan would not expect shared fixtures to change.",
+      "evidence": "app.tsx:128 and 2951 register the new arrangements, inspectorResponsive.tsx exports WEBM_BASE64, stubs/addons.ts:32 adds a slot component, and spec-viewport.spec.ts:74 lists the new spec. The touch points name only phone-sheet-menu.spec.ts for this directory.",
+      "repro": "Compare the diff's file list with the spec's Touch points section.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "Scaffolding required by the planned new spec file; the additions do not alter existing arrangements."
+      },
+      "severity": "INFO"
+    }
+  ],
+  "specification_compliance": [
+    "I1, I2, I4: satisfied by reading. Below 768px the menu is portalled to document.body, and at 768px and wider the anchored markup and classes are unchanged.",
+    "I3: satisfied by reading. DismissScrim closes on the press and swallows the resulting click in the capture phase; the portalled panel is the scrim's next sibling, so presses on rows are not treated as outside.",
+    "I5: satisfied by reading. The menu stays mounted while an addon dialog is open, and onRequestClose closes it and focuses the trigger.",
+    "I6: not satisfied when a tab request left by closing Find is pending (R1). Satisfied on a freshly opened page.",
+    "I7: satisfied by reading. startEditing does not reset the typed text, which is kept in useFileDetailData above the sheet.",
+    "I8, I9: satisfied by reading. repositionInputs is off and useViewportHeight takes the larger of innerHeight and clientHeight.",
+    "I12: satisfied for the short messages, not for the long subtitle refusal of a move (R2). The rename and move dialogs stay open over the message, as decisions.md already records.",
+    "I13: satisfied by reading. The page scroll cancels out in both the half position and the dismiss distance.",
+    "Section 1 step 3 says a phone mini player is not dimmed. The web box is drawn at z-index 15 (PlayerLayer.tsx:685) under the z-30 dim, so it would be dimmed, but the panel covers the whole box at its usual row counts and the difference is not visible."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "When a rename or move from the phone menu fails, the message is drawn under the still-open dialog's blurred backdrop for three seconds, so it is on screen but not readable.",
+      "frequency": 1,
+      "impact": 4,
+      "reason": "Triggered by a failed rename or move, for example on a read-only drive; the user sees the dialog stay open without a readable reason. It is older than this change and already recorded in decisions.md."
+    }
+  ],
+  "regression_risks": [
+    "useViewportHeight now depends on documentElement.clientHeight. If innerHeight is larger because of a collapsed URL bar and the keyboard then opens, the maximum can drop to clientHeight and resize the drawer.",
+    "vaul computes its own snap offsets from window.innerHeight. A window resize event, as opposed to a visualViewport resize, while iOS has scrolled the page could still move the sheet.",
+    "PhoneMenuSheet is a shared form for addons; a change to its z-index or bottom offset affects the file menu and the future AI menu together."
+  ],
+  "test_coverage": [
+    "I6 is tested for seven file kinds on a freshly loaded page only; no case has a previously selected tab or a Find session, and .loft and HTML preview files are not included.",
+    "I12 is tested only with the short generic messages; the 409 subtitle refusal of a move is not exercised.",
+    "I13 is tested in jsdom with stubbed rectangles for both outcomes, with and without the page scroll; removing the keyboard-scroll correction would turn the 140px scrolled case red.",
+    "I8 is tested with a synthetic visualViewport resize and a smaller innerHeight, at half and full, with and without a player, and on a real video file page.",
+    "I3 uses real links and buttons for page and sheet targets, but a stand-in anchor for the phone mini player."
+  ],
+  "not_verified": [
+    "No test, build or browser was run; every finding is from reading the code.",
+    "I10 on a real iOS device or simulator; only the author's R-5 notes were read, not the screenshots.",
+    "I11 and SPEC-ADDON-215: the AI menu change is not part of this commit.",
+    "Android Chrome behavior with interactiveWidget resizes-content.",
+    "vaul's compiled source was not read; only the repository's patch and the calling code were.",
+    "The exact pixel width of the subtitle refusal message was estimated, not measured."
+  ],
+  "coverage": [
+    {
+      "path": "frontend/e2e-components/fixtures/app.tsx",
+      "read": "full",
+      "reason": "Both changed hunks, with the enclosing ARRANGEMENTS table and the App function."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/inspectorResponsive.tsx",
+      "read": "full",
+      "reason": "The only change is exporting one constant; read with the file's header and imports."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/phoneSheetMenu.tsx",
+      "read": "full",
+      "reason": "Whole new file."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-box-phone.spec.ts",
+      "read": "full",
+      "reason": "The changed test in full, plus the tests before it from line 500."
+    },
+    {
+      "path": "frontend/e2e-components/phone-sheet-menu.spec.ts",
+      "read": "full",
+      "reason": "Whole new file, read from the diff."
+    },
+    {
+      "path": "frontend/e2e-components/spec-viewport.spec.ts",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/e2e-components/stubs/addons.ts",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/e2e-components/stubs/fileActionsMenuSlot.tsx",
+      "read": "full",
+      "reason": "Whole new file, read from the diff."
+    },
+    {
+      "path": "frontend/e2e-layout/file-actions-menu.spec.ts",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/e2e-layout/fixtures/file-actions-menu.html",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/src/components/FileActions.tsx",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/FileActionRow.tsx",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/FileDetailContainer.tsx",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/src/components/MobileInspectorSheet.tsx",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/src/components/PhoneMenuSheet.tsx",
+      "read": "full",
+      "reason": "Whole new file."
+    },
+    {
+      "path": "frontend/src/hooks/useViewportHeight.ts",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/src/__tests__/popup-dismissal.test.ts",
+      "read": "full",
+      "reason": "All changed hunks with their enclosing blocks, lines 60 to the end."
+    },
+    {
+      "path": "frontend/src/components/__tests__/fileActionsMenuFixtureParity.test.tsx",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "frontend/src/components/__tests__/phoneSheetKeyboard.test.tsx",
+      "read": "full",
+      "reason": "Whole new file, read from the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/phoneSheetMenu.test.tsx",
+      "read": "full",
+      "reason": "Whole new file, read from the diff."
+    }
+  ],
+  "confidence": 80
+}
