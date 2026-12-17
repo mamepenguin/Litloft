@@ -316,7 +316,10 @@ export function FileDetailContainer({
                 file={file}
                 onFileChange={setFile}
                 onRefetch={data.refetch}
-                onStartEdit={data.startEditing}
+                onStartEdit={() => {
+                  data.startEditing();
+                  raiseSheet();
+                }}
                 onRenamed={data.onRenamed}
                 onAfterDelete={onAfterDelete}
                 onRequestImageGallery={onRequestImageGallery}

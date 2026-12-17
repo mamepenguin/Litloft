@@ -28,6 +28,8 @@
         "left": "left-0",
         "strip": "fixed bottom-0 left-0 right-0 z-40 flex items-center gap-2 border-t border-bg-border bg-bg-card px-4",
         "stripHeight": "calc(56px + env(safe-area-inset-bottom, 0px))",
+        "sheetMenu": "fixed inset-x-2 bottom-[calc(1rem+var(--resting-strip,env(safe-area-inset-bottom,0px)))] z-40 max-h-[60vh] overflow-y-auto rounded-2xl border border-bg-border bg-bg-primary py-1 shadow-lg",
+        "sheetScrim": "fixed inset-0 z-30 bg-black/30 animate-backdrop-in",
         "gapPx": 4
       }
     </script>
@@ -90,8 +92,11 @@
       window.buildStrip = ({ direction, items }) => {
         const frame = document.getElementById("frame");
         frame.replaceChildren();
+        document.querySelector('[role="menu"]')?.remove();
+        document.documentElement.style.removeProperty("--resting-strip");
 
         const strip = document.createElement("div");
+        strip.id = "strip";
         strip.className = SPEC.strip;
         strip.style.height = SPEC.stripHeight;
         strip.style.paddingBottom = "env(safe-area-inset-bottom, 0px)";
@@ -99,6 +104,43 @@
         strip.append(anchor({ direction, align: "right", items }));
 
         frame.append(strip);
+      };
+
+      window.buildSheetMenu = ({ items }) => {
+        const frame = document.getElementById("frame");
+        frame.replaceChildren();
+        document.documentElement.style.setProperty(
+          "--resting-strip",
+          SPEC.stripHeight,
+        );
+
+        const strip = document.createElement("div");
+        strip.id = "strip";
+        strip.className = SPEC.strip;
+        strip.style.height = SPEC.stripHeight;
+        strip.style.paddingBottom = "env(safe-area-inset-bottom, 0px)";
+
+        const trigger = document.createElement("button");
+        trigger.type = "button";
+        trigger.className = SPEC.trigger;
+        trigger.setAttribute("aria-label", "File actions");
+        trigger.innerHTML = GLYPH;
+        strip.append(trigger);
+        frame.append(strip);
+
+        document.querySelector('[role="menu"]')?.remove();
+        const menu = document.createElement("div");
+        menu.setAttribute("role", "menu");
+        menu.className = SPEC.sheetMenu;
+        for (let i = 0; i < items; i++) {
+          const row = document.createElement("button");
+          row.type = "button";
+          row.setAttribute("role", "menuitem");
+          row.className = SPEC.menuItem;
+          row.textContent = `Item ${i + 1}`;
+          menu.append(row);
+        }
+        document.body.append(menu);
       };
 
       window.buildColumn = ({
@@ -112,6 +154,8 @@
       }) => {
         const frame = document.getElementById("frame");
         frame.replaceChildren();
+        document.documentElement.style.removeProperty("--resting-strip");
+        document.querySelector('[role="menu"]')?.remove();
 
         const column = document.createElement("div");
         column.id = "column";
@@ -145,12 +189,14 @@
         const column = document.getElementById("column");
         const menu = document.querySelector('[role="menu"]');
         const toast = document.getElementById("toast");
+        const strip = document.getElementById("strip");
         return {
           viewport: { width: window.innerWidth, height: window.innerHeight },
           trigger: box(document.querySelector("button[aria-label]")),
           column: column ? box(column) : null,
           menu: menu ? box(menu) : null,
           toast: toast ? box(toast) : null,
+          strip: strip ? box(strip) : null,
         };
       };
     </script>

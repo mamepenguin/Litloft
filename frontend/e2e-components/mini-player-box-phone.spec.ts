@@ -556,7 +556,7 @@ test.describe("SPEC-CORE-200 I9: the player's own controls and keys in the phone
     await expectBoxWithMarkedVideo(page, "after dismissing the sidebar");
   });
 
-  test("SPEC-CORE-200 I9: with a file menu open over the box, a tap at the box's position closes the menu and does not navigate", async ({
+  test("SPEC-CORE-200 I9: with a file menu open over the box, the panel covers the box and a tap outside closes the menu without navigating", async ({
     page,
   }) => {
     await boxFromListing(page);
@@ -569,10 +569,36 @@ test.describe("SPEC-CORE-200 I9: the player's own controls and keys in the phone
     const menu = page.getByRole("menu");
     await expect(menu).toBeVisible();
     const m = (await menu.boundingBox())!;
-    const point = [0.1, 0.3, 0.5, 0.7, 0.9]
-      .flatMap((fx) => [0.2, 0.5, 0.8].map((fy) => ({ x: box.rect.left + box.rect.width * fx, y: box.rect.top + box.rect.height * fy })))
-      .find((p) => p.x < m.x || p.x > m.x + m.width || p.y < m.y || p.y > m.y + m.height);
-    expect(point, "a point of the box outside the menu").toBeDefined();
+
+    const covered = await page.evaluate((r) => {
+      const hit = document.elementFromPoint(
+        r.left + r.width / 2,
+        r.top + r.height / 2,
+      );
+      return hit !== null && hit.closest('[role="menu"]') !== null;
+    }, box.rect);
+    expect(covered, "the menu panel covers the box").toBe(true);
+
+    const point = await page.evaluate((menuRect) => {
+      for (let y = 10; y < window.innerHeight; y += 24) {
+        for (let x = 10; x < window.innerWidth; x += 24) {
+          if (
+            x >= menuRect.x &&
+            x <= menuRect.x + menuRect.width &&
+            y >= menuRect.y &&
+            y <= menuRect.y + menuRect.height
+          ) {
+            continue;
+          }
+          const hit = document.elementFromPoint(x, y);
+          if (!hit) continue;
+          if (hit.closest("a,button,input,iframe,video")) continue;
+          return { x, y };
+        }
+      }
+      return null;
+    }, m);
+    expect(point, "a point of the page outside the menu").not.toBeNull();
 
     await page.touchscreen.tap(point!.x, point!.y);
     await expect(menu).toHaveCount(0);

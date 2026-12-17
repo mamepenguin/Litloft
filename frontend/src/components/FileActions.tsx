@@ -23,12 +23,14 @@ import {
   useAnchoredDirection,
 } from "@/hooks/useAnchoredDirection";
 import { useFileMenuItems } from "@/hooks/useFileMenuItems";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { useShortcuts } from "@/hooks/useShortcuts";
 import { OVERLAY_PRIORITY } from "@/lib/shortcuts";
 import type { FileItem } from "@/types";
 import { ActionMenuItem } from "./ActionMenuItem";
 import { DismissScrim } from "./DismissScrim";
 import { useDialogPortalTarget } from "./DialogPortal";
+import { PhoneMenuSheet } from "./PhoneMenuSheet";
 import { AddonSlot } from "./AddonSlot";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { CopyIdDialog } from "./CopyIdDialog";
@@ -79,16 +81,26 @@ export function FileActions({
   const [copyIdOpen, setCopyIdOpen] = useState(false);
   const toast = useToast();
   const dialogHost = useDialogPortalTarget();
+  const isMobile = useIsMobile();
   const [error, setError] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuBoxRef = useRef<HTMLDivElement>(null);
+  const errorBoxRef = useRef<HTMLDivElement>(null);
   const { openUp, side } = useAnchoredDirection({
     triggerRef: menuRef,
     panelRef: menuBoxRef,
     open: menuOpen,
     gapPx: MENU_GAP_PX,
   });
+  const errorDirection = useAnchoredDirection({
+    triggerRef: menuRef,
+    panelRef: errorBoxRef,
+    open: isMobile && error !== null,
+    gapPx: MENU_GAP_PX,
+  });
+  const errorOpenUp = isMobile ? errorDirection.openUp : openUp;
+  const errorSide = isMobile ? errorDirection.side : side;
 
   useEffect(() => {
     // Set by an addon in another repository. Clearing it here means a caller
@@ -220,14 +232,8 @@ export function FileActions({
     },
   });
 
-  const menu = (
-    <div
-      ref={menuBoxRef}
-      role="menu"
-      className={`absolute z-30 w-40 overflow-hidden rounded-2xl border border-bg-border bg-bg-card shadow-lg ${
-        ANCHORED_VERTICAL[1][openUp ? "up" : "down"]
-      } ${side === "left" ? "left-0" : "right-0"}`}
-    >
+  const menuRows = (
+    <>
       {menuItems.map((item) => (
         <ActionMenuItem
           key={item.label}
@@ -267,7 +273,7 @@ export function FileActions({
           />
         </div>
       )}
-    </div>
+    </>
   );
 
   return (
@@ -302,7 +308,7 @@ export function FileActions({
           </svg>
         </button>
 
-        {menuOpen && (
+        {menuOpen && !isMobile && (
           <DismissScrim
             onDismiss={() => setMenuOpen(false)}
             // Disabled while a dialog raised from this menu is up: the dialog
@@ -311,19 +317,37 @@ export function FileActions({
             disabled={anyDialogOpen}
             className="fixed inset-0 z-30"
           >
-            {menu}
+            <div
+              ref={menuBoxRef}
+              role="menu"
+              className={`absolute z-30 w-40 overflow-hidden rounded-2xl border border-bg-border bg-bg-card shadow-lg ${
+                ANCHORED_VERTICAL[1][openUp ? "up" : "down"]
+              } ${side === "left" ? "left-0" : "right-0"}`}
+            >
+              {menuRows}
+            </div>
           </DismissScrim>
+        )}
+
+        {menuOpen && isMobile && (
+          <PhoneMenuSheet
+            onDismiss={() => setMenuOpen(false)}
+            disabled={anyDialogOpen}
+          >
+            {menuRows}
+          </PhoneMenuSheet>
         )}
 
         {error && (
           <div
+            ref={errorBoxRef}
             /* This box does not wrap, so its width is whatever the message
                is: on a trigger near its column's left edge a `right-0` toast
                crosses exactly the edge the side decision exists to keep the
                menu inside. */
             className={`absolute z-30 whitespace-nowrap rounded-2xl bg-danger px-3 py-1.5 text-xs text-white ${
-              ANCHORED_VERTICAL[1][openUp ? "up" : "down"]
-            } ${side === "left" ? "left-0" : "right-0"}`}
+              ANCHORED_VERTICAL[1][errorOpenUp ? "up" : "down"]
+            } ${errorSide === "left" ? "left-0" : "right-0"}`}
           >
             {error}
           </div>
