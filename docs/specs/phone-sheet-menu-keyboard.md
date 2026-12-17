@@ -5,7 +5,7 @@ SPEC-ID: SPEC-CORE-217
 SPEC-ID: SPEC-CORE-218
 SPEC-ID: SPEC-ADDON-215
 
-Approval:
+Approval: sha256:c664a6dbbeec12aca7bcc1de837c5e28d9185bed7089bccf0958598bfff15845 Yuichi Senga 2026-12-17
 
 ## Summary
 
