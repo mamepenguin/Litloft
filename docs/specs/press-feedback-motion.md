@@ -151,7 +151,7 @@ The existing reveal checks keep checking the same sites in their new form. `fron
 
   No existing child changes its z-order.
 - It never changes the card's size, shadow or position.
-- It appears in one frame and fades out within 150 ms of the release.
+- It appears in one frame and fades out within 150 ms of the moment the press look is removed: the `pointerup` of a held press or a mouse press, or the end of a quick tap's 100 ms flash.
 
 **Video card long press.** On a touch screen, holding a video card for 500 ms opens its context menu (`useContextMenu`) as today.
 
@@ -231,12 +231,15 @@ The durations are unchanged.
 - A body without loft images, or whose loft images' sizes are all in the map, is treated as loaded as soon as it is fetched, as today, with no request.
 - A reload of the same file (`externalReloadKey`) keeps today's behaviour while the new body is fetched. Its looked-up sizes are drawn with it.
 
-**knowledge's `Editor`.** On the body load that runs when it opens a file (on mount and on a file change), for a `.md` file, while its view mode shows the preview (`preview` or `split`):
+**knowledge's `Editor`.** The load that runs when it opens a `.md` file, on mount and on a file change, waits as `MarkdownFileViewer` does: at most 800 ms, and only for loft images whose sizes are not in the map. The view mode does not matter. In `edit` and `split` the editor pane is held with the preview, behind the same loading card.
 
-- It waits as `MarkdownFileViewer` does: at most 800 ms, and only for loft images whose sizes are not in the map. Meanwhile it keeps showing what it shows while the body is fetched today.
-- In `edit` mode, for a plain-text document, and on the reloads after a save, a restore or a conflict, it loads as today, with no wait.
+- Meanwhile it keeps showing what it shows while the body is fetched today: its loading card.
+- A file change or an unmount during the wait discards the waited body. It is never applied, and the new file's load starts from the beginning.
+- A view-mode change never starts or restarts a body load.
+- Everything that starts when the body is applied starts when the waited body is applied, unchanged: the content registration the tag chips read, the save handle, document capture, the `highlight` scroll and find marks.
+- A plain-text document, the restore reload, the conflict's Reload, and Overwrite (which reads only the etag) load as today, with no wait.
 
-Only these two bodies wait. `MarkdownFileViewer` restores the reading position from the body's height. The editor's preview is what the owner sees as the file page.
+Only these two bodies wait. `MarkdownFileViewer` restores the reading position from the body's height. The `Editor` is what the owner sees as the file page.
 
 **Video hover preview.**
 
@@ -270,7 +273,7 @@ Only these two bodies wait. `MarkdownFileViewer` restores the reading position f
 | knowledge | `clipsapp/ClipCard.tsx` | the picture card's press layer | 213 |
 | knowledge | `Editor.tsx` | waiting for loft image sizes on a file-open load while the preview is shown | 215 |
 
-The order is the one CLAUDE.md gives: each addon change is merged in its own repository, then the core moves the submodule pointers in this change's PR. `group-hover-only/cue:` needs the core's new variant. Under an older core it generates no CSS, and the cue's actions stay hidden until the bump; addon CI checks class strings only. The behaviour is verified in the core PR, with the pointers bumped.
+The order is the one CLAUDE.md gives: each addon change is merged in its own repository, then the core moves the submodule pointers in this change's PR. `group-hover-only/cue:` needs the core's new variant. Under an older core it generates no CSS, and the cue's actions stay hidden until the bump; addon CI checks class strings only. The behaviour is verified in the core PR, with the pointers bumped. knowledge's `Editor` imports the wait from core's new `lib/loftImageSizes.ts`. The knowledge CI assembles core `develop` at its tip, so the knowledge PR's core-collection job is red until this core PR merges. It is merged first with the owner's consent, as SPEC-ADDON-137's media_import change was; the core PR then bumps the pointer, its CI runs green with it, and the knowledge CI is re-run on its `main` afterwards.
 
 ### 2. Failure cases
 
@@ -323,7 +326,7 @@ Not allowed: a frame drawing the panel at a partial transform except during `ope
 | `fetching` | `loaded` | otherwise |
 | `sizing` | `loaded` | the answer, its failure, or 800 ms |
 
-A `loaded` body never goes back to `sizing`. A reload starts again from `fetching`.
+A `loaded` body never goes back to `sizing`. A reload starts again from `fetching`. In the `Editor`, a file change or an unmount in `fetching` or `sizing` ends the load without applying its body.
 
 **Gallery.**
 
@@ -538,7 +541,7 @@ I3. No `group-hover`, `group-hover/<name>` or `peer-hover` utility that sets `op
 
 I4. A mouse `pointerdown` never sets `data-pressed`, and it removes `data-input` from `<html>`. With a mouse at `(hover: hover)`, every `hover:` and `active:` utility, and every direct `:hover` rule, applies under the same conditions as before this change. After a touch, no `active:` utility applies through CSS `:active`.
 
-I5. While a picture card is pressed by touch or by a mouse button, a layer of black at 10 % opacity covers exactly its picture box. The layer is above the `<img>`, stand-in or icon, and below every other child of the picture box: the hover preview's video, mute and seek, the badges, the bar and tick, the heart, the selection check, the format badge, the unread dot and the name band. The card's size, position and `box-shadow` are unchanged from the unpressed frame. On release the layer reaches opacity 0 within 150 ms (±1 frame).
+I5. While a picture card is pressed by touch or by a mouse button, a layer of black at 10 % opacity covers exactly its picture box. The layer is above the `<img>`, stand-in or icon, and below every other child of the picture box: the hover preview's video, mute and seek, the badges, the bar and tick, the heart, the selection check, the format badge, the unread dot and the name band. The card's size, position and `box-shadow` are unchanged from the unpressed frame. Once the press look is removed (at `pointerup` for a held press and a mouse press, at the end of the 100 ms flash for a quick tap), the layer reaches opacity 0 within 150 ms (±1 frame).
 
 I6. Measured as §10 states, at 1440 px and at 390 px:
 - toggling the inline sidebar, or the tree, runs no `width` or `padding` transition on the content column or the aside;
@@ -558,7 +561,12 @@ I8. On the Markdown file page with `batch/get` responses delayed by 300 ms and i
 
 A body without loft images, or with all of their sizes in memory, sends no `batch/get` and is drawn in the frame its fetch resolves. With `batch/get` unanswered, the body is drawn by 800 ms after its fetch resolved, with unsized images.
 
-The first two bullets and this paragraph also hold for knowledge's `Editor` in the file-detail slot opening a `.md` file in `preview` mode, measured the same way in the running app with the knowledge addon enabled. In `edit` mode it sends no `batch/get` before drawing.
+For knowledge's `Editor` in the file-detail slot, measured the same way in the running app with the knowledge addon enabled, opening a `.md` file on mount or by a file change from another note in any view mode:
+- the first two bullets above hold for its preview, in `preview` and in `split`;
+- with all sizes in memory, or no loft images, the body is drawn in the frame its fetch resolves and no `batch/get` precedes it; with `batch/get` unanswered, it is drawn by 800 ms after its fetch resolved;
+- a file change during the wait never draws the previous file's body;
+- a plain-text document is drawn in the frame its fetch resolves, whatever `batch/get` does;
+- a view-mode change after loading sends no body request and leaves the buffer unchanged.
 
 I9. While a video card's hover preview has fired neither `playing` nor `loadeddata`, its `<video>` has computed `opacity: 0` and the thumbnail is visible. A touch press, including a 500 ms long press and the compatibility mouse events it causes, mounts no `<video>`.
 
@@ -581,6 +589,8 @@ I10. In the gallery, turning to a face whose pictures decode within 500 ms draws
 - **A darker press step than the hover colour.** The owner chose the hover colours.
 - **Scale on press** (apple-design §1). Forbidden by DESIGN.md §5 and §9.
 - **Animating the content column's edge with `transform`, alongside the sidebar.** The owner chose to snap the content.
+- **SPEC-CORE-020 I7 (as revised by SPEC-CORE-204), "a `.md` keeps the Markdown editor, Split, … toolbar and rename exactly as before".** It pins the features, not the time to first draw. The editor's first open of a note with unknown image sizes is held up to 800 ms longer; every feature is unchanged once it is drawn.
+- **The tag chips' standalone window.** Until the body is applied, the chips are in standalone mode, as they are today while the body is fetched. The wait lengthens that window by at most 800 ms. A chip edit in it writes the file, and the editor's next save then meets the conflict flow, as a chip edit during today's fetch does.
 - **Making the Notes pane, Ask answers and summaries wait for sizes.** They look sizes up and set them on their images without waiting. Only the two file-page bodies wait.
 - **Invariants for the tap-highlight colour and the small thumbnail fills.** Each is one static class or declaration that its acceptance test checks; neither has behaviour that a later change could break quietly.
 - **Sliding the tree on phones.** The page behind the full-width pane is hidden while it is open, so a slide would show 150 ms of empty screen.
