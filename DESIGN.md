@@ -923,7 +923,9 @@ Radius `rounded-2xl`; danger item `text-danger hover:bg-accent/10`.
 - A modal dialog is a different pattern and keeps its own backdrop.
 - **Inside the mobile Bottom Sheet, a popup is anchored, never `fixed`.** The
   sheet is transformed, so `fixed` there resolves against the sheet, not the
-  screen.
+  screen. A menu belonging to the sheet's row on a phone is drawn instead in
+  the body as a bottom panel, 8px from each side and 16px above the resting
+  strip or the bottom safe area, with a dim over the page and the sheet.
 - Exception: an inline rename commits on an outside press and lets the click
   through, so clicking another row both commits and selects.
 
@@ -994,8 +996,8 @@ higher than whatever it currently sits under.
   sheet: the sheet is transformed, so a `fixed` box inside it lands below the
   screen.
 - **At rest the drawer is not mounted.** An open drawer is a dialog layer that
-  takes every Escape on the page and lifts itself over the keyboard for any
-  focused field.
+  takes every Escape on the page. It keeps its height and position when the
+  keyboard opens, and the page scrolls the focused field above the keyboard.
 - **On a phone the sheet is one scroller.** The tab strip is the first row and
   sticks; the inspector's header block sits at the top of Info and scrolls with
   it.

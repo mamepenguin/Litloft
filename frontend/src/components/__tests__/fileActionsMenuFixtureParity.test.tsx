@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve, dirname } from "node:path";
 
 import { FileActions, MENU_GAP_PX } from "@/components/FileActions";
+import { PhoneMenuSheet } from "@/components/PhoneMenuSheet";
 import { SHEET_PEEK_PX } from "@/lib/sheetSnap";
 import {
   MobileInspectorSheet,
@@ -127,6 +128,7 @@ function openAt(state: { up: boolean; left: boolean }) {
 }
 
 afterEach(() => {
+  cleanup();
   vi.restoreAllMocks();
   vi.mocked(deleteFile).mockResolvedValue(undefined);
 });
@@ -252,6 +254,24 @@ describe("the file-actions layout fixture's class lists", () => {
     );
   });
 
+  it("declares the sheet form and its dim", () => {
+    render(
+      <PhoneMenuSheet onDismiss={vi.fn()}>
+        <button type="button" role="menuitem">
+          Row
+        </button>
+      </PhoneMenuSheet>,
+    );
+    const menu = screen.getByRole("menu");
+    expect(sorted(tokens(menu.className))).toEqual(
+      sorted(tokens(str("sheetMenu"))),
+    );
+    const scrim = document.querySelector("[data-dismiss-scrim]")!;
+    expect(sorted(tokens(scrim.className))).toEqual(
+      sorted(tokens(str("sheetScrim"))),
+    );
+  });
+
   it("declares the gap the component adds to the menu's height", () => {
     expect(SPEC.gapPx).toBe(MENU_GAP_PX);
   });
@@ -264,6 +284,8 @@ describe("the file-actions layout fixture's class lists", () => {
       "menuBase",
       "menuItem",
       "right",
+      "sheetMenu",
+      "sheetScrim",
       "strip",
       "stripHeight",
       "toastBase",

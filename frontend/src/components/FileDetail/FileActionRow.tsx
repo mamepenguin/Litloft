@@ -101,6 +101,7 @@ export function FileActionRow({
         onEdit={onStartEdit}
         onRenamed={onRenamed}
         addonProps={addonSlotProps}
+        compact={compact}
       />
     </div>
   );

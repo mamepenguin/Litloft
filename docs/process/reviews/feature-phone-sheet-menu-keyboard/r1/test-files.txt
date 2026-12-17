@@ -1,0 +1,4 @@
+frontend/src/__tests__/popup-dismissal.test.ts
+frontend/src/components/__tests__/fileActionsMenuFixtureParity.test.tsx
+frontend/src/components/__tests__/phoneSheetKeyboard.test.tsx
+frontend/src/components/__tests__/phoneSheetMenu.test.tsx

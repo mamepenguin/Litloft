@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 
 /**
- * vaul's snap arithmetic is a pure function of `window.innerHeight`, so
- * anything that has to line up with a snap has to be expressed against that
- * same number. A CSS viewport unit (`vh`, `svh`) disagrees with it by the
- * height of the browser's own chrome.
+ * vaul's snap arithmetic is solved against the full page height. iOS reports
+ * `innerHeight` smaller while it has scrolled the page for the keyboard,
+ * where `documentElement.clientHeight` keeps the page height; otherwise the
+ * two are equal or `innerHeight` is the larger (a collapsed URL bar).
  *
  * The visual viewport is the one a URL bar collapsing reports first on iOS.
  *
@@ -15,11 +15,16 @@ import { useEffect, useState } from "react";
  */
 export function useViewportHeight(): number {
   const [height, setHeight] = useState(() =>
-    typeof window === "undefined" ? 0 : window.innerHeight,
+    typeof window === "undefined"
+      ? 0
+      : Math.max(window.innerHeight, document.documentElement.clientHeight),
   );
 
   useEffect(() => {
-    const read = () => setHeight(window.innerHeight);
+    const read = () =>
+      setHeight(
+        Math.max(window.innerHeight, document.documentElement.clientHeight),
+      );
     read();
 
     window.addEventListener("resize", read);

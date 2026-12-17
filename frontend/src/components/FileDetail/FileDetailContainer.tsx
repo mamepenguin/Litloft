@@ -290,7 +290,7 @@ export function FileDetailContainer({
   const fileDisplayName = file.title || file.filename;
   const sheetPeek =
     ridesShell && isMobile
-      ? (raiseSheet: () => void) => (
+      ? (raiseSheet: () => void, raiseSheetOnInfo: () => void) => (
           <>
             {/* The name sits outside the inert wrapper below: raising the
                 sheet needs no fresh data, while every control in that
@@ -316,7 +316,10 @@ export function FileDetailContainer({
                 file={file}
                 onFileChange={setFile}
                 onRefetch={data.refetch}
-                onStartEdit={data.startEditing}
+                onStartEdit={() => {
+                  data.startEditing();
+                  raiseSheetOnInfo();
+                }}
                 onRenamed={data.onRenamed}
                 onAfterDelete={onAfterDelete}
                 onRequestImageGallery={onRequestImageGallery}

@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R1",
+      "status": "confirmed",
+      "note": "Confirmed by static trace, not executed. useAnchoredDirection.ts:124 keeps roomPx in state and line 127 returns early when open is false, so nothing clears it. FileActions.tsx:362-366 puts maxWidth = roomPx - 8 on the next message's first render, line 137 measures that limited box, and line 163 then sees panelRect.width <= preferred - 8, so flip is false and line 167 stores the same room again. Precondition: the earlier message must have fitted on the preferred (right-aligned) side while that side was the narrower one. If it flipped, the kept room is the wide one and a later long message stays on the wide side. In the recorded geometry (button [64,108] on a 402px page) 'Failed to rename' was 118px wide and did flip (decisions.md, message [64,182]), so that message does not trigger it. 'Failed to move' is estimated at about 107px against a room of 108px, so it just fits there and would leave a 100px limit for a later subtitle refusal. A button further right but still left of centre meets the precondition with any of the short messages. The same FileActions instance must stay mounted between the two failures, which holds while the sheet stays raised."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R2",
+      "status": "confirmed",
+      "note": "Confirmed by static trace; the mutation was not run. The only refusal name is phoneSheetMenu.tsx:145, whose longest piece without a space is 'holidays/2026/Fixture' (21 characters). The unrestricted first measurement is far wider than the preferred side, so the hook picks the larger room, which is at least (320+44)/2 = 182px at a 320px width. That leaves about 150px of text width after the 8px edge and 24px padding, so normal wrapping at spaces satisfies the box checks and scrollWidth <= clientWidth at phone-sheet-menu.spec.ts:849-858. Other tests do not cover it: file-actions-menu.html:24 and fileActionsMenuFixtureParity.test.tsx:227-229 pin the desktop whitespace-nowrap form with 'Failed to delete', FileActions.test.tsx:690-741 uses the same short message at desktop width, and build-fixture-css.ts:113 only requires that the .wrap-anywhere rule exists in the built CSS, which other components also use."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 4,
+      "reason": "Triggered when a move, or a rename for a reason other than a subtitle refusal, fails from the phone menu: the dialog stays open at z-50 with a blurred backdrop over the z-30 message, which is removed after 3 seconds, so the user sees that nothing happened but cannot read why unless they cancel at once."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Triggered when the user selects another tab, opens and closes Find on a phone, then taps the strip's file name: the sheet opens on the tab used before Find instead of Info, which is harmless and one tap away from Info."
+    }
+  ],
+  "specification_compliance": [
+    "I6: the strip's Edit now requests the Info tab and raises the sheet (FileDetailContainer.tsx:319-322, ShellLayout.tsx:396-402), and phone-sheet-menu.spec.ts:504-532 covers Edit after Find was closed with another tab remembered.",
+    "I12: below 768px the error message wraps within the measured room less 8px (FileActions.tsx:357-366); on the resting strip it is always placed above the button through compact (line 111).",
+    "I4: at 768px and wider the menu is still drawn in the trigger's wrapper with the anchored classes (FileActions.tsx:320-339).",
+    "I12 with R1: a stale narrow limit still keeps the message inside the screen horizontally, but makes it taller, so a long file name could reach further down the screen; this was not measured."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "useAnchoredDirection is shared by several popups; measureRoom is opt-in and only FileActions' error message sets it, so the other callers keep their behavior.",
+    "The error message's width limit depends on state kept from the previous message (R1), so its layout depends on the order of failures."
+  ],
+  "test_coverage": [
+    "phone-sheet-menu.spec.ts:835-861 checks a subtitle refusal at 320, 375 and 700px from peek, half and full, but only as the first message after a fresh load and with a name that wraps at spaces.",
+    "No test raises two failure messages in a row from the same mounted menu, so R1 is not covered.",
+    "No test renders a long unbroken file name in the phone error message, so removing wrap-anywhere is not detected (R2)."
+  ],
+  "not_verified": [
+    "No test, build, browser or simulator was run; both confirmations come from reading the code.",
+    "Rendered text widths were estimated from character widths and the rectangles recorded in decisions.md, including the width of 'Failed to move' used in R1.",
+    "The wrap-anywhere mutation described in R2 was not executed.",
+    "The git diff could not be read, so what this change introduced versus what existed before was not checked.",
+    "The working tree was read as the commit under review, based on the reported status and r2/head.txt; the checkout itself could not be confirmed with git.",
+    "iOS keyboard behavior (I8, I10, I13) was not checked independently; only the recorded R-5 notes were read.",
+    "The AI menu (I11, SPEC-ADDON-215) and Android Chrome behavior were not examined.",
+    "MobileInspectorSheet.tsx, PhoneMenuSheet.tsx and useViewportHeight.ts were not read in this verification."
+  ],
+  "confidence": 86
+}

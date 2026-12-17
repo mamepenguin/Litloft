@@ -5,6 +5,7 @@ import ScenesSection from "../../src/addons/intelligence/ScenesSection";
 import { DocumentPlainSlot, DocumentSummarySlot } from "./documentSideSlot";
 import { PreviewActionSlot } from "./previewActionSlot";
 import { TranscriptSlot } from "./transcriptSlot";
+import { FileActionsMenuSlot } from "./fileActionsMenuSlot";
 
 export * from "../../src/lib/addons";
 
@@ -28,6 +29,7 @@ function module(): SlotModule {
       "fixture-action": PreviewActionSlot,
       "fixture-doc-summary": DocumentSummarySlot,
       "fixture-doc-plain": DocumentPlainSlot,
+      "fixture-actions-menu": FileActionsMenuSlot,
     },
   } as unknown as SlotModule;
 }
