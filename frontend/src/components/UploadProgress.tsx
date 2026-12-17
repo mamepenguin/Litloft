@@ -204,8 +204,8 @@ export function UploadProgress() {
                   upload.status === "processing") && (
                   <div className="h-1.5 overflow-hidden rounded-full bg-bg-elevated">
                     <div
-                      className="h-full rounded-full bg-accent transition-all duration-300"
-                      style={{ width: `${upload.progress}%` }}
+                      className="h-full w-full origin-left bg-accent transition-transform duration-300"
+                      style={{ transform: `scaleX(${Math.min(upload.progress, 100) / 100})` }}
                     />
                   </div>
                 )}

@@ -92,7 +92,7 @@ export function TrashFileGrid({
           return (
             <div
               key={file.id}
-              className={`group/trash-item relative block rounded-xl overflow-hidden transition-all duration-200 ease-out hover:bg-bg-card ${
+              className={`group/trash-item relative block rounded-xl overflow-hidden transition-colors duration-200 ease-out hover:bg-bg-card ${
                 selectable ? "cursor-pointer select-none" : ""
               } ${selected ? "ring-2 ring-accent bg-bg-card" : ""}`}
               /* Not gated on `selectable`: Cmd/Ctrl-click is how a

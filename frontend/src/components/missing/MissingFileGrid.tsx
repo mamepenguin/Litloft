@@ -77,7 +77,7 @@ export function MissingFileGrid({
           return (
             <div
               key={file.id}
-              className={`group/missing-item relative block rounded-xl overflow-hidden transition-all duration-200 ease-out hover:bg-bg-card ${
+              className={`group/missing-item relative block rounded-xl overflow-hidden transition-colors duration-200 ease-out hover:bg-bg-card ${
                 selectable ? "cursor-pointer select-none" : ""
               } ${selected ? "ring-2 ring-accent bg-bg-card" : ""}`}
               onClick={

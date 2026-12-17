@@ -438,7 +438,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   />
                 )}
                 <div
-                  className={`flex min-h-dvh min-w-0 flex-col transition-[padding] duration-150 ease-out ${
+                  className={`flex min-h-dvh min-w-0 flex-col transition-none ${
                     inlineOpen && !focusLayout ? "min-[1200px]:pl-60" : ""
                   }`}
                   style={

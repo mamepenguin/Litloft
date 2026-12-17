@@ -93,8 +93,8 @@ function UsageBar({
     <div className="w-full">
       <div className="h-2.5 w-full overflow-hidden rounded-full bg-bg-elevated">
         <div
-          className={`h-full rounded-full transition-all ${usageColorClass(percent)}`}
-          style={{ width: `${Math.min(percent, 100)}%` }}
+          className={`h-full w-full origin-left transition-[transform,background-color] ${usageColorClass(percent)}`}
+          style={{ transform: `scaleX(${Math.min(percent, 100) / 100})` }}
         />
       </div>
       <div className="mt-1 flex justify-between text-xs text-text-muted">

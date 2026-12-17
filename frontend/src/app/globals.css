@@ -252,6 +252,11 @@ dd {
   to { opacity: 1; transform: translateX(0); }
 }
 
+@keyframes tree-panel-in {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
 @keyframes pop {
   0% { transform: scale(1); }
   50% { transform: scale(1.25); }

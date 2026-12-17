@@ -1319,6 +1319,14 @@ never scale, spring or shadow.
 press, so touching a row or card does not light hidden actions. Colour
 utilities keyed on `group-hover` still follow the press.
 
+**Panels slide with `transform`; the page beside them snaps.** The inline
+sidebar slides in and out over 150ms `ease-out` while the content column takes
+its new padding in the first frame. The folder tree's panel slides in from the
+left over 150ms `ease-out` only when its setting is turned on by its button at
+`md` or wider, outside focus layout and a yield; closing, yielding, focus
+layout and every change below `md` are instant. The aside's width never
+animates, so the listing and player beside it lay out once at the new width.
+
 ### A change to a list's contents is carried, not cut to
 
 When the set of cells in a listing changes, cells that were already there travel
