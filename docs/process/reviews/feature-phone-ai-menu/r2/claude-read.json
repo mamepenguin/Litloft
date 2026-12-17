@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "R1",
+      "origin": "reviewer",
+      "claim": "The six Escape cases added by the fix cannot detect a broken menu Escape handler, because the same key press collapses the sheet and unmounts the component that owns the menu well within the assertion's polling time.",
+      "impact": "The regression that r1's R5 asked to cover (Escape no longer closes the AI or file menu over a raised sheet) would still pass the browser suite, so a reader of the record would believe it is covered there.",
+      "evidence": "frontend/e2e-components/phone-ai-menu.spec.ts:144-153 and frontend/e2e-components/phone-sheet-menu.spec.ts:320-336 assert only that role=menu reaches count 0 after Escape. The sheet takes the same key: Radix's layer calls onDismiss, frontend/src/components/MobileInspectorSheet.tsx:246-248 calls dismiss(), and frontend/src/hooks/useSheetDismissMotion.ts:77-100 finishes in at most 320 ms plus a 100 ms grace (frontend/src/lib/sheetDismiss.ts:6-7). At peek, MobileInspectorSheet.tsx:218-231 renders only the strip, so FileMetaBlock's action row (FileMetaBlock.tsx:128), which owns both open menus and their portals, unmounts. The strip's row does not render the AI slot (FileActionRow.tsx:90-96) and its FileActions is a new instance with the menu closed. frontend/playwright-components.config.ts sets no expect timeout, so the assertion polls for Playwright's default 5 s. That Escape reaches peek in a browser is already asserted at phone-sheet-menu.spec.ts:542-543 and :603-605.",
+      "repro": "Mutation by reading, not executed: remove the Escape shortcut at addons/intelligence/frontend/FileAIActionsButton.tsx:81-98, or the one at frontend/src/components/FileActions.tsx:126-143. Predicted result: the menu stays until the sheet has left, then unmounts with it, and all six new cases stay green. The jsdom cases without a sheet (FileAIActionsButton.test.tsx:357-372 and :738-745, FileActions.test.tsx:859-867) would fail.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "The product closes the menu and no declared invariant covers Escape (spec section 7 promises nothing new for it); only the added tests lack discrimination, and jsdom cases still cover the handler without a sheet.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Assert that the menu is gone while the sheet is still mounted: from a window keydown listener, sample on following animation frames whether role=menu is absent while [data-testid='mobile-inspector-sheet'] is still attached, in the way sheet-gesture.spec.ts:585-606 samples the surface. Whether React has committed the menu's close by the first frame was not checked. Otherwise delete the six cases and rely on the jsdom ones."
+    }
+  ],
+  "specification_compliance": [
+    "The fix commit changes only two browser specs, so the product behavior reviewed in r1 is unchanged.",
+    "I11 with I1: below 768px the AI menu's rows are drawn by PhoneMenuSheet in document.body (FileAIActionsButton.tsx:254-258, PhoneMenuSheet.tsx:26-33) with a 60vh limit and its own scroll, so the sheet no longer clips them.",
+    "I11 with I2: the phone panel is not a descendant of the inspector scroller, so it adds nothing to that scroller's scrollHeight.",
+    "I11 with I3: DismissScrim dismisses on a captured pointerdown and swallows the click that press produces (DismissScrim.tsx:112-121).",
+    "I11 at 768px and wider: the menu stays in the trigger's wrapper, absolute, with an untinted scrim (FileAIActionsButton.tsx:260-287).",
+    "I11, running job: both forms render the same menuRows, with disabled taken from action.busy (FileAIActionsButton.tsx:205-220).",
+    "Spec section 3 lists Escape as a way to close the menu, and both components register it on the shortcut stack while the menu is open."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "When an AI offer arrives or is withdrawn while the phone AI menu is open, the bottom-anchored panel grows or shrinks and the rows above the change move by one row height.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Opening the AI menu before a section has finished loading, or just as its content arrives, moves the rows under the finger, so a tap made at that moment can start a neighbouring generation job."
+    }
+  ],
+  "regression_risks": [
+    "The new Escape cases pass through the sheet's collapse, so they also stay green if the menu's own Escape handling breaks over a raised sheet (R1).",
+    "No new source of flakiness was found in the fix: after Escape the host unmounts and nothing reopens the menu.",
+    "PhoneMenuSheet is shared by the file menu and the AI menu, so a later change to its position, layer or dismissal changes both."
+  ],
+  "test_coverage": [
+    "Covered in the browser at 375px and 700px, at half and full: all 12 AI rows are on screen and hit-test to themselves, the sheet does not move, the running row is disabled, and the last row runs and closes the menu.",
+    "Covered in the browser: opening the menu and closing it with a press outside leaves the scroller and the sheet's box unchanged, for both menus, with short and long content.",
+    "Covered in jsdom without a sheet: Escape closes each menu and returns focus to its button; the AI menu is also tested at 375px.",
+    "Gap: the added Escape cases do not separate the menu's own handler from the sheet's collapse (R1). The AI case runs at 375px only, while the file menu's runs at 375px and 700px.",
+    "Gap, recorded in r1 and accepted: no test asserts that the AI menu has no dim at 768px and wider.",
+    "Gap: the AI browser cases never set a non-zero scrollTop, while the file menu cases set 120.",
+    "Gap: no case adds or withdraws an offer while the phone form is open."
+  ],
+  "not_verified": [
+    "No unit, browser or type check was run; the mutation result in R1 is derived from reading the code.",
+    "Whether React commits the menu's close before the first animation frame after the key press, on which the proposed assertion depends, was not checked.",
+    "Playwright's 5 s default expect timeout is from knowledge of the library; only the absence of an override in the config was read.",
+    "The scroller's actual scrollTop at the start of the AI browser cases was not measured.",
+    "The submodule was read from the working tree and its HEAD was not compared again with the pinned commit.",
+    "The simulator results in decisions.md were not repeated; its pending checks (a running job's row, 768px and wider), Android Chrome and a physical device remain unchecked.",
+    "The ledger hash in docs/specs/INDEX.md was not recomputed."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/frontend/FileAIActionsButton.test.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/intelligence/frontend/FileAIActionsButton.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/phoneSheetMenu.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/e2e-components/phone-ai-menu.spec.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/e2e-components/phone-sheet-menu.spec.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/e2e-components/spec-viewport.spec.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/e2e-components/stubs/addons.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    }
+  ],
+  "trajectory": "There is one fix round so far, acee9153b. It adds six browser test cases (two for the AI menu, four for the file menu) and adds or removes no product branch, state or prediction, so the design is not being patched. The round does not fully do what it claimed: the outcome it asserts, that the menu is gone after Escape, is also produced by the sheet's existing collapse, so the cases do not isolate the menu's own Escape handling.",
+  "confidence": 88
+}

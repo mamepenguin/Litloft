@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 0,
+      "impact": 2,
+      "reason": "It needs an Escape to land in the task or two between the opening press and the shortcut stack receiving the menu's entry, which no ordinary hand does; the user would see the raised sheet leave and take the menu with it, or on the resting strip would press Escape again."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 2,
+      "impact": 3,
+      "reason": "The AI sections fetch again each time they mount and poll while a job runs, so opening the AI menu right after raising the sheet or just as a result lands moves the rows above the change by one row height, and a tap at that instant can start a neighbouring job."
+    }
+  ],
+  "specification_compliance": [
+    "I1 and I11: PhoneMenuSheet.tsx:10-11 draws a fixed panel capped at 60vh with its own scroll, portalled to document.body at line 32, so reaching a row moves neither the inspector scroller nor the sheet; phone-sheet-menu.spec.ts:239-302 and phone-ai-menu.spec.ts:98-133 measure it at 375px and 700px.",
+    "I2: below 768px both menus leave the sheet's subtree (FileActions.tsx:341-348, FileAIActionsButton.tsx:254-258), so opening and closing cannot change the scroller's scrollHeight.",
+    "I3: PhoneMenuSheet uses DismissScrim, which dismisses on pointerdown in the capture phase and swallows the click that press produces (DismissScrim.tsx:109-122).",
+    "I4 and the 768px half of I11: the anchored branches are still guarded by !isMobile and are drawn inside the trigger's wrapper (FileActions.tsx:320-339, FileAIActionsButton.tsx:260-287).",
+    "I11, running job: both forms draw the same menuRows with disabled={action.busy} (FileAIActionsButton.tsx:205-220).",
+    "The Escape cases' idle wait matches the code: the entry is pushed in an effect (useShortcuts.ts:33-52) and the handler's stackRef is updated in a later effect (ShortcutsProvider.tsx:57-60). The wait removes a race in the test and hides no promised behavior, because section 7 of the spec promises nothing new for Escape."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The merge of origin/develop brings the press tracker, which listens for pointerdown in the capture phase on document beside DismissScrim. It only sets and removes the data-pressed and data-input attributes and neither stops nor prevents an event (pressTracker.ts:61-167), so the swallow of I3 is unaffected by reading.",
+    "The same merge edited the project lists in spec-viewport.spec.ts. The 84 phone specs and 75 desktop specs listed match the files on disk, and the desktop list matches DESKTOP_ONLY in projects.ts in content and order."
+  ],
+  "test_coverage": [
+    "The six Escape cases read the menu on the first frame after the key (phone-sheet-menu.spec.ts:186-202, phone-ai-menu.spec.ts:77-93). The sheet changes state only after its surface has left the screen (useSheetDismissMotion.ts:85-101), so a menu that failed to close would still be in the document at that frame and the cases would fail.",
+    "The AI menu's running-job row is asserted disabled in the phone form in the browser (phone-ai-menu.spec.ts:126), at 768px in the browser (line 197), and at 767px and 768px in the addon's unit test."
+  ],
+  "not_verified": [
+    "No test, build, type check or browser was run; every conclusion comes from reading the code.",
+    "No diff or git history was available; the scope of this round was taken from r4/change-files.txt and r4/scope.txt, and that the working tree equals b652c3492 rests on r4/head.txt and the status snapshot.",
+    "The checked-out addons/intelligence commit was not matched to the submodule pointer of the reviewed commit.",
+    "That the Escape cases no longer fail intermittently was not measured; the order of React's effects, the idle callback and the animation frame was inferred.",
+    "How Radix and vaul answer Escape was not read in the installed packages.",
+    "FileDetailContainer, useViewportHeight and useSheetHalfSnap were not read in this round, and I5 to I10, I12 and I13 were not checked again.",
+    "How often an AI offer changes while the menu is open was estimated from SummarySection and SuggestedTagsSection, not measured.",
+    "Behavior on iOS Safari, Android Chrome and a physical device was not checked."
+  ],
+  "confidence": 86
+}

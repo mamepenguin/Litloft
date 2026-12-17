@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 2,
+      "impact": 3,
+      "reason": "It is triggered when a section finishes loading, or a running job's result arrives, during the few seconds the phone AI menu is open, and the user sees the rows above the change jump by one row height, so a tap at that instant can land on the neighbouring action."
+    }
+  ],
+  "specification_compliance": [
+    "I11, I1 part: below 768px the AI menu is drawn through PhoneMenuSheet in document.body (FileAIActionsButton.tsx:254-258, PhoneMenuSheet.tsx:26-33), outside the inspector scroller, capped at 60vh with its own scrolling (PhoneMenuSheet.tsx:10-11).",
+    "I11, I2 part: the portalled panel adds nothing to the inspector scroller, so its scrollHeight does not depend on the menu.",
+    "I11, I3 part: DismissScrim closes on a capture pointerdown outside the panel and swallows the click that press produces (DismissScrim.tsx:112-120, 35-64).",
+    "I11, disabled row: both forms draw the same menuRows with disabled={action.busy} (FileAIActionsButton.tsx:205-220).",
+    "I11, 768px and wider: the menu stays in its wrapper, absolute, behind a scrim with no dim (FileAIActionsButton.tsx:260-287); the boundary is innerWidth < 768 (useIsMobile.ts:5-12).",
+    "Section 7 of the spec promises nothing new for Escape, so the Escape cases changed in this round guard existing behavior and no invariant."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The two copies of menuOnTheFrameAfterEscape (phone-ai-menu.spec.ts:74-89 and phone-sheet-menu.spec.ts:183-198) can drift apart, because they are separate definitions.",
+    "The Escape cases depend on React committing the close before the next animation frame; a later change that defers the close, such as an exit animation on the panel, would turn them red although the menu still closes."
+  ],
+  "test_coverage": [
+    "The round's fix isolates the menu's own Escape handling, traced by reading. With the handler present, the window capture listener schedules the frame, then ShortcutsProvider's document listener runs the menu handler (ShortcutsProvider.tsx:111-128), which sets the menu closed within the same key event, so the next frame should read closed.",
+    "With the handler removed, the only other route that unmounts the menu is the sheet reaching peek. An Escape has velocity 0, so that takes a 320 ms transition (sheetDismiss.ts:23-24, useSheetDismissMotion.ts:77-100), well after the first frame, and the case would read open and fail.",
+    "playwright-components.config.ts sets no reducedMotion, so the transition is not shortened in that run.",
+    "I11 is covered in the browser at 375px and 700px, at half and full, for reachable rows, an unmoved scroller and the disabled running row; the outside press is covered at full only (phone-ai-menu.spec.ts:91-163). The anchored form is covered at 768px (phone-ai-menu.spec.ts:175-194).",
+    "The unit test covers the 767/768 boundary, the disabled row in both forms, running a row, and Escape with focus returned to the button (FileAIActionsButton.test.tsx:684-746)."
+  ],
+  "not_verified": [
+    "No test, build or browser was run; every conclusion comes from reading the code.",
+    "The record's statement that all six Escape cases fail when the handler does not close the menu was not reproduced; only the reasoning behind it was traced.",
+    "That React commits the close before the first animation frame was inferred from how it treats discrete events and was not measured.",
+    "No diff or git history was available; that the working tree equals 699faf49e rests on r3/head.txt and the status snapshot.",
+    "The checked-out addons/intelligence commit was not matched to the submodule pointer of the reviewed commit.",
+    "Radix's and vaul's own Escape handling was not read in the installed packages.",
+    "I5 to I10, I12 and I13 were not checked again in this round.",
+    "Behavior on iOS Safari, Android Chrome and a physical device was not checked."
+  ],
+  "confidence": 92
+}

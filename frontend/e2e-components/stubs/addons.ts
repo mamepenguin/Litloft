@@ -1,5 +1,6 @@
 import type { SlotModule } from "../../src/lib/addons";
 
+import FileAIActionsButton from "../../src/addons/intelligence/FileAIActionsButton";
 import ScenesSection from "../../src/addons/intelligence/ScenesSection";
 
 import { DocumentPlainSlot, DocumentSummarySlot } from "./documentSideSlot";
@@ -30,6 +31,7 @@ function module(): SlotModule {
       "fixture-doc-summary": DocumentSummarySlot,
       "fixture-doc-plain": DocumentPlainSlot,
       "fixture-actions-menu": FileActionsMenuSlot,
+      "fixture-ai-actions": FileAIActionsButton,
     },
   } as unknown as SlotModule;
 }

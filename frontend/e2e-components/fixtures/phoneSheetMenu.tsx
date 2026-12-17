@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { NextIntlClientProvider } from "next-intl";
+import { Sparkles } from "lucide-react";
 
 import { AddonSlotsProvider } from "@/components/AddonSlotsProvider";
 import { ClipboardProvider } from "@/components/ClipboardProvider";
@@ -24,15 +25,43 @@ import { PlayerLayerProvider } from "@/components/player/layer";
 import { ShortcutsProvider } from "@/components/ShortcutsProvider";
 import { SidebarProvider } from "@/components/SidebarProvider";
 import { ToastProvider } from "@/components/ToastProvider";
+import { useOfferFileAiAction } from "@/lib/fileAiActions";
 import { seedFiles } from "@/lib/fileSeed";
 import { halfSnapUnderPlayer } from "@/lib/sheetSnap";
 import type { FileItem } from "@/types";
 import enMessages from "@/messages-core/en.json";
 
-import { WEBM_BASE64 } from "./inspectorResponsive";
+import intelligenceEn from "../../src/addons/intelligence/messages/en.json";
+import { deepMerge, type Messages, WEBM_BASE64 } from "./inspectorResponsive";
 
 const QUERY = new URLSearchParams(location.search);
 const DRIVE = "fixture";
+const AI_OFFERS = Number(QUERY.get("ai") ?? 0);
+
+const MESSAGES =
+  AI_OFFERS > 0
+    ? (deepMerge(
+        enMessages as unknown as Messages,
+        intelligenceEn as unknown as Messages,
+      ) as unknown as typeof enMessages)
+    : enMessages;
+
+/** Stands in for the sections that offer a file's AI jobs. The first is running. */
+function AiOffer({ fileId, index }: { fileId: string; index: number }): null {
+  useOfferFileAiAction({
+    fileId,
+    id: `fixture.offer-${index}`,
+    label: `AI action ${index + 1}`,
+    icon: Sparkles,
+    order: index,
+    active: true,
+    busy: index === 0,
+    run: () => {
+      document.body.dataset.aiRan = String(index + 1);
+    },
+  });
+  return null;
+}
 
 function fileJson(overrides: Partial<FileItem> & { id: string }): FileItem {
   return {
@@ -72,7 +101,7 @@ function json(value: unknown, status = 200): Response {
 
 function Providers({ children }: { children: ReactNode }): ReactElement {
   return (
-    <NextIntlClientProvider locale="en" messages={enMessages}>
+    <NextIntlClientProvider locale="en" messages={MESSAGES}>
       <ToastProvider>
         <CurrentDriveProvider>
           <SidebarProvider>
@@ -123,6 +152,16 @@ function installSheetFetch(): void {
                 addonName: "intelligence",
               },
             ],
+            ...(AI_OFFERS > 0 && {
+              "file-detail-actions": [
+                {
+                  id: "fixture-ai-actions",
+                  label: "AI",
+                  priority: 10,
+                  addonName: "intelligence",
+                },
+              ],
+            }),
           },
         }),
       );
@@ -244,6 +283,9 @@ function PhoneSheetArrangement(): ReactElement {
         {withPlayer && <div id="player" className="h-[220px] bg-black" />}
         <div className="h-[1200px]" aria-hidden="true" />
       </div>
+      {Array.from({ length: AI_OFFERS }, (_, index) => (
+        <AiOffer key={index} fileId={file.id} index={index} />
+      ))}
       <MobileInspectorSheet
         state={state}
         onStateChange={setState}

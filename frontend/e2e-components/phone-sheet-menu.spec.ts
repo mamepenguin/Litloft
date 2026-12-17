@@ -168,6 +168,39 @@ async function tapAt(page: Page, selector: string): Promise<void> {
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
 }
 
+/**
+ * Not Escape: a raised sheet answers the same press and starts to leave, so
+ * what is read next would depend on how far it has got.
+ */
+async function pressOutsideMenu(page: Page): Promise<void> {
+  await page.touchscreen.tap(page.viewportSize()!.width / 2, 4);
+}
+
+/**
+ * Read on the frame after the key: the sheet answers the same press and takes
+ * the menu with it when it has left, which would hide a menu that did not close.
+ *
+ * The idle wait: a menu is drawn a task or two before the shortcut stack hears
+ * of it, and a key pressed between the two is not the menu's.
+ */
+async function menuOnTheFrameAfterEscape(page: Page): Promise<string | undefined> {
+  await page.evaluate(async () => {
+    await new Promise((resolve) => requestIdleCallback(resolve));
+    window.addEventListener(
+      "keydown",
+      () =>
+        requestAnimationFrame(() => {
+          const menu = document.querySelector('[role="menu"]');
+          document.body.dataset.menuAfterEscape = menu ? "open" : "closed";
+        }),
+      { once: true, capture: true },
+    );
+  });
+  await page.keyboard.press("Escape");
+  await expect(page.locator("body")).toHaveAttribute("data-menu-after-escape", /./);
+  return page.evaluate(() => document.body.dataset.menuAfterEscape);
+}
+
 interface FileKindCase {
   kind: string;
   hash: string;
@@ -300,11 +333,28 @@ test.describe("SPEC-CORE-216 I2 opening or closing the file menu leaves the insp
           await openMenu(page, "sheet");
           expect(await read()).toEqual(before);
 
-          await page.keyboard.press("Escape");
+          await pressOutsideMenu(page);
           await expect(page.getByRole("menu")).toHaveCount(0);
           expect(await read()).toEqual(before);
         });
       }
+    }
+  }
+});
+
+test.describe("SPEC-CORE-216 Escape closes the open file menu over the raised sheet", () => {
+  for (const width of [375, 700]) {
+    for (const state of ["half", "full"]) {
+      test(`at ${width}px, sheet ${state}`, async ({ page }) => {
+        await open(page, {
+          hash: "phone-sheet",
+          query: `state=${state}&player=0`,
+          width,
+        });
+        await settleRect(page, SHEET);
+        await openMenu(page, "sheet");
+        expect(await menuOnTheFrameAfterEscape(page)).toBe("closed");
+      });
     }
   }
 });
