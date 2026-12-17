@@ -32,3 +32,7 @@ author_resolutions:
 - claude-read:R3 fix: the case now presses the header's way back, which navigates once the menu is closed, and fails when the press is let through.
 - claude-read:R4 accept: the strip's row passes the one fact FileActions needs to place the message; the touch point list is in the approved spec and is not edited.
 - claude-read:R5 accept: registrations, one exported constant and stubs that the new browser spec needs; no product code.
+- claude-read:R1 accept: (r2) needs a short failure and then a long refusal from the same raised sheet; the second message is narrow but whole and on screen.
+- claude-read:R2 accept: (r2) the product wraps a long unbroken name; only the fixture's name has spaces, so the cases would miss a later removal of that rule.
+- claude-read:unspecified accept: (r1, r2) a failure message drawn under the dialog that stays open is older than this change and belongs to a change of its own.
+- claude-read:unspecified accept: (r2) the strip's name opening the tab used before Find is older than this change; Info is one tap away.

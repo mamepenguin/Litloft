@@ -432,6 +432,6 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-CORE-210 | implemented | docs/specs/shelf-detail-flicker.md | sha256:8bb7d97e338d83b789d4a2e09fb1803f49991dd5b8c640ff0092b448593ef265 |
 | SPEC-CORE-211 | implemented | docs/specs/shelf-detail-flicker.md | sha256:8bb7d97e338d83b789d4a2e09fb1803f49991dd5b8c640ff0092b448593ef265 |
 | SPEC-CORE-212 | implemented | docs/specs/shelf-detail-flicker.md | sha256:8bb7d97e338d83b789d4a2e09fb1803f49991dd5b8c640ff0092b448593ef265 |
-| SPEC-CORE-216 | approved | docs/specs/phone-sheet-menu-keyboard.md | sha256:c664a6dbbeec12aca7bcc1de837c5e28d9185bed7089bccf0958598bfff15845 |
-| SPEC-CORE-217 | approved | docs/specs/phone-sheet-menu-keyboard.md | sha256:c664a6dbbeec12aca7bcc1de837c5e28d9185bed7089bccf0958598bfff15845 |
-| SPEC-CORE-218 | approved | docs/specs/phone-sheet-menu-keyboard.md | sha256:c664a6dbbeec12aca7bcc1de837c5e28d9185bed7089bccf0958598bfff15845 |
+| SPEC-CORE-216 | implemented | docs/specs/phone-sheet-menu-keyboard.md | sha256:c664a6dbbeec12aca7bcc1de837c5e28d9185bed7089bccf0958598bfff15845 |
+| SPEC-CORE-217 | implemented | docs/specs/phone-sheet-menu-keyboard.md | sha256:c664a6dbbeec12aca7bcc1de837c5e28d9185bed7089bccf0958598bfff15845 |
+| SPEC-CORE-218 | implemented | docs/specs/phone-sheet-menu-keyboard.md | sha256:c664a6dbbeec12aca7bcc1de837c5e28d9185bed7089bccf0958598bfff15845 |
