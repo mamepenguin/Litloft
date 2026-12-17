@@ -441,28 +441,6 @@ function renderMarkdownToSafeHtml(
   };
 }
 
-export function loftImageIdsInMarkdown(source: string): string[] {
-  const parsed = matter(source);
-  const tokens = mdPlain.parse(parsed.content, {});
-  const ids: string[] = [];
-  const seen = new Set<string>();
-  for (const token of tokens) {
-    if (!token.children) continue;
-    for (const child of token.children) {
-      if (child.type !== "image") continue;
-      const src = (child.attrGet("src") ?? "").trim();
-      if (!src.toLowerCase().startsWith("loft://")) continue;
-      const rest = src.slice("loft://".length);
-      const qIdx = rest.indexOf("?");
-      const fileId = qIdx >= 0 ? rest.slice(0, qIdx) : rest;
-      if (!/^[A-Za-z0-9_-]{12}$/.test(fileId) || seen.has(fileId)) continue;
-      seen.add(fileId);
-      ids.push(fileId);
-    }
-  }
-  return ids;
-}
-
 function applyLoftImageSize(
   container: HTMLElement,
   id: string,

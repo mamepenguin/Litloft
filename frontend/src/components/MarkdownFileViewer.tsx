@@ -7,17 +7,15 @@ import {
   getWikiResolutions,
   type WikiResolveResult,
 } from "@/lib/api";
-import { MarkdownPreview, loftImageIdsInMarkdown } from "@/components/MarkdownPreview";
+import { MarkdownPreview } from "@/components/MarkdownPreview";
 import {
-  readLoftImageSize,
-  requestLoftImageSizes,
+  loftImageIdsInMarkdown,
+  waitForLoftImageSizes,
 } from "@/lib/loftImageSizes";
 import { FindTextBodyProvider } from "@/components/FileDetail/find/FindContext";
 import { TextScrollFileIdContext } from "@/lib/textScrollProgress";
 import { HighlightFileContext } from "@/lib/highlightStore";
 import type { DocumentCaptureController } from "@/lib/documentCapture";
-
-const LOFT_SIZE_WAIT_MS = 800;
 
 /**
  * The resolutions fetch is intentionally decoupled from the body fetch —
@@ -61,23 +59,6 @@ export function MarkdownFileViewer({
 
   useEffect(() => {
     let cancelled = false;
-    async function waitForLoftImageSizes(text: string) {
-      const unknown = loftImageIdsInMarkdown(text).filter(
-        (id) => readLoftImageSize(id) === undefined,
-      );
-      if (unknown.length === 0) return;
-      await new Promise<void>((resolve) => {
-        let settled = false;
-        const finish = () => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          resolve();
-        };
-        const timer = setTimeout(finish, LOFT_SIZE_WAIT_MS);
-        requestLoftImageSizes(unknown).then(finish, finish);
-      });
-    }
     fetch(getStreamUrl(fileId), { credentials: "include" })
       .then((res) => {
         if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
@@ -85,7 +66,7 @@ export function MarkdownFileViewer({
       })
       .then(async (text) => {
         if (cancelled) return;
-        await waitForLoftImageSizes(text);
+        await waitForLoftImageSizes(loftImageIdsInMarkdown(text));
         if (cancelled) return;
         setSource(text);
         setSourceFileId(fileId);

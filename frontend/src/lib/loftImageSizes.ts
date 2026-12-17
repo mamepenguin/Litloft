@@ -1,3 +1,5 @@
+import matter from "gray-matter";
+import MarkdownIt from "markdown-it";
 import { batchGetFiles } from "@/lib/api";
 
 export interface LoftImageSize {
@@ -9,6 +11,7 @@ type StoredLoftImageSize = LoftImageSize | null;
 type SizeWaiter = (id: string, size: StoredLoftImageSize | undefined) => void;
 
 const LOFT_SIZE_BATCH = 100;
+const LOFT_SIZE_WAIT_MS = 800;
 
 /** Absent means unknown; `null` means known to have no stored size. */
 const storedSizes = new Map<string, StoredLoftImageSize>();
@@ -99,4 +102,50 @@ export function requestLoftImageSizes(
   }
 
   return Promise.all(waits).then(() => undefined);
+}
+
+const md = new MarkdownIt({
+  html: false,
+  linkify: true,
+  typographer: false,
+  breaks: false,
+});
+
+export function loftImageIdsInMarkdown(source: string): string[] {
+  // Passing options bypasses gray-matter's cache, so a failed parse cannot be returned as empty later.
+  const parsed = matter(source, {});
+  const tokens = md.parse(parsed.content, {});
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  for (const token of tokens) {
+    if (!token.children) continue;
+    for (const child of token.children) {
+      if (child.type !== "image") continue;
+      const src = (child.attrGet("src") ?? "").trim();
+      if (!src.toLowerCase().startsWith("loft://")) continue;
+      const rest = src.slice("loft://".length);
+      const qIdx = rest.indexOf("?");
+      const fileId = qIdx >= 0 ? rest.slice(0, qIdx) : rest;
+      if (!/^[A-Za-z0-9_-]{12}$/.test(fileId) || seen.has(fileId)) continue;
+      seen.add(fileId);
+      ids.push(fileId);
+    }
+  }
+  return ids;
+}
+
+export async function waitForLoftImageSizes(ids: string[]): Promise<void> {
+  const unknown = ids.filter((id) => readLoftImageSize(id) === undefined);
+  if (unknown.length === 0) return;
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, LOFT_SIZE_WAIT_MS);
+    requestLoftImageSizes(unknown).then(finish, finish);
+  });
 }
