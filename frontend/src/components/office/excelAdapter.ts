@@ -280,6 +280,7 @@ export async function drawExcel(
     beforeTransformData: sizing.beforeTransformData,
     transformData: sizing.transformData,
   };
+  container.setAttribute("data-press-ignore", "");
   const instance = previewExcel.init(container, options);
   const spreadsheet = instance as unknown as SpreadsheetHandle;
 

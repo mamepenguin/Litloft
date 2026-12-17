@@ -294,6 +294,7 @@ function PlayerLayerFrame({
   const frameRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const progressTrackRef = useRef<HTMLDivElement>(null);
+  const progressFillRef = useRef<HTMLDivElement>(null);
   const seekBarRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ pointerId: number; fraction: number } | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -774,8 +775,8 @@ function PlayerLayerFrame({
 
   // The line and the fill advance with the picture, not the clock's
   // heartbeat: a 250 ms step is a visible stutter at the box's width and
-  // would trail the frame the viewer sees. One custom property, so nothing
-  // re-renders per frame.
+  // would trail the frame the viewer sees. Written straight to the DOM, so
+  // nothing re-renders per frame.
   useLayoutEffect(() => {
     if (!webInBox || sheetHidesBox || pip) return;
     let frame = 0;
@@ -802,6 +803,9 @@ function PlayerLayerFrame({
           }
         }
         track.style.setProperty("--mini-progress", `${fraction * 100}%`);
+        if (progressFillRef.current) {
+          progressFillRef.current.style.transform = `scaleX(${fraction})`;
+        }
       }
       frame = requestAnimationFrame(paint);
     };
@@ -986,6 +990,9 @@ function PlayerLayerFrame({
       "--mini-progress",
       `${fraction * 100}%`,
     );
+    if (progressFillRef.current) {
+      progressFillRef.current.style.transform = `scaleX(${fraction})`;
+    }
   };
 
   const onSeekPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -1077,7 +1084,7 @@ function PlayerLayerFrame({
               "absolute left-0 top-0 z-20 flex h-11 w-11 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
               touchLayout
                 ? "opacity-100"
-                : "opacity-0 group-hover/mini:opacity-100 group-focus-within/mini:opacity-100 pointer-coarse:opacity-100",
+                : "opacity-0 group-hover-only/mini:opacity-100 group-focus-within/mini:opacity-100 pointer-coarse:opacity-100",
             ].join(" ")}
             style={dragging ? { opacity: 1 } : undefined}
           >
@@ -1098,7 +1105,7 @@ function PlayerLayerFrame({
               "absolute right-0 top-0 z-20 flex h-11 w-11 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
               touchLayout
                 ? "opacity-100"
-                : "opacity-0 group-hover/mini:opacity-100 group-focus-within/mini:opacity-100 pointer-coarse:opacity-100",
+                : "opacity-0 group-hover-only/mini:opacity-100 group-focus-within/mini:opacity-100 pointer-coarse:opacity-100",
             ].join(" ")}
             style={dragging ? { opacity: 1 } : undefined}
           >
@@ -1109,13 +1116,13 @@ function PlayerLayerFrame({
           {touchLayout ? (
             /* Display only: a tap reaches the restore target. */
             <div
+              ref={progressTrackRef}
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[3px] bg-white/25"
             >
               <div
-                ref={progressTrackRef}
-                className="h-full w-0 bg-accent"
-                style={{ width: "var(--mini-progress, 0%)" }}
+                ref={progressFillRef}
+                className="h-full w-full origin-left [transform:scaleX(0)] bg-accent"
               />
             </div>
           ) : (
@@ -1144,16 +1151,16 @@ function PlayerLayerFrame({
                 ref={progressTrackRef}
                 className={[
                   "relative h-[3px] w-full bg-white/25",
-                  "group-hover/mini:h-[5px] group-focus-visible/seek:h-[5px]",
+                  "group-hover-only/mini:h-[5px] group-focus-visible/seek:h-[5px]",
                 ].join(" ")}
                 style={dragging ? { height: 5 } : undefined}
               >
                 <div
-                  className="h-full w-0 bg-accent"
-                  style={{ width: "var(--mini-progress, 0%)" }}
+                  ref={progressFillRef}
+                  className="h-full w-full origin-left [transform:scaleX(0)] bg-accent"
                 />
                 <div
-                  className="absolute -top-1 hidden h-3 w-3 rounded-full bg-accent group-hover/mini:block group-focus-visible/seek:block"
+                  className="absolute -top-1 hidden h-3 w-3 rounded-full bg-accent group-hover-only/mini:block group-focus-visible/seek:block"
                   style={{
                     left: "clamp(0px, calc(var(--mini-progress, 0%) - 6px), calc(100% - 12px))",
                     ...(dragging ? { display: "block" } : {}),

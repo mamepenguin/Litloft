@@ -155,7 +155,7 @@ export function MatchOverlay({
           </p>
           {/* Reserve the action's width at all times so revealing it on
               hover never reflows the excerpt beside it. */}
-          <div className="flex-shrink-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover/snippet:opacity-100 pointer-coarse:opacity-100">
+          <div className="flex-shrink-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover-only/snippet:opacity-100 pointer-coarse:opacity-100">
             <AddonSlot
               id="search-result-actions"
               props={{ capture: snippet.capture }}

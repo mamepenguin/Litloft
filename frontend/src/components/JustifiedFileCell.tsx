@@ -13,6 +13,9 @@ import { FavoriteButton } from "./FavoriteButton";
 import { FileTypeIcon } from "./FileTypeIcon";
 import { TextThumbnail } from "./TextThumbnail";
 
+const HEART_HIDE =
+  "opacity-0 group-hover-only:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100";
+
 function JustifiedFileCellImpl({
   file,
   onFavoriteToggle,
@@ -129,6 +132,10 @@ function JustifiedFileCellImpl({
             />
           </div>
         )}
+        <span
+          aria-hidden="true"
+          className="picture-card-press-layer pointer-events-none absolute inset-0 opacity-0 group-active:opacity-100"
+        />
         {/* No `VideoPreview` here, deliberately — `.justified-grid-host`
             is a `container-type` context, and a containment context
             around a `<video>` renders its whole subtree rotated and
@@ -141,7 +148,7 @@ function JustifiedFileCellImpl({
         <span className="justified-grid-name">{file.title}</span>
         {onFavoriteToggle && (
           <div
-            className={`absolute top-2 right-2 ${file.is_favorite ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100"} transition-opacity`}
+            className={`absolute top-2 right-2 ${file.is_favorite ? "opacity-100" : HEART_HIDE} transition-opacity`}
           >
             <FavoriteButton
               fileId={file.id}

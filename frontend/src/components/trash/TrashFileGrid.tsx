@@ -92,7 +92,7 @@ export function TrashFileGrid({
           return (
             <div
               key={file.id}
-              className={`group/trash-item relative block rounded-xl overflow-hidden transition-all duration-200 ease-out hover:bg-bg-card ${
+              className={`group/trash-item relative block rounded-xl overflow-hidden transition-colors duration-200 ease-out hover:bg-bg-card ${
                 selectable ? "cursor-pointer select-none" : ""
               } ${selected ? "ring-2 ring-accent bg-bg-card" : ""}`}
               /* Not gated on `selectable`: Cmd/Ctrl-click is how a
@@ -202,7 +202,7 @@ export function TrashFileGrid({
                     grid jump under the Cmd/Ctrl-click that starts a
                     selection. */}
                 <div
-                  className={`mt-2 flex flex-wrap items-center gap-1 opacity-0 transition-opacity group-hover/trash-item:opacity-100 group-focus-within/trash-item:opacity-100 pointer-coarse:min-h-11 pointer-coarse:opacity-100 ${
+                  className={`mt-2 flex flex-wrap items-center gap-1 opacity-0 transition-opacity group-hover-only/trash-item:opacity-100 group-focus-within/trash-item:opacity-100 pointer-coarse:min-h-11 pointer-coarse:opacity-100 ${
                     selectable ? "invisible" : ""
                   }`}
                 >

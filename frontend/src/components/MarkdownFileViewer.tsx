@@ -8,6 +8,10 @@ import {
   type WikiResolveResult,
 } from "@/lib/api";
 import { MarkdownPreview } from "@/components/MarkdownPreview";
+import {
+  loftImageIdsInMarkdown,
+  waitForLoftImageSizes,
+} from "@/lib/loftImageSizes";
 import { FindTextBodyProvider } from "@/components/FileDetail/find/FindContext";
 import { TextScrollFileIdContext } from "@/lib/textScrollProgress";
 import { HighlightFileContext } from "@/lib/highlightStore";
@@ -60,11 +64,12 @@ export function MarkdownFileViewer({
         if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
         return res.text();
       })
-      .then((text) => {
-        if (!cancelled) {
-          setSource(text);
-          setSourceFileId(fileId);
-        }
+      .then(async (text) => {
+        if (cancelled) return;
+        await waitForLoftImageSizes(loftImageIdsInMarkdown(text));
+        if (cancelled) return;
+        setSource(text);
+        setSourceFileId(fileId);
       })
       .catch((err) => {
         if (!cancelled)

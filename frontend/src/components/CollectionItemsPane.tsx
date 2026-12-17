@@ -146,7 +146,7 @@ export function CollectionItemsPane({
                   src={thumbnailSrc(item.file)}
                   alt=""
                   data-testid="queue-thumb"
-                  className="h-7 w-12 flex-shrink-0 rounded object-cover pointer-coarse:h-8 pointer-coarse:w-14"
+                  className="h-7 w-12 flex-shrink-0 rounded bg-bg-elevated object-cover pointer-coarse:h-8 pointer-coarse:w-14"
                 />
               ) : (
                 <span

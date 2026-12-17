@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "At the commit, addons/cloud-sync/.github/workflows/ci.yml matches the claimed result. Lines 125-127 and 221-223 set node-version: 24. frontend-static (lines 74-176) has no Test step. frontend-shards (lines 178-260) runs `pnpm exec vitest run --retry=1 --shard=${{ matrix.shard }}/4` over shards 1-4. The aggregating job `frontend` (lines 262-278) has `needs: [frontend-static, frontend-shards]` and `if: ${{ !cancelled() }}`. The brief's touch points list only SyncDriveCard.tsx and the submodule pointer for cloud-sync. I could not run git, so I did not see the pre-bump file and cannot confirm the old Node 20 value."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "At the commit, addons/cloud-sync/README.md is 17 lines: a short summary, then links to docs/addons/cloud-sync.md, overview.md and ADDON-DEVELOPMENT.md (lines 11-13). No touch point covers this file. I could not see the pre-bump 139-line version because git cannot be run."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F3",
+      "status": "confirmed",
+      "note": "frontend/src/__tests__/popup-dismissal.test.ts:313 adds the key \"frontend/src/lib/pressTracker.ts\" to the exception map. This test file is not in the touch-point list."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F4",
+      "status": "confirmed",
+      "note": "- frontend/e2e-components/fixtures/app.tsx:140 imports PRESS_MOTION_ARRANGEMENTS, and line 2963 spreads it.\n- frontend/e2e-components/projects.ts:75-76 list press-feedback-desktop.spec.ts and picture-card-press-desktop.spec.ts.\n- frontend/e2e-components/spec-viewport.spec.ts:121 and 194-195 list the press specs.\n- frontend/src/components/videoapp/__tests__/VideoCard.compat.test.tsx:125 expects the picture-card-press-layer span.\n\nThe touch points name only e2e-layout fixtures, not e2e-components or this compat test. I did not count all eight and eleven entries."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F5",
+      "status": "confirmed",
+      "note": "- frontend/src/components/MarkdownFileViewer.tsx:67-73: the body `.then` calls `await waitForLoftImageSizes(loftImageIdsInMarkdown(text))` with no try block. A throw goes to `.catch` at lines 74-77, which calls setError, and lines 98-103 then render the loadFailed card. setSource is never reached.\n- frontend/src/lib/loftImageSizes.ts:119 calls `matter(source, {})`. Passing options skips gray-matter's cache, as the comment on line 118 says, so a YAML parse error is thrown on every call.\n- addons/knowledge/frontend/Editor.tsx:496-498 wraps the same call in try/catch with the comment 'Malformed frontmatter still opens'.\n\nI did not check in a browser whether the base page showed the body for the same input. MarkdownPreview.tsx:412 calls the cached `matter(source)` without try, so the base behaviour depends on that cache."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 2,
+      "impact": 2,
+      "reason": "A flaky vitest case in cloud-sync's CI now fails, passes on its single retry, and shows green, so the developer may miss an intermittent bug but sees no change in the app."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 4,
+      "reason": "Opening a .md note whose YAML frontmatter does not parse on core's Markdown page shows the load-failed card instead of the body, and the user has to fix the frontmatter elsewhere to read it."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 0,
+      "impact": 1,
+      "reason": "Clicking with a mouse within the 80-100 ms of a touch press or flash on the same device leaves that short press look up until its own timer or pointerup ends it, which is a trivial visual leftover."
+    }
+  ],
+  "specification_compliance": [
+    "pressTracker.ts follows I1/I2: an 80 ms delay, a 10 px move cancel, a 100 ms flash, scroll cancellation only by a containing scroller, and clearing on pointercancel, pagehide and visibilitychange.",
+    "pressTracker.ts ignores targets inside [contenteditable], .cm-editor and [data-press-ignore] (lines 21-25), as I2 requires.",
+    "A mouse pointerdown removes data-input and sets no data-pressed (pressTracker.ts:62-65), as I4 requires.",
+    "loftImageSizes.ts caps the size wait at 750 ms and sends no batch/get when every size is known (lines 140-153), consistent with I8's 800 ms bound."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "isIgnoredTarget matches any [contenteditable] attribute, including contenteditable=\"false\", so a press inside an element explicitly marked non-editable also gets no press look.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Pressing a contenteditable=\"false\" island, if such markup exists in an addon, shows no press feedback, which is only a missing visual cue."
+    }
+  ],
+  "regression_risks": [
+    "MarkdownFileViewer now fails the whole body load if the loft image id scan throws, where Editor.tsx tolerates the same throw.",
+    "The cloud-sync CI's --retry=1 can turn an intermittent addon test failure green."
+  ],
+  "test_coverage": [
+    "I did not find a test covering malformed frontmatter in MarkdownFileViewer's loft size wait; I did not search exhaustively."
+  ],
+  "not_verified": [
+    "The pre-change content of the cloud-sync ci.yml and README.md (git history could not be read).",
+    "Whether core's Markdown page at origin/develop rendered a body with malformed frontmatter (gray-matter cache plus React's render retry); I checked no runtime behaviour.",
+    "The exact counts of specs added to projects.ts and spec-viewport.spec.ts.",
+    "Invariants I1-I10 in a real browser."
+  ],
+  "confidence": 80
+}

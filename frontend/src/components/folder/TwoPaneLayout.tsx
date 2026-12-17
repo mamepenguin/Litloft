@@ -25,6 +25,7 @@ import { useSelectedFile } from "@/hooks/useSelectedFile";
 import { useTreeBeside } from "@/hooks/useTreeBeside";
 import { useTreeEnabled } from "@/hooks/useTreeEnabled";
 import { useTreeVisible } from "@/hooks/useTreeVisible";
+import { prefersReducedMotion } from "@/lib/reducedMotion";
 import { treeNarrowOpenStore } from "@/lib/treeNarrowOpenStore";
 import { treeVisitStore } from "@/lib/treeVisitStore";
 import { treeYieldStore } from "@/lib/treeYieldStore";
@@ -109,9 +110,9 @@ export function TwoPaneLayout({
 
   const selectedTreePath = hasFile ? null : folderPath || null;
 
-  // Tree pane visibility is driven by CSS width transitions instead of
-  // conditional mount/unmount, so toggling the pane never re-mounts
-  // `children` on the right.
+  // Tree pane visibility is driven by width classes instead of conditional
+  // mount/unmount, so toggling the pane never re-mounts `children` on the
+  // right.
   //
   // `FolderTreePane` itself is lazy-mounted, and once enabled kept
   // mounted, so the tree's expansion / scroll state survives toggles.
@@ -166,6 +167,30 @@ export function TwoPaneLayout({
   // is back the way that state left it when the layout ends.
   const focusLayout = useFocusLayout();
   const paneShown = treeOpen && !focusLayout;
+  const [panelSliding, setPanelSliding] = useState(false);
+  const prevGate = useRef({ shown: paneShown, beside: besideViewport, focusLayout, yielded });
+  useLayoutEffect(() => {
+    const prev = prevGate.current;
+    prevGate.current = { shown: paneShown, beside: besideViewport, focusLayout, yielded };
+    const openedBySetting =
+      paneShown &&
+      !prev.shown &&
+      treeEnabled &&
+      besideViewport &&
+      prev.beside &&
+      !focusLayout &&
+      !yielded &&
+      !prev.focusLayout &&
+      !prev.yielded;
+    if (!openedBySetting || prefersReducedMotion()) {
+      setPanelSliding(false);
+      return;
+    }
+    setPanelSliding(true);
+    const timer = window.setTimeout(() => setPanelSliding(false), 150);
+    return () => window.clearTimeout(timer);
+  }, [paneShown, treeEnabled, besideViewport, focusLayout, yielded]);
+  const panelSlides = panelSliding && paneShown && besideViewport;
   // The same element is one column beside the page and the whole screen below
   // `md`; only there does it need the modal marker.
   const fullScreen = !besideViewport && paneShown && (!hasFile || queuePane);
@@ -241,9 +266,7 @@ export function TwoPaneLayout({
       <LeftPaneContext.Provider value={leftPaneState}>
       <div className="flex h-below-header w-full overflow-clip">
         <aside
-          className={`h-full flex-shrink-0 overflow-hidden ${
-            yielded || focusLayout ? "" : "transition-[width] duration-150 ease-out"
-          } ${treeAsideWidth}`}
+          className={`h-full flex-shrink-0 overflow-hidden transition-none ${treeAsideWidth}`}
           ref={setPaneElement}
           aria-label={leftPaneAriaLabel ?? "Folder tree"}
           aria-hidden={!paneShown}
@@ -253,7 +276,10 @@ export function TwoPaneLayout({
           // (visually clipped) tree rows underneath.
           inert={!paneShown}
         >
-          <div className="flex h-full w-[100vw] flex-col md:w-[280px]">
+          <div
+            className="flex h-full w-[100vw] flex-col md:w-[280px]"
+            style={panelSlides ? { animation: "tree-panel-in 150ms ease-out" } : undefined}
+          >
             <div className="flex items-center justify-end border-b border-bg-border p-1 md:hidden">
               <button
                 type="button"

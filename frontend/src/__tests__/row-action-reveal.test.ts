@@ -44,7 +44,7 @@ function classLists(text: string): string[] {
 function filesWithBothTokens(): string[] {
   const out: string[] = [];
   for (const { rel, body } of allSources()) {
-    if (/\bopacity-0\b/.test(body) && /\bgroup-hover(\/[\w-]+)?:opacity-100\b/.test(body)) {
+    if (/\bopacity-0\b/.test(body) && /\bgroup-hover-only(\/[\w-]+)?:opacity-100\b/.test(body)) {
       out.push(rel);
     }
   }
@@ -91,7 +91,7 @@ function hoverReveals(): Reveal[] {
   for (const { rel, body } of allSources()) {
     for (const classes of classLists(body)) {
       if (!/\bopacity-0\b/.test(classes)) continue;
-      if (!/\bgroup-hover(\/[\w-]+)?:opacity-100\b/.test(classes)) continue;
+      if (!/\bgroup-hover-only(\/[\w-]+)?:opacity-100\b/.test(classes)) continue;
       out.push({ where: rel, classes });
     }
   }
@@ -204,7 +204,7 @@ describe("a row action revealed by hover is revealed by focus too", () => {
    */
   it("names the group where the convention has reached", () => {
     const unnamed = reveals
-      .filter((r) => !/\bgroup-hover\/[\w-]+:opacity-100\b/.test(r.classes))
+      .filter((r) => !/\bgroup-hover-only\/[\w-]+:opacity-100\b/.test(r.classes))
       .map((r) => r.where)
       .sort();
     expect(unnamed).toEqual(UNNAMED_GROUPS);

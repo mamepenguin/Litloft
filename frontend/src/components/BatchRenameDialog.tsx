@@ -162,7 +162,7 @@ export function BatchRenameDialog({
               <button
                 key={m.key}
                 onClick={() => setMode(m.key)}
-                className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition-all ${
+                className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                   mode === m.key
                     ? "bg-accent text-white"
                     : "text-text-muted hover:bg-bg-elevated hover:text-text-primary"
