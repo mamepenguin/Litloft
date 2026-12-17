@@ -564,6 +564,62 @@ test.describe("SPEC-CORE-217 I7 Edit in a raised sheet", () => {
   });
 });
 
+async function expectDrawerStillThroughKeyboard(page: Page): Promise<void> {
+  const result = await page.evaluate(async () => {
+    const drawer = document.querySelector<HTMLElement>(
+      '[data-testid="mobile-inspector-sheet"]',
+    )!;
+    const read = () => {
+      const style = getComputedStyle(drawer);
+      return {
+        height: style.height,
+        bottom: style.bottom,
+        transform: style.transform,
+      };
+    };
+    const wait = async () => {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
+      await new Promise<void>((resolve) => setTimeout(resolve, 120));
+    };
+
+    const before = read();
+    const clientBefore = document.documentElement.clientHeight;
+    const vv = window.visualViewport!;
+    const ownInner = Object.getOwnPropertyDescriptor(window, "innerHeight");
+    const ownHeight = Object.getOwnPropertyDescriptor(vv, "height");
+
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      get: () => 422,
+    });
+    Object.defineProperty(vv, "height", {
+      configurable: true,
+      get: () => 377,
+    });
+    vv.dispatchEvent(new Event("resize"));
+    await wait();
+    const during = read();
+    const clientDuring = document.documentElement.clientHeight;
+
+    if (ownInner) Object.defineProperty(window, "innerHeight", ownInner);
+    else delete (window as unknown as { innerHeight?: number }).innerHeight;
+    if (ownHeight) Object.defineProperty(vv, "height", ownHeight);
+    else delete (vv as unknown as { height?: number }).height;
+    vv.dispatchEvent(new Event("resize"));
+    await wait();
+    const after = read();
+
+    return { before, during, after, clientBefore, clientDuring };
+  });
+
+  expect(result.clientBefore).toBe(PHONE_HEIGHT);
+  expect(result.clientDuring).toBe(PHONE_HEIGHT);
+  expect(result.during).toEqual(result.before);
+  expect(result.after).toEqual(result.before);
+}
+
 test.describe("SPEC-CORE-218 I8 a visual viewport resize while an input is focused leaves the drawer alone", () => {
   const COMBOS = [
     { state: "half", player: true },
@@ -589,61 +645,25 @@ test.describe("SPEC-CORE-218 I8 a visual viewport resize while an input is focus
       await input.focus();
       await expect(input).toBeFocused();
 
-      const result = await page.evaluate(async () => {
-        const drawer = document.querySelector<HTMLElement>(
-          '[data-testid="mobile-inspector-sheet"]',
-        )!;
-        const read = () => {
-          const style = getComputedStyle(drawer);
-          return {
-            height: style.height,
-            bottom: style.bottom,
-            transform: style.transform,
-          };
-        };
-        const wait = async () => {
-          await new Promise<void>((resolve) =>
-            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-          );
-          await new Promise<void>((resolve) => setTimeout(resolve, 120));
-        };
-
-        const before = read();
-        const clientBefore = document.documentElement.clientHeight;
-        const vv = window.visualViewport!;
-        const ownInner = Object.getOwnPropertyDescriptor(window, "innerHeight");
-        const ownHeight = Object.getOwnPropertyDescriptor(vv, "height");
-
-        Object.defineProperty(window, "innerHeight", {
-          configurable: true,
-          get: () => 422,
-        });
-        Object.defineProperty(vv, "height", {
-          configurable: true,
-          get: () => 377,
-        });
-        vv.dispatchEvent(new Event("resize"));
-        await wait();
-        const during = read();
-        const clientDuring = document.documentElement.clientHeight;
-
-        if (ownInner) Object.defineProperty(window, "innerHeight", ownInner);
-        else delete (window as unknown as { innerHeight?: number }).innerHeight;
-        if (ownHeight) Object.defineProperty(vv, "height", ownHeight);
-        else delete (vv as unknown as { height?: number }).height;
-        vv.dispatchEvent(new Event("resize"));
-        await wait();
-        const after = read();
-
-        return { before, during, after, clientBefore, clientDuring };
-      });
-
-      expect(result.clientBefore).toBe(PHONE_HEIGHT);
-      expect(result.clientDuring).toBe(PHONE_HEIGHT);
-      expect(result.during).toEqual(result.before);
-      expect(result.after).toEqual(result.before);
+      await expectDrawerStillThroughKeyboard(page);
     });
   }
+
+  test("on a video's own file page, at half", async ({ page }) => {
+    await openFilePage(page, FILE_KINDS[0], 375);
+    await raiseSheetToHalf(page);
+    await openMenu(page, "sheet", { addon: false });
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    const input = page
+      .getByTestId("mobile-inspector-sheet")
+      .locator('input[type="text"]')
+      .first();
+    await input.focus();
+    await expect(input).toBeFocused();
+    await settleRect(page, SHEET);
+
+    await expectDrawerStillThroughKeyboard(page);
+  });
 });
 
 test.describe("SPEC-CORE-218 I9 a real viewport height change resizes and repositions the drawer", () => {
