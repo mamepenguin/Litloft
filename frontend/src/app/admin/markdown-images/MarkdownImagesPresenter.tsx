@@ -88,8 +88,8 @@ function JobStatus({ job, onCancel }: { job: MarkdownImageImportJob; onCancel: (
       {/* Teal: a filled accent bar at 100% reads as the thing to press. */}
       <div className="h-2 overflow-hidden rounded-full bg-bg-elevated">
         <div
-          className="h-full bg-accent-teal transition-[width]"
-          style={{ width: `${percent}%` }}
+          className="h-full w-full origin-left bg-accent-teal transition-transform"
+          style={{ transform: `scaleX(${percent / 100})` }}
         />
       </div>
       <div className="mt-2 flex justify-between text-xs text-text-muted">

@@ -17,6 +17,7 @@ import { ProfileProvider } from "@/components/ProfileProvider";
 import { AddonSlotsProvider } from "@/components/AddonSlotsProvider";
 import { SetupRedirector } from "@/components/SetupRedirector";
 import { NavigationCommitSignal } from "@/components/NavigationCommitSignal";
+import { PressTracker } from "@/components/PressTracker";
 import { UploadProgress } from "@/components/UploadProgress";
 
 export const metadata: Metadata = {
@@ -66,6 +67,7 @@ export default async function RootLayout({
       </head>
       <body className="min-h-dvh">
         <NavigationCommitSignal />
+        <PressTracker />
         <NextIntlClientProvider messages={messages}>
           <ThemeProvider>
             <ToastProvider>

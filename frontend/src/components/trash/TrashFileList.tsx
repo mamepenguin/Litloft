@@ -154,7 +154,7 @@ export function TrashFileList({
               </div>
 
               {!selectable && (
-                <div className="flex flex-shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover/trash-item:opacity-100 group-focus-within/trash-item:opacity-100 pointer-coarse:opacity-100">
+                <div className="flex flex-shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover-only/trash-item:opacity-100 group-focus-within/trash-item:opacity-100 pointer-coarse:opacity-100">
                   {/* `title` is deliberately not set to the same string —
                       beside an `aria-label` it becomes the accessible
                       *description* and is announced a second time. */}

@@ -1,6 +1,9 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
+import { installPointerEvent } from "@/test/pointerEvent";
 import { VideoPreview } from "../VideoPreview";
+
+installPointerEvent();
 
 vi.mock("@/lib/api", () => ({
   getStreamUrl: (id: string) => `/api/files/${id}/stream`,
@@ -29,7 +32,7 @@ describe("VideoPreview", () => {
     render(<VideoPreview fileId="test-456" />);
     const container = screen.getByTestId("video-preview-container");
 
-    fireEvent.mouseEnter(container);
+    fireEvent.pointerOver(container, { pointerType: "mouse" });
     act(() => {
       vi.advanceTimersByTime(200);
     });
@@ -41,19 +44,20 @@ describe("VideoPreview", () => {
     render(<VideoPreview fileId="test-leave" />);
     const container = screen.getByTestId("video-preview-container");
 
-    fireEvent.mouseEnter(container);
+    fireEvent.pointerOver(container, { pointerType: "mouse" });
     act(() => {
       vi.advanceTimersByTime(200);
     });
     expect(screen.getByTestId("video-preview-player")).toBeInTheDocument();
 
-    fireEvent.mouseLeave(container);
+    fireEvent.pointerOut(container, { pointerType: "mouse" });
     expect(screen.queryByTestId("video-preview-player")).toBeNull();
   });
 
   it("cleans up timers on unmount", () => {
     const { unmount } = render(<VideoPreview fileId="test-123" />);
-    fireEvent.mouseEnter(screen.getByTestId("video-preview-container"));
+    const container = screen.getByTestId("video-preview-container");
+    fireEvent.pointerOver(container, { pointerType: "mouse" });
     expect(vi.getTimerCount()).toBe(1);
 
     unmount();
@@ -65,10 +69,11 @@ describe("VideoPreview", () => {
     render(<VideoPreview fileId="test-mute" />);
     const container = screen.getByTestId("video-preview-container");
 
-    fireEvent.mouseEnter(container);
+    fireEvent.pointerOver(container, { pointerType: "mouse" });
     act(() => {
       vi.advanceTimersByTime(200);
     });
+    fireEvent.playing(screen.getByTestId("video-preview-player"));
 
     expect(screen.getByRole("button", { name: /unmute/i })).toBeInTheDocument();
   });

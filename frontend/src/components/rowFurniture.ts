@@ -41,5 +41,5 @@ export const ROW_FURNITURE_PADDING = "pointer-coarse:pr-0";
  * `@media (hover: hover)` and a touch device gets no reveal at all.
  */
 export const ROW_OVERFLOW_BUTTON =
-  "flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-lg text-text-muted opacity-0 transition-opacity hover:bg-bg-elevated hover:text-text-primary focus-visible:opacity-100 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100 " +
+  "flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-lg text-text-muted opacity-0 transition-opacity hover:bg-bg-elevated hover:text-text-primary focus-visible:opacity-100 group-hover-only:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100 " +
   ROW_ACTION_FLOOR;

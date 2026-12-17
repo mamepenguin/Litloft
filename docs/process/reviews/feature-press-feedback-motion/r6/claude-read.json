@@ -1,0 +1,549 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "The cloud-sync submodule bump changes that addon's CI workflow, which is not in the touch-point list: it splits the frontend job into a static job, four vitest shards run with `--retry=1`, and an aggregating job, and moves Node from 20 to 24.",
+      "impact": "The core PR moves the cloud-sync pointer onto a commit whose required check now lets a test that fails once and then passes go green, and that runs on a different Node major. None of this is part of SPEC-CORE-213–215 or SPEC-ADDON-214, so no reviewer of the spec looked at it.",
+      "evidence": "addons/cloud-sync/.github/workflows/ci.yml: `node-version: 20` -> `24`; the `Test` step was removed from `frontend-static`; new `frontend-shards` job runs `pnpm exec vitest run --retry=1 --shard=${{ matrix.shard }}/4`; new aggregating `frontend` job with `needs: [frontend-static, frontend-shards]` and `if: ${{ !cancelled() }}`. SPEC-ADDON-214 lists only SyncDriveCard.tsx for cloud-sync.",
+      "repro": "Compare the cloud-sync rows in the spec's Touch points and SPEC-ADDON-214 table with the submodule diff d534f0c..f7cd94a: ci.yml is changed and appears in neither.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "It breaks no declared invariant, but it is an unplanned touch point, and the retry arguably loosens a check, which the process rule 'Never loosen a check' forbids without a decision.",
+        "invariant_ref": null
+      },
+      "severity": "MEDIUM",
+      "proposed_fix": "Either name the CI change in the spec, with an owner decision on `--retry=1`, or pin cloud-sync to a commit that carries only the SyncDriveCard change."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "The cloud-sync submodule bump also rewrites addons/cloud-sync/README.md, cutting it down to links into the core docs, which no touch point covers.",
+      "impact": "The addon's own README loses its install, API and troubleshooting text in a PR about press feedback. A reader of the addon repository now depends on the core docs pages existing.",
+      "evidence": "addons/cloud-sync/README.md diff: 139 lines replaced by a short summary and three links to docs/addons/cloud-sync.md, overview.md and ADDON-DEVELOPMENT.md.",
+      "repro": "Read the submodule diff for addons/cloud-sync: README.md is changed, and the spec does not mention it.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "An unplanned touch point. No invariant is involved.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "F3",
+      "origin": "reviewer",
+      "claim": "The change adds frontend/src/lib/pressTracker.ts to GLOBAL_POINTER_EXCEPTIONS in the popup-dismissal guard test, which is not in the touch-point list.",
+      "impact": "An exemption from an existing repository guard is added without the spec naming it. If the tracker later starts dismissing or preventing anything, this guard no longer catches it.",
+      "evidence": "frontend/src/__tests__/popup-dismissal.test.ts: new entry `\"frontend/src/lib/pressTracker.ts\": \"the press look, not a popup...\"` in GLOBAL_POINTER_EXCEPTIONS.",
+      "repro": "Search the spec's Touch points for popup-dismissal.test.ts: it is absent.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "An unplanned touch point that widens a guard's allow-list. The tracker as written does not prevent default, so no invariant is broken.",
+        "invariant_ref": null
+      },
+      "severity": "LOW"
+    },
+    {
+      "id": "F4",
+      "origin": "reviewer",
+      "claim": "The change edits shared test infrastructure and an existing compat test that the touch-point list does not name: e2e-components/projects.ts, e2e-components/spec-viewport.spec.ts, e2e-components/fixtures/app.tsx, and frontend/src/components/videoapp/__tests__/VideoCard.compat.test.tsx.",
+      "impact": "These edits are needed to register the new acceptance suites and to absorb the new press-layer span in VideoCard's pinned DOM. The touch-point list is incomplete for them, but nothing a user hits changes.",
+      "evidence": "projects.ts: eight specs added to DESKTOP_ONLY. spec-viewport.spec.ts: eleven specs added to the width lists. app.tsx: spreads PRESS_MOTION_ARRANGEMENTS. VideoCard.compat.test.tsx: adds the picture-card-press-layer span to the expected tree.",
+      "repro": "Compare the Touch points section with the diff's file list.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Unplanned but expected test plumbing, with no invariant involved.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "F5",
+      "origin": "reviewer",
+      "claim": "On core's Markdown file page, a body whose YAML frontmatter does not parse now makes loftImageIdsInMarkdown throw inside the body fetch chain, so MarkdownFileViewer shows its load-failed card instead of the body.",
+      "impact": "With the knowledge editor disabled for a drive, a .md file with malformed frontmatter (for example an unquoted colon in a clipped title) opens as 'Failed to load' with a YAML message. knowledge's Editor guards the same call with try/catch for exactly this reason, so the two file-page bodies behave differently.",
+      "evidence": "frontend/src/components/MarkdownFileViewer.tsx:67-77 calls `await waitForLoftImageSizes(loftImageIdsInMarkdown(text))` with no try; a throw reaches `.catch` and `setError`. frontend/src/lib/loftImageSizes.ts:`matter(source, {})` bypasses gray-matter's cache, so it throws on every call. addons/knowledge/frontend/Editor.tsx:494-499 wraps the same call in try/catch ('Malformed frontmatter still opens so the editor can report it').",
+      "repro": "not_reproduced. Before this change, MarkdownPreview's `matter(source)` inside useMemo may already have thrown for such a body, and I did not check how that was handled.",
+      "introduced": "unverified",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "No invariant covers malformed frontmatter, but a body that could be drawn becomes an error page.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Wrap loftImageIdsInMarkdown in try/catch in MarkdownFileViewer, as Editor does, or catch inside loftImageIdsInMarkdown and return []."
+    }
+  ],
+  "specification_compliance": [
+    "The press tracker follows §1 steps 1-8: capture-phase listeners on document, 80 ms delay, 10 px cancel by Math.hypot, a 100 ms flash, removal on up, cancel, containing scroll, hidden page, pagehide and a new touch, a marked list cleared even after elements leave the document, and the ignored-target check.",
+    "The globals.css variants match §1: hover = (hover: hover) :hover plus [data-pressed]; hover-only; active excluded under html[data-input=touch] plus [data-pressed]; the direct :hover rules moved under (hover: hover) with [data-pressed] copies; instant-on rule; tap highlight transparent.",
+    "TwoPaneLayout slides the panel only when the pane opens with the setting on, beside the viewport, outside focus layout and yield in this and the previous commit, and not under reduced motion; the aside carries transition-none.",
+    "Progress bars in admin usage, upload, markdown-images, the mini player, cloud-sync and intelligence use w-full origin-left scaleX; the transition-all sites use transition-colors or transition-[opacity,translate].",
+    "loftImageSizes stores sizes for the tab, chunks of 100 in parallel, stores omitted ids as null, does not store failed chunks, waits at most 750 ms, and is shared by MarkdownFileViewer and Editor.",
+    "VideoPreview starts only on pointerType mouse, hides the video until playing or loadeddata, and mounts mute and seek on ready."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "cloud-sync's required frontend check now retries failing vitest cases once, so a case that fails and then passes is reported green.",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "Only CI runs of the addon repository trigger it; an intermittent regression in a case can pass the check unseen by the owner."
+    },
+    {
+      "behavior": "Core's MarkdownFileViewer shows the load-failed card for a .md body with unparseable YAML frontmatter, because the loft id scan throws before the body is set.",
+      "frequency": 1,
+      "impact": 5,
+      "reason": "Opening such a note with the knowledge editor off shows an error instead of the text."
+    },
+    {
+      "behavior": "A mouse pointerdown clears data-input but does not end a touch press or flash that is still pending or shown.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "It needs a mouse click within 100 ms of a touch on a hybrid device; at most a highlight lingers for one flash."
+    }
+  ],
+  "regression_risks": [
+    "ImageGallery's decode-then-swap effect depends on drawnFace and liveFaceKey. If the orientation-corrected finalFace's key ever differs from the face useSpreadPaging computes afterwards, the effect re-runs decodes for the same turn.",
+    "The redefined hover variant marks every ancestor up to body, so every ancestor with a hover: or group-hover colour lights on a touch press. That matches a mouse hover, but it is a broad visual change on touch.",
+    "Direct hover:opacity-80 / hover:opacity-90 buttons (Header.tsx:180, error.tsx:27, CollectionDetail.tsx:663) now dim on press; this is colour-like and fine under the spec, but it is not covered by I3.",
+    "The PlayerLayer touchLayout branch moved progressTrackRef from the fill to the outer track; the per-frame paint writes the CSS variable and the transform, and the seek thumb still reads the variable."
+  ],
+  "test_coverage": [
+    "press-feedback.spec.ts and press-feedback-desktop.spec.ts cover I1, I2 and I4, including 10 vs 11 px, scroll scope, a second finger, detached removal and ignored containers.",
+    "hover-only-reveals.test.ts is a repository scan for I3 across core and the checked-out addons, with per-site minimum counts.",
+    "picture-card-press-desktop.spec.ts covers I5 for all five cards, including z-order by hit testing and fade timing.",
+    "panel-motion specs cover I6 at 1440 and 390 px, including reopening from a yield and leaving focus layout.",
+    "Unit tests plus mini-player-fill and toast-transition e2e cover I7.",
+    "Unit tests and markdown/editor e2e cover I8; no test covers MarkdownFileViewer with malformed frontmatter.",
+    "video-preview-ready-desktop.spec.ts covers I9; gallery-turn-desktop.spec.ts and ImageGallery.decodeTurn.test.tsx cover I10, but not pair or half faces with an orientation correction."
+  ],
+  "not_verified": [
+    "Whether Tailwind 4 compiles the redefined hover/active variants correctly into group-*, named group and enabled:* compounds; I relied on the e2e tests existing, not on running them.",
+    "How MarkdownPreview handled malformed frontmatter before this change, which decides whether F5 is a regression.",
+    "ImageGallery behaviour for pair and half faces with listing sizes missing, and whether the effect can loop.",
+    "That the picture-card layer sits below every overlay in ClipCard, ReadingCard and JustifiedFileCell; I did not read those files beyond the hunks.",
+    "No tests or builds were run."
+  ],
+  "coverage": [
+    {
+      "path": "addons/cloud-sync/.github/workflows/ci.yml",
+      "read": "partial",
+      "reason": "Changed hunks as shown in the brief's diff only."
+    },
+    {
+      "path": "addons/cloud-sync/frontend/SyncDriveCard.scaleX.test.tsx",
+      "read": "full",
+      "reason": "New file, whole content in the brief's diff."
+    },
+    {
+      "path": "addons/cloud-sync/frontend/SyncDriveCard.tsx",
+      "read": "partial",
+      "reason": "ProgressBar hunk in the brief's diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/IndexStatusWidget.scaleX.test.tsx",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/IndexStatusWidget.tsx",
+      "read": "partial",
+      "reason": "ProgressBar hunk in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/Page.test.tsx",
+      "read": "partial",
+      "reason": "Added test case hunk in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/Page.tsx",
+      "read": "partial",
+      "reason": "CitationCard thumbnail class hunk in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/SimilarFilesSection.tsx",
+      "read": "partial",
+      "reason": "Thumbnail class hunk in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/TranscriptSection.test.tsx",
+      "read": "partial",
+      "reason": "Changed comment and assertion hunks in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/TranscriptSection.tsx",
+      "read": "partial",
+      "reason": "REVEAL constant hunk in the diff."
+    },
+    {
+      "path": "addons/knowledge/frontend/Editor.tsx",
+      "read": "partial",
+      "reason": "Lines 470-509 (the load effect) and 1316-1351 (the frontmatter parse), plus the import hunk."
+    },
+    {
+      "path": "addons/knowledge/frontend/clipsapp/ClipCard.tsx",
+      "read": "partial",
+      "reason": "Press-layer hunk in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/editor-image-sizes-desktop.spec.ts",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/app.tsx",
+      "read": "partial",
+      "reason": "Import and spread hunks in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/pressMotion.tsx",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/gallery-turn-desktop.spec.ts",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/markdown-image-sizes-desktop.spec.ts",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/mini-player-fill-desktop.spec.ts",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/panel-motion-desktop.spec.ts",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/panel-motion-phone.spec.ts",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/panel-motion.measure.ts",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/picture-card-press-desktop.spec.ts",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/press-feedback-desktop.spec.ts",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/press-feedback.spec.ts",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/projects.ts",
+      "read": "partial",
+      "reason": "DESKTOP_ONLY hunk in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/spec-viewport.spec.ts",
+      "read": "partial",
+      "reason": "The two list hunks in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/toast-transition.spec.ts",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/e2e-components/video-preview-ready-desktop.spec.ts",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/e2e-layout/fixtures/inbox-rows.html",
+      "read": "partial",
+      "reason": "Changed class line in the diff."
+    },
+    {
+      "path": "frontend/e2e-layout/fixtures/justified-grid.html",
+      "read": "partial",
+      "reason": "Added press-layer span hunks in the diff."
+    },
+    {
+      "path": "frontend/e2e-layout/fixtures/list-row-furniture.html",
+      "read": "partial",
+      "reason": "Changed class lines in the diff."
+    },
+    {
+      "path": "frontend/e2e-layout/fixtures/sidebar-shell.html",
+      "read": "partial",
+      "reason": "Changed content-column lines in the diff."
+    },
+    {
+      "path": "frontend/src/app/admin/markdown-images/MarkdownImagesPresenter.tsx",
+      "read": "partial",
+      "reason": "JobStatus bar hunk in the diff."
+    },
+    {
+      "path": "frontend/src/app/admin/page.tsx",
+      "read": "partial",
+      "reason": "UsageBar hunk in the diff."
+    },
+    {
+      "path": "frontend/src/app/globals.css",
+      "read": "partial",
+      "reason": "Every changed hunk in the diff: variants, html, keyframes, direct :hover rules, instant-on and press-layer rules."
+    },
+    {
+      "path": "frontend/src/app/layout.tsx",
+      "read": "partial",
+      "reason": "Import and mount hunks in the diff."
+    },
+    {
+      "path": "frontend/src/components/AppShell.tsx",
+      "read": "partial",
+      "reason": "Content column class hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/BatchRenameDialog.tsx",
+      "read": "partial",
+      "reason": "Mode button class hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/CollectionItemsPane.tsx",
+      "read": "partial",
+      "reason": "Thumbnail class hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/FileCard.tsx",
+      "read": "partial",
+      "reason": "HEART_HIDE, press layer and heart hunks in the diff."
+    },
+    {
+      "path": "frontend/src/components/FileDetail/SubtitlesSection.tsx",
+      "read": "partial",
+      "reason": "Reveal class hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/ImageGallery.tsx",
+      "read": "partial",
+      "reason": "All changed hunks in the diff (decode helper, state, the turn effect, layered render); unchanged surrounding code not read."
+    },
+    {
+      "path": "frontend/src/components/JustifiedFileCell.tsx",
+      "read": "partial",
+      "reason": "HEART_HIDE, press layer and heart hunks in the diff."
+    },
+    {
+      "path": "frontend/src/components/MarkdownFileViewer.tsx",
+      "read": "full",
+      "reason": "Whole file read."
+    },
+    {
+      "path": "frontend/src/components/MarkdownPreview.tsx",
+      "read": "partial",
+      "reason": "Lines 230-289 (image renderer) and the diff's hunks for renderMarkdownToSafeHtml, applyLoftImageSize and the layout effect."
+    },
+    {
+      "path": "frontend/src/components/MatchOverlay.tsx",
+      "read": "partial",
+      "reason": "Reveal class hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/PressTracker.tsx",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/src/components/PropertiesPanel.tsx",
+      "read": "partial",
+      "reason": "DescriptionRenderer hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/ToastProvider.tsx",
+      "read": "partial",
+      "reason": "ToastCard class hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/UploadProgress.tsx",
+      "read": "partial",
+      "reason": "Progress bar hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/VideoPreview.tsx",
+      "read": "partial",
+      "reason": "All changed hunks in the diff, which cover most of the component."
+    },
+    {
+      "path": "frontend/src/components/epub/EpubPositionBar.tsx",
+      "read": "partial",
+      "reason": "TRACK_CLASS and KNOB_CLASS hunks in the diff."
+    },
+    {
+      "path": "frontend/src/components/folder/TwoPaneLayout.tsx",
+      "read": "partial",
+      "reason": "Lines 90-299, covering useTreeVisible, the slide gate effect and the aside render."
+    },
+    {
+      "path": "frontend/src/components/inbox/InboxRow.tsx",
+      "read": "partial",
+      "reason": "DONE_CLASS hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/missing/MissingFileGrid.tsx",
+      "read": "partial",
+      "reason": "Cell and action class hunks in the diff."
+    },
+    {
+      "path": "frontend/src/components/missing/MissingFileList.tsx",
+      "read": "partial",
+      "reason": "Action class hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/office/excelAdapter.ts",
+      "read": "partial",
+      "reason": "data-press-ignore hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/player/layer/PlayerLayer.tsx",
+      "read": "partial",
+      "reason": "Lines 776-815 (the per-frame paint) plus the diff's hunks for refs, seek and the bars."
+    },
+    {
+      "path": "frontend/src/components/readingapp/ReadingCard.tsx",
+      "read": "partial",
+      "reason": "Press-layer hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/rowFurniture.ts",
+      "read": "partial",
+      "reason": "ROW_OVERFLOW_BUTTON hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/sidebar/ItemDragHandle.tsx",
+      "read": "partial",
+      "reason": "Class hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/sidebar/SectionDragHandle.tsx",
+      "read": "partial",
+      "reason": "Class hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/trash/TrashFileGrid.tsx",
+      "read": "partial",
+      "reason": "Cell and action class hunks in the diff."
+    },
+    {
+      "path": "frontend/src/components/trash/TrashFileList.tsx",
+      "read": "partial",
+      "reason": "Action class hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/videoapp/VideoCard.tsx",
+      "read": "partial",
+      "reason": "Press-layer hunk in the diff."
+    },
+    {
+      "path": "frontend/src/lib/loftImageSizes.ts",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/src/lib/pressTracker.ts",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "addons/knowledge/frontend/__tests__/Editor.loftImageSizes.test.tsx",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/src/__tests__/helpers/motionClasses.ts",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/src/__tests__/hover-only-reveals.test.ts",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/src/__tests__/motionTransitions.test.tsx",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/src/__tests__/popup-dismissal.test.ts",
+      "read": "partial",
+      "reason": "Exception-list hunk in the diff."
+    },
+    {
+      "path": "frontend/src/__tests__/progressBarsScaleX.test.tsx",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/src/__tests__/row-action-reveal.test.ts",
+      "read": "partial",
+      "reason": "Three regex hunks in the diff."
+    },
+    {
+      "path": "frontend/src/__tests__/uploadProgressScaleX.test.tsx",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionItemsPane.thumbFill.test.tsx",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/FileListRowActions.test.tsx",
+      "read": "partial",
+      "reason": "Assertion hunk in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/ImageGallery.decodeTurn.test.tsx",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/MarkdownFileViewer.imageSizes.test.tsx",
+      "read": "full",
+      "reason": "New file, whole content in the diff; also confirmed MarkdownPreview re-exports MarkdownFileViewer at line 683."
+    },
+    {
+      "path": "frontend/src/components/__tests__/MarkdownPreview.loftImageSizes.test.tsx",
+      "read": "full",
+      "reason": "New file, whole content in the diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/VideoPreview.test.tsx",
+      "read": "partial",
+      "reason": "Changed hunks in the diff."
+    },
+    {
+      "path": "frontend/src/components/videoapp/__tests__/VideoCard.compat.test.tsx",
+      "read": "partial",
+      "reason": "Expected-tree hunk in the diff."
+    }
+  ],
+  "confidence": 72
+}

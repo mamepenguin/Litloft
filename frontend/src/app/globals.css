@@ -1,6 +1,9 @@
 @import "tailwindcss";
 
 @custom-variant mouse (@media (hover: hover) and (pointer: fine));
+@custom-variant hover { @media (hover: hover) { &:hover { @slot; } } &[data-pressed] { @slot; } }
+@custom-variant hover-only { @media (hover: hover) { &:hover { @slot; } } }
+@custom-variant active { &:where(:not(html[data-input="touch"] *)):active { @slot; } &[data-pressed] { @slot; } }
 
 /* Tailwind finds its own sources by walking out from this file, and it
    skips paths a .gitignore excludes and symlinks. `src/addons/*` is caught
@@ -149,6 +152,7 @@
    viewport, and iOS rubber-bands the viewport with the sticky header in it. */
 html {
   overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -246,6 +250,11 @@ dd {
 @keyframes slide-in-right {
   from { opacity: 0; transform: translateX(100%); }
   to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes tree-panel-in {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
 }
 
 @keyframes pop {
@@ -414,7 +423,10 @@ dd {
   text-underline-offset: 2px;
 }
 
-.markdown-body a:hover { color: var(--accent-hover); }
+@media (hover: hover) {
+  .markdown-body a:hover { color: var(--accent-hover); }
+}
+.markdown-body a[data-pressed] { color: var(--accent-hover); }
 
 .markdown-body .markdown-table-scroll {
   overflow-x: auto;
@@ -552,8 +564,14 @@ dd {
   transition: background-color 120ms ease;
 }
 
+@media (hover: hover) {
+  [data-citation-host="on"]
+    [data-citation-section-path]:not(tr):not(:focus-visible):hover {
+    background: color-mix(in srgb, var(--sand) 55%, transparent);
+  }
+}
 [data-citation-host="on"]
-  [data-citation-section-path]:not(tr):not(:focus-visible):hover {
+  [data-citation-section-path]:not(tr):not(:focus-visible)[data-pressed] {
   background: color-mix(in srgb, var(--sand) 55%, transparent);
 }
 [data-citation-host="on"]
@@ -563,8 +581,14 @@ dd {
 
 /* Table rows can't carry the tint themselves because a cell's border
    paints over the row background; we tint the cells instead. */
+@media (hover: hover) {
+  [data-citation-host="on"]
+    tr[data-citation-section-path]:hover > td {
+    background: color-mix(in srgb, var(--sand) 40%, transparent);
+  }
+}
 [data-citation-host="on"]
-  tr[data-citation-section-path]:hover > td {
+  tr[data-citation-section-path][data-pressed] > td {
   background: color-mix(in srgb, var(--sand) 40%, transparent);
 }
 [data-citation-host="on"]
@@ -905,7 +929,13 @@ pre mark.ask-citation-highlight {
   color: var(--accent);
   border-bottom-color: color-mix(in srgb, var(--accent) 35%, transparent);
 }
-.wiki-link.wiki-resolved:hover {
+@media (hover: hover) {
+  .wiki-link.wiki-resolved:hover {
+    color: var(--accent-hover);
+    border-bottom-color: var(--accent-hover);
+  }
+}
+.wiki-link.wiki-resolved[data-pressed] {
   color: var(--accent-hover);
   border-bottom-color: var(--accent-hover);
 }
@@ -1084,7 +1114,12 @@ pre mark.ask-citation-highlight {
     border-color 150ms;
 }
 
-.workbench-toggle:hover {
+@media (hover: hover) {
+  .workbench-toggle:hover {
+    color: var(--color-text-primary);
+  }
+}
+.workbench-toggle[data-pressed] {
   color: var(--color-text-primary);
 }
 
@@ -1173,9 +1208,34 @@ pre mark.ask-citation-highlight {
   color: var(--color-text-muted);
 }
 
-.media-detail-workbench-close:hover {
+@media (hover: hover) {
+  .media-detail-workbench-close:hover {
+    background: var(--color-bg-elevated);
+    color: var(--color-text-primary);
+  }
+}
+.media-detail-workbench-close[data-pressed] {
   background: var(--color-bg-elevated);
   color: var(--color-text-primary);
+}
+
+[data-pressed].transition-colors,
+.markdown-body a[data-pressed],
+[data-citation-host="on"] [data-citation-section-path][data-pressed],
+.wiki-link.wiki-resolved[data-pressed],
+.workbench-toggle[data-pressed],
+.media-detail-workbench-close[data-pressed] {
+  transition-duration: 0s;
+}
+
+.picture-card-press-layer {
+  background-color: rgba(0, 0, 0, 0.1);
+  transition: opacity 140ms ease-out;
+}
+
+.group[data-pressed] .picture-card-press-layer,
+.group:where(:not(html[data-input="touch"] *)):active .picture-card-press-layer {
+  transition-duration: 0s;
 }
 
 .media-detail-workbench-body {

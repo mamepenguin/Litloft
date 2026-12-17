@@ -273,7 +273,7 @@ function ToastCard({
       role={toast.kind === "error" ? "alert" : "status"}
       inert={toast.leaving}
       aria-hidden={toast.leaving ? "true" : undefined}
-      className={`pointer-events-auto flex max-w-sm items-start gap-2 rounded-2xl border border-bg-border bg-bg-primary px-3 py-2 shadow-lg transition-all duration-150 ${drawn}`}
+      className={`pointer-events-auto flex max-w-sm items-start gap-2 rounded-2xl border border-bg-border bg-bg-primary px-3 py-2 shadow-lg transition-[opacity,translate] duration-150 ${drawn}`}
     >
       <Icon size={18} className={`mt-0.5 flex-shrink-0 ${colorClass}`} />
       <p className="min-w-0 flex-1 text-sm text-text-primary">

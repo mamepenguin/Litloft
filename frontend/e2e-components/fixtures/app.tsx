@@ -138,6 +138,7 @@ import { TRANSCRIPT_TOUCH_ARRANGEMENTS } from "./transcriptTouch";
 import { APP_CARD_MENU_ARRANGEMENTS } from "./appCardMenu";
 import { FILE_GRID_APP_CARD_MENU_ARRANGEMENTS } from "./fileGridAppCardMenu";
 import { MOTION_ARRANGEMENTS } from "./motion";
+import { PRESS_MOTION_ARRANGEMENTS } from "./pressMotion";
 import { SubtitlesSectionPhoneArrangement } from "./subtitlesSection";
 import {
   QueuePageVideoArrangement,
@@ -2961,6 +2962,7 @@ const ARRANGEMENTS: Record<string, () => ReactElement> = {
   ...APP_CARD_MENU_ARRANGEMENTS,
   ...FILE_GRID_APP_CARD_MENU_ARRANGEMENTS,
   ...MOTION_ARRANGEMENTS,
+  ...PRESS_MOTION_ARRANGEMENTS,
   "subtitles-section-phone": SubtitlesSectionPhoneArrangement,
   "queue-page-video": QueuePageVideoArrangement,
   "queue-page-note": QueuePageNoteArrangement,
