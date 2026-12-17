@@ -202,7 +202,7 @@ export function TrashFileGrid({
                     grid jump under the Cmd/Ctrl-click that starts a
                     selection. */}
                 <div
-                  className={`mt-2 flex flex-wrap items-center gap-1 opacity-0 transition-opacity group-hover/trash-item:opacity-100 group-focus-within/trash-item:opacity-100 pointer-coarse:min-h-11 pointer-coarse:opacity-100 ${
+                  className={`mt-2 flex flex-wrap items-center gap-1 opacity-0 transition-opacity group-hover-only/trash-item:opacity-100 group-focus-within/trash-item:opacity-100 pointer-coarse:min-h-11 pointer-coarse:opacity-100 ${
                     selectable ? "invisible" : ""
                   }`}
                 >

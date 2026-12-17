@@ -310,6 +310,10 @@ const GLOBAL_POINTER_EXCEPTIONS: Record<string, string> = {
     "the origin of keyboard focus, not a popup. The last input modality is " +
     "remembered so the focus a pointer press leaves (or a menu returns to " +
     "its trigger) is not taken for a keyboard's. Nothing is dismissed.",
+  "frontend/src/lib/pressTracker.ts":
+    "the press look, not a popup. It listens in the capture phase to mark " +
+    "the pressed element on touch; it never prevents default, dismisses " +
+    "nothing and leaves every click to its target.",
 };
 
 describe("Every popup surface in core", () => {

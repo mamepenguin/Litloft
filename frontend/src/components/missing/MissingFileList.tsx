@@ -143,7 +143,7 @@ export function MissingFileList({
               </div>
 
               {!selectable && (
-                <div className="flex flex-shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover/missing-item:opacity-100 group-focus-within/missing-item:opacity-100 pointer-coarse:opacity-100">
+                <div className="flex flex-shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover-only/missing-item:opacity-100 group-focus-within/missing-item:opacity-100 pointer-coarse:opacity-100">
                   <Button
                     variant="danger"
                     iconOnly

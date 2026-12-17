@@ -1306,6 +1306,19 @@ listing cell moving — travels over **200ms `ease-out`**.
 All animation is disabled under `prefers-reduced-motion: reduce`, including
 transitions set from JavaScript.
 
+**A press takes the hover look.** While a finger rests on a control, the
+control takes the colours it has under a mouse hover, set by a press tracker's
+`data-pressed` attribute rather than CSS `:active`, so a touch that starts a
+scroll lights nothing. The look appears in one frame and eases back on release;
+a quick tap flashes it for 100ms. Picture cards, whose face is their picture,
+darken the picture with a 10% black layer instead. A press is a colour change,
+never scale, spring or shadow.
+
+**A hover-only reveal stays hover-only.** Controls that appear on hover
+(`group-hover-only:`, `peer-hover-only:`, `hover-only:`) must not appear on a
+press, so touching a row or card does not light hidden actions. Colour
+utilities keyed on `group-hover` still follow the press.
+
 ### A change to a list's contents is carried, not cut to
 
 When the set of cells in a listing changes, cells that were already there travel

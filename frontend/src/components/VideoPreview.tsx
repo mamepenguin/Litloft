@@ -238,7 +238,7 @@ export function VideoPreview({ fileId }: VideoPreviewProps) {
             onTouchStart={(e) => { e.stopPropagation(); handleSeek(e); }}
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
           >
-            <div className="absolute bottom-1.5 left-1 right-1 h-[3px] rounded-full bg-white/30 transition-[height] group-hover/seek:h-1.5">
+            <div className="absolute bottom-1.5 left-1 right-1 h-[3px] rounded-full bg-white/30 transition-[height] group-hover-only/seek:h-1.5">
               <div
                 className="h-full rounded-full bg-accent"
                 style={{ width: `${progress * 100}%` }}

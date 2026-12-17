@@ -185,7 +185,7 @@ export function MissingFileGrid({
                     `visibility: hidden` keeps the box and still drops the
                     tab stop, which is the pair `hidden` cannot give. */}
                 <div
-                  className={`mt-2 flex flex-wrap items-center gap-1 opacity-0 transition-opacity group-hover/missing-item:opacity-100 group-focus-within/missing-item:opacity-100 pointer-coarse:min-h-11 pointer-coarse:opacity-100 ${
+                  className={`mt-2 flex flex-wrap items-center gap-1 opacity-0 transition-opacity group-hover-only/missing-item:opacity-100 group-focus-within/missing-item:opacity-100 pointer-coarse:min-h-11 pointer-coarse:opacity-100 ${
                     selectable ? "invisible" : ""
                   }`}
                 >

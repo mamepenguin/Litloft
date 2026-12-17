@@ -1077,7 +1077,7 @@ function PlayerLayerFrame({
               "absolute left-0 top-0 z-20 flex h-11 w-11 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
               touchLayout
                 ? "opacity-100"
-                : "opacity-0 group-hover/mini:opacity-100 group-focus-within/mini:opacity-100 pointer-coarse:opacity-100",
+                : "opacity-0 group-hover-only/mini:opacity-100 group-focus-within/mini:opacity-100 pointer-coarse:opacity-100",
             ].join(" ")}
             style={dragging ? { opacity: 1 } : undefined}
           >
@@ -1098,7 +1098,7 @@ function PlayerLayerFrame({
               "absolute right-0 top-0 z-20 flex h-11 w-11 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
               touchLayout
                 ? "opacity-100"
-                : "opacity-0 group-hover/mini:opacity-100 group-focus-within/mini:opacity-100 pointer-coarse:opacity-100",
+                : "opacity-0 group-hover-only/mini:opacity-100 group-focus-within/mini:opacity-100 pointer-coarse:opacity-100",
             ].join(" ")}
             style={dragging ? { opacity: 1 } : undefined}
           >
@@ -1144,7 +1144,7 @@ function PlayerLayerFrame({
                 ref={progressTrackRef}
                 className={[
                   "relative h-[3px] w-full bg-white/25",
-                  "group-hover/mini:h-[5px] group-focus-visible/seek:h-[5px]",
+                  "group-hover-only/mini:h-[5px] group-focus-visible/seek:h-[5px]",
                 ].join(" ")}
                 style={dragging ? { height: 5 } : undefined}
               >
@@ -1153,7 +1153,7 @@ function PlayerLayerFrame({
                   style={{ width: "var(--mini-progress, 0%)" }}
                 />
                 <div
-                  className="absolute -top-1 hidden h-3 w-3 rounded-full bg-accent group-hover/mini:block group-focus-visible/seek:block"
+                  className="absolute -top-1 hidden h-3 w-3 rounded-full bg-accent group-hover-only/mini:block group-focus-visible/seek:block"
                   style={{
                     left: "clamp(0px, calc(var(--mini-progress, 0%) - 6px), calc(100% - 12px))",
                     ...(dragging ? { display: "block" } : {}),

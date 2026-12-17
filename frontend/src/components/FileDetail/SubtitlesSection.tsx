@@ -313,7 +313,7 @@ export default function SubtitlesSection({
                     {row.filename ?? ""}
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center opacity-0 transition-opacity pointer-coarse:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100">
+                <div className="flex shrink-0 items-center opacity-0 transition-opacity pointer-coarse:opacity-100 group-hover-only/row:opacity-100 group-focus-within/row:opacity-100">
                   <input
                     type="file"
                     accept=".srt,.vtt"

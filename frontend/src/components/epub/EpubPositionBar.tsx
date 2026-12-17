@@ -34,7 +34,7 @@ const INPUT_CLASS =
  */
 const TRACK_CLASS = [
   "pointer-events-none absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-bg-border",
-  "group-hover/scrub:h-1 peer-focus-visible:h-1 group-data-[dragging=true]/scrub:h-1",
+  "group-hover-only/scrub:h-1 peer-focus-visible:h-1 group-data-[dragging=true]/scrub:h-1",
   "peer-focus-visible:ring-2 peer-focus-visible:ring-focus-ring",
   "[--scrub-fill:var(--color-warm-silver)] group-hover/scrub:[--scrub-fill:var(--color-accent)]",
   "peer-focus-visible:[--scrub-fill:var(--color-accent)] group-data-[dragging=true]/scrub:[--scrub-fill:var(--color-accent)]",
@@ -45,7 +45,7 @@ const FILL_CLASS = "absolute inset-y-0 rounded-full bg-[var(--scrub-fill)]";
 /** Without hover on a touch screen, a small neutral thumb says it can be dragged. */
 const KNOB_CLASS = [
   "pointer-events-none absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent",
-  "opacity-0 group-hover/scrub:opacity-100 peer-focus-visible:opacity-100 group-data-[dragging=true]/scrub:opacity-100 pointer-coarse:opacity-100",
+  "opacity-0 group-hover-only/scrub:opacity-100 peer-focus-visible:opacity-100 group-data-[dragging=true]/scrub:opacity-100 pointer-coarse:opacity-100",
   "pointer-coarse:size-2 pointer-coarse:bg-text-muted",
   "pointer-coarse:group-data-[dragging=true]/scrub:size-5 pointer-coarse:group-data-[dragging=true]/scrub:bg-accent",
 ].join(" ");

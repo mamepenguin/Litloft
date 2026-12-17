@@ -121,7 +121,7 @@ describe("the list row's overflow button", () => {
     render(<FileListRow file={file} onContextMenu={vi.fn()} />);
     const cls = actions()!.className;
     expect(cls).toContain("opacity-0");
-    expect(cls).toContain("group-hover:opacity-100");
+    expect(cls).toContain("group-hover-only:opacity-100");
     expect(cls).toContain("focus-visible:opacity-100");
   });
 

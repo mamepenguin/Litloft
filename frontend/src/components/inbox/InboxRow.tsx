@@ -25,7 +25,7 @@ const META_CLASS =
 const CHECKBOX_CLASS =
   "h-4 w-4 shrink-0 rounded border border-warm-silver/40 pointer-coarse:hidden";
 const DONE_CLASS =
-  "flex h-8 shrink-0 items-center rounded-2xl px-3 text-sm text-text-primary bg-sand opacity-0 transition-opacity group-hover/inbox-row:opacity-100 group-focus-within/inbox-row:opacity-100 focus-visible:opacity-100 pointer-coarse:h-11 pointer-coarse:px-4 pointer-coarse:md:opacity-100";
+  "flex h-8 shrink-0 items-center rounded-2xl px-3 text-sm text-text-primary bg-sand opacity-0 transition-opacity group-hover-only/inbox-row:opacity-100 group-focus-within/inbox-row:opacity-100 focus-visible:opacity-100 pointer-coarse:h-11 pointer-coarse:px-4 pointer-coarse:md:opacity-100";
 
 const LONG_PRESS_MS = 500;
 

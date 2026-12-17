@@ -108,7 +108,7 @@ function TagsRenderer({ value, tone }: { value: unknown; tone: "tag" | "alias" }
 function DescriptionRenderer({ value }: { value: unknown }) {
   const text = String(value ?? "");
   return (
-    <p className="line-clamp-3 text-sm leading-relaxed text-text-primary hover:line-clamp-none">
+    <p className="line-clamp-3 text-sm leading-relaxed text-text-primary hover-only:line-clamp-none">
       {text}
     </p>
   );

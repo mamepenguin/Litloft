@@ -14,6 +14,9 @@ import { TextThumbnail } from "./TextThumbnail";
 import { hasKnownLength, primaryMetaText } from "@/lib/primaryMeta";
 import { hasThumbnail, showsTextExcerpt } from "@/lib/textExcerpt";
 
+const HEART_HIDE =
+  "opacity-0 group-hover-only:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100";
+
 function FileCardImpl({
   file,
   onFavoriteToggle,
@@ -154,7 +157,7 @@ function FileCardImpl({
             </span>
           )}
           {onFavoriteToggle && (
-            <div className={`absolute top-2 right-2 ${file.is_favorite ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100"} transition-opacity`}>
+            <div className={`absolute top-2 right-2 ${file.is_favorite ? "opacity-100" : HEART_HIDE} transition-opacity`}>
               <FavoriteButton
                 fileId={file.id}
                 isFavorite={file.is_favorite}
