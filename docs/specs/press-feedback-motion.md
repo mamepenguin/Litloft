@@ -28,7 +28,7 @@ The owner decided, on 2026-12-17:
   - A picture card, whose face is its picture and which has no hover colour, darkens its picture while pressed.
   - On a touch screen, a long press on a video card opens the menu only. It no longer also starts the hover preview.
 - **SPEC-CORE-214, layout-free motion.**
-  - Opening or closing the inline sidebar or the folder tree / queue pane by its control slides the panel with `transform`. The content beside it is laid out once at its new width, instead of on every frame for 150 ms (DESIGN.md §7: "A listing whose own width changed snaps").
+  - The inline sidebar slides in and out with `transform`, as now. Opening the folder tree by its button, at `md` or wider, slides the tree panel in with `transform`. Every other tree change is instant. The content beside either panel is laid out once at its new width, instead of on every frame for 150 ms (DESIGN.md §7: "A listing whose own width changed snaps").
   - Progress bars fill with `transform: scaleX()` instead of `width`.
   - The `transition-all` sites animate only what changes.
 - **SPEC-CORE-215, pictures that arrive without moving the page.**
@@ -60,9 +60,9 @@ Out of scope:
 
 #### SPEC-CORE-213 — press feedback
 
-**Press tracker.** `frontend/src/lib/pressTracker.ts` installs one set of capture-phase listeners on `document`, once per page, from the root layout. It follows only pointers whose `pointerType` is `"touch"`; mouse and pen input never reaches it.
+**Press tracker.** `frontend/src/lib/pressTracker.ts` installs one set of capture-phase listeners on `document`, once per page, from the root layout. It follows pointers whose `pointerType` is `"touch"` or `"pen"`. Pen is treated as a finger, because an Apple Pencil scrolls an iPad's page the way a finger does. A mouse `pointerdown` is seen only for step 8.
 
-1. **Down.** Every touch `pointerdown` sets `data-input="touch"` on `<html>` and removes any press still shown or pending. When no other touch pointer is down, it also starts a new pending press: it records the target element, the position and the time. No press is shown yet. When another touch pointer is down (a second finger), nothing new starts.
+1. **Down.** Every touch or pen `pointerdown` sets `data-input="touch"` on `<html>` and removes any press still shown or pending. When the event's `isPrimary` is true, it also starts a new pending press: it records the target element, the position and the time. No press is shown yet. A non-primary pointer (a second finger) starts nothing. `isPrimary` is kept by the browser, so a lost `pointerup` leaves nothing stuck: the next primary down starts afresh.
 2. **Quick tap.** If the pointer is released within 80 ms, without a cancel (step 5), the press is shown at the `pointerup` and removed 100 ms later. The element's `click` runs as today: the tracker never calls `preventDefault` and never stops propagation.
 3. **Held.** The press is shown once 80 ms have passed with the pointer still down, provided it has not moved more than 10 px from the down position and has not been cancelled.
 4. **Removal.** A shown press stays while the pointer is down, wherever it moves. It is removed on:
@@ -83,7 +83,7 @@ Out of scope:
    - a `contenteditable` element;
    - `.cm-editor`, the knowledge editor's CodeMirror, which watches its own DOM;
    - an element carrying `data-press-ignore`, which the spreadsheet grid of `excelAdapter.ts` carries because it reacts to attribute changes inside it.
-8. **Mouse or pen after touch.** A `pointerdown` from a mouse or a pen removes `data-input` from `<html>`, so CSS `:active` applies to it as today.
+8. **Mouse after touch.** A mouse `pointerdown` removes `data-input` from `<html>`, so CSS `:active` applies to it as today.
 
 **Which looks a press shows.** `frontend/src/app/globals.css` redefines two Tailwind variants.
 
@@ -137,7 +137,7 @@ The existing reveal checks keep checking the same sites in their new form. `fron
 
 **No second highlight.** `html` sets `-webkit-tap-highlight-color: transparent`.
 
-**Picture cards.** Some cards' face is their picture and they have no hover colour: `FileCard`, `VideoCard`, `ReadingCard`, `JustifiedFileCell`, and knowledge's `ClipCard`. While one of them is pressed (`active:`, so by a touch press or a mouse button), a layer of black at 10 % opacity covers its picture box.
+**Picture cards.** Some cards' face is their picture, with no hover colour on the picture: `FileCard`, `VideoCard`, `ReadingCard`, `JustifiedFileCell`, and knowledge's `ClipCard`. ClipCard's title turns `text-accent` on hover, and it gets the layer as well. While one of them is pressed, a layer of black at 10 % opacity covers its picture box. The layer is a child of the picture box, shown by `group-active:` on the card's root `.group` element. The redefined `active` variant carries into `group-active`, so a mouse button and a touch press both show it.
 
 - The layer sits directly above the picture itself: the `<img>`, the text stand-in or the type icon.
 - It sits below every other child of the picture box, in their current order. That covers:
@@ -169,26 +169,22 @@ The existing reveal checks keep checking the same sites in their new form. `fron
 - **Closing.** The padding becomes 0 in the first frame, and the sidebar slides out over the content, as its `fixed` `z-40` box does today.
 - The content column carries no transition.
 
-**Folder tree / queue pane (`TwoPaneLayout`).** Only the pane's own toggle slides, and only at `md` or wider: the tree button and its keyboard shortcut. Every other change of the pane's width is instant in both directions:
+**Folder tree / queue pane (`TwoPaneLayout`).** The aside never animates `width`. Its width changes in one frame, so the right pane and the player beside it are laid out once at the new width.
 
-- mounting with the pane open;
-- a queue starting or ending;
-- yielding and un-yielding;
-- entering or leaving focus layout;
-- crossing the `md` width.
+- **Opening by the tree button.** At `md` or wider, when the drive's tree setting turns on while `TwoPaneLayout` is mounted, the panel inside the aside slides from `translateX(-100%)` to `translateX(0)` over 150 ms `ease-out`. This does not apply when focus layout or a yield is in force in that commit or the one before it.
+- **Every other change is instant**, with no frame drawing the panel at a partial transform. That covers:
+  - closing by the button;
+  - mounting with the pane open;
+  - a queue starting or ending;
+  - yielding and un-yielding, including the button's reopen from a yield;
+  - entering or leaving focus layout, including a button press that leaves it;
+  - crossing the `md` width;
+  - every open and close below `md`.
+- **Closing has no slide.** A slide-out would have to keep the aside's width for 150 ms and then widen the list. With an inline sidebar that had made way for the tree, it would also have to time the sidebar's return to that moment, through `SidebarProvider`'s overlay switch, which several invariants already pin.
+- **Phones have no slide.** Below `md`, the pane takes the whole width and hides the page behind it, so a slide there would show an empty screen behind the panel.
+- **Reduced motion.** The opening slide is one frame.
 
-**Phones.** Below `md`, where the pane takes the whole width and the page behind it is hidden while it is open, every open and close is instant: the toggle, the ✕, and picking a file. A slide there would show an empty screen behind the panel for 150 ms.
-
-**The inline sidebar beside the tree.** At 1200 px or wider, an open inline sidebar becomes an overlay while the tree is open (`useOverlaySidebarWhen`), and returns when the tree closes. That switch now happens at the same render as the aside's width change: at the toggle when opening, and at the close timer when closing. The content's padding and the aside's width therefore change in one frame. A sidebar that returns slides in as it does today. This needs `SidebarProvider.tsx` and `useTreeVisible.ts` to take the tree's shown state from the aside's width state rather than from the toggle.
-
-A toggle slides as follows:
-
-- **Opening.** The aside takes its open width in the first frame, so the right pane is laid out once at its new width. The panel inside slides from `translateX(-100%)` to `translateX(0)` over 150 ms `ease-out`.
-- **Closing.** The aside keeps its width while the panel slides from `translateX(0)` to `translateX(-100%)` over 150 ms `ease-out`, inside the aside's own clip. After 150 ms, counted by a timer rather than `transitionend`, the aside takes width 0 in one frame, so the right pane is laid out once at its full width.
-- **Reversing.** A toggle during a slide reverses it from the panel's current position. A close reversed before its timer fires cancels the timer.
-- **Reduced motion.** Both directions are one frame.
-
-The aside never animates `width`. The content and the player beside it move only at the single width change.
+**The inline sidebar beside the tree.** At 1200 px or wider, an open inline sidebar becomes an overlay while the tree is open (`useOverlaySidebarWhen`) and returns when it closes, as today. That switch runs in a passive effect, so the content's padding can change one frame after the aside's width. The listing then changes width twice, in consecutive frames. This change leaves that as it is (Checked, no action).
 
 **Progress bars.** In each bar below, the fill is drawn at the track's full width and scaled with `transform: scaleX(fraction)` from its left edge. The track keeps its rounded ends and clips the fill, so the fill's right edge is straight.
 
@@ -213,21 +209,22 @@ The durations are unchanged.
 **Loft image sizes.** `frontend/src/lib/loftImageSizes.ts` keeps an in-memory map from file id to `{width, height}` for the tab's lifetime. It is filled from `POST /api/files/batch/get` answers:
 
 - ids are deduplicated and sent in chunks of at most 100, in parallel;
-- an id the answer omits is not stored;
-- a file with no `image_width` or `image_height` is not stored.
+- an id the answer omits, or a file with no `image_width` or `image_height`, is stored as "no size", so it is never asked again in the tab and never waited for;
+- the ids of a failed chunk are not stored. They are asked again by the next lookup, but each `MarkdownPreview` asks for an id at most once while it is mounted.
 
 **`MarkdownPreview`, every caller.** This covers the file page, the Notes pane, the knowledge editor's preview, Ask answers, summaries and active summaries.
 
 - A loft image (`![alt](loft://<id>)`) whose size is in the map is drawn with `width` and `height` attributes equal to the stored size and a `bg-bg-elevated` fill until it loads. Its box has its final aspect ratio before any image bytes arrive; the backend's size is already the displayed size after EXIF orientation.
-- For loft ids whose sizes are not in the map, `MarkdownPreview` starts the lookup when it renders. Requests already in flight for an id are not repeated.
-- When sizes arrive, it sets the attributes and the fill directly on the matching `<img>` elements already in its DOM. It does not rebuild its HTML, so no loaded image is recreated or decoded again.
+- The image renderer reads the map whenever the HTML is generated, so a rebuild (a new `source` or `wikiResolution`) keeps every known size.
+- For loft ids not yet in the map, `MarkdownPreview` starts the lookup when it renders. Requests already in flight for an id are not repeated.
+- When sizes arrive, it sets the attributes and the fill directly on the matching `<img>` elements already in its DOM. A size arrival does not regenerate the HTML, so no `<img>`, find mark or citation mark is replaced by it.
 - On a LAN the lookup normally answers before the image bytes, so the box has its size before the picture arrives. It does not wait otherwise: the Notes pane and the other callers draw at once, as today.
 - External images draw exactly as today.
 
 **The Markdown file page (`MarkdownFileViewer`).**
 
 - When the fetched body contains loft images whose sizes are not in the map, the viewer looks them up before it treats the body as loaded.
-- Until every chunk of the lookup has answered or failed, or 800 ms pass, whichever comes first, it stays in the state it is in while the body is fetched. That is today's `text.loading` card in `MarkdownFileViewer`.
+- Until every chunk of the lookup has answered or failed, or 800 ms pass, whichever comes first, it keeps showing what it shows while the body is fetched today. On a first mount that is the `text.loading` card. On a file change or a reload, it is the previous body.
 - Features that start when the body arrives therefore start when the sized body is drawn, unchanged: the reading position restore, `?highlight=`, find marks, persistent highlights and document capture.
 - A body without loft images, or whose loft images' sizes are all in the map, is treated as loaded as soon as it is fetched, as today, with no request.
 - A reload of the same file (`externalReloadKey`) keeps today's behaviour while the new body is fetched. Its looked-up sizes are drawn with it.
@@ -244,8 +241,8 @@ Only this viewer waits, because it restores the reading position from the body's
 **Full-screen gallery (`ImageGallery`).**
 
 - **Turning.** Turning to a page changes the current index at once. The counter, the title, the accessible names, the zoom reset, the slideshow timer and the id handed back on close all follow the new index.
-- **What is drawn.** The frame keeps drawing the previous face until every picture of the new face has decoded, then draws the new face in one frame. Decoding uses an `Image` with the same URL and `decode()`; a face is one page, or two in a pair. A split face reuses the picture already drawn, so it switches in the next frame.
-- **Which kind of face.** The kind (single, pair or split) is decided from the decoded pictures' natural sizes, before the face is drawn. It is no longer decided from the previous page's `onLoad`, so it does not change after the switch.
+- **What is drawn.** The frame keeps drawing the previous face until every picture of the new face has decoded, then draws the new face in one frame. Decoding uses an `Image` with the same URL and `decode()`; a face is one page, or two in a pair. A `half` face reuses the picture already drawn, so it switches in the next frame.
+- **Which kind of face.** The kind (single, pair or `half`) is decided as today: from the listing's `image_width` and `image_height`, with an unknown orientation counting as portrait for pairing. For a page that has no listing size, today's `onLoad` correction is fed by the decoded picture's natural size before the face is drawn, so the kind settles before the switch rather than after it. On the 500 ms fallback, a rejected decode, and opening, the kind follows today's `onLoad` path.
 - **Turning again.** Turning again while waiting retargets the wait to the newest face. The 500 ms clock restarts.
 - **Slow decode.** If the newest face has not decoded 500 ms after its turn, the gallery falls back to today's behaviour. It draws the new face's `<img>` elements with today's spinner over them until their `load` or `error`.
 - **Failed decode.** A rejected `decode()` draws the face at once, as a broken image is drawn today.
@@ -272,11 +269,10 @@ The order is the one CLAUDE.md gives: each addon change is merged in its own rep
 - **No Pointer Events.** The tracker installs nothing and the page behaves as before this change, with no press look.
 - **A press whose `pointerup` never arrives.** Hiding the page removes it (step 4).
 - **A component that calls `stopPropagation` on `pointerdown`.** The tracker listens in the capture phase on `document`, so it still sees the press.
-- **`batch/get` fails, or answers after 800 ms.** The file page treats the body as loaded at that point and draws unsized images. A late answer still fills the map, and the attributes appear on the next render.
+- **`batch/get` fails, or answers after 800 ms.** The file page treats the body as loaded at that point and draws unsized images. A late answer still fills the map and sets the attributes on the images already drawn.
 - **`batch/get` omits an id** (a locked, trashed or missing file). That image is drawn unsized, as today.
 - **`decode()` never settles.** At 500 ms the spinner shows, and `load` or `error` on the `<img>` ends it.
 - **The hover preview never fires `playing` or `loadeddata`.** The thumbnail stays, and nothing black is shown.
-- **The tree's close timer is cleared by an unmount.** The aside is gone with it; nothing is left half open.
 
 ### 3. States
 
@@ -284,38 +280,32 @@ The order is the one CLAUDE.md gives: each addon change is merged in its own rep
 
 | From | To | When |
 |---|---|---|
-| `idle` | `pending` | a touch `pointerdown` with no other touch down |
+| `idle` | `pending` | a primary touch or pen `pointerdown` |
 | `pending` | `idle` | a cancel (step 5) |
 | `pending` | `shown` | 80 ms pass |
 | `pending` | `flash` | a release within 80 ms |
 | `flash` | `idle` | 100 ms later |
 | `shown` | `idle` | `pointerup`, `pointercancel`, a containing scroll, or the page hidden |
-| `pending`, `flash` or `shown` | `pending` | a touch `pointerdown` with no other touch down; the old press is removed first |
-| `pending`, `flash` or `shown` | `idle` | a touch `pointerdown` while another touch is down (a second finger) |
+| `pending`, `flash` or `shown` | `pending` | a primary touch or pen `pointerdown`; the old press is removed first |
+| `pending`, `flash` or `shown` | `idle` | a non-primary touch or pen `pointerdown` (a second finger) |
 
 Not allowed:
 
 - `idle → shown` directly;
 - `idle → flash` directly;
-- any state entered on mouse or pen input;
+- any state entered on mouse input;
 - a second set of marked elements while one is still marked.
 
 **Tree / queue panel.**
 
 | From | To | When |
 |---|---|---|
-| `closed` | `opening` | the toggle |
+| `closed` | `opening` | the tree setting turns on while mounted, at `md` or wider, outside focus layout and yield |
 | `opening` | `open` | 150 ms pass |
-| `open` | `closing` | the toggle |
-| `closing` | `closed` | the timer fires |
-| `opening` | `closing` | the toggle, reversing from the current position |
-| `closing` | `opening` | the toggle, reversing from the current position |
-| any | `closed` or `open` | an instant change (§1), with no frame in between |
+| `closed` | `open` | any other change (§1) |
+| `open` or `opening` | `closed` | any close |
 
-Not allowed:
-
-- a slide on mount, on a queue starting or ending, on yield or un-yield, on focus layout, on crossing `md`, or at any change below `md`;
-- a frame drawing the panel at a partial transform during an instant change.
+Not allowed: a frame drawing the panel at a partial transform except during `opening`.
 
 **Markdown file page.**
 
@@ -375,7 +365,7 @@ No change. `batch/get` returns only files the caller can read, so an image from 
   - the sidebar drag handles
   - intelligence `TranscriptSection`
 - **SPEC-CORE-064 I9.** It still holds. `mouse:` is untouched. Neither redefined variant uses a media query to tell mouse from touch: `hover:` keeps Tailwind's own `(hover: hover)`, and `active:` keys on the last input's `pointerType`.
-- **Untouched motion.** `useJustifiedFlip`, `openGhost`, view transitions, sheets, the toast's WAAPI travel (SPEC-CORE-182) and the overlay sidebar (below 1200 px) all animate as before. The instant-on rule reaches only `transition-colors` elements.
+- **Untouched motion.** `useJustifiedFlip`, `openGhost`, view transitions, sheets, the toast's WAAPI travel (SPEC-CORE-182) and the overlay sidebar (below 1200 px) all animate as before. The instant-on rule reaches only `transition-colors` elements and the direct CSS rules listed in §1.
 - **Long-press handlers elsewhere.** The tracker never prevents default, so these are untouched:
   - Inbox selection and swipe (SPEC-CORE-180);
   - the player's hold-for-2x;
@@ -405,7 +395,7 @@ Nothing new is shown to the user. `batch/get` failures are not logged beyond tod
   - Hover is unchanged, except that SimilarFiles thumbnails no longer scale.
   - Pressing a picture card with the mouse darkens it slightly.
   - Opening the sidebar or tree lays the list out once at its new width while the panel slides in.
-  - Closing the tree slides the panel away, then the list widens once; an inline sidebar that had made way for the tree slides back in at that moment.
+  - Closing the tree is instant; an inline sidebar that had made way for the tree slides back in.
   - Closing the sidebar widens the list at once while the panel slides away over it.
 - **Phone.** Opening and closing the folder tree or the queue pane is instant, where today the pane grows over 150 ms.
 - **Everyone.**
@@ -425,7 +415,7 @@ Nothing new is shown to the user. `batch/get` failures are not logged beyond tod
 
 **How the panel toggles are measured (I6).** Measure in Playwright's Chromium:
 
-1. Load a 300-file grid at 1440 × 900, with 4× CPU throttling over CDP.
+1. Load a 300-file grid at 1440 × 900, and at 390 × 844 for the tree, with 4× CPU throttling over CDP.
 2. Trigger the toggle.
 3. Sample on every animation frame for 400 ms: the listing's width, its column count, and the running transitions on the content column and the aside (`getAnimations()`).
 
@@ -485,8 +475,9 @@ The acceptance tests drive the tracker with synthetic `PointerEvent`s whose `poi
 
 - `frontend/src/components/AppShell.tsx`
 - `frontend/src/components/Sidebar.tsx` (read only)
-- `frontend/src/components/SidebarProvider.tsx`: the overlay switch follows the aside's width state
-- `frontend/src/hooks/useTreeVisible.ts`: the tree's shown state follows the aside's width state
+- `frontend/src/components/SidebarProvider.tsx` (read only)
+- `frontend/src/hooks/useTreeVisible.ts` (read only)
+- `frontend/src/components/TreeToggle.tsx` (read only)
 - `frontend/src/components/folder/TwoPaneLayout.tsx`
 - `frontend/src/lib/cardGrid.ts` (read only)
 
@@ -536,24 +527,25 @@ I2. A touch released within 80 ms without a cancel shows the hover background fr
 
 I3. No `group-hover`, `group-hover/<name>` or `peer-hover` utility that sets `opacity`, `visibility`, `display`, `height` or `transform`, and no `hover:line-clamp-none`, appears in `frontend/src/` or the checked-out addon frontends (a repository check). In a real browser, pressing each site in the reveal table changes none of those computed values. A `group-hover` colour utility does take effect on a press.
 
-I4. A mouse or pen `pointerdown` never sets `data-pressed`, and it removes `data-input` from `<html>`. With a mouse, every `hover:` and `active:` utility, and every direct `:hover` rule, applies under the same conditions as before this change. After a touch, no `active:` utility applies through CSS `:active`.
+I4. A mouse `pointerdown` never sets `data-pressed`, and it removes `data-input` from `<html>`. With a mouse at `(hover: hover)`, every `hover:` and `active:` utility, and every direct `:hover` rule, applies under the same conditions as before this change. After a touch, no `active:` utility applies through CSS `:active`.
 
-I5. While a picture card is pressed by touch or mouse button, a layer of black at 10 % opacity covers exactly its picture box, above the picture and below its badges, bar, heart and selection check. The card's size, position and `box-shadow` are unchanged from the unpressed frame. On release the layer reaches opacity 0 within 150 ms (±1 frame).
+I5. While a picture card is pressed by touch or by a mouse button, a layer of black at 10 % opacity covers exactly its picture box. The layer is above the `<img>`, stand-in or icon, and below every other child of the picture box: the hover preview's video, mute and seek, the badges, the bar and tick, the heart, the selection check, the format badge, the unread dot and the name band. The card's size, position and `box-shadow` are unchanged from the unpressed frame. On release the layer reaches opacity 0 within 150 ms (±1 frame).
 
-I6. Measured as §10 states, toggling the inline sidebar, or toggling the tree with the sidebar closed or open, produces these results:
-- no `width` or `padding` transition runs on the content column or the aside;
-- the listing's width changes at most twice and then holds until the next toggle;
-- the column count takes no value other than its starting and final values;
-- on a tree toggle, the panel's `transform` animates over 150 ms;
-- on a tree close, the aside keeps its open width for 150 ms (±1 frame) and then takes width 0 in one frame; a second toggle during the slide reverses the panel from its current position and the aside never takes width 0;
-- an instant change in §1 draws no frame with the panel at a partial transform.
+I6. Measured as §10 states, at 1440 px and at 390 px:
+- toggling the inline sidebar, or the tree, runs no `width` or `padding` transition on the content column or the aside;
+- with the sidebar closed, the listing's width changes exactly once per toggle, and its column count takes no value other than its starting and final values;
+- with the sidebar open, the listing's width settles within 2 frames of a tree toggle and then holds;
+- opening the tree by its button at 1440 px animates the panel's `transform` over 150 ms;
+- every other change listed in §1, and every change at 390 px, draws no frame with the panel at a partial transform.
 
 I7. In each bar listed under "Progress bars" (§1), the fill's `width` equals its track's width and its `transform` is `scaleX` of the current fraction. No transition in those bars, the trash and missing grid cells, the toast or the batch-rename buttons targets `all`, `width`, `height`, `box-shadow` or `padding`.
 
 I8. On the Markdown file page with `batch/get` responses delayed by 300 ms and image responses delayed by 2 s:
 - a body with loft images whose sizes are known draws each such `<img>` with `width` and `height` equal to the file's `image_width` and `image_height` in its first drawn frame;
 - the text after each such image does not move when it loads;
-- the reading position restore lands where it does for the same file when its image sizes and bytes are already cached.
+- the reading position restore lands where it does for the same file when its image sizes and bytes are already cached;
+- after `wikiResolution` arrives, each such `<img>` still has its `width` and `height`;
+- a size arriving after the body was drawn sets the attributes on the existing `<img>` without replacing it.
 
 A body without loft images, or with all of their sizes in memory, sends no `batch/get` and is drawn in the frame its fetch resolves. With `batch/get` unanswered, the body is drawn by 800 ms after its fetch resolved, with unsized images.
 
@@ -578,8 +570,8 @@ I10. In the gallery, turning to a face whose pictures decode within 500 ms draws
 - **A darker press step than the hover colour.** The owner chose the hover colours.
 - **Scale on press** (apple-design §1). Forbidden by DESIGN.md §5 and §9.
 - **Animating the content column's edge with `transform`, alongside the sidebar.** The owner chose to snap the content.
-- **Sliding the closing tree panel over the right pane.** That needs a stacking order above the player layer and the header. Holding the width for the slide and then widening once keeps one layout per toggle with no new stacking.
 - **Making the Notes pane, Ask answers and summaries wait for sizes.** They look sizes up and set them on their images without waiting. Only the file page, where the reading position is restored, waits.
 - **Invariants for the tap-highlight colour and the small thumbnail fills.** Each is one static class or declaration that its acceptance test checks; neither has behaviour that a later change could break quietly.
 - **Sliding the tree on phones.** The page behind the full-width pane is hidden while it is open, so a slide would show 150 ms of empty screen.
+- **Sliding the tree out on close, and timing the inline sidebar's return to the aside's width change.** Both need the overlay switch in `SidebarProvider` moved out of its passive effect. That switch is pinned by SPEC-CORE-082 I7, SPEC-CORE-128 I2/I4 and SPEC-CORE-190 I17 through yield and focus layout. Closing is instant, and the one-frame gap between the aside's width and the sidebar's padding, which exists today, is left.
 - **Width and height attributes on gallery pages.** `max-h-full` with a per-face `maxWidth` would then clamp each axis on its own and change the box's ratio. Decoding before switching already removes the empty frame.
