@@ -72,6 +72,13 @@ export const DESKTOP_ONLY = [
   "**/mini-player-key-desktop.spec.ts",
   "**/mini-player-shell-desktop.spec.ts",
   "**/mini-player-controls-desktop.spec.ts",
+  "**/press-feedback-desktop.spec.ts",
+  "**/picture-card-press-desktop.spec.ts",
+  "**/video-preview-ready-desktop.spec.ts",
+  "**/gallery-turn-desktop.spec.ts",
+  "**/markdown-image-sizes-desktop.spec.ts",
+  "**/panel-motion-desktop.spec.ts",
+  "**/mini-player-fill-desktop.spec.ts",
 ];
 
 /** Literals rather than a device preset, which can change under it. */
