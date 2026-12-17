@@ -20,7 +20,7 @@ import { useAutoHidingChrome } from "@/hooks/useAutoHidingChrome";
 import { useSpreadPaging } from "@/hooks/useSpreadPaging";
 import { useSpreadFits } from "@/hooks/useSpreadFits";
 import { readSpreadMode, writeSpreadMode } from "@/lib/spreadPreference";
-import type { Orientation } from "@/lib/spreadPaging";
+import { faceAt, type Orientation, type SpreadFace } from "@/lib/spreadPaging";
 import { SlideshowIntervalMenu } from "@/components/gallery/SlideshowIntervalMenu";
 import { getDriveFiles, getStreamUrl } from "@/lib/api";
 import type { FileItem, SortField, SortOrder } from "@/types";
@@ -34,12 +34,35 @@ interface ImageGalleryProps {
   onClose: (currentFileId: string | null) => void;
 }
 
+const DECODE_WAIT_MS = 500;
+
 function readLocalString<T extends string>(key: string, def: T): T {
   try {
     return (localStorage.getItem(key) as T | null) ?? def;
   } catch {
     return def;
   }
+}
+
+function faceKey(face: SpreadFace): string {
+  return `${face.kind}:${face.indices.join(",")}:${face.showRightHalf ? "r" : "l"}`;
+}
+
+function decodeFacePicture(
+  url: string,
+): Promise<{ ok: boolean; image: HTMLImageElement | null }> {
+  if (typeof Image === "undefined") {
+    return Promise.resolve({ ok: false, image: null });
+  }
+  const image = new Image();
+  image.src = url;
+  if (typeof image.decode !== "function") {
+    return Promise.resolve({ ok: false, image: null });
+  }
+  return image.decode().then(
+    () => ({ ok: true, image }),
+    () => ({ ok: false, image }),
+  );
 }
 
 export function ImageGallery({
@@ -55,6 +78,14 @@ export function ImageGallery({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [imageLoading, setImageLoading] = useState(false);
+  const [drawnFace, setDrawnFace] = useState<{
+    face: SpreadFace;
+    key: string;
+  } | null>(null);
+  const [warmingFace, setWarmingFace] = useState<{
+    face: SpreadFace;
+    key: string;
+  } | null>(null);
 
   const [playing, setPlaying] = useState(false);
   const [slideshowInterval, setSlideshowInterval] = useState(5);
@@ -180,7 +211,6 @@ export function ImageGallery({
   const {
     face,
     faceLabel,
-    activeSplit,
     subPageLabel,
     canGoPrev,
     canGoNext,
@@ -198,10 +228,50 @@ export function ImageGallery({
     setShowRightHalf,
   });
 
+  const liveFaceKey = faceKey(face);
+  const suppressSpinnerRef = useRef(false);
+  const warmingRef = useRef<{ face: SpreadFace; key: string } | null>(null);
+  const warmingLoadedRef = useRef<Set<string>>(new Set());
+  const latestGalleryStateRef = useRef({
+    face,
+    images,
+    currentIndex,
+    spreadMode,
+    readingDirection,
+    showRightHalf,
+    canPair,
+  });
+  latestGalleryStateRef.current = {
+    face,
+    images,
+    currentIndex,
+    spreadMode,
+    readingDirection,
+    showRightHalf,
+    canPair,
+  };
+
   const handleClose = useCallback(() => {
     const currentId = images[currentIndex]?.id ?? null;
     onClose(currentId);
   }, [images, currentIndex, onClose]);
+
+  const markWarmingLoaded = (target: SpreadFace, imageId: string) => {
+    warmingLoadedRef.current.add(imageId);
+    const ids = target.indices
+      .map((i) => images[i]?.id)
+      .filter((id): id is string => id != null);
+    if (
+      ids.length === 0 ||
+      !ids.every((id) => warmingLoadedRef.current.has(id))
+    ) {
+      return;
+    }
+    warmingLoadedRef.current = new Set();
+    warmingRef.current = null;
+    setWarmingFace(null);
+    setDrawnFace({ face: target, key: faceKey(target) });
+  };
 
   useEffect(() => {
     if (images.length === 0) return;
@@ -220,8 +290,131 @@ export function ImageGallery({
   }, [currentIndex, images]);
 
   useEffect(() => {
-    if (!playing || images.length <= 1) return;
+    if (!open || loading || images.length === 0) return;
+    if (warmingRef.current) {
+      if (warmingRef.current.key === liveFaceKey) return;
+      warmingLoadedRef.current = new Set();
+      warmingRef.current = null;
+      setWarmingFace(null);
+    }
+    const target = latestGalleryStateRef.current.face;
+    const targetKey = liveFaceKey;
+    if (drawnFace === null) {
+      setDrawnFace({ face: target, key: targetKey });
+      return;
+    }
+    if (drawnFace.key === targetKey) return;
 
+    suppressSpinnerRef.current = false;
+
+    const samePictures =
+      target.indices.length === drawnFace.face.indices.length &&
+      target.indices.every((i) => drawnFace.face.indices.includes(i));
+    if (samePictures) {
+      setImageLoading(false);
+      setDrawnFace({ face: target, key: targetKey });
+      return;
+    }
+
+    let cancelled = false;
+    let timer: number | undefined;
+    const timeout = new Promise<"timeout">((resolve) => {
+      timer = window.setTimeout(() => resolve("timeout"), DECODE_WAIT_MS);
+    });
+    const {
+      images: currentImages,
+      currentIndex,
+      spreadMode,
+      readingDirection,
+      showRightHalf,
+      canPair,
+    } = latestGalleryStateRef.current;
+    const decoded = target.indices.map((i) => {
+      const item = currentImages[i];
+      return item
+        ? decodeFacePicture(getStreamUrl(item.id))
+        : Promise.resolve({ ok: false, image: null as HTMLImageElement | null });
+    });
+
+    void Promise.race([Promise.all(decoded), timeout]).then((outcome) => {
+      if (cancelled) return;
+      if (timer !== undefined) window.clearTimeout(timer);
+      if (outcome === "timeout") {
+        setImageLoading(true);
+        setDrawnFace({ face: target, key: targetKey });
+        return;
+      }
+
+      let finalFace = target;
+      const slotZero = target.indices[0];
+      const slotZeroItem =
+        slotZero !== undefined ? currentImages[slotZero] : undefined;
+      const slotZeroDecoded = outcome[0];
+      if (
+        slotZero === currentIndex &&
+        slotZeroItem &&
+        (slotZeroItem.image_width == null ||
+          slotZeroItem.image_height == null) &&
+        slotZeroDecoded?.ok &&
+        slotZeroDecoded.image &&
+        slotZeroDecoded.image.naturalWidth > 0 &&
+        slotZeroDecoded.image.naturalHeight > 0
+      ) {
+        const landscape =
+          slotZeroDecoded.image.naturalWidth >
+          slotZeroDecoded.image.naturalHeight;
+        setIsCurrentLandscape(landscape);
+        finalFace = faceAt({
+          index: currentIndex,
+          count: currentImages.length,
+          spreadMode,
+          readingDirection,
+          showRightHalf,
+          canPair,
+          orientationAt: (i): Orientation => {
+            const item = currentImages[i];
+            if (!item) return "unknown";
+            if (item.image_width != null && item.image_height != null) {
+              return item.image_width > item.image_height
+                ? "landscape"
+                : "portrait";
+            }
+            if (i === currentIndex) {
+              return landscape ? "landscape" : "unknown";
+            }
+            return "unknown";
+          },
+        });
+      }
+      const allDecoded = outcome.every((result) => result.ok);
+      const canWarm =
+        allDecoded &&
+        outcome.every(
+          (result) =>
+            result.image != null &&
+            result.image.naturalWidth > 0 &&
+            result.image.naturalHeight > 0,
+        );
+      suppressSpinnerRef.current = allDecoded;
+      setImageLoading(false);
+      if (canWarm) {
+        const warming = { face: finalFace, key: faceKey(finalFace) };
+        warmingLoadedRef.current = new Set();
+        warmingRef.current = warming;
+        setWarmingFace(warming);
+      } else {
+        setDrawnFace({ face: finalFace, key: faceKey(finalFace) });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [open, loading, images.length, liveFaceKey, drawnFace]);
+
+  useEffect(() => {
+    if (!playing || images.length <= 1) return;
     const timer = window.setTimeout(() => {
       // A face at a time, not an index at a time: two pages showing side
       // by side are one thing to look at, and a split page is two.
@@ -311,10 +504,47 @@ export function ImageGallery({
       setImages([]);
       setCurrentIndex(0);
       setLoading(true);
+      setDrawnFace(null);
+      setWarmingFace(null);
+      warmingRef.current = null;
+      warmingLoadedRef.current = new Set();
+      setImageLoading(false);
+      suppressSpinnerRef.current = false;
     }
   }, [open]);
 
   if (!open) return null;
+
+  const waitingForFace = drawnFace !== null && drawnFace.key !== liveFaceKey;
+  const faceLayers: Array<{
+    key: string;
+    face: SpreadFace;
+    hidden: boolean;
+    warming: boolean;
+  }> = [];
+  if (waitingForFace && drawnFace) {
+    faceLayers.push({
+      key: drawnFace.face.indices.join(","),
+      face: drawnFace.face,
+      hidden: false,
+      warming: false,
+    });
+    if (warmingFace) {
+      faceLayers.push({
+        key: warmingFace.face.indices.join(","),
+        face: warmingFace.face,
+        hidden: true,
+        warming: true,
+      });
+    }
+  } else {
+    faceLayers.push({
+      key: face.indices.join(","),
+      face,
+      hidden: false,
+      warming: false,
+    });
+  }
 
   return (
     <div
@@ -407,59 +637,86 @@ export function ImageGallery({
               className="flex h-full w-full items-center"
               style={zoom.contentStyle}
             >
-              <div
-                data-face={face.kind}
-                className="flex h-full items-center justify-center"
-                style={{
-                  // Splitting draws one page at twice the frame's width and
-                  // slides it; pairing draws two inside one frame's width.
-                  // Same word, opposite arithmetic.
-                  width: activeSplit ? "200%" : "100%",
-                  flexShrink: activeSplit ? 0 : undefined,
-                  transform:
-                    activeSplit && showRightHalf
-                      ? "translateX(-50%)"
-                      : undefined,
-                  // Right-to-left reading puts the first page of a pair on
-                  // the right. Done with `flex-direction`, so the two
-                  // `<img>` elements stay in reading order in the DOM.
-                  flexDirection:
-                    face.kind === "pair" && readingDirection === "rtl"
-                      ? "row-reverse"
-                      : "row",
-                }}
-              >
-                {face.indices.map((i, slot) => {
-                  const item = images[i];
-                  if (!item) return null;
-                  return (
-                    <img
-                      key={item.id}
-                      src={getStreamUrl(item.id)}
-                      alt={item.title}
-                      className="max-h-full select-none object-contain"
-                      style={{
-                        maxWidth: face.kind === "pair" ? "50%" : "100%",
-                      }}
-                      onLoad={(e) => {
-                        setImageLoading(false);
-                        // Only the page the position is named by decides
-                        // whether this face is a split one; the second page
-                        // of a pair reporting its shape here would flip the
-                        // face out from under itself.
-                        if (slot === 0 && i === currentIndex) {
-                          const img = e.currentTarget;
-                          setIsCurrentLandscape(
-                            img.naturalWidth > img.naturalHeight,
-                          );
-                        }
-                      }}
-                      onLoadStart={() => setImageLoading(true)}
-                      draggable={false}
-                    />
-                  );
-                })}
-              </div>
+              {faceLayers.map((layer) => {
+                const layerSplit = layer.face.kind === "half";
+                return (
+                  <div
+                    key={layer.key}
+                    data-face={layer.face.kind}
+                    className="flex h-full items-center justify-center"
+                    style={{
+                      // Splitting draws one page at twice the frame's width
+                      // and slides it; pairing draws two inside one frame's
+                      // width. Same word, opposite arithmetic.
+                      width: layerSplit ? "200%" : "100%",
+                      flexShrink: layerSplit ? 0 : undefined,
+                      transform:
+                        layerSplit && layer.face.showRightHalf
+                          ? "translateX(-50%)"
+                          : undefined,
+                      // Right-to-left reading puts the first page of a pair
+                      // on the right. Done with `flex-direction`, so the two
+                      // `<img>` elements stay in reading order in the DOM.
+                      flexDirection:
+                        layer.face.kind === "pair" &&
+                        readingDirection === "rtl"
+                          ? "row-reverse"
+                          : "row",
+                      ...(layer.hidden ? { display: "none" } : {}),
+                    }}
+                  >
+                    {layer.face.indices.map((i, slot) => {
+                      const item = images[i];
+                      if (!item) return null;
+                      return (
+                        <img
+                          key={item.id}
+                          src={getStreamUrl(item.id)}
+                          alt={item.title}
+                          className="max-h-full select-none object-contain"
+                          style={{
+                            maxWidth:
+                              layer.face.kind === "pair" ? "50%" : "100%",
+                          }}
+                          onLoad={(e) => {
+                            if (layer.warming) {
+                              markWarmingLoaded(layer.face, item.id);
+                              return;
+                            }
+                            setImageLoading(false);
+                            // Only the page the position is named by decides
+                            // whether this face is a split one; the second
+                            // page of a pair reporting its shape here would
+                            // flip the face out from under itself.
+                            if (slot === 0 && i === currentIndex) {
+                              const img = e.currentTarget;
+                              setIsCurrentLandscape(
+                                img.naturalWidth > img.naturalHeight,
+                              );
+                            }
+                          }}
+                          onLoadStart={() => {
+                            if (
+                              !layer.warming &&
+                              !suppressSpinnerRef.current
+                            ) {
+                              setImageLoading(true);
+                            }
+                          }}
+                          onError={() => {
+                            if (layer.warming) {
+                              markWarmingLoaded(layer.face, item.id);
+                              return;
+                            }
+                            setImageLoading(false);
+                          }}
+                          draggable={false}
+                        />
+                      );
+                    })}
+                  </div>
+                );
+              })}
             </div>
           </>
         )}

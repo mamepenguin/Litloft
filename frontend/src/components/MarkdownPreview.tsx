@@ -22,6 +22,11 @@ import DOMPurify from "isomorphic-dompurify";
 import matter from "gray-matter";
 import { type WikiResolveResult } from "@/lib/api";
 import { PropertiesPanel } from "@/components/PropertiesPanel";
+import {
+  readLoftImageSize,
+  requestLoftImageSizes,
+  type LoftImageSize,
+} from "@/lib/loftImageSizes";
 
 export type { WikiResolveResult };
 
@@ -255,10 +260,16 @@ function createMarkdownRenderer({ withMermaid }: { withMermaid: boolean }): Mark
       if (!/^[A-Za-z0-9_-]{12}$/.test(fileId)) {
         return `<span class="loft-image-invalid">${alt}</span>`;
       }
+      const envWithIds = env as { loftImageIds?: string[] } | undefined;
+      envWithIds?.loftImageIds?.push(fileId);
       const safeId = md.utils.escapeHtml(fileId);
+      const size = readLoftImageSize(fileId);
+      const sizeAttrs = size
+        ? ` width="${size.width}" height="${size.height}" class="bg-bg-elevated"`
+        : "";
       return (
         `<a href="/files/${safeId}" class="loft-image-link">` +
-        `<img src="/api/files/${safeId}/stream" alt="${alt}" loading="lazy" />` +
+        `<img src="/api/files/${safeId}/stream" alt="${alt}"${sizeAttrs} loading="lazy" />` +
         `</a>`
       );
     }
@@ -396,6 +407,7 @@ function renderMarkdownToSafeHtml(
   frontmatter: Record<string, unknown>;
   html: string;
   frontmatterLines: number;
+  loftImageIds: string[];
 } {
   const parsed = matter(source);
   const removed = source.slice(0, source.length - parsed.content.length);
@@ -406,10 +418,12 @@ function renderMarkdownToSafeHtml(
   const md = withMermaid ? mdWithMermaid : mdPlain;
   // On the env object rather than a module-level singleton, which would
   // race on concurrent renders.
+  const loftImageIds: string[] = [];
   const env: {
     wikiResolution?: Record<string, WikiResolveResult>;
     sourceLineOffset?: number;
-  } = { sourceLineOffset: frontmatterLines };
+    loftImageIds?: string[];
+  } = { sourceLineOffset: frontmatterLines, loftImageIds };
   if (wikiResolution) env.wikiResolution = wikiResolution;
   const rawHtml = md.render(parsed.content, env);
   const safeHtml = DOMPurify.sanitize(rawHtml, {
@@ -423,7 +437,45 @@ function renderMarkdownToSafeHtml(
     frontmatter: parsed.data as Record<string, unknown>,
     html: safeHtml,
     frontmatterLines,
+    loftImageIds,
   };
+}
+
+export function loftImageIdsInMarkdown(source: string): string[] {
+  const parsed = matter(source);
+  const tokens = mdPlain.parse(parsed.content, {});
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  for (const token of tokens) {
+    if (!token.children) continue;
+    for (const child of token.children) {
+      if (child.type !== "image") continue;
+      const src = (child.attrGet("src") ?? "").trim();
+      if (!src.toLowerCase().startsWith("loft://")) continue;
+      const rest = src.slice("loft://".length);
+      const qIdx = rest.indexOf("?");
+      const fileId = qIdx >= 0 ? rest.slice(0, qIdx) : rest;
+      if (!/^[A-Za-z0-9_-]{12}$/.test(fileId) || seen.has(fileId)) continue;
+      seen.add(fileId);
+      ids.push(fileId);
+    }
+  }
+  return ids;
+}
+
+function applyLoftImageSize(
+  container: HTMLElement,
+  id: string,
+  size: LoftImageSize,
+): void {
+  const images = container.querySelectorAll<HTMLImageElement>(
+    `img[src="/api/files/${id}/stream"]`,
+  );
+  for (const img of images) {
+    img.setAttribute("width", String(size.width));
+    img.setAttribute("height", String(size.height));
+    img.classList.add("bg-bg-elevated");
+  }
 }
 
 /**
@@ -482,12 +534,35 @@ export function MarkdownPreview({
   onSourceChange?: (nextSource: string) => void;
   highlight?: string;
 }) {
-  const { frontmatter, html, frontmatterLines } = useMemo(
+  const { frontmatter, html, frontmatterLines, loftImageIds } = useMemo(
     () => renderMarkdownToSafeHtml(source, mermaid, drive, wikiResolution),
     [source, mermaid, drive, wikiResolution],
   );
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const requestedLoftIdsRef = useRef<Set<string>>(new Set());
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const missing: string[] = [];
+    for (const id of loftImageIds) {
+      const size = readLoftImageSize(id);
+      if (size) {
+        applyLoftImageSize(container, id, size);
+        continue;
+      }
+      if (size === null) continue;
+      if (requestedLoftIdsRef.current.has(id)) continue;
+      requestedLoftIdsRef.current.add(id);
+      missing.push(id);
+    }
+    if (missing.length === 0) return;
+    void requestLoftImageSizes(missing, (id, size) => {
+      if (!size) return;
+      const current = containerRef.current;
+      if (current) applyLoftImageSize(current, id, size);
+    });
+  }, [loftImageIds]);
   const highlightFileId = useContext(HighlightFileContext);
   useTextScrollProgress({
     fileId: useContext(TextScrollFileIdContext),
