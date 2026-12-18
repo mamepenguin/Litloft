@@ -16,3 +16,14 @@ evidence: Re-run after the review fixes. Stack from this worktree (the existing 
   Observed outside the change's scope, not checked against any spec: a failed clip's placeholder file stays in the drive showing "Fetching…" and is listed as an Unread card in Clips Library.
   Screenshots are under docs/process/reviews/fix-clip-charset/r5/r2-*.png (gitignored).
 pending: The x-sjis label on a real page with Japanese text was not exercised through the app. www.kumagaya.or.jp is an ASCII-only meta-refresh stub (0 non-ASCII bytes), so its cp932 decode shows nothing; x-sjis -> cp932 is covered only by the synthetic bytes in step 6, outside the app. Needs another real x-sjis page with Japanese text, or the owner's acceptance of the synthetic check.
+author_resolutions:
+- claude-read:CR-1 accept: reproduced (b'\xfc\xe2' decodes to 郄 where a browser shows 髙; row 13 ① is correct). Only an EUC-JP page written with NEC-selected IBM extension kanji reaches it; the clips are zenn, Qiita, note and UTF-8 or Shift_JIS news sites, so it is not seen in ordinary use. euc_jp turned the far commoner row-13 characters into U+FFFD, which is worse overall.
+- claude-read:CR-2 accept: both guards end in the same skip, and test 16 pins that the clip reaches extraction with the next rule; removing one guard changes nothing a user sees.
+- claude-read:unspecified 0 accept: same case as CR-1.
+- claude-read:unspecified 1 accept: x-euc-jp and cseucpkdfmtjapanese clip as they did before this fix; seldom seen in the wild.
+- claude-read:unspecified 2 accept: Chinese, Korean and Western legacy labels; local damage, outside the pages this tool clips.
+- claude-read:unspecified 3 accept: a stale meta in a comment that disagrees with the real encoding is rare, and the header charset still wins over it.
+- claude-read:unspecified 4 accept: non-UTF-8 XHTML declared only in the XML declaration is practically nonexistent.
+- claude-read:unspecified 5 accept: a malformed meta label such as utf16 or utf-32 practically never occurs.
+- claude-read:unspecified 6 accept: claude-verify showed the premise wrong; cp932 matches the WHATWG Shift_JIS table at 0x8160 and 0x817C.
+- claude-verify:unspecified 0 accept: look-alike code points for 〜, － and ∥ on EUC-JP pages; the text stays readable.
