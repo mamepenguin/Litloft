@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "MEDIUM",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR-1",
+      "status": "confirmed",
+      "note": "I traced the regex at fetcher.py:232-239 by hand on <meta http-equiv=Content-Type content=text/html;charset=Shift_JIS>. The unquoted value class [^\\s\"'=<>`]+ (line 234) stops at '=', so the content value is 'text/html;charset'. finditer matches do not overlap, and the leftover '=Shift_JIS>' cannot start a name=value pair, because 'Shift_JIS' is followed by '>' and not '='. That leaves attrs = {http-equiv, content} with no charset key (line 240). The content regex at lines 243-247 finds no 'charset\\s*=' in 'text/html;charset', so it adds no candidate, and line 273 decodes as UTF-8. Scope: only the no-space form fails. With 'content=text/html; charset=X' the content value ends at the space, and 'charset=X' is then parsed as a separate charset attribute, which line 241 picks up. behavior.md:27-28 promises unquoted values, so this is in scope. No test covers it: tests 9a and 9b at test_clip_charset.py:161-181 cover an unquoted <meta charset> and a single-quoted content value only."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR-2",
+      "status": "needs_human",
+      "note": "The repository half holds. fetcher.py:202 maps 'euc-jp' to Python's 'euc_jp'. behavior.md:36 only says 'EUC-JP' and states the browser-reading principle at :31. Test 3 (test_clip_charset.py:104-110) encodes only base JIS X 0208 text with euc_jp, so it cannot catch a missing row-13 or IBM-extension mapping. Python's euc_jp repertoire is compiled C (_codecs_jp), and Read, Grep and Glob cannot inspect it. I believe euc_jp decodes only JIS X 0208, JIS X 0212 and half-width kana, with no NEC row 13, but I did not verify that. To settle it, run b'\\xad\\xa1'.decode('euc_jp') in the knowledge container. Those bytes are U+2460 ① in NEC row 13, which the WHATWG index-jis0208 includes. A UnicodeDecodeError confirms the claim, and decode(..., errors='replace') then yields U+FFFD. The aliases.py I read lists only eucjp, ujis and u_jis for euc_jp."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR-3",
+      "status": "confirmed",
+      "note": "Code path: fetcher.py:263-267 accepts any label that codecs.lookup resolves. In the stdlib (Python 3.14, encodings/aliases.py:37,278,493,496), 'base64', 'hex', 'quotedprintable' and 'rot13' are aliases of non-text codecs. hex_codec.py:54 registers _is_text_encoding=False. bytes.decode with a non-text codec raises LookupError ('... is not a text encoding'). The except clause at fetcher.py:270 catches only UnicodeError, which does not cover LookupError, so the error leaves decode_body. worker.py:199-205 catches it as a generic Exception and calls _fail(task, 'extract: ...', permanent=True). That contradicts behavior.md:44-45, 'Decoding never fails the clip'. Triage: a real page that declares charset=hex/base64/rot13 is outside ordinary use under the threat model, so frequency is effectively 0. The defect itself is real. I did not run the C-level LookupError; it is listed in not_verified."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 4,
+      "reason": "Clipping an EUC-JP page that contains NEC/IBM-extension characters (①, ㈱, 髙) gives an otherwise readable clip in which those few characters are U+FFFD. This assumes Python's euc_jp lacks those rows, which I did not verify (see CR-2)."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 5,
+      "reason": "A page whose only declaration is x-euc-jp (Python's euc_jp aliases are only eucjp, ujis and u_jis) or another WHATWG-only label falls to UTF-8, and the whole clip is replacement characters that the user sees on opening it."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "A gb2312, euc-kr, big5 or latin-1-labelled page decodes with Python's strict codec instead of the browser's superset, so the occasional extended character becomes U+FFFD or a C1 control in an otherwise readable clip."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 1,
+      "impact": 5,
+      "reason": "A commented-out <meta charset> in the first 1024 bytes of a page with no header charset becomes the first candidate, and when it names a different valid encoding the clip is garbled throughout."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 4,
+      "frequency": 1,
+      "impact": 4,
+      "reason": "A non-UTF-8 application/xhtml+xml page that declares its encoding only in <?xml encoding=...?> is decoded as UTF-8 and the clip is garbled. Such pages are very rare because XHTML is almost always UTF-8."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 5,
+      "frequency": 0,
+      "impact": 3,
+      "reason": "Only a page that declares a non-text codec name such as hex, base64 or rot13 as its charset triggers this, which does not happen in ordinary use. The clip then fails permanently with an 'extract: ... is not a text encoding' error, and pasting the HTML is the way around it."
+    }
+  ],
+  "specification_compliance": [
+    "Rule order BOM -> Content-Type charset -> meta in the first 1024 bytes -> UTF-8 is implemented at fetcher.py:212-273 as behavior.md:16-29 describes.",
+    "The label table at fetcher.py:194-210 matches the behavior.md:33-43 table row for row, including the meta-only utf-16 -> UTF-8 rule (fetcher.py:258).",
+    "behavior.md:27-28 (unquoted values accepted) is not met for an unquoted content value without a space before 'charset' (CR-1).",
+    "behavior.md:44-45 ('Decoding never fails the clip') is not met for labels that name Python non-text codecs (CR-3), though only outside ordinary use.",
+    "behavior.md:31 ('A label is read the way browsers read it') is only partly met for EUC-JP if Python's euc_jp lacks the NEC/IBM rows (CR-2, not verified)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "The meta-only UTF-16 -> UTF-8 rule (fetcher.py:258) checks only the spellings utf-16, utf-16le and utf-16be. A meta that declares a Python alias such as utf16, u16, utf-32 or utf32 (aliases.py:522-535) decodes an ASCII-compatible page as UTF-16 or UTF-32, where browsers ignore those labels.",
+      "frequency": 0,
+      "impact": 6,
+      "reason": "Only a page with a malformed meta charset such as 'utf16' triggers this, which practically never happens, and the clip is then garbled throughout."
+    },
+    {
+      "behavior": "iso-2022-jp maps to Python's iso2022_jp (fetcher.py:203). It probably rejects half-width katakana escapes and NEC row-13 characters, which the WHATWG ISO-2022-JP decoder accepts.",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "ISO-2022-JP web pages are almost non-existent today. When one carries those characters, they show as U+FFFD in an otherwise readable clip."
+    }
+  ],
+  "regression_risks": [
+    "UTF-8 pages with no header charset now go through meta parsing. A stray non-UTF-8 meta in the first 1024 bytes, for example inside a comment, now changes the decoding where earlier code always used UTF-8.",
+    "A charset label that resolves to a non-text Python codec now fails the clip permanently, where it previously succeeded with UTF-8 decoding (out of ordinary use)."
+  ],
+  "test_coverage": [
+    "test_clip_charset.py covers BOM UTF-8 and UTF-16LE, header EUC-JP, header-over-meta, meta past 1024 bytes, an unquoted uppercase meta charset, a single-quoted content value, iso-8859-1 -> windows-1252, meta utf-16 -> UTF-8, an unknown header label and invalid bytes.",
+    "No test covers an unquoted http-equiv content value (CR-1).",
+    "No test covers the UTF-16BE BOM.",
+    "No test covers iso-2022-jp.",
+    "No test covers the 'any other label Python's codecs know' row, or a non-text codec label (CR-3).",
+    "No test covers a quoted charset in the Content-Type header (charset=\"Shift_JIS\").",
+    "No test covers EUC-JP NEC/IBM-extension characters (CR-2)."
+  ],
+  "not_verified": [
+    "I did not run the tests or any Python code; the tools allowed no execution.",
+    "I did not diff against origin/develop; I read the files at the worktree HEAD, assumed to be 25f55558b.",
+    "I did not confirm at runtime that Python's euc_jp codec lacks NEC row 13 and the IBM extensions (CR-2); scored index 0 assumes it does.",
+    "I did not confirm at runtime that bytes.decode raises LookupError for a non-text codec. I read only the stdlib registration (_is_text_encoding=False), not the C path.",
+    "I did not check how extract_article handles the decoded string, for example whether it re-detects the encoding."
+  ],
+  "confidence": 85
+}
