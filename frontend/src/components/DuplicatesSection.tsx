@@ -228,6 +228,7 @@ function DuplicateGroupCard({
             open={confirmOpen}
             title={t("deleteSelected")}
             message={t("confirmDelete", { count: filesToDelete.length })}
+            note={filesToDelete.map((f) => f.filename).join("、")}
             confirmLabel={t("deleteSelected")}
             onConfirm={handleDelete}
             onCancel={() => setConfirmOpen(false)}
