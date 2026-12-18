@@ -22,11 +22,15 @@ Measured on 2026-12-18 with a prototype of this detection running the addon's ow
 `fetch_html`, `decode_body` and `extract_article`:
 
 - 13 split articles on those sites (2 to 4 pages; query, segment and file-name shapes)
-  were all followed to their last page.
-- On 12 of them every later page added between 1,418 and 8,189 bytes not seen on earlier
-  pages. On the 13th (ITmedia AI+), page 2's article body is drawn by JavaScript and its
-  HTML added 142 bytes, all of them sidebar; that page is what the 500-byte threshold of
-  step 6 turns into a recorded missing page.
+  were followed as far as their pages link. Twelve reached their last page. Toyo
+  Keizai's page 2 is a members-only teaser with no link onward (see Checked).
+- Measured as step 6 measures it (a later page's paragraphs that are not common to
+  pages 1 to *k*), every later page of the 12 that is part of the article had between
+  1,493 and 8,189 bytes. ITmedia AI+'s page 2, whose article body is drawn by
+  JavaScript, had 192 bytes, all of them sidebar; the 500-byte threshold of step 6
+  turns it into a recorded missing page.
+- With the step-7 join, the date line and byline above the article stay on the
+  ITmedia, @IT and MONOist clips, and the related lists and copyright lines go.
 - 29 single-page URLs taken from the owner's existing clips (Zenn, Qiita, note,
   GIGAZINE, GitHub, Hugging Face, company blogs, a shop page, a recipe) followed nothing.
 
@@ -42,11 +46,12 @@ Measured on 2026-12-18 with a prototype of this detection running the addon's ow
 2. The worker fetches page 1 with `fetch_html`, decodes it with `decode_body` and extracts
    it with `extract_article`, exactly as today, including the empty-body check.
 3. When a site extractor of `extractors.REGISTRY` (cookien, Zenn, X) matches the job's
-   URL, the URL `extract_article` receives, nothing more is fetched and the clip is
-   published as today. Likewise when page 1's extracted Markdown plus the longest
-   possible note of step 8 would exceed `CLIP_MAX_BODY_BYTES`; the longest possible note
-   is the longer of the two locales' notes with `{n}` = 10 and a URL of 2,048
-   characters. Otherwise the worker looks
+   URL (the URL `extract_article` receives for page 1) or page 1's final URL, nothing
+   more is fetched and the clip is published as today. Likewise when page 1's extracted
+   Markdown with the longest possible note appended (step 8) would exceed
+   `CLIP_MAX_BODY_BYTES`. *The longest possible note* is the longer, in UTF-8 bytes, of
+   the two locales' notes with `{n}` = 10 and a URL of 2,048 bytes; a body *with a note
+   appended* is the body, two newlines, and the note. Otherwise the worker looks
    in page 1's HTML for the link to page 2, and while it finds one, fetches that page,
    extracts it, and looks in that page's HTML for the link to the following page. Page
    numbers go 2, 3, … in order.
@@ -58,14 +63,14 @@ Measured on 2026-12-18 with a prototype of this detection running the addon's ow
    - *The candidates* of a page are the `href` of every `<a>` element and of every
      `<link>` element whose `rel` contains `next`, in document order, each resolved
      against that page's final URL, with its fragment removed. A resolved URL longer
-     than 2,048 characters is not a candidate.
+     than 2,048 bytes in UTF-8 is not a candidate.
    - *Two URLs are the same* when their hosts are equal case-insensitively, their paths
      are equal with a trailing `/` ignored, and their queries are equal as multisets of
      name–value pairs; the scheme and the fragment are not compared.
-   - A page's HTML is parsed for candidates as the generic pipeline parses it, so an
-     HTML document that starts with an XML declaration is read like any other. If
-     reading a page's candidates raises anyway, that page has no candidate, and a
-     warning with its URL is logged.
+   - A page's candidates are read from its decoded HTML (`decode_body`) with a leading
+     XML declaration (`<?xml … ?>`, which `lxml` refuses in a string) removed, parsed by
+     `lxml.html.document_fromstring`. If reading a page's candidates raises anyway, that
+     page has no candidate, and a warning with its URL is logged.
 
    A candidate is *page k* when its host is page 1's host and, for at least one base,
    one of these shapes holds, with *k* written in decimal without leading zeros:
@@ -91,12 +96,12 @@ Measured on 2026-12-18 with a prototype of this detection running the addon's ow
    followed.
 5. Each page after the first is requested with `fetch_html` (which checks every redirect
    again, as today), decoded with `decode_body` and extracted with `extract_article`
-   given that page's URL, so the generic pipeline handles it. Before handing a page's
+   given that page's final URL. Before handing a page's
    URL to `fetch_html`, the worker waits until 2 s have passed since it last handed a URL
    on the job's host to `fetch_html`: the same key (the host of the job's URL) and wait
    it uses for page 1 today. The host lock taken for page 1 is held until the last page
    of the clip is fetched. Redirect hops inside one `fetch_html` call are that call's
-   own, as for page 1 today.
+   own, as for page 1 today; step 6 looks only at the final URL `fetch_html` returns.
 6. Following stops at the first of these, checked in this order for page *k*:
    - no candidate is page *k*: the article is **complete**;
    - the URL of page *k* is the same (step 4) as a URL already handed to `fetch_html`
@@ -107,38 +112,44 @@ Measured on 2026-12-18 with a prototype of this detection running the addon's ow
      call began: **incomplete**;
    - `fetch_html` raises for page *k* (`FetchError`, `BlockedURL` or any other
      exception): **incomplete**;
-   - page *k*'s final URL is the same as a URL already handed to `fetch_html` or
-     reached by one for this clip (a page that sends the reader back to page 1, as a
+   - page *k*'s final URL is the same as a URL already handed to `fetch_html`, or a
+     final URL already returned by it, for this clip (a page that sends the reader back to page 1, as a
      members-only or expired page does): **incomplete**;
    - page *k*'s final URL is not on page 1's host: **incomplete**;
    - `extract_article` raises for page *k* (for example on a body over the size
      ceiling): **incomplete**;
    - joining the pages obtained and page *k* under step 7 raises: **incomplete**;
-   - that join is shorter than `CLIP_MIN_PAGE_NEW_BYTES` (500) bytes plus the join of
-     the pages obtained without page *k*, both measured in UTF-8: **incomplete**;
-   - that join plus the longest possible note (step 3) exceeds `CLIP_MAX_BODY_BYTES`:
-     **incomplete**.
+   - page *k*'s own text, its paragraphs that are not common to pages 1 to *k* (step 7),
+     totals less than `CLIP_MIN_PAGE_NEW_BYTES` (500) bytes in UTF-8: **incomplete**;
+   - that join with the longest possible note appended (step 3) exceeds
+     `CLIP_MAX_BODY_BYTES`: **incomplete**.
 
    Otherwise page *k* is obtained, that join becomes the body, and the walk continues
    with *k* + 1. For an incomplete
    article, *the missing page* is page *k*'s URL as found in step 4 (before redirects),
    and page *k* contributes nothing to the clip.
-7. **Joining (SPEC-ADDON-216).** A paragraph is a block of a page's extracted Markdown
-   separated from the next by one or more blank lines; a fenced code block (from a line
-   starting with ```` ``` ```` or `~~~` to its closing fence) is one paragraph whatever
-   it contains. Paragraphs are compared after stripping surrounding whitespace.
+7. **Joining (SPEC-ADDON-216).** A page's extracted Markdown is split into lines. A
+   blank line is one that is empty or holds only whitespace. A fence line is one whose
+   text after leading whitespace starts with ```` ``` ```` or `~~~`; it opens a fenced
+   block that ends at the next line whose text after leading whitespace starts with the
+   same three characters, or at the end of the page. A *paragraph* is a maximal run of
+   lines that are not blank, together with every line, blank or not, of a fenced block
+   that starts in it. Paragraphs are written as their lines joined by newlines,
+   unchanged, and compared with surrounding whitespace stripped.
    For pages 1 to *n* with paragraph sequences P1 … Pn, *common* paragraphs are the
    texts present in every one of P1 … Pn. The join is computed afresh from all *n*
    pages each time, and is:
-   - P1, without each common paragraph that comes after P1's first paragraph that is
-     not common (so the date line, byline and lead image above the article stay, and
-     the related list and copyright line below it go); then
+   - P1, without each common paragraph that comes after P1's last paragraph that is not
+     common (so the date line, byline and lead image above and inside the article stay,
+     and the related list and copyright line below it go); when every paragraph of P1
+     is common, P1 whole; then
    - P2 to Pn in order, each without its common paragraphs.
 
-   Every other paragraph is kept, as often as it occurs and in its page's order: a
-   paragraph that appears on some pages but not all, such as an interviewer's repeated
-   reply, is never removed. The kept paragraphs are separated by one blank line, with
-   nothing marking where a page ends. With one
+   Every other paragraph is kept, as often as it occurs and in its page's order. A
+   paragraph that appears on some pages but not all is never removed; one that appears
+   on every page, furniture or not, is removed from pages 2 to *n*. The kept paragraphs
+   are separated by one blank line (two newlines), with nothing marking where a page
+   ends. With one
    page obtained, the body is page 1's extracted Markdown unchanged. The title is always
    page 1's.
 8. **Record (SPEC-ADDON-217).** The clip's frontmatter gains, after `created`:
@@ -146,8 +157,8 @@ Measured on 2026-12-18 with a prototype of this detection running the addon's ow
      incomplete;
    - `pages_missing_from: <URL of the missing page>`, when the article is incomplete.
 
-   When the article is incomplete, the body ends with one more paragraph, in the job's
-   locale, where `{n}` is the number of pages obtained and `<URL>` the missing page as a
+   When the article is incomplete, the note is appended to the body (step 3), in the
+   job's locale, where `{n}` is the number of pages obtained and `<URL>` the missing page as a
    Markdown autolink:
    - `ja`: `（ここまで {n} ページ分を取得しました。続き: <URL>）`
    - `en`: `(Only {n} page(s) of this article could be fetched. It continues at <URL>.)`
@@ -205,8 +216,8 @@ members' wall, a teaser) is joined if it adds 500 bytes or more; see Checked.
 
 Unchanged. Only a viewer with a profile on the drive can clip (as today). Every page URL
 passes `validate_url` and the SSRF checks of `fetch_html` on every hop. The worker hands
-`fetch_html` only URLs on page 1's host; a redirect hop that leaves it is followed by
-`fetch_html` as for page 1 today, and the page is then a missing page.
+`fetch_html` only URLs on page 1's host. Redirect hops are followed by `fetch_html` as
+for page 1 today; a page whose final URL is on another host is a missing page.
 
 ### 7. Effect on existing features
 
@@ -251,7 +262,9 @@ passes `validate_url` and the SSRF checks of `fetch_html` on every hop. The work
 
 - At most 10 pages, `CLIP_FOLLOW_DEADLINE_SEC` of following, and `CLIP_MAX_BODY_BYTES`
   (500 KB) of body including the note, per clip.
-- One host is never requested more often than every 2 s by the worker (unchanged rule).
+- The worker hands `fetch_html` a URL for the job's host (the host of the job's URL) at
+  most every 2 s, as today; a site reached through two different job hosts is not
+  spaced across them, as today.
 - No new dependency; detection uses `lxml` and `urllib.parse`, already used by the addon.
 - No language-dependent rule: the link's words are not read (`backend-conventions.md`,
   Prohibitions). The locale only chooses the language of the note.
@@ -285,14 +298,14 @@ No protected path is edited.
 
 ## Invariants
 
-I1. A clip whose URL a registry site extractor matches, whose page 1 has no candidate that is page 2 under step 4, or whose page 1 Markdown plus the longest possible note exceeds `CLIP_MAX_BODY_BYTES`, has the same body and frontmatter as before this change.
+I1. A clip whose job URL or page 1 final URL a registry site extractor matches, whose page 1 has no candidate that is page 2 under step 4, or whose page 1 Markdown with the longest possible note appended exceeds `CLIP_MAX_BODY_BYTES`, has the same body and frontmatter as before this change.
 I2. Every URL the worker hands to `fetch_html` after page 1 is, for some *k*, a page *k* under step 4: on page 1's host and of the query, segment or file-name shape against page 1's final URL or canonical; a link of any other shape is never handed over, whatever its text or `rel`.
 I3. For one clip the worker hands `fetch_html` pages in increasing *k* without gaps, no two the same under step 4, at most 10 including page 1, and none later than `CLIP_FOLLOW_DEADLINE_SEC` after page 1's `fetch_html` call began.
 I4. Every `fetch_html` call after page 1 is made while the job's host lock is held, and begins at least 2 s after the worker's previous `fetch_html` call for the job's host.
-I5. An incomplete clip ends `ready`, has `pages: <n>` with *n* the pages obtained and `pages_missing_from: <URL of page n+1 as found in step 4>` after `created`, and its last paragraph is the note of step 8 containing that URL; a complete multi-page clip has `pages: <n>` and neither the key nor the note.
+I5. An incomplete clip ends `ready`, has `pages: <n>` with *n* the pages obtained and `pages_missing_from: <URL of page n+1 as found in step 4>` after `created`, and its body is the join of the pages obtained (page 1's Markdown unchanged when *n* is 1) with the note of step 8, containing that URL, appended; a complete multi-page clip has `pages: <n>` and neither the key nor the note; the title is page 1's in every case.
 I5b. The note is in `ja` when the clip request's `NEXT_LOCALE` cookie is `ja`, or when it has no `NEXT_LOCALE` cookie and the first language of its `Accept-Language` has the primary subtag `ja`; otherwise, and for a job reclaimed after a restart, it is in `en`.
-I6. Nothing after page 1 makes the job retry or end `failed`, and a later page's failure or an exception while following never removes a page already obtained.
-I7. With pages 1 to *n* obtained (*n* ≥ 2), the body before any note is exactly the step-7 join of their extracted Markdown: P1 without its common paragraphs after its first non-common one, then P2 … Pn without their common paragraphs, every other paragraph as often as it occurs and in order, separated by one blank line.
+I6. No outcome of following (a later page's fetch, extraction or join, or reading candidates) makes the job retry or end `failed`, or removes a page already obtained; the publish step after it fails a job as it does today.
+I7. With pages 1 to *n* obtained (*n* ≥ 2), the body before any note is exactly the step-7 join of their extracted Markdown: P1 without its common paragraphs after its last non-common one, then P2 … Pn without their common paragraphs, every other paragraph as often as it occurs and in order, separated by one blank line.
 I8. The published body, note included, never exceeds `CLIP_MAX_BODY_BYTES`.
 I9. The pasted-HTML clip is the same as before this change.
 I10. Only two stops give a complete clip: no candidate is page *k*, and page *k*'s URL is the same as one already handed to `fetch_html`; every other stop in step 6 gives an incomplete clip naming page *k*.
@@ -312,21 +325,31 @@ I10. Only two stops give a complete clip: no candidate is page *k*, and page *k*
   500 bytes, so the clip gains a note pointing at a page that is not a continuation. The
   error is visible and the clip loses nothing; none of the 29 single-page URLs had such
   a link.
-- **A real last page under 500 bytes of new text** (one closing paragraph): recorded as
-  missing rather than joined. Visible, and the link opens it. None of the 12 real later
-  pages measured was under 1,418 bytes.
-- **A 200 answer that is not the continuation** (a members' wall, a teaser of 500 bytes
-  or more): joined as if it were the next page. Telling it apart needs knowledge of the
-  site; none of the sampled sites does it.
+- **A real last page under 500 bytes of its own text** (one closing paragraph):
+  recorded as missing rather than joined. Visible, and the link opens it. No later page
+  of the 12 articles measured had under 1,493 bytes.
+- **A members-only continuation** (Toyo Keizai: page 2 is a teaser ending in a
+  members-only notice, and no page links to page 3 or 4): the clip holds pages 1 and 2
+  and looks complete, and the members-only notice, being on both pages, is removed.
+  Telling it apart needs the words of the page or knowledge of the site; the owner
+  accepted this limit (2026-12-18). A teaser page that answers 200 is likewise joined
+  as if it were the next page.
+- **Which repeats are removed.** The owner chose (2026-12-18) to remove only paragraphs
+  present on every page, not every paragraph seen on an earlier page, which would also
+  drop an interview's replies and subheadings repeated on some pages. A paragraph that
+  is on every page is removed from pages 2 onward even when it is article text (an
+  interviewer's "――なるほど。" said on every page); the owner accepted this over
+  removing only paragraphs at the edges of a page, which left related-article and PR
+  blocks set between paragraphs on 2 of the 13 measured articles.
 - **A paragraph repeated at a page boundary** (the last paragraph of page 1 shown again
-  at the top of page 2): on a two-page article it is common, so it is dropped from both;
-  with three or more pages it is not common and appears twice. The owner chose to drop
-  only common paragraphs (2026-12-18): on the 13 measured articles every paragraph
-  removed was common, and removing earlier-page repeats as well would silently drop an
-  interview's repeated replies and subheadings.
+  at the top of page 2): on a two-page article it is common, so page 2's copy goes and
+  page 1's stays unless it is in page 1's trailing run of common paragraphs; with three
+  or more pages it is not common and appears twice.
 - **Redirect hops inside `fetch_html`** are requests the worker does not choose; they
-  pass `fetch_html`'s own checks as page 1's do, and a page whose hops leave the host or
-  return to a page already fetched is recorded as missing (step 6). The owner chose
+  pass `fetch_html`'s own checks as page 1's do. Only the final URL is examined: a page
+  that ends on another host or on a URL already fetched is recorded as missing (step
+  6), and one that leaves the host and comes back is joined; `FetchResult` carries only
+  the final URL, and `fetcher.py` is not changed for this. The owner chose
   "missing" over "end of article" for a page that sends the reader back to page 1
   (2026-12-18): a members-only page then shows a note instead of a clip that looks
   whole.
