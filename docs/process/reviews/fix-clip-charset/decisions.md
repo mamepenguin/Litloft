@@ -1,6 +1,6 @@
 # Decisions
 
-decision:
+decision: continue (user, 2026-12-18, after r6 HUMAN_REVIEW_REQUIRED: "続ける"; the author fixes CR-1, CR-2 and CR-3, all reproduced in the test container, and the fix commit is reviewed again)
 ran_in_app: yes
 at: 201a85e986458fd117fd6353a564f04dc10c1827
 by: agent

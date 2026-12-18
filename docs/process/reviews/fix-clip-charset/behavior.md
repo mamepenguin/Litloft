@@ -33,12 +33,13 @@ A label is read the way browsers read it:
 | Label (any case) | Decoded as |
 |---|---|
 | `shift_jis`, `shift-jis`, `sjis`, `x-sjis`, `ms_kanji`, `windows-31j`, `csshiftjis` | Windows-31J (cp932), so `①`, `㈱`, `髙` survive |
-| `euc-jp` | EUC-JP |
+| `euc-jp` | EUC-JP with the JIS X 0213 additions (euc_jis_2004), so NEC row 13 characters such as `①`, `㈱`, `Ⅰ` survive |
 | `iso-2022-jp` | ISO-2022-JP |
 | `iso-8859-1`, `latin1`, `us-ascii`, `ascii` | windows-1252 |
 | `utf-8`, `utf8` | UTF-8 |
 | a `<meta>` declaring `utf-16`, `utf-16le` or `utf-16be` with no byte order mark | UTF-8 |
-| any other label Python's codecs know | that codec |
+| any other label Python's codecs know as a text encoding | that codec |
+| a label naming a codec that is not a text encoding (`hex`, `base64`, `rot13`) | ignored: the next rule applies |
 | a label that is not an encoding | ignored: the next rule applies |
 
 A byte that is not valid in the chosen encoding becomes U+FFFD. Decoding never fails the
