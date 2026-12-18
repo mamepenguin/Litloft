@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "MEDIUM",
+  "findings": [
+    {
+      "id": "CR-1",
+      "origin": "reviewer",
+      "claim": "Mapping the euc-jp label to Python's euc_jis_2004 decodes EUC-JP lead bytes 0xF9-0xFC (JIS rows 89-92) as JIS X 0213 level-3 kanji. A browser's EUC-JP decoder (WHATWG index-jis0208) reads that range as the NEC-selected IBM extension kanji, so the user gets different but valid characters where the old euc_jp mapping gave a visible U+FFFD.",
+      "impact": "An EUC-JP page written by a Windows-side tool (CP51932/eucJP-ms style) that uses NEC-selected IBM extension kanji, for example 髙 in the common surname 髙橋, may clip with a different, plausible-looking kanji in that position. Nothing marks it as wrong, so the user is unlikely to notice. Before this round the same byte became U+FFFD, which is visible. The r6 CR-2 finding named both NEC row 13 and the IBM extensions; this fix demonstrates only row 13.",
+      "evidence": "addons/knowledge/app/services/fetcher.py:202 maps \"euc-jp\" to \"euc_jis_2004\". JIS X 0213 plane 1 fills rows 85-94 with level-3 kanji, while the WHATWG EUC-JP decoder looks up (lead-0xA1)*94+(trail-0xA1) in index-jis0208, whose rows 89-92 hold the NEC-selected IBM extensions (the cp932 0xED40-0xEEFC block). Example: 髙 is cp932 0xEEE0, which is JIS row 92 cell 66, or EUC bytes 0xFC 0xE2. A browser decodes those bytes to U+9AD9; euc_jis_2004 decodes them to whatever JIS X 0213 assigns at 1-92-66. In the test, addons/knowledge/tests/test_clip_charset.py:231-239 (case 15) encodes its text with euc_jis_2004 itself and decodes it with the same codec. That round trip cannot show agreement with a browser, and it uses ①㈱Ⅰ but not 髙, unlike case 2.",
+      "repro": "not_reproduced (no command execution). Probes for the knowledge container: (1) b'\\xfc\\xe2'.decode('euc_jis_2004') compared with a browser's new TextDecoder('euc-jp').decode(new Uint8Array([0xfc,0xe2])), which should give 髙 U+9AD9; (2) b'\\xad\\xa1'.decode('euc_jis_2004') == '①', to confirm row 13 at the NEC byte positions rather than by round trip; (3) the NEC row-13 duplicates of row-2 symbols (≒≡∫√⊥∠∵∩∪ at 0xADF0-0xADFC), to check whether JIS X 0213 leaves them unassigned; (4) a JIS X 0212 character encoded with euc_jp (3-byte 0x8F sequence), to check that euc_jis_2004 still decodes it identically and does not read it as JIS X 0213 plane 2.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "No invariants file is declared. behavior.md:36 now names euc_jis_2004 explicitly, so code and document agree, but the document's own principle at :31 ('A label is read the way browsers read it') is not met for the IBM-extension range. The effect is a few legacy vendor characters.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Run probe (1) in the container. If it confirms the mismatch, either decode EUC-JP with a WHATWG-conformant table, or post-check rows 89-92 against cp932's NEC-selected block by re-encoding the JIS row/cell as Shift_JIS and decoding with cp932. Then add a test case built from the literal browser bytes (b'\\xad\\xa1', b'\\xfc\\xe2') rather than from euc_jis_2004.encode."
+    },
+    {
+      "id": "CR-2",
+      "origin": "reviewer",
+      "claim": "The non-text-codec fix adds two guards for the same condition, the _is_text_encoding check at fetcher.py:267 and LookupError in the except at fetcher.py:272, so the one test for it (case 16) kills neither guard's removal on its own.",
+      "impact": "There is no user-visible defect today. Either guard alone keeps the clip from failing. A future edit that removes one guard because the other covers it passes the suite, and so does one that removes the other. The behavior then depends on whichever guard is left, and nothing pins it. fetcher.py:267 also reads CodecInfo._is_text_encoding, a private CPython attribute.",
+      "evidence": "fetcher.py:263-273: when codecs.lookup('hex') succeeds, line 267 skips the label because it is not a text encoding. If line 267 were deleted, body.decode('hex') would raise LookupError, which line 272 now catches, and the loop would continue in the same way. Test 16 (test_clip_charset.py:240-249, header charset=hex with a meta shift_jis) therefore passes under either single deletion.",
+      "repro": "not_reproduced. Mutant A: delete lines 267-268; test 16 is predicted to pass through the except at 272. Mutant B: change line 272 back to `except UnicodeError:`; test 16 is predicted to pass because line 267 skips first. Only deleting both makes test 16 fail.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "No invariant is involved and behavior is correct. It is a redundancy plus a test gap.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Keep one guard: either the except (LookupError, UnicodeError), which uses no private attribute, or the _is_text_encoding check. Or keep both and accept that the test pins only their union."
+    }
+  ],
+  "specification_compliance": [
+    "Touch points: no invariants file exists. The diff against origin/develop reaches decode_body in addons/knowledge/app/services/fetcher.py, the extract step of ClipWorker._process (worker.py:199-205), the new test file and the parent repo's submodule pointer. All of these are inside behavior.md's 'Where' section. The pasted-HTML path is untouched. Since r6 the fix round changed only fetcher.py lines 202, 234, 264-273 and added test cases 14-16.",
+    "r6 CR-1 (unquoted content containing '='): fixed. fetcher.py:234 drops '=' from the unquoted value class. For `content=text/html;charset=Shift_JIS` the value runs up to the end of the tag, and the content regex at 243-247 extracts Shift_JIS. Test 14 kills a revert. I found no realistic regression from allowing '=' in unquoted values: whitespace still ends a value, and other meta attributes such as an unquoted viewport content only change attributes that decode_body ignores.",
+    "r6 CR-3 (non-text codec label): fixed, twice over (see CR-2). behavior.md:42 now specifies that such labels are ignored, and the code matches.",
+    "r6 CR-2 (EUC-JP NEC row 13): addressed for row 13 by switching to euc_jis_2004, as behavior.md:36 now states. The IBM-extension half of the r6 finding is not addressed, and the new codec may give wrong valid characters there instead of U+FFFD (CR-1).",
+    "The rest of behavior.md is unchanged and still implemented as r6 found: BOM, then the header charset, then a meta tag in the first 1024 bytes, then UTF-8; the label table at fetcher.py:194-210 matches behavior.md:33-43; meta utf-16* is read as UTF-8; errors='replace'.",
+    "decisions.md records an in-app run at c5f93d2 against knowledge e243061, which is the submodule commit pinned by this change."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "EUC-JP bytes in JIS rows 89-92 (lead 0xF9-0xFC), which browsers decode as NEC-selected IBM extension kanji, are decoded by euc_jis_2004 as JIS X 0213 level-3 kanji.",
+      "frequency": 1,
+      "impact": 5,
+      "reason": "Clipping a CP51932-style EUC-JP page that uses a character such as 髙 shows a different, plausible kanji in its place, where the previous code showed U+FFFD."
+    },
+    {
+      "behavior": "Encoding labels that WHATWG recognizes but Python does not, such as x-euc-jp or cseucpkdfmtjapanese, are ignored, and decoding falls through to the next rule and finally to UTF-8.",
+      "frequency": 1,
+      "impact": 5,
+      "reason": "An old Japanese page that declares charset=x-euc-jp clips as replacement characters, as it did before the fix."
+    },
+    {
+      "behavior": "Labels outside the table (for example gb2312, euc-kr, big5, latin-1) decode with Python's codec of that name instead of the browser's superset encoding (GBK, windows-949, Big5-HKSCS, windows-1252).",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "On a Chinese or Korean legacy page, or a page labelled latin-1, an occasional extended character becomes U+FFFD or a C1 control character in otherwise readable text."
+    },
+    {
+      "behavior": "A <meta charset> inside an HTML comment or a <script> within the first 1024 bytes counts as a declaration, because the regex scan does not skip comments the way the WHATWG prescan does.",
+      "frequency": 1,
+      "impact": 5,
+      "reason": "A UTF-8 page with no header charset whose head has a commented-out legacy <meta charset=shift_jis> clips as mojibake throughout."
+    },
+    {
+      "behavior": "For an application/xhtml+xml page, the encoding in an <?xml ... encoding=...?> declaration is not consulted.",
+      "frequency": 1,
+      "impact": 4,
+      "reason": "A non-UTF-8 XHTML page that declares its encoding only in its XML declaration clips as replacement characters."
+    },
+    {
+      "behavior": "The meta-only UTF-16-to-UTF-8 rule checks only the spellings utf-16, utf-16le and utf-16be, so a meta that declares a Python alias such as utf16 or utf-32 decodes an ASCII-compatible page as UTF-16 or UTF-32.",
+      "frequency": 0,
+      "impact": 6,
+      "reason": "Only a malformed meta label such as 'utf16' triggers this, and the clip is then garbled throughout."
+    },
+    {
+      "behavior": "Shift_JIS-family labels decode with cp932, which maps 0x8160 to U+FF5E and 0x817C to U+FF0D where browsers give U+301C WAVE DASH and U+2212 MINUS SIGN.",
+      "frequency": 3,
+      "impact": 2,
+      "reason": "On Shift_JIS pages, wave dashes and minus signs in a clip are the full-width forms. The difference is visible only in text search or comparison against browser-copied text."
+    }
+  ],
+  "regression_risks": [
+    "The euc-jp label now goes through euc_jis_2004 instead of euc_jp. This changes the decode of every byte range where the two codecs differ, not only row 13: plane-1 rows 9-12, 14-15 and 85-94, and the 0x8F 3-byte sequences, which euc_jis_2004 reads as JIS X 0213 plane 2 before falling back to JIS X 0212. Test 3 covers only base JIS X 0208 text, and test 15 is a round trip through euc_jis_2004.",
+    "Allowing '=' in unquoted attribute values (fetcher.py:234) changes how every meta tag in the first 1024 bytes is tokenized. Only the charset, http-equiv and content keys are consumed, so I see no practical effect.",
+    "decode_body still runs inside the worker's `except Exception` (worker.py:199-205), so any future exception from it becomes a permanent 'extract:' failure."
+  ],
+  "test_coverage": [
+    "Test 14 (unquoted http-equiv content with '=') kills a revert of the fetcher.py:234 regex change.",
+    "Test 15 kills a revert to euc_jp: ① is not representable in euc_jp, so U+FFFD appears and the 'absent' check fails. Because the fixture bytes come from euc_jis_2004.encode, the test cannot detect a mapping that disagrees with the browser's EUC-JP byte positions, and it has no IBM-extension character such as 髙.",
+    "Test 16 kills only the removal of both non-text guards. Removing fetcher.py:267-268 alone, or narrowing line 272 back to UnicodeError alone, is predicted to survive (CR-2).",
+    "Mutants still predicted to survive, carried over from r6 and unchanged by this round: removing the UTF-16BE BOM branch; deleting Shift_JIS alias rows other than shift_jis; deleting the latin1, us-ascii or ascii rows; dropping `from_meta and`; removing re.IGNORECASE on the header regex; removing .strip(\"\\\"'\").",
+    "No test covers iso-2022-jp, a quoted header charset, a commented-out meta, or a header-declared utf-16 without a BOM."
+  ],
+  "not_verified": [
+    "I did not run any Python or tests. The codec claims in CR-1 are inferred from the structure of JIS X 0213 and the WHATWG index and were not executed: what b'\\xfc\\xe2' and b'\\xad\\xa1' decode to under euc_jis_2004, whether the NEC row-13 duplicate symbols (0xADF0-0xADFC) are assigned in JIS X 0213, and whether euc_jis_2004 decodes euc_jp-encoded JIS X 0212 3-byte sequences identically.",
+    "I did not confirm that the test suite passes at e2430619e, or check the predicted survival of the single-guard mutants in CR-2.",
+    "I did not read docs/process/review.md, testing-and-comments.md or the other .claude/rules files beyond process.md.",
+    "I did not check that submodule commit e2430619e is reachable on the addon's remote.",
+    "I could not compare against earlier fix rounds before r6, because the record contains none."
+  ],
+  "coverage": [
+    {
+      "path": "addons/knowledge/app/services/fetcher.py",
+      "read": "full",
+      "reason": "I read the whole file, lines 1-361."
+    },
+    {
+      "path": "addons/knowledge/app/services/worker.py",
+      "read": "full",
+      "reason": "I read lines 1-260: the import hunk and the whole of ClipWorker._process, which encloses the changed extract call, with the methods around it."
+    },
+    {
+      "path": "addons/knowledge/tests/test_clip_charset.py",
+      "read": "full",
+      "reason": "I read the whole file, lines 1-318."
+    }
+  ],
+  "confidence": 74,
+  "trajectory": "The record has one fix round with product changes, d77495d66; the other two commits only add documents. r6 is the first review and lists no earlier runs, so there is no earlier round to compare against and no repeated patching pattern can be shown yet. In this round: CR-1 removed a regex exclusion ('=' from the unquoted value class), which takes logic away rather than adding a branch. CR-2 swapped one table value (euc_jp to euc_jis_2004) and added no branch. CR-3 added a new skip branch (the _is_text_encoding check -> continue) and also widened the existing except to LookupError, so there are two guards for one condition. The label-resolution loop now has four ways to skip a label (empty, unknown to codecs, non-text, decode raises). The EUC-JP swap fixes row 13 but may move the IBM-extension range from U+FFFD to wrong characters, so a later round may come back to the same table entry."
+}

@@ -1,0 +1,137 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "MEDIUM",
+  "findings": [
+    {
+      "id": "CR-1",
+      "origin": "reviewer",
+      "claim": "An unquoted http-equiv content value such as content=text/html;charset=Shift_JIS loses its charset, because the attribute-value regex stops at the first '='.",
+      "impact": "A page that declares its encoding only through an unquoted <meta http-equiv=Content-Type content=text/html;charset=Shift_JIS> is decoded as UTF-8, so the clip body and file name come out as U+FFFD replacement characters. That is the failure this change exists to fix. behavior.md rule 3 says the value may be in double quotes, single quotes or none.",
+      "evidence": "addons/knowledge/app/services/fetcher.py:233-234: the unquoted alternative is ([^\\s\"'=<>`]+), so for `content=text/html;charset=Shift_JIS` it captures only `text/html;charset`. The remaining `=Shift_JIS>` does not match the name=value pattern. At fetcher.py:243-247 the content regex then finds no `charset\\s*=`, no candidate is appended, and fetcher.py:273 falls back to UTF-8. The browser prescan reads an unquoted value up to whitespace or '>', '=' included. Test 9a covers unquoted <meta charset=...> only, and test 9b covers a single-quoted content value; no test covers an unquoted content value.",
+      "repro": "not_reproduced (no command execution). Trace by hand: decode_body(b'<html><head><meta http-equiv=Content-Type content=text/html;charset=Shift_JIS></head><body>' + '日本語'.encode('shift_jis') + b'</body></html>', 'text/html'). The attrs dict becomes {'http-equiv': 'Content-Type', 'content': 'text/html;charset'}, there are no candidates, and the result is a UTF-8 decode with U+FFFD.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "No invariants file is declared. The code disagrees with the unquoted-value rule in behavior.md, and the form is uncommon on real pages.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "For the unquoted alternative in the attribute regex, allow '=' (for example [^\\s\"'<>`]+), or read the content attribute up to whitespace or '>' the way the WHATWG prescan does. Add a test case for an unquoted content value."
+    },
+    {
+      "id": "CR-2",
+      "origin": "reviewer",
+      "claim": "The label euc-jp maps to Python's euc_jp codec, which (unverified) has no NEC row-13 or IBM-extension characters such as ① and ㈱, so those characters become U+FFFD where a browser's EUC-JP decoder shows them.",
+      "impact": "An EUC-JP page that contains circled numbers, ㈱ and similar characters clips with scattered replacement characters. The rest of the text is readable. For Shift_JIS the change avoids the same problem by mapping to cp932.",
+      "evidence": "addons/knowledge/app/services/fetcher.py:202 maps \"euc-jp\" to \"euc_jp\". behavior.md says 'A label is read the way browsers read it' and lists `euc-jp` -> EUC-JP. The WHATWG EUC-JP decoder uses index-jis0208, which includes the NEC and IBM extensions. Test 3 (3-header-euc-jp) uses only JIS X 0208 base characters.",
+      "repro": "not_reproduced: I could not run Python to confirm that '①'.encode('euc_jp') / b'\\xad\\xa1'.decode('euc_jp') fails.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "No invariant is declared. The spec's table entry is ambiguous, and the defect only affects individual vendor characters on a legacy encoding.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Check the behavior in the container. If it is confirmed, decode euc-jp with a superset codec (for example euc_jis_2004, after checking it against the WHATWG index) and add a test case that contains ①."
+    },
+    {
+      "id": "CR-3",
+      "origin": "reviewer",
+      "claim": "A charset label that names a Python non-text codec (for example hex, base64 or rot13) passes codecs.lookup, but bytes.decode then raises LookupError rather than UnicodeError, so the exception escapes decode_body.",
+      "impact": "The clip fails permanently with 'extract: ...' instead of falling through to the next rule. behavior.md says 'Decoding never fails the clip'. Only a page that declares such a label can reach this, which is outside the threat model.",
+      "evidence": "addons/knowledge/app/services/fetcher.py:263-271: codecs.lookup(label) succeeds for 'hex' and 'base64', and body.decode(codec, errors='replace') raises LookupError ('is not a text encoding'). Only UnicodeError is caught. worker.py:199-205 wraps the call in `except Exception` and calls _fail(permanent=True).",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Real pages do not declare these labels, so reaching this needs crafted input, which is outside the declared threat model.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Catch LookupError as well as UnicodeError around body.decode, or require codecs.lookup(label)._is_text_encoding."
+    }
+  ],
+  "specification_compliance": [
+    "Touch-point question: no invariants file exists for this change, so there is no declared touch-point list to compare against. The diff reaches three places: (1) the new function decode_body in addons/knowledge/app/services/fetcher.py; (2) the extract step in ClipWorker._process (worker.py:199-205), which is the only consumer of fetch_html; (3) the parent repo's submodule pointer for addons/knowledge. All three fall within the 'Where' section of docs/process/reviews/fix-clip-charset/behavior.md. The pasted-HTML path (sanitize_pasted_html, POST /clips/pasted) and internal_client.get_file_opening are untouched, as that document states. No unplanned reach was found.",
+    "One reach is worth noting: decode_body runs inside the worker's `except Exception` block (worker.py:199-205). Any exception it raises becomes a permanent 'extract:' failure instead of a retry (see CR-3).",
+    "Several rules in behavior.md are implemented as written: BOM first with the mark stripped; header charset before meta; a 1024-byte meta window; case-insensitive tag and attribute names; the Shift_JIS alias family mapped to cp932; iso-8859-1/latin1/ascii mapped to cp1252; a meta utf-16* label without a BOM read as UTF-8; unknown labels skipped; errors='replace'; UTF-8 fallback.",
+    "Deviation: the rule 'value may be in double quotes, single quotes or none' fails for an unquoted http-equiv content value that contains '=' (CR-1).",
+    "The unit is named the way the UNSPEC convention in docs/process/spec-and-design.md:155-157 requires: the tests cite 'UNSPEC fix-clip-charset'."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "An EUC-JP page is decoded with Python's euc_jp codec, which probably turns NEC/IBM extension characters (①, ㈱, 髙) into U+FFFD where browsers show them.",
+      "frequency": 1,
+      "impact": 4,
+      "reason": "Clipping a legacy EUC-JP Japanese site that uses circled numbers or company-symbol characters produces scattered replacement characters in otherwise readable text."
+    },
+    {
+      "behavior": "Encoding labels that WHATWG recognizes but Python does not, such as x-euc-jp, x-user-defined or cseucpkdfmtjapanese, are ignored, and decoding falls to the next rule and finally to UTF-8.",
+      "frequency": 1,
+      "impact": 5,
+      "reason": "An old Japanese page that declares charset=x-euc-jp clips as replacement characters, as it did before the fix."
+    },
+    {
+      "behavior": "Labels outside the table (for example gb2312, euc-kr, big5, iso8859-1, latin-1) decode with Python's codec of that name instead of the browser's superset encoding (GBK, windows-949, Big5-HKSCS, windows-1252).",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Clipping a Chinese or Korean legacy page, or a latin-1 page whose label differs slightly from the table, gives occasional U+FFFD or C1 control characters where a browser shows the right glyph."
+    },
+    {
+      "behavior": "A <meta charset> found inside an HTML comment or a <script> within the first 1024 bytes counts as a declaration, because the regex scan does not skip comments the way the WHATWG prescan does.",
+      "frequency": 1,
+      "impact": 5,
+      "reason": "A UTF-8 page with no header charset whose head contains a commented-out legacy <meta charset=shift_jis> is clipped as mojibake."
+    },
+    {
+      "behavior": "For an application/xhtml+xml page the encoding in an <?xml ... encoding=...?> declaration is not consulted.",
+      "frequency": 1,
+      "impact": 4,
+      "reason": "A non-UTF-8 XHTML page that declares its encoding only in the XML declaration still clips as replacement characters."
+    },
+    {
+      "behavior": "A charset label naming a non-text Python codec (hex, base64, rot13) raises LookupError out of decode_body and fails the clip permanently.",
+      "frequency": 0,
+      "impact": 5,
+      "reason": "Only a page that declares a nonsense charset triggers this, which is outside the threat model; the user would see a failed clip with an 'extract:' reason."
+    }
+  ],
+  "regression_risks": [
+    "A page that is really UTF-8 but whose Content-Type header or <meta> declares a different charset (for example a server default of charset=ISO-8859-1) clipped correctly before, because the old code always decoded UTF-8. It now clips as mojibake. This follows the described precedence, but it contradicts behavior.md's 'A UTF-8 page, declared or not, clips exactly as it does today'.",
+    "Any exception raised by decode_body is now inside the extract try block and turns into a permanent failure rather than a retry.",
+    "Site-specific extractors (x.py, zenn.py, cookien.py) now receive text decoded by the new path. Their sites send UTF-8, so no change is expected, but no test exercises a site extractor with a non-UTF-8 page."
+  ],
+  "test_coverage": [
+    "test_clip_charset.py drives the real ClipWorker with a faked fetch_html and a capturing fake extract_article, so it covers the wiring in worker.py:200-202 and each documented rule. One end-to-end case runs the real extractor (generic path) on a Shift_JIS page that declares its charset in a meta tag.",
+    "Mutants I expect to kill: removing the shift_jis->cp932 mapping (case 2), swapping header and meta precedence (case 4), removing the 1024-byte limit (case 8), dropping attribute-name lowercasing (case 9a), dropping the iso-8859-1->cp1252 mapping (case 10), dropping the meta utf-16->utf-8 rule (case 11), and not skipping unknown labels (case 12).",
+    "Mutants I expect to survive: deleting the UTF-16BE BOM branch, or decoding it as LE (no BE case); deleting any Shift_JIS alias row other than shift_jis; deleting the latin1, us-ascii or ascii rows; dropping `from_meta and` (no header utf-16 case); dropping utf-16le/utf-16be from the meta tuple; removing re.IGNORECASE on the header regex (tests use a lowercase 'charset'); removing `except UnicodeError: continue`; removing .strip(\"\\\"'\").",
+    "No test covers an unquoted http-equiv content value (CR-1), an EUC-JP page with vendor characters (CR-2), or a commented-out meta."
+  ],
+  "not_verified": [
+    "I did not run the tests or any Python, so codec behavior is inferred and not confirmed: Python euc_jp's lack of NEC row 13, Python's ignorance of x-euc-jp, and LookupError from bytes.decode('hex').",
+    "I did not check whether lxml/trafilatura re-sniff a <meta charset> inside an already-decoded str. The R-5 in-app run and the e2e test suggest they do not on the generic path.",
+    "I did not read .claude/rules/*.md, docs/process/testing-and-comments.md or the rest of docs/process/review.md in full.",
+    "I did not check that the submodule pin 6260aec is reachable on the addon's remote."
+  ],
+  "coverage": [
+    {
+      "path": "addons/knowledge/app/services/fetcher.py",
+      "read": "full",
+      "reason": "I read the whole file, lines 1-359."
+    },
+    {
+      "path": "addons/knowledge/app/services/worker.py",
+      "read": "full",
+      "reason": "I read both changed hunks with their context: the imports (lines 1-60) and the enclosing ClipWorker._process plus surrounding methods (lines 150-239)."
+    },
+    {
+      "path": "addons/knowledge/tests/test_clip_charset.py",
+      "read": "full",
+      "reason": "I read the whole file, lines 1-288."
+    }
+  ],
+  "confidence": 78
+}

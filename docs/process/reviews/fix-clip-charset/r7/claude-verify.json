@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "MEDIUM",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR-1",
+      "status": "confirmed",
+      "note": "Traced by reading; nothing was executed. fetcher.py:202 maps \"euc-jp\" to \"euc_jis_2004\", and fetcher.py:271 decodes the whole body with that codec. Browser side: iconv-lite's WHATWG-derived table (mcp-server/node_modules/.pnpm/iconv-lite@0.7.3/.../tables/eucjp.json:96, row \"fca1\") puts 髙 at offset 65, so EUC bytes 0xFC 0xE2 decode to U+9AD9. Rows f9a1-fca1 (lines 93-96) hold the NEC-selected IBM extension kanji (纊褜鍈…, 﨑, 髙). Python side: euc_jis_2004 reads plane 1 of JIS X 0213, whose rows 85-94 are level-3 kanji, so 1-92-66 gives a different, valid character instead of 髙. The arithmetic holds: cp932 0xEEE0 is row 92, cell 66, which is EUC 0xFC 0xE2. Test case 15 (test_clip_charset.py:231-239) encodes with euc_jis_2004 and decodes with the same codec, and its text is ①㈱Ⅰ plus ordinary kanji with no 髙. It therefore cannot detect the gap from browsers. behavior.md:31 says labels are read 'the way browsers read it', so this departs from the stated design. The claim that the old euc_jp codec produced U+FFFD for these bytes rests on CPython's JIS X 0208 map having no rows 89-92. I did not check it against a git diff."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR-2",
+      "status": "confirmed",
+      "note": "Traced by reading fetcher.py:263-273. codecs.lookup('hex') succeeds and returns hex_codec, whose _is_text_encoding is False, so line 267-268 skips the label. If 267-268 were deleted, codec='hex' would reach line 271, and bytes.decode('hex', errors='replace') raises LookupError ('not a text encoding') before decoding anything. The except at line 272 catches it and the loop goes on to the meta shift_jis candidate. If LookupError were removed from line 272 instead, line 267 still skips 'hex' first. With 267 in place, the LookupError arm is unreachable for every label: table codecs are all valid, and other labels already passed lookup. Grep of addons/knowledge/tests finds that test_clip_charset.py:241 (case 16, charset=hex) is the only test of non-text codecs. Each single deletion therefore survives the suite."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 5,
+      "reason": "An EUC-JP page that uses an NEC-selected IBM extension kanji such as 髙 or 﨑 (lead byte 0xF9-0xFC) produces a clip with a different, valid kanji in its place and no replacement character. EUC-JP pages are rare today and these kanji are rarer still within them."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 5,
+      "reason": "A page that declares only x-euc-jp or cseucpkdfmtjapanese falls through to UTF-8 (fetcher.py:263-266), so the user sees a clip full of replacement characters. These labels are seldom seen in the wild."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "A Chinese or Korean page labelled gb2312, euc-kr or big5, or a Western page labelled iso8859-1, l1 or similar, decodes with Python's narrower codec. GBK-only characters become U+FFFD, and windows-1252 punctuation in 0x80-0x9F becomes C1 controls. This is rare for a Japanese-web user and the damage is local."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 1,
+      "impact": 5,
+      "reason": "The regex scan at fetcher.py:230 also finds a <meta charset> left inside an HTML comment or script in the first 1024 bytes. The page decodes wrongly only when that stale declaration disagrees with the real encoding, which seldom happens."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 4,
+      "frequency": 1,
+      "impact": 5,
+      "reason": "fetcher.py:35 accepts application/xhtml+xml, but no code reads an <?xml encoding=...?> declaration. A non-UTF-8 XHTML page with no header charset and no meta would therefore come out garbled. Such pages are almost nonexistent today."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 5,
+      "frequency": 0,
+      "impact": 5,
+      "reason": "fetcher.py:258 rewrites only the three spellings utf-16, utf-16le and utf-16be. A real ASCII-compatible page that declares utf16 or utf-32 in a meta tag is not an ordinary condition, so the garbled UTF-16/32 decode practically never happens."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 6,
+      "frequency": 0,
+      "impact": 1,
+      "reason": "The premise is wrong. The WHATWG-derived shiftjis.json table (iconv-lite@0.7.3 tables/shiftjis.json:4, row \"8140\") gives U+FF5E at 0x8160 and U+FF0D at 0x817C, the same as cp932, so the user sees no divergence from browsers on the Shift_JIS path."
+    }
+  ],
+  "specification_compliance": [
+    "behavior.md:31-43 says labels are read 'the way browsers read it'. Shift_JIS-family labels (cp932) match the WHATWG index for 0x8160 and 0x817C, but euc-jp mapped to euc_jis_2004 departs from the browser decoder for rows 89-92 (CR-1).",
+    "BOM precedence, then header, then meta in the first 1024 bytes, then UTF-8, is implemented in that order at fetcher.py:212-275.",
+    "Non-text codec labels are ignored as behavior.md:42 requires (fetcher.py:267). The LookupError arm at fetcher.py:272 is redundant (CR-2)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "On the EUC-JP path, euc_jis_2004 decodes 0xA1C1, 0xA1DD and 0xA1C2 as U+301C, U+2212 and U+2016. Browsers, per the WHATWG-derived eucjp.json:4 row \"a1a1\", give U+FF5E, U+FF0D and U+2225. The Python side is recalled, not executed.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "An EUC-JP page with 〜, － or ∥ gets a look-alike code point in the clip, so a search for the browser's character may miss it. The text stays readable."
+    }
+  ],
+  "regression_risks": [
+    "euc_jis_2004 replaces the plain EUC-JP codec. If CPython's euc_jis_2004 did not fall back to JIS X 0212 for 0x8F three-byte sequences, supplementary kanji that decoded before would become U+FFFD. I believe it does fall back, but I did not verify it.",
+    "Rows 89-92 of EUC-JP now silently decode to JIS X 0213 level-3 kanji instead of a visible U+FFFD (CR-1)."
+  ],
+  "test_coverage": [
+    "Case 15 round-trips text through euc_jis_2004 in both directions, so it cannot show agreement with a browser, and it covers no rows 89-92 character.",
+    "Case 16 alone cannot kill the removal of either guard at fetcher.py:267 or the LookupError at fetcher.py:272.",
+    "No test covers a header label outside the table that Python resolves to a narrower codec (gb2312, iso8859-1 spellings)."
+  ],
+  "not_verified": [
+    "Did not execute bytes([0xFC,0xE2]).decode('euc_jis_2004') or any other codec call; the Python-side results are inferred from the JIS X 0213 structure and memory of CPython's codec.",
+    "Did not run git diff against origin/develop, so the claim that the previous mapping was euc_jp is not confirmed from history.",
+    "Did not verify whether CPython's euc_jis_2004 decodes JIS X 0212 three-byte (0x8F) sequences.",
+    "Did not run the test suite or build mutants for CR-2; the survival of both single deletions is from reading the code.",
+    "Assumed the iconv-lite eucjp.json and shiftjis.json tables faithfully reflect the WHATWG indexes."
+  ],
+  "confidence": 78
+}
