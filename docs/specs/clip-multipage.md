@@ -104,23 +104,24 @@ Measured on 2026-12-18 with a prototype of this detection running the addon's ow
    own, as for page 1 today; step 6 looks only at the final URL `fetch_html` returns.
 6. Following stops at the first of these, checked in this order for page *k*:
    - no candidate is page *k*: the article is **complete**;
-   - the URL of page *k* is the same (step 4) as a URL already handed to `fetch_html`
-     for this clip: **complete**;
+   - the URL of page *k* is the same (step 4) as a URL handed to `fetch_html` for pages
+     1 to *k*−1 (the job's URL included): **complete**;
    - *k* is 11 (10 pages, page 1 included, at most): **incomplete**;
    - after the wait of step 5, immediately before `fetch_html` would be called, more
      than `CLIP_FOLLOW_DEADLINE_SEC` (300 s) have passed since page 1's `fetch_html`
      call began: **incomplete**;
    - `fetch_html` raises for page *k* (`FetchError`, `BlockedURL` or any other
      exception): **incomplete**;
-   - page *k*'s final URL is the same as a URL already handed to `fetch_html`, or a
-     final URL already returned by it, for this clip (a page that sends the reader back to page 1, as a
+   - page *k*'s final URL is the same as a URL handed to `fetch_html` for pages 1 to
+     *k*−1 (the job's URL included), or a final URL returned for them (a page that sends the reader back to page 1, as a
      members-only or expired page does): **incomplete**;
    - page *k*'s final URL is not on page 1's host: **incomplete**;
    - `extract_article` raises for page *k* (for example on a body over the size
      ceiling): **incomplete**;
    - joining the pages obtained and page *k* under step 7 raises: **incomplete**;
-   - page *k*'s own text, its paragraphs that are not common to pages 1 to *k* (step 7),
-     totals less than `CLIP_MIN_PAGE_NEW_BYTES` (500) bytes in UTF-8: **incomplete**;
+   - page *k*'s own text, the sum over its paragraphs that are not common to pages 1 to
+     *k* (step 7) of each paragraph's UTF-8 bytes as written, separators not counted,
+     is less than `CLIP_MIN_PAGE_NEW_BYTES` (500) bytes in UTF-8: **incomplete**;
    - that join with the longest possible note appended (step 3) exceeds
      `CLIP_MAX_BODY_BYTES`: **incomplete**.
 
@@ -305,10 +306,10 @@ I4. Every `fetch_html` call after page 1 is made while the job's host lock is he
 I5. An incomplete clip ends `ready`, has `pages: <n>` with *n* the pages obtained and `pages_missing_from: <URL of page n+1 as found in step 4>` after `created`, and its body is the join of the pages obtained (page 1's Markdown unchanged when *n* is 1) with the note of step 8, containing that URL, appended; a complete multi-page clip has `pages: <n>` and neither the key nor the note; the title is page 1's in every case.
 I5b. The note is in `ja` when the clip request's `NEXT_LOCALE` cookie is `ja`, or when it has no `NEXT_LOCALE` cookie and the first language of its `Accept-Language` has the primary subtag `ja`; otherwise, and for a job reclaimed after a restart, it is in `en`.
 I6. No outcome of following (a later page's fetch, extraction or join, or reading candidates) makes the job retry or end `failed`, or removes a page already obtained; the publish step after it fails a job as it does today.
-I7. With pages 1 to *n* obtained (*n* ≥ 2), the body before any note is exactly the step-7 join of their extracted Markdown: P1 without its common paragraphs after its last non-common one, then P2 … Pn without their common paragraphs, every other paragraph as often as it occurs and in order, separated by one blank line.
+I7. With pages 1 to *n* obtained (*n* ≥ 2), the body before any note is exactly the step-7 join of their extracted Markdown: P1 without its common paragraphs after its last non-common one (P1 whole when every paragraph of it is common), then P2 … Pn without their common paragraphs, every other paragraph as often as it occurs and in order, separated by one blank line.
 I8. The published body, note included, never exceeds `CLIP_MAX_BODY_BYTES`.
 I9. The pasted-HTML clip is the same as before this change.
-I10. Only two stops give a complete clip: no candidate is page *k*, and page *k*'s URL is the same as one already handed to `fetch_html`; every other stop in step 6 gives an incomplete clip naming page *k*.
+I10. Only two stops give a complete clip: no candidate is page *k*, and page *k*'s URL is the same as one handed to `fetch_html` for pages 1 to *k*−1; a page *k* that does not redirect, or redirects only to a URL the same as its own, is never stopped by the redirect-back rule; every other stop in step 6 gives an incomplete clip naming page *k*.
 
 ## Checked, no action
 
@@ -342,9 +343,12 @@ I10. Only two stops give a complete clip: no candidate is page *k*, and page *k*
   removing only paragraphs at the edges of a page, which left related-article and PR
   blocks set between paragraphs on 2 of the 13 measured articles.
 - **A paragraph repeated at a page boundary** (the last paragraph of page 1 shown again
-  at the top of page 2): on a two-page article it is common, so page 2's copy goes and
-  page 1's stays unless it is in page 1's trailing run of common paragraphs; with three
-  or more pages it is not common and appears twice.
+  at the top of page 2): on a two-page article it is common. Page 2's copy goes, and
+  when only common furniture follows it on page 1, as is usual, page 1's copy goes too,
+  so the paragraph is absent from the clip. With three or more pages it is not common
+  and appears twice. None of the 13 measured articles repeats a paragraph this way.
+- **A cover from a later page:** a page 1 with no image takes its card cover from the
+  first image of a later page, since the cover is the body's first image.
 - **Redirect hops inside `fetch_html`** are requests the worker does not choose; they
   pass `fetch_html`'s own checks as page 1's do. Only the final URL is examined: a page
   that ends on another host or on a URL already fetched is recorded as missing (step
