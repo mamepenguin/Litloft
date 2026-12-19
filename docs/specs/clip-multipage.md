@@ -3,7 +3,7 @@
 SPEC-ID: SPEC-ADDON-216
 SPEC-ID: SPEC-ADDON-217
 
-Approval: sha256:b50c6f4968ff9ae9b33102e5a891a2faf419c102df4effe1a17f8430a17e49f5 Yuichi Senga 2026-12-19
+Approval:
 
 ## Summary
 
@@ -104,8 +104,9 @@ Measured on 2026-12-18 with a prototype of this detection running the addon's ow
    own, as for page 1 today; step 6 looks only at the final URL `fetch_html` returns.
 6. Following stops at the first of these, checked in this order for page *k*:
    - no candidate is page *k*: the article is **complete**;
-   - the URL of page *k* is the same (step 4) as a URL handed to `fetch_html` for pages
-     1 to *k*−1 (the job's URL included): **complete**;
+   - the URL of page *k* is the same (step 4) as a URL handed to `fetch_html`, or a
+     final URL it returned, for pages 1 to *k*−1 (the job's URL included; a page clipped
+     through a redirect that links to its own final URL is already obtained): **complete**;
    - *k* is 11 (10 pages, page 1 included, at most): **incomplete**;
    - after the wait of step 5, immediately before `fetch_html` would be called, more
      than `CLIP_FOLLOW_DEADLINE_SEC` (300 s) have passed since page 1's `fetch_html`
@@ -323,7 +324,7 @@ I7. With pages 1 to *n* obtained (*n* ≥ 2), the body before any note is exactl
 I7b. A later page's own text, measured against `CLIP_MIN_PAGE_NEW_BYTES`, is the UTF-8 bytes of exactly the paragraphs of that page the step-7 join of pages 1 to *k* keeps: its common paragraphs and its repeats of page 1's level-1 title heading are not counted; page 1's heading stays in the body as written.
 I8. The published body, note included, never exceeds `CLIP_MAX_BODY_BYTES`.
 I9. The pasted-HTML clip is the same as before this change.
-I10. Only two stops give a complete clip: no candidate is page *k*, and page *k*'s URL is the same as one handed to `fetch_html` for pages 1 to *k*−1; a page *k* that does not redirect, or redirects only to a URL the same as its own, is never stopped by the redirect-back rule; every other stop in step 6 gives an incomplete clip naming page *k*.
+I10. Only two stops give a complete clip: no candidate is page *k*, and page *k*'s URL is the same as one handed to `fetch_html` or a final URL returned for pages 1 to *k*−1; a page *k* that does not redirect, or redirects only to a URL the same as its own, is never stopped by the redirect-back rule; every other stop in step 6 gives an incomplete clip naming page *k*.
 
 ## Checked, no action
 
