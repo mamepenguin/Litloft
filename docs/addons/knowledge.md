@@ -94,6 +94,7 @@ source_file_ids: [file_abc123]
 
 - `id`: a stable identifier. Litloft adds one when a note is saved or scanned without it. Do not change it.
 - `url`, `origin`: where the note came from, for example `webclip` or `source_capture`.
+- `pages`, `pages_missing_from`: on a clip of an article split across pages, the number of pages saved and, when the article could not be read to the end, the URL of the first page that was not. See [Articles split across pages](#articles-split-across-pages).
 - `tags`: the note's tags. For Markdown files the frontmatter is where tags live, and Litloft's tag list follows it. See [Tags on Markdown files](../user-guide/tags-and-relations.md#tags-on-markdown-files).
 - `source_file_ids`: the Litloft files the note cites. These appear in the connections graph and make the note show up on those files.
 
@@ -222,6 +223,15 @@ Litloft creates the note at once and fetches the page in the background. It keep
 - A clip from the **Add** menu saves into the folder the menu was opened in. When it is ready, a notice says **Clipped: {title}**, or **A web page could not be clipped**.
 - If Litloft cannot fetch a page, for example one behind a login, you can paste the page's HTML instead. Nothing is fetched then.
 - A post on X (`x.com` or `twitter.com`) is saved as the post's text and every image of the post, side by side below the text, and a reply starts at its own words. Images stay on X's servers. An X article is clipped like any other page.
+
+### Articles split across pages
+
+When a clipped article continues on further pages (`?page=2`, `/page2`, `/2`, `article_2.html` and similar), Litloft follows them and saves the whole article as one note, in page order. A next page is recognised only by its URL: the same address as the first page with the page number added or changed, on the same site. The lines every page repeats, such as related-article lists and copyright lines, are kept only once or removed; there is no mark where one page ends.
+
+- At most 10 pages are saved, and each extra page adds about 2 seconds before the clip is ready.
+- Pasted HTML, posts on X and the other sites Litloft has a dedicated reader for are never followed.
+- When a page cannot be read (it fails to load, sends you back to an earlier page or another site, or has almost no text of its own, as when its article is drawn by a script or is for members only), the note keeps the pages before it and ends with a line saying how many pages were saved and where the article continues. The line is in Japanese when the app or the device that sent the clip is in Japanese, otherwise in English. The frontmatter then has `pages` and `pages_missing_from`.
+- A clip started from the second page or later saves that page only.
 
 ### Clips are unverified
 
