@@ -1,6 +1,6 @@
 # Decisions
 
-decision:
+decision: continue. After review r2 (HUMAN_REVIEW_REQUIRED, claude-read:F1 bucket C) the owner chose, on 2026-12-19, "続ける: 2 ページ目以降なら辿らない": revise the spec so that a clip whose page 1 is itself a later page of its article follows nothing.
 ran_in_app: yes
 at: 73d3bea709d2a89959db1f4e91cc761e28a8ae29
 by: agent

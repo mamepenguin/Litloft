@@ -3,7 +3,7 @@
 SPEC-ID: SPEC-ADDON-216
 SPEC-ID: SPEC-ADDON-217
 
-Approval: sha256:38c954e0250c251f5ff779d5640f2689a160468901e37b846d12627ede6d0117 Yuichi Senga 2026-12-19
+Approval:
 
 ## Summary
 
@@ -104,6 +104,8 @@ Measured on 2026-12-18 with a prototype of this detection running the addon's ow
    own, as for page 1 today; step 6 looks only at the final URL `fetch_html` returns.
 6. Following stops at the first of these, checked in this order for page *k*:
    - no candidate is page *k*: the article is **complete**;
+   - *k* is 2 and the clipped page is itself a later page of its article (below):
+     **complete**, page 2 is not fetched, and the clip holds the clipped page alone;
    - the URL of page *k* is the same (step 4) as a URL handed to `fetch_html`, or a
      final URL it returned, for pages 1 to *k*−1 (the job's URL included; a page clipped
      through a redirect that links to its own final URL is already obtained): **complete**;
@@ -125,6 +127,17 @@ Measured on 2026-12-18 with a prototype of this detection running the addon's ow
      is less than `CLIP_MIN_PAGE_NEW_BYTES` (500) bytes in UTF-8: **incomplete**;
    - that join with the longest possible note appended (step 3) exceeds
      `CLIP_MAX_BODY_BYTES`: **incomplete**.
+
+   *The clipped page is a later page* when the page-2 candidate chosen in step 4 is
+   page 2 against a base by one of these, so that page 1 is not the article's first page:
+   - the query shape, and page 1's final URL already has a pair of the name that the
+     candidate adds or changes, whose value is a decimal integer (ASCII digits) of 2
+     or more (`?page=3` linking to `?page=2`; `?page=2&utm_source=x` linking to
+     `?page=2`);
+   - the segment or file-name shape against page 1's canonical, while page 1's final URL
+     has another path than the canonical (trailing slash ignored) (`/articles/9/3` or
+     `/articles/9/2?utm_source=x`, with canonical `/articles/9`, linking to
+     `/articles/9/2`).
 
    Otherwise page *k* is obtained, that join becomes the body, and the walk continues
    with *k* + 1. For an incomplete
@@ -313,7 +326,7 @@ No protected path is edited.
 
 ## Invariants
 
-I1. A clip whose job URL or page 1 final URL a registry site extractor matches, whose page 1 has no candidate that is page 2 under step 4, or whose page 1 Markdown with the longest possible note appended exceeds `CLIP_MAX_BODY_BYTES`, has the same body and frontmatter as before this change.
+I1. A clip whose job URL or page 1 final URL a registry site extractor matches, whose page 1 has no candidate that is page 2 under step 4, whose clipped page is a later page of its article (step 6), or whose page 1 Markdown with the longest possible note appended exceeds `CLIP_MAX_BODY_BYTES`, has the same body and frontmatter as before this change.
 I2. Every URL the worker hands to `fetch_html` after page 1 is, for some *k*, a page *k* under step 4: on page 1's host and of the query, segment or file-name shape against page 1's final URL or canonical; a link of any other shape is never handed over, whatever its text or `rel`.
 I3. For one clip the worker hands `fetch_html` pages in increasing *k* without gaps, no two the same under step 4, at most 10 including page 1, and none later than `CLIP_FOLLOW_DEADLINE_SEC` after page 1's `fetch_html` call began.
 I4. Every `fetch_html` call after page 1 is made while the job's host lock is held, and begins at least 2 s after the worker's previous `fetch_html` call for the job's host.
@@ -324,7 +337,7 @@ I7. With pages 1 to *n* obtained (*n* ≥ 2), the body before any note is exactl
 I7b. A later page's own text, measured against `CLIP_MIN_PAGE_NEW_BYTES`, is the UTF-8 bytes of exactly the paragraphs of that page the step-7 join of pages 1 to *k* keeps: its common paragraphs and its repeats of page 1's level-1 title heading are not counted; page 1's heading stays in the body as written.
 I8. The published body, note included, never exceeds `CLIP_MAX_BODY_BYTES`.
 I9. The pasted-HTML clip is the same as before this change.
-I10. Only two stops give a complete clip: no candidate is page *k*, and page *k*'s URL is the same as one handed to `fetch_html` or a final URL returned for pages 1 to *k*−1; a page *k* that does not redirect, or redirects only to a URL the same as its own, is never stopped by the redirect-back rule; every other stop in step 6 gives an incomplete clip naming page *k*.
+I10. Only three stops give a complete clip: no candidate is page *k*, the clipped page is a later page of its article (*k* = 2, nothing fetched after page 1), and page *k*'s URL is the same as one handed to `fetch_html` or a final URL returned for pages 1 to *k*−1; a page *k* that does not redirect, or redirects only to a URL the same as its own, is never stopped by the redirect-back rule; every other stop in step 6 gives an incomplete clip naming page *k*.
 
 ## Checked, no action
 
@@ -388,10 +401,19 @@ I10. Only two stops give a complete clip: no candidate is page *k*, and page *k*
   whole.
 - **The iOS share extension's `Accept-Language`** is URLSession's default; it is checked
   in the running app (R-5), not by a unit test.
-- **Clipping from page 2 or later of an article:** page numbering starts at the clipped
-  page, so the next page wanted is "page 2", which is that page itself or nothing; the
-  clip holds that one page, as today, with no record of the others. Unchanged
-  behaviour; the share sheet and bookmarklet send the page being read.
+- **Clipping from page 2 or later of an article:** the clip holds that one page, as
+  today, with no record of the others; the share sheet and bookmarklet send the page
+  being read. Page numbering starts at the clipped page, so from page 3 of a `?page=N`
+  article the "page 2" found is the article's earlier page 2: review r2 (2026-12-19)
+  found that this was followed and joined after page 3, out of order and without page
+  1, as a complete clip. The owner chose (2026-12-19) to follow nothing from a page
+  that is itself a later page (step 6) over following forward from it, which would
+  need the clipped page's own number. The same rule ends a page 2 clipped with
+  tracking parameters, whose pager links to it without them, which otherwise was
+  fetched again and recorded as missing. A site whose later pages carry no page
+  number in a query pair and whose canonical is the page itself is not recognised as a
+  later page; from page 3 its "page 2" is not found under the segment and file-name
+  shapes, which are judged against the clipped page's own path.
 - **Following from pasted HTML:** the pasted page is used when the site cannot be fetched,
   so its next pages usually cannot be either.
 - **Furniture that appears on one page only** (page 1's related list on a site whose
