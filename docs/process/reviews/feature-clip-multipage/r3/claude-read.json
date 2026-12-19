@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "When the clipped URL is page N (N >= 3) of an article and the worker's fetch of it redirects to page 1, the walk follows pages 2..N-1 and then stops at page N as 'complete', because page N's URL is the handed job URL. Page N's content was never obtained, yet the clip is recorded as a complete multi-page clip with no note.",
+      "impact": "Take a user who is signed in to a site that sends anonymous readers of later pages back to page 1, the pattern the spec itself names for members-only or expired pages. They read to page 3 and clip it. They get a note with pages 1 and 2, `pages: 2`, no `pages_missing_from` and no note line, while page 3 onward is silently absent. Clipping page 1 of the same article instead fetches page 3, sees the redirect back and records it as missing with a note. So the same article gives a silently truncated 'complete' clip or a flagged incomplete clip, depending only on which page was shared.",
+      "evidence": "worker.py:269 seeds `handed_urls` with `task.url`. worker.py:293 judges the later-page stop on `page1_final` only, which is the redirected page 1, so the stop does not fire. At k=3, worker.py:296-300 finds the candidate equal to the handed job URL and breaks with reason 'next link already fetched', leaving `missing` None (worker.py:370-378). The new test test_clip_multipage_follow.py:524-557 (`…page_k_already_handed_over_ends_the_article_complete`, ids query and segment) pins exactly this outcome. The job is `/articles/100?page=3` or `/articles/100/3` with `final=/articles/100`, the page-3 link equals the job URL, and the test asserts fetched == [job, page 2] and `pages=2` with no missing page. Spec step 6 ('a page that redirected is obtained under both its URL and its final URL') prescribes it, so code and spec agree.",
+      "repro": "Traced by reading, not run. It is the fixture at test_clip_multipage_follow.py:548-557 itself: P1 is served at `?page=3` with final `/articles/100`, P2 at `?page=2` links to `/articles/100/?page=3`, and the published clip is [P1, P2], pages=2, no note.",
+      "introduced": "pre-existing",
+      "bucket_proposal": {
+        "bucket": "C",
+        "invariant_ref": null,
+        "reason": "No declared invariant is broken: I10 lists 'page k's URL is the same as one handed to fetch_html' as a complete stop. The design treats a URL whose fetch returned other content as obtained, which hides a missing page. A person must decide whether a handed URL that redirected, the job URL above all, should count as obtained."
+      },
+      "severity": "MEDIUM",
+      "proposed_fix": "Treat a candidate equal to a handed URL whose fetch redirected (and was not itself the obtained page) as the missing page, or apply the later-page judgement to the job URL as well as page 1's final URL. Update the test at test_clip_multipage_follow.py:524-557 accordingly."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "The tests leave the zero-handling and digit class of `_value_is_later_page` (pagination.py:190-194) unpinned: no fixture uses a zero-padded or non-ASCII-digit query value.",
+      "impact": "A regression would ship unnoticed. Dropping `lstrip(\"0\")` makes a page 1 at `?page=01` count as a later page, so it follows nothing. Widening `[0-9]` to `\\d` makes a full-width `?page=３` count as later. Ordinary users rarely hit either.",
+      "evidence": "pagination.py:191 uses `re.fullmatch(r\"[0-9]+\", value)` and pagination.py:193-194 uses `value.lstrip(\"0\")` with the length or `>= \"2\"` test. The `_LATER_PAGES` and `_NOT_LATER_PAGES` fixtures (test_clip_multipage_follow.py:793-854) use the values 3, 2, 10, 1 and '2a'. None is '01', '02', '0' or a full-width digit.",
+      "repro": "Mutations, traced and not run. (a) pagination.py:193 `stripped = value.lstrip(\"0\")` → `stripped = value`: '1', '2', '3' and '10' give the same results, so every test passes. (b) pagination.py:191 `[0-9]+` → `\\d+`: no fixture has a non-ASCII digit, so every test passes.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "The code matches step 6 ('a decimal integer (ASCII digits only) of 2 or more'). This is only a test gap."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Add `?page=01` to `_NOT_LATER_PAGES`, and `?page=02` to `_LATER_PAGES` if the spec intends it to be later."
+    },
+    {
+      "id": "F3",
+      "origin": "reviewer",
+      "claim": "`is_later_page` is called at worker.py:293 outside any try block, unlike `page_bases` (worker.py:258-264) and `next_page_url` (worker.py:276-289). An exception there would escape `_follow_pages` and leave the job in `fetching`, not published.",
+      "impact": "None in ordinary use. The only raising path I can construct is `int()` on a digit run longer than Python's 4,300-digit limit in page 1's final path (pagination.py:213), which is outside the threat model. A later edit that makes the function raise, for example `errors=\"strict\"` in `_decoded_path`, would break I6 without any test noticing.",
+      "evidence": "worker.py:293 calls `is_later_page(page1_final, bases, candidate)` with no handler. pagination.py:186 uses `unquote(..., errors=\"replace\")`, which does not raise. pagination.py:212-213 calls `int(match.group())` on every digit run of the decoded final path.",
+      "repro": "not_reproduced: it needs a crafted URL outside the threat model.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "No ordinary input breaks I6; this is robustness."
+      },
+      "severity": "INFO",
+      "proposed_fix": "Wrap the call like the other follow-up steps and treat an exception as 'not a later page' with a warning."
+    }
+  ],
+  "specification_compliance": [
+    "Step 6 later-page stop: worker.py:293-295 checks it at k=2, after 'no candidate' and before 'already fetched', as the spec orders them. On a hit, `missing` and `joined` stay None, so `_follow_pages` returns `page1_article` unchanged (worker.py:370-372). I1 then holds: there are no pages keys and the body is unchanged.",
+    "Query rule (pagination.py:200-206): for each base, `_query_matches(base, candidate, 2)` now returns the added or changed pair name (pagination.py:110-134). The stop fires when page 1's final URL has a pair of that name whose value is ASCII digits with a value of 2 or more (pagination.py:190-194). This matches the spec bullet, including its examples: `/a?page=3` without a canonical, `/a?page=2&utm_source=x` with canonical `/a`, and the non-examples `?id=12345`, `?page=1` and `?read_more=1`.",
+    "Segment and file-name rule (pagination.py:208-219): page 1's final path, with the query ignored, percent-decoded as UTF-8, re-quoted and with the trailing slash stripped, is tested against the on-host canonical only (`bases[1:]`) for every digit run j >= 2, under the step-4 segment and file-name shapes. This matches the second bullet, including the AMP and smartphone paths, which do not start with canonical + '/'.",
+    "I1b: every `_NOT_LATER_PAGES` fixture (test_clip_multipage_follow.py:836-854) and the earlier fixtures I checked still reach fetch_html: `_FOLLOWED` query-value-changed (`?page=1&id=7`), query-any-order, the `_DECOYS` (`?a=1&b=1`), canonical_on_the_host_is_a_base (`/amp/100`) and the 2,048-byte query fixtures. None trips the new stop.",
+    "I10: the new stop is complete with nothing fetched after page 1 (k=2). The redirect-back rule (worker.py:322-327) is unchanged.",
+    "r2 F1 (clipping page 3 or later of a `?page=N` article) is closed for the query shape with or without a canonical, and for the segment and file-name shapes with a canonical that points at page 1. With a self-canonical, page 3 has no page-2 candidate and holds itself alone, as the spec records.",
+    "r2 F2 is closed by tests. Dropping `handed_urls` at worker.py:297 fails `…page_k_already_handed_over…` (both params) and `…page_two_equal_to_the_redirected_job_url_is_not_fetched`. Dropping the `previous_urls` clause at worker.py:323 fails `…redirect_back_to_the_redirected_job_url_is_missing` and `…redirect_back_to_a_redirected_page_twos_url_is_missing`. Traced, not run.",
+    "The handed-URL stop treats a redirected job URL as obtained. The spec prescribes this, and F1 questions it as a design choice."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "A real page 1 whose final path is its canonical's path plus one short segment ending in a number of 2 or more is judged a later page and follows nothing. This happens when the canonical points at a parent or section path, or when the canonical is the slug-less ID path and the slug ends in digits, as in `/articles/12345/iphone16` with canonical `/articles/12345`.",
+      "frequency": 1,
+      "impact": 4,
+      "reason": "Triggered by a site whose canonical is the article's parent path. The user silently gets page 1 alone with no note, where the same article was followed before this commit."
+    },
+    {
+      "behavior": "A page 3 or later whose final URL carries the page number in a query pair but whose pager links page 2 in another shape (for example `/a?page=3` with canonical `/a` linking `/a/2`) is not judged a later page. The earlier page 2 is followed and joined after it as a complete clip.",
+      "frequency": 0,
+      "impact": 7,
+      "reason": "Needs a site that mixes pager shapes between the URL and its links. The user would get pages out of order, marked complete."
+    },
+    {
+      "behavior": "Step 4 still compares paths literally, while the later-page rule percent-decodes them. A page-2 href written in another percent-escape case, or raw where page 1's URL and canonical are escaped, is not found, and the clip silently holds page 1 only.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Triggered by non-ASCII slugs written differently in hrefs and in the clipped URL. The user gets the single-page clip from before this change, with no note."
+    },
+    {
+      "behavior": "A clip stopped by the later-page rule writes no log line (worker.py:365 logs only when a URL was handed after page 1), so the operator cannot tell it from a page with no next link.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Triggered by every clip of page 2 or later. Only the server log is affected."
+    },
+    {
+      "behavior": "An href whose urljoin raises (a bracket in the netloc), placed before the pager, ends candidate reading for the whole page, and the walk ends complete at that page.",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "Needs a malformed href on a news page. The clip then looks complete but lacks its later pages."
+    },
+    {
+      "behavior": "An encoded slash (`%2F`) in page 1's final path is decoded to `/` before the segment comparison of the later-page rule, so `/a%2F3` with canonical `/a` counts as page 3.",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "Needs an encoded slash before a number in an article path. The user would get page 1 alone."
+    },
+    {
+      "behavior": "When the deadline stop fires, the politeness wait has already advanced the host's last-hit time without a fetch, so the next clip of that host waits up to 2 s longer.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "Only after a 300 s walk. The next clip of that host is ready slightly later."
+    }
+  ],
+  "regression_risks": [
+    "The later-page rule now absorbs the r1 fix at k=2. Any page-2 candidate equal to page 1's final URL is judged a later page first, so the `returned_finals` clause of the already-fetched stop (worker.py:296-300) can no longer fire at k=2. The r1 fixture (test_clip_multipage_follow.py:560-575) now ends on the later-page stop. The clause stays live and tested at k >= 3 (tests at :598 and :620).",
+    "The segment and file-name rule does not look at the candidate. Once page 1's final path is page j of the canonical, any page-2 candidate of any shape stops the walk, so a misaligned canonical silently disables following on that site.",
+    "`is_later_page` is not wrapped in a try block (F3). A future change that lets it raise would leave jobs stuck in `fetching`, against I6.",
+    "Existing worker tests that stub fetch_html (test_worker.py, test_clip_charset.py, test_clip_publish_status.py) pass through the new stop. Not run."
+  ],
+  "test_coverage": [
+    "The later-page rule is well pinned by tracing. Removing the query rule, the segment rule, the file-name rule, the name check, the digits-only check, the `len(stripped) > 1` branch, the `>= \"2\"` threshold, the `j < 2` skip or the percent-decoding, or judging on `task.url` instead of `page1_final`, each fails at least one `_LATER_PAGES`, `_NOT_LATER_PAGES` or redirect fixture.",
+    "r2 F2 is closed: new fixtures at test_clip_multipage_follow.py:524-557, :882-892, :895-906 and :909-923 pin the `handed_urls` clause of the already-fetched stop and the `previous_urls` clause of the redirect-back rule.",
+    "Gap (F2): no zero-padded (`?page=01`, `?page=02`, `?page=0`) or non-ASCII-digit query value, so `lstrip(\"0\")` and the `[0-9]` class are unpinned.",
+    "Gap: `segment-canonical-query-ignored` does not pin 'the canonical's query ignored', because `_same_query_or_empty` already passes on a candidate with an empty query.",
+    "Equivalent mutants, not gaps: dropping `k == 2 and`, swapping the later-page stop with the already-fetched stop, and iterating `bases` instead of `bases[1:]` in the segment and file-name loop.",
+    "The test at :524-557 pins the F1 outcome, a redirected later-page job URL counted as obtained, as expected behavior.",
+    "Gaps carried from earlier reviews: no redirected later page with relative path hrefs, no uppercase Accept-Language subtag, no own-text paragraph with surrounding whitespace."
+  ],
+  "not_verified": [
+    "Nothing was executed. No tests were run and no mutants were run; every repro and mutant result is traced by reading.",
+    "Whether real members-only sites redirect an anonymous fetch of page N to page 1, which F1's frequency depends on, or answer with a teaser or a login page instead.",
+    "How often real sites in the spec's sample set a canonical that is a parent path, or set a self-canonical on later pages.",
+    "The files outside this review's narrowed list (main.py, clips.py, clip_pages.py, the join and record test files) were not re-read in this round; the r1 and r2 records were relied on.",
+    "Whether the existing worker tests still pass with the new stop in the path."
+  ],
+  "coverage": [
+    {
+      "path": "addons/knowledge/app/services/pagination.py",
+      "read": "full",
+      "reason": "Read the whole file (lines 1-334), including `_query_matches`, `_decoded_path`, `_value_is_later_page` and `is_later_page`."
+    },
+    {
+      "path": "addons/knowledge/app/services/worker.py",
+      "read": "full",
+      "reason": "Read the whole file (lines 1-498), including `_process`, `_follow_pages` with the new stop at 293-295, and `_politeness_wait`."
+    },
+    {
+      "path": "addons/knowledge/tests/test_clip_multipage_follow.py",
+      "read": "full",
+      "reason": "Read the whole file in two ranges, lines 1-430 and 430-924."
+    }
+  ],
+  "confidence": 80,
+  "trajectory": "Yes, the design is being patched. Two consecutive rounds each added a predicate to the same decision: which URL marks a page already obtained, and where the walk starts. Round 1 (r1 to r2) widened the condition of an existing stop: the already-fetched stop also compared against returned final URLs, without adding a branch. This round (r2 to r3) adds a new branch and a new stop state ('clipped page is a later page'). Its predicate has two rules, a query-pair name and value rule and a segment/file-name page-number rule against the canonical with percent-decoding. It also changes `_query_matches` to return the changed pair's name. Within the round the spec's first version of the predicate (1be6a88: page 1's path differs from the canonical) was removed and replaced (f932302: page 1's own URL is page j of the canonical), and 5b96c5c recorded a new known gap (alias-path page 3). No code branch was removed. The new rule absorbs the tracking-parameter self-link case and makes the r1 widening unreachable at k=2, so the two rounds overlap rather than compose. The r2 review predicted this. The remaining gaps sit on the same decision: a redirected later-page job URL counted as obtained (F1), mixed pager shapes, and alias-path later pages. Each would need yet another predicate."
+}
