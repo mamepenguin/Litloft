@@ -3,7 +3,7 @@
 SPEC-ID: SPEC-ADDON-216
 SPEC-ID: SPEC-ADDON-217
 
-Approval: sha256:bd39e33777fecf40b9114193121f4ba080bf2ca5ba9e1e87838f3fda0a68a45f Yuichi Senga 2026-12-19
+Approval:
 
 ## Summary
 
@@ -24,10 +24,10 @@ Measured on 2026-12-18 with a prototype of this detection running the addon's ow
 - 13 split articles on those sites (2 to 4 pages; query, segment and file-name shapes)
   were followed as far as their pages link. Twelve reached their last page. Toyo
   Keizai's page 2 is a members-only teaser with no link onward (see Checked).
-- Measured as step 6 measures it (a later page's paragraphs that are not common to
-  pages 1 to *k*), every later page of the 12 that is part of the article had between
+- Measured as step 6 measures it (the paragraphs of a later page that the step-7 join
+  keeps), every later page of the 12 that is part of the article had between
   1,493 and 8,189 bytes. ITmedia AI+'s page 2, whose article body is drawn by
-  JavaScript, had 192 bytes, all of them sidebar; the 500-byte threshold of step 6
+  JavaScript, had 50 bytes, all of them sidebar; the 500-byte threshold of step 6
   turns it into a recorded missing page.
 - With the step-7 join, the date line and byline above the article stay on the
   ITmedia, @IT and MONOist clips, and the related lists and copyright lines go.
@@ -119,8 +119,8 @@ Measured on 2026-12-18 with a prototype of this detection running the addon's ow
    - `extract_article` raises for page *k* (for example on a body over the size
      ceiling): **incomplete**;
    - joining the pages obtained and page *k* under step 7 raises: **incomplete**;
-   - page *k*'s own text, the sum over its paragraphs that are not common to pages 1 to
-     *k* (step 7) of each paragraph's UTF-8 bytes as written, separators not counted,
+   - page *k*'s own text, the sum over its paragraphs that the step-7 join of pages 1 to
+     *k* keeps of each paragraph's UTF-8 bytes as written, separators not counted,
      is less than `CLIP_MIN_PAGE_NEW_BYTES` (500) bytes in UTF-8: **incomplete**;
    - that join with the longest possible note appended (step 3) exceeds
      `CLIP_MAX_BODY_BYTES`: **incomplete**.
@@ -144,11 +144,22 @@ Measured on 2026-12-18 with a prototype of this detection running the addon's ow
      common (so the date line, byline and lead image above and inside the article stay,
      and the related list and copyright line below it go); when every paragraph of P1
      is common, P1 whole; then
-   - P2 to Pn in order, each without its common paragraphs.
+   - P2 to Pn in order, each without its common paragraphs and without each paragraph
+     that repeats page 1's title heading.
 
-   Every other paragraph is kept, as often as it occurs and in its page's order. A
-   paragraph that appears on some pages but not all is never removed; one that appears
-   on every page, furniture or not, is removed from pages 2 to *n*. The kept paragraphs
+   *Page 1's title heading* is the first paragraph of P1 that is one line whose text,
+   after at most three leading spaces, is exactly one `#` followed by a space or the end
+   of the line (a level-1 ATX heading; `##` and deeper are section headings and never
+   count). A paragraph *repeats* it when the two, stripped, are
+   equal after each maximal run of decimal digits (Unicode category Nd) in each is
+   replaced by a single `0`. This removes a per-page title such as
+   `# <title>（2/2 ページ）` on pages 2 onward while page 1's own heading stays as
+   written. When P1 has no such heading, nothing is removed this way.
+
+   Every other paragraph is kept, as often as it occurs and in its page's order. Apart
+   from a repeat of page 1's title heading, a paragraph that appears on some pages but
+   not all is never removed; one that appears on every page, furniture or not, is
+   removed from pages 2 to *n*. The kept paragraphs
    are separated by one blank line (two newlines), with nothing marking where a page
    ends. With one
    page obtained, the body is page 1's extracted Markdown unchanged. The title is always
@@ -252,7 +263,9 @@ for page 1 today; a page whose final URL is on another host is a missing page.
 ### 9. User-visible behavior
 
 - A split article clips as one note holding the whole article, in page order, without
-  the furniture repeated on every page, and without page markers.
+  the furniture repeated on every page, and without page markers. A site that heads
+  each page with the title and a page counter keeps only page 1's heading, counter
+  included (`# <title>（1/2 ページ）`).
 - An article that could not be read to the end says so in its last paragraph, with the
   link to where it continues: in Japanese when the request's `NEXT_LOCALE` is `ja`, or
   when it has no `NEXT_LOCALE` and its `Accept-Language` starts with Japanese (the iOS
@@ -306,7 +319,8 @@ I4. Every `fetch_html` call after page 1 is made while the job's host lock is he
 I5. An incomplete clip ends `ready`, has `pages: <n>` with *n* the pages obtained and `pages_missing_from: <URL of page n+1 as found in step 4>` after `created`, and its body is the join of the pages obtained (page 1's Markdown unchanged when *n* is 1) with the note of step 8, containing that URL, appended; a complete multi-page clip has `pages: <n>` and neither the key nor the note; the title is page 1's in every case.
 I5b. The note is in `ja` when the clip request's `NEXT_LOCALE` cookie is `ja`, or when it has no `NEXT_LOCALE` cookie and the first language of its `Accept-Language` has the primary subtag `ja`; otherwise, and for a job reclaimed after a restart, it is in `en`.
 I6. No outcome of following (a later page's fetch, extraction or join, or reading candidates) makes the job retry or end `failed`, or removes a page already obtained; the publish step after it fails a job as it does today.
-I7. With pages 1 to *n* obtained (*n* ≥ 2), the body before any note is exactly the step-7 join of their extracted Markdown: P1 without its common paragraphs after its last non-common one (P1 whole when every paragraph of it is common), then P2 … Pn without their common paragraphs, every other paragraph as often as it occurs and in order, separated by one blank line.
+I7. With pages 1 to *n* obtained (*n* ≥ 2), the body before any note is exactly the step-7 join of their extracted Markdown: P1 without its common paragraphs after its last non-common one (P1 whole when every paragraph of it is common), then P2 … Pn without their common paragraphs and without the paragraphs that repeat page 1's title heading (equal to it once every run of decimal digits is replaced by `0`), every other paragraph as often as it occurs and in order, separated by one blank line.
+I7b. A later page's own text, measured against `CLIP_MIN_PAGE_NEW_BYTES`, is the UTF-8 bytes of exactly the paragraphs of that page the step-7 join of pages 1 to *k* keeps: its common paragraphs and its repeats of page 1's level-1 title heading are not counted; page 1's heading stays in the body as written.
 I8. The published body, note included, never exceeds `CLIP_MAX_BODY_BYTES`.
 I9. The pasted-HTML clip is the same as before this change.
 I10. Only two stops give a complete clip: no candidate is page *k*, and page *k*'s URL is the same as one handed to `fetch_html` for pages 1 to *k*−1; a page *k* that does not redirect, or redirects only to a URL the same as its own, is never stopped by the redirect-back rule; every other stop in step 6 gives an incomplete clip naming page *k*.
@@ -336,12 +350,26 @@ I10. Only two stops give a complete clip: no candidate is page *k*, and page *k*
   accepted this limit (2026-12-18). A teaser page that answers 200 is likewise joined
   as if it were the next page.
 - **Which repeats are removed.** The owner chose (2026-12-18) to remove only paragraphs
-  present on every page, not every paragraph seen on an earlier page, which would also
+  present on every page (and, from 2026-12-19, a later page's repeat of page 1's title
+  heading), not every paragraph seen on an earlier page, which would also
   drop an interview's replies and subheadings repeated on some pages. A paragraph that
   is on every page is removed from pages 2 onward even when it is article text (an
   interviewer's "――なるほど。" said on every page); the owner accepted this over
   removing only paragraphs at the edges of a page, which left related-article and PR
   blocks set between paragraphs on 2 of the 13 measured articles.
+- **A per-page title with a page counter** (ITmedia's `/news/article/` and `/aiplus/article/`
+  pages head each page with `# <title>（k/n ページ）`; found in R-5 on 2026-12-19). The
+  counter makes it differ on every page, so it is not common. The owner chose
+  (2026-12-19) to remove, from pages 2 onward, a heading equal to page 1's first heading
+  once digits are ignored; the rule reads no words, so it is not tied to a language.
+  Page 1's heading keeps its `（1/n ページ）`. A section heading on a later page that
+  differs from the title only in its numbers would be removed too. The owner chose
+  (2026-12-19) to take only a level-1 heading as the title: in the 13 measured
+  articles `#` appears only as ITmedia's title, while page 1's first heading on
+  PRESIDENT Online and Forbes JAPAN is a section heading (`####`, `##`), and taking any
+  level would drop a later `## 第2章` that differs from a first `## 第1章` only in its
+  number. A site whose title heading is `##` or deeper keeps its later pages' title
+  headings.
 - **A paragraph repeated at a page boundary** (the last paragraph of page 1 shown again
   at the top of page 2): on a two-page article it is common. Page 2's copy goes, and
   when only common furniture follows it on page 1, as is usual, page 1's copy goes too,
