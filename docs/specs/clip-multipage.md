@@ -107,8 +107,8 @@ Measured on 2026-12-18 with a prototype of this detection running the addon's ow
    - *k* is 2 and the clipped page is itself a later page of its article (below):
      **complete**, page 2 is not fetched, and the clip holds the clipped page alone;
    - the URL of page *k* is the same (step 4) as a URL handed to `fetch_html`, or a
-     final URL it returned, for pages 1 to *k*−1 (the job's URL included; a page clipped
-     through a redirect that links to its own final URL is already obtained): **complete**;
+     final URL it returned, for pages 1 to *k*−1 (the job's URL included; a page that
+     redirected is obtained under both its URL and its final URL): **complete**;
    - *k* is 11 (10 pages, page 1 included, at most): **incomplete**;
    - after the wait of step 5, immediately before `fetch_html` would be called, more
      than `CLIP_FOLLOW_DEADLINE_SEC` (300 s) have passed since page 1's `fetch_html`
@@ -128,16 +128,22 @@ Measured on 2026-12-18 with a prototype of this detection running the addon's ow
    - that join with the longest possible note appended (step 3) exceeds
      `CLIP_MAX_BODY_BYTES`: **incomplete**.
 
-   *The clipped page is a later page* when the page-2 candidate chosen in step 4 is
-   page 2 against a base by one of these, so that page 1 is not the article's first page:
-   - the query shape, and page 1's final URL already has a pair of the name that the
-     candidate adds or changes, whose value is a decimal integer (ASCII digits) of 2
-     or more (`?page=3` linking to `?page=2`; `?page=2&utm_source=x` linking to
-     `?page=2`);
-   - the segment or file-name shape against page 1's canonical, while page 1's final URL
-     has another path than the canonical (trailing slash ignored) (`/articles/9/3` or
-     `/articles/9/2?utm_source=x`, with canonical `/articles/9`, linking to
-     `/articles/9/2`).
+   *The clipped page is a later page* when either holds, so that page 1 is not the
+   article's first page:
+   - the page-2 candidate chosen in step 4 is page 2 against a base *B* by the query
+     shape, and page 1's final URL has a pair of the name that the candidate adds or
+     changes relative to *B*, whose value is a decimal integer (ASCII digits only) of 2
+     or more. Examples: `/a?page=3`, no canonical, linking to `/a?page=2` (*B* is the
+     final URL, `page` is changed); `/a?page=2&utm_source=x` with canonical `/a`, linking
+     to `/a?page=2` (*B* is the canonical, `page` is added). Not later pages:
+     `/a?id=12345` linking to `/a?id=12345&page=2`; `/a?page=1`; `/a?read_more=1`;
+   - page 1's final URL, its query ignored, is page *j* for some *j* ≥ 2 of page 1's
+     on-host canonical under the segment or file-name shape of step 4 (*j* in place of
+     *k*, the canonical's query also ignored), with both paths percent-decoded as UTF-8
+     before they are compared and a trailing slash ignored. Examples: `/articles/9/3`
+     and `/articles/9/2?utm_source=x` with canonical `/articles/9`; `/n/x_3.html` with
+     canonical `/n/x.html`. Not later pages: `/amp/articles/9` or `/sp/articles/9` with
+     canonical `/articles/9`, whose page 2 is still followed through the canonical.
 
    Otherwise page *k* is obtained, that join becomes the body, and the walk continues
    with *k* + 1. For an incomplete
@@ -327,6 +333,7 @@ No protected path is edited.
 ## Invariants
 
 I1. A clip whose job URL or page 1 final URL a registry site extractor matches, whose page 1 has no candidate that is page 2 under step 4, whose clipped page is a later page of its article (step 6), or whose page 1 Markdown with the longest possible note appended exceeds `CLIP_MAX_BODY_BYTES`, has the same body and frontmatter as before this change.
+I1b. A page 1 that has a page-2 candidate and is not a later page under step 6 hands that candidate to `fetch_html`; in particular page 1 with tracking parameters and a canonical of its own path, `?id=12345` linking to `?id=12345&page=2`, `?page=1`, `?read_more=1`, and page 1 reached at an AMP or smartphone path whose canonical is the article's path.
 I2. Every URL the worker hands to `fetch_html` after page 1 is, for some *k*, a page *k* under step 4: on page 1's host and of the query, segment or file-name shape against page 1's final URL or canonical; a link of any other shape is never handed over, whatever its text or `rel`.
 I3. For one clip the worker hands `fetch_html` pages in increasing *k* without gaps, no two the same under step 4, at most 10 including page 1, and none later than `CLIP_FOLLOW_DEADLINE_SEC` after page 1's `fetch_html` call began.
 I4. Every `fetch_html` call after page 1 is made while the job's host lock is held, and begins at least 2 s after the worker's previous `fetch_html` call for the job's host.
@@ -409,8 +416,12 @@ I10. Only three stops give a complete clip: no candidate is page *k*, the clippe
   1, as a complete clip. The owner chose (2026-12-19) to follow nothing from a page
   that is itself a later page (step 6) over following forward from it, which would
   need the clipped page's own number. The same rule ends a page 2 clipped with
-  tracking parameters, whose pager links to it without them, which otherwise was
-  fetched again and recorded as missing. A site whose later pages carry no page
+  tracking parameters and a canonical to page 1, whose pager links to it without them,
+  which otherwise was fetched again and recorded as missing. A page is judged later by
+  its own URL's page number against the canonical, not by its path differing from the
+  canonical's, so a page 1 opened at an AMP, smartphone or alias path still follows;
+  paths are percent-decoded first because Safari and WordPress write the escapes of a
+  Japanese slug in different letter case. A site whose later pages carry no page
   number in a query pair and whose canonical is the page itself is not recognised as a
   later page; from page 3 its "page 2" is not found under the segment and file-name
   shapes, which are judged against the clipped page's own path.
