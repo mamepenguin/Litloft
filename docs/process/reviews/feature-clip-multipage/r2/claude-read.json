@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "When the clipped page is page 3 or later of an article paged by a query parameter (or by any shape against a canonical that points at page 1), the worker numbers the clipped page as page 1 and follows the article's earlier page 2. It then follows forward until it reaches the clipped page again, and publishes the pages out of order, without the real page 1, as a complete multi-page clip.",
+      "impact": "A user who finishes reading a 3-page article on a `?page=N` site (Gendai, PRESIDENT Online, Diamond Online and Toyo Keizai use `/articles/-/<id>?page=N`) and clips from the last page gets a note whose body is page 3 followed by page 2. The frontmatter says `pages: 2`, there is no note, and page 1 is absent. Clipping page 4 of 4 gives pages 4, 2, 3 with `pages: 3`. The result is silently wrong and nothing flags it. Before this change the same clip held page 3 only. The user doc (docs/addons/knowledge.md:234, 'A clip started from the second page or later saves that page only') tells the user the opposite.",
+      "evidence": "pagination.py:110-131 `_query_matches(base='…?page=3', candidate='…?page=2', k=2)` sees one pair whose value changed to '2' under the same name and returns True. The page's own final URL is a base (pagination.py:94), so no canonical is needed. worker.py:273 starts at k=2 whatever the clipped page's own number is. At worker.py:292-296 the candidate `?page=2` is not the same as the job URL `?page=3`, so it is fetched (worker.py:309) and joined (worker.py:338-359). At k=3 the candidate `?page=3` taken from page 2's pager equals the job URL, so worker.py:292-296 ends the walk as complete. The tests pin this outcome: test_clip_multipage_follow.py:506 (`…i10_page_k_already_handed_over…`) clips `?page=3` and asserts the body [P1, P2] with pages=2, where 'P1' is the content of the clipped page 3. :543 (`…page_k_equal_to_page_ones_final_url…`) does the same through a redirect to `?page=3`. The spec's rationale in 'Checked, no action' (clip-multipage.md:391, 'the next page wanted is \"page 2\", which is that page itself or nothing') holds only when the clipped page is page 2.",
+      "repro": "Traced by reading; not run. Fixture: site.add(b+'?page=3', Page(P3, links=('?page=1','?page=2','?page=3'))); site.add(b+'?page=2', Page(P2, links=('?page=1','?page=3'))); run = await site.clip(b+'?page=3'). From the code: fetched == [b+'?page=3', b+'?page=2'], published body P3 then P2, pages: 2, no pages_missing_from, no note.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "C",
+        "invariant_ref": null,
+        "reason": "No declared invariant is broken literally: I3 and I7 are stated in the spec's relative numbering, which counts from the clipped page. The design premise that a clip started from page 2 or later follows nothing is false for page 3 and later, and the tests encode the wrong-order output as expected. A person has to decide the design."
+      },
+      "severity": "HIGH",
+      "proposed_fix": "Before following, detect that page 1's final URL is itself page j ≥ 2 against page 1's bases. Examples are a query pair whose integer value ≥ 2 the k=2 candidate would change, or a final URL that is page j of the canonical. Then follow nothing, as the user doc promises. Rewrite the tests at test_clip_multipage_follow.py:506 and :543 so a job URL of page 3 does not pick up page 2."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "After the fix widened the stop at worker.py:292-294 to `handed_urls + returned_finals`, no test has a candidate that equals a handed URL whose fetch redirected. Dropping `handed_urls` from that stop passes every test. Likewise, no test has a later page's final URL equal to a handed-but-redirected URL, so dropping `previous_urls` from the redirect-back rule (worker.py:319) passes every test.",
+      "impact": "A regression of either clause would ship unnoticed. With the stop-2 clause gone, a page linking back to a redirecting job URL (for example the short link the user clipped) is fetched again and recorded as missing, although I10 calls it complete. With the redirect-back clause gone, a page that redirects to the short job URL is joined instead of recorded as missing.",
+      "evidence": "In every fixture where a candidate matches an earlier URL, that URL is also a returned final URL. test_clip_multipage_follow.py:506: the job `?page=3` has no `final`, so it is also returned_finals[0]. :543, :561 and :531 match returned finals only. The redirect-back fixtures in test_clip_multipage_record.py return a final URL that is page 1's final URL (`sent-back`, `sent-back-final`) or a non-redirected page 2 (`three-to-two`), so each one sits in returned_finals too.",
+      "repro": "Mutations, traced by reading and not run. (a) worker.py:293 `handed_urls + returned_finals` → `returned_finals`: every test in the four files still passes. (b) worker.py:319 removed, keeping only the `returned_finals` clause: every test still passes.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "The code matches I10. This is a test gap that the fix's widening opened for (a); (b) was already unpinned in r1."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Add a fixture whose job URL /s/1 redirects to /articles/100 and whose page 2 links back to /s/1 as page 3 under a canonical-based shape, or whose page 3 redirects to /s/1."
+    }
+  ],
+  "specification_compliance": [
+    "Step 6 second stop / I10 (r1 F1): worker.py:292-296 now compares the candidate with handed URLs and returned final URLs, as the revised step 6 and I10 state. urls_same (pagination.py:56-63) is an equivalence: case-folded host equality, path equality after rstrip('/'), multiset equality of query pairs. A candidate that passes stop 2 is therefore not the same as any earlier handed or returned URL. A page that does not redirect, or redirects to a URL the same as its own, cannot be caught by the redirect-back rule at worker.py:318-323, which compares only previous_urls (handed before the candidate) and returned finals.",
+    "The new test at test_clip_multipage_follow.py:525 (job redirected to page 2 that links to itself) kills a revert of the fix: without it the self-link is fetched and fetched has two entries. :543 and :561 also kill the revert, because page 3 would be fetched and stopped as redirect-back or joined.",
+    "I4 (r1 F5): the new test at test_clip_multipage_follow.py:671 has a job host that differs from page 1's final host. Keying worker.py:301 on page1_host would give no wait before page 2 (gap ≈ 0) and fail `all(b - a >= 1.99)`. Traced, not run.",
+    "I2 (r1 F6): the new decoy 'query-pair-renamed' (`/a?a=1&c=2` from `/a?a=1&b=1`) would be fetched first if `old_name == new_name` (pagination.py:129) were dropped. It is not in the fixture, so FetchError makes the clip incomplete and `fetched` differs. Traced, not run.",
+    "Step 1 / I5b: _request_locale (clips.py:89-97) is unchanged and matches. Reclaimed jobs default to 'en' (worker.py:85, :170-176).",
+    "Step 3 / I1: the registry check and the longest-note size check (worker.py:247-253) are unchanged. No page-2 candidate returns page1_article (worker.py:366-368).",
+    "Step 7 / I7 / I7b: join_pages and own_text_bytes (pagination.py:198-293) are unchanged from r1 and match.",
+    "I8: candidates are capped at 2,048 bytes (pagination.py:87) and n ≤ 10, so the reserved longest note (pagination.py:28-37) bounds the real note.",
+    "I9: create_clip_from_html (clips.py:282-331) never reaches the worker and writes _ready_content without pages keys.",
+    "F1 of this review: the rationale at clip-multipage.md:391 and the user doc at docs/addons/knowledge.md:234 say a clip started from page 2 or later holds that page only. The code's step-4 rules make that true only for page 2."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Clipping page 3 or later of a `?page=N` article follows the earlier page 2, then the pages up to the clipped one, and publishes them after the clipped page, out of order and without page 1, as a complete clip.",
+      "frequency": 2,
+      "impact": 7,
+      "reason": "Triggered by clipping from the last page after reading a 3+ page article on a query-paged news site. The user gets a note reading page N, 2, …, N−1 with `pages:` set and no note, which the doc says cannot happen."
+    },
+    {
+      "behavior": "Clipping page 2 through a URL with extra query parameters (for example utm) and no redirect makes the page's own pager self-link a page-2 candidate against the canonical. It is fetched again, adds no text of its own, and the clip ends incomplete with a note pointing at the page the user clipped.",
+      "frequency": 1,
+      "impact": 4,
+      "reason": "Triggered by sharing page 2 of a split article with tracking parameters on a site with a canonical and a self-link. The user sees a misleading note. The F1 fix does not cover this, because neither the job URL nor its final URL is the same as the candidate."
+    },
+    {
+      "behavior": "Paths are compared literally, without percent-decoding, so a page-2 href in a different encoding form from page 1's final URL is not recognised, and the clip silently holds page 1 only.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Triggered by non-ASCII path segments written raw in hrefs but percent-encoded in the clipped URL. The user gets the pre-change single-page clip, with no note."
+    },
+    {
+      "behavior": "An href whose urljoin raises (a bracket in the netloc), placed before the pager, aborts candidate reading for the whole page, so the walk ends complete at that page.",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "Needs a malformed href on a news page. The clip then looks complete but lacks its later pages."
+    },
+    {
+      "behavior": "The info log line 'clip.follow' is skipped when the walk stops before the first follow-up fetch (the deadline at k=2), although the clip is recorded incomplete.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "Needs page 1 to take more than 300 s. Only one server log line is lost."
+    },
+    {
+      "behavior": "When the deadline stop fires, the politeness wait has already advanced the host's last-hit time without a fetch, so the next clip of that host waits up to 2 s longer.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "Only after a 300 s walk. The next clip of that host is ready slightly later."
+    }
+  ],
+  "regression_risks": [
+    "The stop-2 widening makes any candidate equal to a returned final URL end the walk as complete. When page j redirected to page j+1's URL, the walk stops complete, trusting that the redirect target is the real page j+1 (test :561). A site that redirects page j to an unrelated same-host URL that later appears as page k would end early, as complete.",
+    "Existing worker tests that stub fetch_html (test_worker.py, test_clip_charset.py, test_clip_publish_status.py) now pass through _follow_pages. Not run.",
+    "The I5b locale still depends on the core proxy forwarding Cookie and Accept-Language, and on the MCP client's defaults (r1 F3, F4). These are unchanged."
+  ],
+  "test_coverage": [
+    "The fixes added tests that pin r1's F1 (:525, :543, :561), F5 (:671) and F6 (the query-pair-renamed decoy). By tracing, each kills its mutant.",
+    "Two tests (:506, :543) assert as correct the wrong-order body that F1 of this review describes.",
+    "Gap (F2): no candidate equals a handed-but-redirected URL, and no later final URL equals one. The handed_urls clause of stop 2 and the previous_urls clause of the redirect-back rule are unpinned.",
+    "Gap carried from r1: no redirected later page with relative path hrefs, so resolving page k's links against the candidate instead of its final URL (worker.py:357) would survive. At :561 the relative `?page=3` resolves the same either way.",
+    "Gap carried from r1: no uppercase Accept-Language primary subtag, and no own-text fixture with surrounding whitespace, so removing `.lower()` (clips.py:96) or measuring stripped paragraphs would survive.",
+    "Gap carried from r1: the deadline baseline is not distinguished between before and after page 1's politeness wait."
+  ],
+  "not_verified": [
+    "Nothing was executed. Every repro and every mutant result is traced by reading.",
+    "Whether the real sites named in the spec (Gendai, PRESIDENT, Diamond, Toyo Keizai) put page 1's URL or the page's own URL in the canonical of page 3, and whether their page-3 pager links page 2 as `?page=2`. F1 needs only the query shape against the page's own final URL.",
+    "Whether the existing worker tests still pass with _follow_pages in the path.",
+    "The iOS share extension's Accept-Language and the frontend's NEXT_LOCALE cookie path.",
+    "How lxml and urljoin behave on malformed documents and hrefs."
+  ],
+  "coverage": [
+    {
+      "path": "addons/knowledge/app/config.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/knowledge/app/main.py",
+      "read": "full",
+      "reason": "Read lines 1-140: the imports and the whole of _publish_clip, which hold every changed hunk."
+    },
+    {
+      "path": "addons/knowledge/app/routers/clips.py",
+      "read": "full",
+      "reason": "Read lines 60-332: _request_locale, create_clip and create_clip_from_html, which hold every changed hunk and their enclosing functions."
+    },
+    {
+      "path": "addons/knowledge/app/services/extractors/base.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/knowledge/app/services/pagination.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/knowledge/app/services/worker.py",
+      "read": "full",
+      "reason": "Read the whole file, including _process, _follow_pages after the fix, and _politeness_wait."
+    },
+    {
+      "path": "addons/knowledge/tests/clip_pages.py",
+      "read": "full",
+      "reason": "Read as the new-file hunk in the diff."
+    },
+    {
+      "path": "addons/knowledge/tests/test_clip_multipage_follow.py",
+      "read": "full",
+      "reason": "Read as the new-file hunk in the diff, plus the fix diff's added tests. Line numbers were confirmed by grep."
+    },
+    {
+      "path": "addons/knowledge/tests/test_clip_multipage_join.py",
+      "read": "full",
+      "reason": "Read as the new-file hunk in the diff."
+    },
+    {
+      "path": "addons/knowledge/tests/test_clip_multipage_record.py",
+      "read": "full",
+      "reason": "Read as the new-file hunk in the diff."
+    }
+  ],
+  "confidence": 80,
+  "trajectory": "There has been one fix round since r1. It is spec commits 1fb868f and 620e8dc, the code in addons/knowledge adc7a89 (core gitlink b43d977), and the doc records 73d3bea and 4c1832c. The round widened the condition of an existing stop: stop 2 at worker.py:292 now compares with `handed_urls + returned_finals`, and the matching clauses of step 6 and I10 were widened too. It added no new branch or state; `returned_finals` already existed for the redirect-back rule. It removed nothing. There is no earlier fix round to compare against, so no repetition can be shown yet. The tracking-parameter self-link case and F1 of this review (a clip started from page 3 or later) would each need another predicate on the same 'what counts as already obtained / where numbering starts' decision. A third widening of that kind would mean the design is being patched rather than settled."
+}

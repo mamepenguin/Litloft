@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "Traced by hand. pagination.py:110-131: with base '...?page=3' and candidate '...?page=2' at k=2, removed={('page','3')} and added={('page','2')}, the name is the same and the value is '2', so the function returns True. pagination.py:94 makes the clipped page's own final URL a base, so the query shape matches with no canonical. The segment and file-name shapes need a canonical: against the page's own path '/articles/100/3', '/articles/100/2' fails the prefix test at pagination.py:147-149. worker.py:273 always starts at k=2. The job URL '?page=3' is not the same as '?page=2' (worker.py:292-296), so page 2 is fetched (worker.py:309) and joined after the clipped page (worker.py:338-359). One correction to the evidence: without a canonical the walk does not stop at worker.py:292-296. At k=3, '?page=3' against base '?page=3' changes no pair, so _query_matches returns False and the walk ends 'no next link' at worker.py:289-291. With a canonical pointing at page 1 it does stop at 292-296; that is what the fixtures at test_clip_multipage_follow.py:506 and :543 exercise. The published result is the same either way: body [clipped page, page 2], pages=2, no note, page 1 absent. Clipping ?page=4 likewise gives [P4, P2, P3] with pages=3. This contradicts the spec's rationale at clip-multipage.md:391-394 ('the clip holds that one page, as today'). It does not contradict the step-4 algorithm, and I1 does not cover it, because the clipped page does have a page-2 candidate."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "Traced statically; no mutant was run. tests/clip_pages.py:160-173: the stub's only way to return a different final URL is Page.final, and every Page(final=...) fixture is in test_clip_multipage_follow.py or test_clip_multipage_record.py. Stop at worker.py:292-294: in follow.py:506, :531, :543, :563 and :578 the matched URL is a returned final, and the only handed URL besides is a job URL that did not redirect. In follow.py:173 and :679 no candidate matches a handed URL. follow.py:395 returns before the walk because a registry extractor matches (worker.py:247-251). So removing handed_urls from that check changes no outcome. Redirect-back check at worker.py:319: sent-back (record.py:92) returns the un-redirected job URL, which is also returned_finals[0]. sent-back-final (record.py:108) matches returned_finals[0] ('/articles/100/'), not the handed '/s/1'. three-to-two (record.py:120) matches page 2, which did not redirect and so is in both lists. The same-url and new-url cases (record.py:131-132) and the off-host case (record.py:154) match neither list. Removing previous_urls from worker.py:319 therefore changes no outcome."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 2,
+      "impact": 7,
+      "reason": "Sharing page 3 or later of a ?page=N article (the share sheet sends the page being read) publishes the clipped page, then the earlier pages 2..N-1, as a complete clip with no note and without page 1, so the note is silently out of order and incomplete."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Clipping page 2 through a link carrying utm-style parameters, on a site with a canonical to page 1 and a pager self-link, refetches the same page, adds no text, and ends with a wrong note and pages_missing_from pointing at the clipped page itself; the note is visible and the content is intact."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 4,
+      "reason": "A paged article with non-ASCII path segments, whose pager href is written in a different percent-encoding form from the fetched final URL, is clipped as page 1 only with no note, the same as before this change."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 0,
+      "impact": 4,
+      "reason": "Only a malformed bracketed host in an href placed before the pager triggers it, which ordinary sites do not have; the walk then ends complete at that page, as spec step 4 (clip-multipage.md:70-73) prescribes for a page whose candidates cannot be read."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 4,
+      "frequency": 0,
+      "impact": 1,
+      "reason": "It needs the 300 s deadline to fire at k=2, which needs a page-1 fetch and extraction lasting about 300 s, beyond the fetcher's timeouts in ordinary use; the only effect is a missing info log line."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 5,
+      "frequency": 0,
+      "impact": 1,
+      "reason": "It needs the 300 s follow deadline to fire, which ordinary clips do not reach; the only effect is that the next clip of that host waits up to 2 s more."
+    }
+  ],
+  "specification_compliance": [
+    "Spec step 6 stop order (no candidate, same URL, k=11, deadline, fetch error, redirect back, off host, extract, join, own text, size) matches worker.py:289-352.",
+    "The missing page is the candidate URL before redirects (worker.py:298-351), as step 6 says; the title is always page 1's (worker.py:369-381).",
+    "Spec rationale clip-multipage.md:391-394 ('Clipping from page 2 or later ... holds that one page, as today') is not what the code does for page 3 or later (see F1); the code follows step 4 literally.",
+    "The locale derivation at routers/clips.py:90-97 matches I5b as read."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The stop rule's handed_urls and the redirect-back rule's previous_urls (worker.py:292-294, 319) have no test that tells them apart from returned_finals, so a refactor could drop them unnoticed (F2).",
+    "Tests test_clip_multipage_follow.py:506 and :543 pin the out-of-order outcome of clipping page 3, so a fix for F1 will need those tests changed."
+  ],
+  "test_coverage": [
+    "No fixture has a candidate equal to a job URL that redirected, or to a later page's handed URL that redirected.",
+    "No fixture has a later page whose final URL equals a handed-but-redirected URL.",
+    "Clipping page 3 is covered, but only with assertions that accept the out-of-order join."
+  ],
+  "not_verified": [
+    "Tests were not run and no mutants were executed; F2 is traced statically from the fixtures.",
+    "main.py _publish_clip (frontmatter order, note placement) was not read.",
+    "CLIP_HTTP_TIMEOUT_SEC and fetcher.py's way of building final_url (percent-encoding) were not read in detail; the scores for indexes 2, 4 and 5 rest on that assumption.",
+    "test_clip_multipage_join.py and the unread ranges of the follow and record test files were not read in full."
+  ],
+  "confidence": 85,
+  "coverage": [
+    {
+      "path": "addons/knowledge/app/services/pagination.py",
+      "read": "full",
+      "reason": "next-page detection used by both findings"
+    },
+    {
+      "path": "addons/knowledge/app/services/worker.py",
+      "read": "full",
+      "reason": "follow loop and stop rules"
+    },
+    {
+      "path": "addons/knowledge/tests/test_clip_multipage_follow.py",
+      "read": "partial",
+      "reason": "fixtures cited by F1 and F2"
+    },
+    {
+      "path": "addons/knowledge/tests/test_clip_multipage_record.py",
+      "read": "partial",
+      "reason": "redirect-back fixtures for F2"
+    },
+    {
+      "path": "addons/knowledge/tests/clip_pages.py",
+      "read": "partial",
+      "reason": "how the stub returns final URLs"
+    },
+    {
+      "path": "docs/specs/clip-multipage.md",
+      "read": "partial",
+      "reason": "steps 4-8 and the Checked, no action rationale"
+    },
+    {
+      "path": "addons/knowledge/app/routers/clips.py",
+      "read": "partial",
+      "reason": "locale derivation"
+    }
+  ]
+}
