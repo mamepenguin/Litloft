@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "Reproduced by tracing the code. worker.py:268 seeds handed_urls with [task.url] only, and worker.py:269 seeds returned_finals with [page1_final]. page_bases (pagination.py:92-107) adds the on-host canonical, so with final /articles/100?page=2 and canonical /articles/100, a self-link /articles/100?page=2 passes _query_matches against the canonical base for k=2: one pair is added, page=2 (pagination.py:120-122). Take a job URL such as /articles/100?page=2&utm_source=x that redirects to /articles/100?page=2. The candidate is not urls_same as the job URL (worker.py:292), so it is fetched at worker.py:307. Its final URL equals returned_finals[0], and worker.py:316-321 stops it with reason 'redirected to an earlier URL', although that fetch did not redirect. That breaks I10's clause that 'a page k that does not redirect ... is never stopped by the redirect-back rule'. The code follows spec step 6 literally: its 'or a final URL returned for them' clause (spec line 116) is what produces this, and step 6's second bullet compares only handed URLs. So the conflict is between that spec clause and I10. What the user sees is largely the same either way. Without the redirect-back stop, the page would be fetched, would add 0 bytes of its own text (every paragraph is common), and would stop as 'too little new text'. That is also incomplete, with pages: 1 and pages_missing_from set to the same URL. So the breach is in which rule stops the walk, and the clip ends with a note pointing at the clipped page itself. No test covers this: test_spec_addon_216_clipping_page_two_holds_that_page_alone (test_clip_multipage_follow.py:518-532) clips page 2 directly with no redirect."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "main.py:78-87 adds 'pages' (an int) and 'pages_missing_from' (the candidate URL, at most 2,048 bytes, enforced at pagination.py:87-88) to the metadata dict and calls build_frontmatter. sanitize.py:22-29 drops None values and calls yaml.safe_dump(clean, allow_unicode=True, sort_keys=False). frontmatter.py:44-67 (ensure_id puts id first and keeps the order of the other keys) and frontmatter.py:136 (safe_load) exist as cited. sanitize.py is not in the touch-point list. This is informational: the function is unchanged and keeps the order of the keys after 'created'."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F3",
+      "status": "confirmed",
+      "note": "clips.py:89-97 reads request.cookies['NEXT_LOCALE'] and the accept-language header. clips.py:276 passes the result into ClipTask. addon_proxy.py:175-189 strips only hop-by-hop and forwarding headers. Neither 'cookie' nor 'accept-language' is stripped. _filter_request_headers (addon_proxy.py:237-262) copies every other header, and its result is the header map sent upstream (addon_proxy.py:297 and :410). So I5b depends on this unchanged core file, which is not in the touch-point list."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F4",
+      "status": "confirmed",
+      "note": "mcp-server/src/tools/write.ts:417-419 POSTs /api/addons/knowledge/clips with only an X-Lit-Drive header added to the client's base headers. A grep for cookie or accept-language (case-insensitive) finds nothing anywhere in mcp-server/src. client.ts:105-111 builds base headers that hold at most X-Lit-Viewer. clips.py:93-97 then falls back to whatever Accept-Language the Node fetch sends by default, which is not 'ja'. One wording correction: the spec's effects section (spec line 253, under '7. Effect on existing features') names the MCP `clip_url` tool, not the file path write.ts. The substance holds: the tool's notes are en, as the spec states."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F5",
+      "status": "confirmed",
+      "note": "worker.py:204 computes host from task.url, and worker.py:299 calls _politeness_wait(host) for every page after page 1. Every follow test in test_clip_multipage_follow.py, test_clip_multipage_record.py and test_clip_multipage_join.py uses one host for the job URL and all its pages. The redirecting page-1 cases are follow.py:169-180 (/s/abc to /articles/100 on the same h) and record.py:100-113 (same h). The only cross-host page-1 redirect is zenn-final-url (follow.py:374-379), and it follows nothing. Older tests (test_worker.py, test_clip_publish_status.py, test_clip_charset.py) return FetchResult(url, ...) with no redirect and no next link. A mutant that keys the follow-up wait on page1_host would therefore pass every test. This was established by reading the tests; I did not run them."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F6",
+      "status": "confirmed",
+      "note": "pagination.py:123-131 requires old_name == new_name when one pair is removed and one is added. The decoys at test_clip_multipage_follow.py:215-276 cover added pairs, a leading zero, two added pairs and two changed values. None removes one pair and adds a pair with a different name whose value is k. Among the followed shapes, query-value-changed (/a?page=1&id=7 to /a?id=7&page=2) keeps the same name. In test_spec_addon_216_i10_page_k_already_handed_over_ends_the_article_complete (follow.py:499-515), page=3 becomes page=2, which also keeps the name. No direct unit test of _query_matches, is_page_k or next_page_url exists: a grep of the tests directory finds none. Dropping the name check would pass every test. This was established by reading the tests; I did not run them."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 6,
+      "reason": "A page-2 href written in a different percent-encoding form than page 1's final URL is not matched, because fetch_html returns the URL string as given (fetcher.py:355) and paths are compared literally; an on-host canonical in the href's own form often avoids this. When it happens, the user silently gets page 1 only, with no note."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 4,
+      "reason": "Clipping a mid-article page 2 through a URL with extra query parameters and no redirect makes the page's own self-link a page-2 candidate against the canonical base. That candidate is fetched again, adds 0 bytes of its own text, and ends 'too little new text', so the user sees a note claiming the article continues at the very page they clipped."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 5,
+      "reason": "urljoin raises only when an href puts a bracket in the netloc (for example 'http://[x'). The spec (lines 72-73) already makes a raising read 'no candidate', so such a rare broken href ends the walk complete and the user silently gets the pages before it."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 0,
+      "impact": 1,
+      "reason": "The log line is skipped only when the 300 s deadline fires before the first follow-up fetch (worker.py:359 needs a handed URL). Only the server log loses one info line; the clip and its note are correct."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 4,
+      "frequency": 0,
+      "impact": 1,
+      "reason": "This needs the 300 s follow deadline to fire right after the wait (worker.py:486 then :300). The next clip of that host then starts at most 2 s later, which the user cannot notice."
+    }
+  ],
+  "specification_compliance": [
+    "Step 6 stop order in worker.py:289-350 matches the spec: no candidate, already handed, page limit, deadline after the wait, fetch raises, redirect back, off host, extract raises, join raises, own text, body size.",
+    "Spec step 6's redirect-back clause 'or a final URL returned for them' conflicts with I10's 'a page k that does not redirect is never stopped by the redirect-back rule' when page 1's final URL is itself a page-2 shape (F1). The code follows step 6.",
+    "I5b locale derivation in clips.py:89-97 matches spec step 1; ClipTask.locale defaults to en for reclaimed jobs (worker.py:85, :170-176).",
+    "I8: body_with_note_bytes reserves the longest note (n=10, 2,048-byte URL), and candidates over 2,048 bytes are dropped (pagination.py:87-88), so the published body with its note stays within CLIP_MAX_BODY_BYTES."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The host lock is now held across a chain of up to 10 pages, at least 2 s apart, so other clips of the same host wait behind it and one of the two worker slots stays busy.",
+    "The per-host wait is keyed on the job URL's host, not page 1's final host; this is untested (F5)."
+  ],
+  "test_coverage": [
+    "No test has a page 1 whose redirected final URL is itself a page-2 shape against its canonical (F1).",
+    "No test has a job host that differs from page 1's host on a clip that follows pages (F5).",
+    "No query decoy changes a pair's name (F6).",
+    "No test has a percent-encoding mismatch between hrefs and page 1's final URL."
+  ],
+  "not_verified": [
+    "No tests or mutants were executed: whether the F5 and F6 mutants survive was established by reading the tests only.",
+    "The default Accept-Language that Node fetch sends from the MCP server was not observed.",
+    "The yaml.safe_dump output for a 2,048-byte URL in pages_missing_from was not observed.",
+    "The frontend path that sets the NEXT_LOCALE cookie, and the iOS share extension's Accept-Language, were not checked."
+  ],
+  "confidence": 85
+}

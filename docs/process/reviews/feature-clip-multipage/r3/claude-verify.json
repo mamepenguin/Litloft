@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "Reproduced by tracing the code. worker.py:269 seeds handed_urls with task.url. worker.py:293 calls is_later_page(page1_final, ...), and page1_final is the redirected /articles/100. With no page number in its query and its path equal to the canonical/final path, neither rule fires (pagination.py:200-220). Page 2 is fetched and joined. At k=3 the candidate /articles/100/?page=3 (or /articles/100/3/) is urls_same as the handed job URL (pagination.py:56-63, trailing slash ignored), so worker.py:296-300 breaks with missing=None, and worker.py:370-378 returns a complete article with pages=2 and no missing URL. The test at test_clip_multipage_follow.py:543-557 asserts exactly this, and spec step 6 (clip-multipage.md:109-111, 'a page that redirected is obtained under both its URL and its final URL') together with I10 prescribe it. Code, test and spec agree. The behavior is by design, and the content of the clipped page N is silently absent from a clip that is recorded as complete."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "pagination.py:190-194 is reached only through is_later_page (pagination.py:203), with the clipped page's own final-URL query values. _LATER_PAGES (test_clip_multipage_follow.py:793-812) and _NOT_LATER_PAGES (836-854) use the values 3, 2, 10, 1 and 2a and no zero-padded or non-ASCII-digit value. The only leading-zero fixture, test_clip_multipage_follow.py:232 ('?page=02'), is a step-4 candidate href, not a clipped URL's value, so it does not exercise _value_is_later_page. A grep shows no direct unit test of _value_is_later_page or is_later_page outside worker.py:293."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F3",
+      "status": "confirmed",
+      "note": "Structurally true. worker.py:293 calls is_later_page outside any try. _follow_pages is called at worker.py:234 inside _process, which has no handler there, and _process_with_sem (worker.py:194-198) has only a finally. An exception would therefore end the asyncio task with the job left in 'fetching' and its 10-minute lease set. It is re-queued only by reclaim_stale_jobs at startup (main.py:167). As for reachability in ordinary use: page1_final and the candidate were already urlsplit successfully in page_bases and next_page_url, unquote uses errors='replace' (pagination.py:186), and quote() at pagination.py:209/211 encodes strictly but only receives well-formed str. The one known raise is int() at pagination.py:213 on a run of more than about 4300 digits (the CPython int-string limit) in page 1's final path, which is not an ordinary input. So the defect is latent, not observed in normal use."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 6,
+      "reason": "A paged article whose URL ends in a short letters+digits segment (for example /articles/12345/iphone16) under a canonical that points at its parent or ID path is judged a later page (pagination.py:210-219 with _SEGMENT_PATTERN), so the user silently gets page 1 only and no note, which is no worse than before the change but the feature fails quietly."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 6,
+      "reason": "Clipping page 3 or later of a site that numbers its own URL with ?page=N but links its pager in segment form is not caught by the query rule (pagination.py:200-206 needs the page-2 candidate to be query-shaped), so the earlier page 2 is joined after page 3 and recorded as complete, out of order and without page 1."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 5,
+      "reason": "When the page-2 href spells percent escapes differently from both page 1's final URL and its canonical (step 4 compares paths literally, pagination.py:111/147-150), page 2 is not found and the user gets page 1 only with no note; a WordPress canonical written in the same case as its pager links usually masks this."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 2,
+      "impact": 1,
+      "reason": "Clipping a later page logs nothing about following (worker.py:365), which matches spec section 8 line 280 ('once per clip that followed at least one link'), so the only effect is that an operator reading logs cannot tell it from a page with no next link."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 4,
+      "frequency": 0,
+      "impact": 5,
+      "reason": "A malformed href such as one with an unclosed '[' in its host makes urljoin raise inside _iter_candidates (pagination.py:86), and spec step 4 (lines 72-73) treats that as no candidate, so the walk ends complete; this needs broken markup that ordinary article pages essentially never carry."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 5,
+      "frequency": 0,
+      "impact": 3,
+      "reason": "An encoded slash in page 1's final path is decoded before the segment comparison (pagination.py:186, 208-219), so /a%2F3 with canonical /a is judged page 3 and nothing is followed; real article URLs with %2F plus a matching canonical and a page-2 link are practically nonexistent."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 6,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Only when the 300 s follow deadline fires does the politeness wait at worker.py:305 (an order spec step 6 line 113 prescribes) record a host hit with no fetch, delaying the next clip of that host by up to 2 s, which the user would not notice."
+    }
+  ],
+  "specification_compliance": [
+    "Stop order in worker.py:290-330 matches spec step 6 (no candidate, later page at k=2, already handed or returned, k=11, deadline after the wait, fetch raised, redirect back, off host, extract, join, own text, body size).",
+    "Record: main.py:83-92 writes pages when n>=2 or the clip is incomplete, writes pages_missing_from and the note only when incomplete, and puts the note after a blank line, as step 8 and I5 require.",
+    "Locale: clips.py:89-97 matches I5b (a NEXT_LOCALE cookie decides, otherwise the primary subtag of Accept-Language's first language), and a reclaimed ClipTask defaults to 'en' (worker.py:86, 171-177).",
+    "F1's outcome (job URL of page N redirecting to page 1 ends complete at page N) is prescribed by spec lines 109-111 and I10, and pinned by test_clip_multipage_follow.py:543-557.",
+    "Index 3 (no log for a later-page stop) is consistent with spec section 8 line 280-281."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "A page 1 whose on-host canonical is the site's home page ('/'), a common misconfiguration, and whose final path is a single segment of at most 8 letters followed by a number of 2 or more (for example /12345 or /p12345) is judged a later page of '/' (pagination.py:210-219 with an empty canonical path, so the prefix is '/'). Nothing is followed and the clip silently holds page 1 only.",
+      "frequency": 1,
+      "impact": 5,
+      "reason": "Triggered by a site whose canonical points at its home page and whose article IDs sit in a single short path segment; the user sees only page 1 and no note."
+    }
+  ],
+  "regression_risks": [
+    "Any exception from is_later_page or urls_same in _follow_pages (worker.py:293-300) escapes uncaught and leaves the job in 'fetching' until a restart; this is not reachable with ordinary inputs today, but it is unguarded if those helpers change.",
+    "The later-page heuristic (pagination.py:197-220) can misjudge a real page 1 as a later page, which silently disables following for that clip."
+  ],
+  "test_coverage": [
+    "test_clip_multipage_follow.py:793-874 parametrizes later and not-later clipped pages, but no case has a zero-padded value (01, 02, 0) or a non-ASCII-digit value in the clipped URL's query (F2).",
+    "test_clip_multipage_follow.py:543-557 pins the complete stop when page k equals the handed, redirected job URL (F1).",
+    "No test makes is_later_page raise, so the unguarded call at worker.py:293 is not exercised.",
+    "No test covers a canonical pointing at a parent path, a section path or '/' with a digit-ending final segment."
+  ],
+  "not_verified": [
+    "No tests were run; every conclusion comes from reading the code.",
+    "No diff against origin/develop was viewed, so introduced versus pre-existing could not be told directly.",
+    "addons/knowledge is a gitlink; I read the submodule working tree and did not prove it matches the SHA pinned at 810958f5d.",
+    "Not read: test_clip_multipage_join.py, test_clip_multipage_record.py, config.py, fetcher.py, extractor.py and docs/addons/knowledge.md.",
+    "Not checked: the exact CPython int-string digit limit in the deployed Python version."
+  ],
+  "confidence": 85
+}

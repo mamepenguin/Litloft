@@ -1,0 +1,10 @@
+addons/knowledge/app/config.py
+addons/knowledge/app/main.py
+addons/knowledge/app/routers/clips.py
+addons/knowledge/app/services/extractors/base.py
+addons/knowledge/app/services/pagination.py
+addons/knowledge/app/services/worker.py
+addons/knowledge/tests/clip_pages.py
+addons/knowledge/tests/test_clip_multipage_follow.py
+addons/knowledge/tests/test_clip_multipage_join.py
+addons/knowledge/tests/test_clip_multipage_record.py

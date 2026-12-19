@@ -1,0 +1,4 @@
+addons/knowledge/tests/clip_pages.py
+addons/knowledge/tests/test_clip_multipage_follow.py
+addons/knowledge/tests/test_clip_multipage_join.py
+addons/knowledge/tests/test_clip_multipage_record.py

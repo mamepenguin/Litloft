@@ -1,0 +1,220 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "When the job URL is not the same as page 1's final URL, and that final URL is itself a page-2 shape against page 1's on-host canonical, the worker fetches page 1's own final URL again as page 2 and then stops it with the redirect-back rule, although that page never redirected.",
+      "impact": "A user who clips page 2 of a split article through a redirecting URL (a short link, an m.→www host redirect, a redirect that strips tracking parameters) gets a clip marked incomplete: `pages: 1`, `pages_missing_from` set to the URL of the page they just clipped, and a note saying the article continues at that same page. The site also gets one needless extra request.",
+      "evidence": "addons/knowledge/app/services/worker.py:268 seeds `handed_urls` with `task.url` only, and :269 seeds `returned_finals` with `page1_final`. The second stop at worker.py:292 compares the candidate only against `handed_urls`. pagination.py:92-107 makes the canonical a base, so with final `/articles/100?page=2` and canonical `/articles/100`, a self-link `/articles/100?page=2` passes `_query_matches` against the canonical base for k=2 (pagination.py:110-122). It is not the same as the job URL, so it is fetched at worker.py:307. Its final URL equals `returned_finals[0]`, so worker.py:316-321 sets `missing` with reason 'redirected to an earlier URL'. I10 requires that 'a page k that does not redirect ... is never stopped by the redirect-back rule'. Preconditions: (1) the job URL differs from page 1's final URL under urls_same; (2) page 1 has an on-host canonical that makes the final URL a page-2 shape; (3) page 1 links to itself (a pager's current-page link, or a `<link rel=next>` that is not needed). No test covers this: test_spec_addon_216_clipping_page_two_holds_that_page_alone clips page 2 directly, with no redirect.",
+      "repro": "not_reproduced (traced by reading). Suggested fixture: site.add(h+'/s/2', Page(P2, final=h+'/articles/100?page=2', head=f'<link rel=\"canonical\" href=\"{h}/articles/100\">', links=('/articles/100?page=2',))) and site.add(h+'/articles/100?page=2', Page(P2)). Expected from the code: fetched == [h+'/s/2', h+'/articles/100?page=2'], published with pages=1, missing=h+'/articles/100?page=2' and the note.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "invariant_ref": "I10",
+        "reason": "A page k that did not redirect is stopped by the redirect-back rule. Step 6's literal wording (compare the candidate only with handed URLs) produces this, so the spec and I10 disagree here and a person must choose the stop."
+      },
+      "severity": "MEDIUM",
+      "proposed_fix": "At the second stop, also treat a candidate that is the same as a final URL already returned for pages 1..k-1 as 'already fetched' (complete), and add the redirect fixture above as a test."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "The new frontmatter keys go through `app/sanitize.py` `build_frontmatter` (yaml.safe_dump of an int `pages` and a URL of up to 2,048 bytes), and that function is not in the touch-point list.",
+      "impact": "None observed. The keys keep their type and order: safe_dump with sort_keys=False, re-read with safe_load in frontmatter.parse, and ensure_id/compose keep the insertion order. A change to build_frontmatter would now alter the record of multi-page clips without this spec being named.",
+      "evidence": "addons/knowledge/app/main.py:83-87 builds the dict and calls build_frontmatter. addons/knowledge/app/sanitize.py:22-29 calls yaml.safe_dump(clean, allow_unicode=True, sort_keys=False). addons/knowledge/app/services/frontmatter.py:44-67 (ensure_id keeps the order after `id`) and :136 (safe_load).",
+      "repro": "not_reproduced (read-only dependency, no defect)",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "An unlisted place reached, used unchanged; it breaks no invariant."
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "F3",
+      "origin": "reviewer",
+      "claim": "The locale I5b relies on depends on the core's addon proxy forwarding the `Cookie` and `Accept-Language` headers to the addon, and `backend/app/routers/addon_proxy.py` is not in the touch-point list.",
+      "impact": "None today: `_filter_request_headers` forwards every header except the hop-by-hop, X-Forwarded and viewer headers. If a later core change drops Cookie or Accept-Language, every note becomes `en`, the addon logs nothing, and the addon tests still pass, because they call the addon directly.",
+      "evidence": "addons/knowledge/app/routers/clips.py:89-97 reads `request.cookies['NEXT_LOCALE']` and `accept-language`. backend/app/routers/addon_proxy.py:175-189 (strip list) and :237-262 (`_filter_request_headers` copies all other headers).",
+      "repro": "not_reproduced (cross-service dependency, no defect today)",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "An unlisted cross-service place the feature depends on; it breaks no invariant today."
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "F4",
+      "origin": "reviewer",
+      "claim": "The MCP `clip_url` tool's notes are `en` only because the MCP server's HTTP client sends no NEXT_LOCALE cookie and no Japanese Accept-Language; `mcp-server/src/tools/write.ts` is named in the spec's effects section but not in the touch-point list.",
+      "impact": "None today. If the MCP client ever forwards the caller's Accept-Language, MCP clips start writing `ja` notes, contrary to the spec's statement that MCP notes are `en`.",
+      "evidence": "mcp-server/src/tools/write.ts:417-418 POSTs /api/addons/knowledge/clips with only an X-Lit-Drive header. No cookie or accept-language appears anywhere in mcp-server/src outside its tests. clips.py:93-97 then falls back to the client's default Accept-Language.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "An unlisted caller whose behaviour changes through the default locale; no invariant is broken."
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "F5",
+      "origin": "reviewer",
+      "claim": "No test has a job host that differs from page 1's host on a clip that follows pages, so keying the follow-up `_politeness_wait` on `page1_host` instead of the job host would pass every test.",
+      "impact": "A regression to I4 spacing (no 2 s wait before page 2 when page 1 was reached through another host) would ship unnoticed.",
+      "evidence": "worker.py:299 calls `_politeness_wait(host)`, where `host` is the job URL's host (worker.py:204). In test_clip_multipage_follow.py every following test uses the same host for the job and the pages: the page-one redirect test stays on h, and zenn-final-url follows nothing.",
+      "repro": "Mutation: worker.py:299 `host` -> `page1_host`. No test in the three new files has a job host that differs from page 1's final host on a followed clip, so the mutant would survive (traced by reading).",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "A test gap: the implementation matches I4, but no test would catch a regression."
+      },
+      "severity": "LOW"
+    },
+    {
+      "id": "F6",
+      "origin": "reviewer",
+      "claim": "The query-shape tests have no decoy in which one pair is replaced by a pair with a different name and value k, so dropping `old_name == new_name` in `_query_matches` would pass every test.",
+      "impact": "A regression that follows `?a=1&c=2` from `?a=1&b=1` (a link of another shape, I2) would go unnoticed.",
+      "evidence": "pagination.py:123-131. The decoys at test_clip_multipage_follow.py (_DECOYS 'query-base' and 'two-values-changed') cover added pairs, leading zeros and two changed values, but no name change.",
+      "repro": "Mutation: remove `and old_name == new_name` at pagination.py:129. Expected to survive the suite (traced by reading).",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "A test gap against I2; the code is correct."
+      },
+      "severity": "LOW"
+    }
+  ],
+  "specification_compliance": [
+    "Step 1 / I5b: _request_locale (clips.py:89-97) matches. A present NEXT_LOCALE decides alone; otherwise the first Accept-Language tag's primary subtag is compared case-insensitively; reclaimed jobs default to 'en' (worker.py:85, :170-176). Note that the UI's locale without a cookie is defaultLocale 'en' (frontend/src/i18n/request.ts:8-10), so a browser user with a Japanese OS and no NEXT_LOCALE cookie gets a ja note under an en UI. Step 1 specifies this explicitly.",
+    "Step 3 / I1: the registry check on the job URL and page 1's final URL, and the longest-note size check, return page1_article unchanged (worker.py:247-253); a page 1 without a page-2 candidate returns page1_article (worker.py:364-366).",
+    "Step 4 / I2: the candidates, the canonical base, the 2,048-byte limit, the host check and the three shapes match the spec text (pagination.py:70-180).",
+    "Step 5 / I4: per-host wait keyed on the job host before every follow-up fetch, under the host lock held from page 1 (worker.py:205, :299).",
+    "Step 6: the stop order matches the spec list. F1 shows that the literal step-6 wording conflicts with I10 for a redirected page 1 whose final URL is page-2 shaped.",
+    "Step 7 / I7 / I7b: join_pages and own_text_bytes match. Paragraph split with fences, common set over all n pages, trimming of P1's common tail, removal of page 1's title repeats (one line, ≤3 spaces, a single '#'; Nd digit runs replaced by '0') on later pages only; own text counted as written.",
+    "Step 8 / I5: pages is written when n≥2 or incomplete, pages_missing_from when incomplete, both after created; the note template matches; the title is always page 1's (main.py:77-93, worker.py:364-379).",
+    "I8: every join is checked against CLIP_MAX_BODY_BYTES with the longest note; the missing URL is a candidate of at most 2,048 bytes and n is at most 10, so the actual note never exceeds the reserved size.",
+    "I6: every follow-up operation that can raise is caught inside _follow_pages; publish failures still fail the job through _publish.",
+    "I9: create_clip_from_html is untouched and never reaches the worker."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Paths are compared literally, with no percent-decoding, so a page-2 href written in another encoding form than page 1's final URL (raw non-ASCII against %XX, or a different hex case) is not recognised as page 2 and the clip silently saves page 1 only.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Japanese sites with non-ASCII path segments may write hrefs raw while the shared URL is percent-encoded. The user sees a single-page clip with no note, as before this change."
+    },
+    {
+      "behavior": "Clipping page 2 from a URL with extra query parameters (e.g. utm) and no redirect makes the page's own self-link a 'page 2' candidate against the canonical base; it is fetched again, adds no text of its own, and the clip gets a note pointing at the clipped page itself.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Triggered by sharing page 2 of a split article with tracking parameters on a site that has a canonical and a pager self-link. The user sees an incomplete-clip note naming the page they clipped."
+    },
+    {
+      "behavior": "A malformed href before the next-page link (e.g. an unbalanced '[' that makes urljoin raise) aborts candidate reading for the whole page, so the walk ends 'complete' at that page.",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "Needs a broken href on a news page ahead of the pager. The clip then looks complete but lacks the later pages; I could not run this to confirm it."
+    },
+    {
+      "behavior": "The info log line 'clip.follow' is skipped when the walk stops before the first follow-up fetch (for example on the deadline at k=2), although a page-2 link was found and the clip is recorded incomplete.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "Needs page 1's fetch to take more than 300 s. The operator then sees no follow log line for an incomplete clip."
+    },
+    {
+      "behavior": "When the deadline stop fires, the politeness wait has already advanced the host's last-hit time without a fetch, so the next clip of that host waits up to 2 s longer.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "Only after a 300 s follow; the user sees a slightly later next clip."
+    }
+  ],
+  "regression_risks": [
+    "Existing tests that run the real ClipWorker with stubbed fetch_html (tests/test_worker.py, test_clip_charset.py, test_clip_publish_status.py) now pass through _follow_pages; a stub page with a page-shaped link would make them fetch more. Not run.",
+    "The I5b locale path depends on the core addon proxy forwarding Cookie and Accept-Language (F3) and on the MCP client's defaults (F4); neither is covered by the addon tests.",
+    "A same-path gallery or tab link (`?photo=2`) on a single-page article now adds a fetch and a note; the spec accepts this but it changes previously clean clips."
+  ],
+  "test_coverage": [
+    "Strong coverage of step-4 shapes and decoys, the stop order, the 500-byte threshold edges, the size limit at and over the boundary, the title-repeat digit rules, locale combinations, reclaim, and pasted HTML.",
+    "Gap (F1): no test in which the job URL differs from page 1's final URL and the candidate equals that final URL.",
+    "Gap (F5): no followed clip whose job host differs from page 1's host, so I4 keying is unpinned.",
+    "Gap (F6): no query decoy that replaces a pair with a different name.",
+    "Gap: no redirected later page with relative links, so resolving page k's hrefs against the candidate instead of its final URL (worker.py:355) would survive.",
+    "Gap: own text measured on stripped paragraphs instead of as written would survive, because every own-text fixture paragraph is already stripped.",
+    "Gap: the Accept-Language primary subtag in upper case ('JA-JP') is not tested, so removing .lower() would survive.",
+    "Gap: the deadline baseline (started_at taken after page 1's politeness wait) is not distinguished from one taken before it."
+  ],
+  "not_verified": [
+    "Nothing was executed: no tests run and no mutants run. Every repro and mutant result is traced by reading.",
+    "How urljoin/urlsplit and lxml.document_fromstring behave on malformed hrefs and unusual documents.",
+    "The iOS share extension's actual Accept-Language header, and the MCP client's default headers at runtime.",
+    "Behaviour against live sites, including percent-encoding of final URLs from real redirects.",
+    "Whether the existing worker tests still pass with _follow_pages in the path.",
+    "The Next.js frontend's request path to the core (cookie forwarding for NEXT_LOCALE)."
+  ],
+  "coverage": [
+    {
+      "path": "addons/knowledge/app/config.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/knowledge/app/main.py",
+      "read": "full",
+      "reason": "Read the whole file, including _publish_clip."
+    },
+    {
+      "path": "addons/knowledge/app/routers/clips.py",
+      "read": "full",
+      "reason": "Read the whole file, including _request_locale, create_clip and the pasted endpoint."
+    },
+    {
+      "path": "addons/knowledge/app/services/extractors/base.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/knowledge/app/services/pagination.py",
+      "read": "full",
+      "reason": "Read the whole new file."
+    },
+    {
+      "path": "addons/knowledge/app/services/worker.py",
+      "read": "full",
+      "reason": "Read the whole file, including _process and _follow_pages."
+    },
+    {
+      "path": "addons/knowledge/tests/clip_pages.py",
+      "read": "full",
+      "reason": "Read as a new-file hunk in the diff."
+    },
+    {
+      "path": "addons/knowledge/tests/test_clip_multipage_follow.py",
+      "read": "full",
+      "reason": "Read as a new-file hunk in the diff."
+    },
+    {
+      "path": "addons/knowledge/tests/test_clip_multipage_join.py",
+      "read": "full",
+      "reason": "Read as a new-file hunk in the diff."
+    },
+    {
+      "path": "addons/knowledge/tests/test_clip_multipage_record.py",
+      "read": "full",
+      "reason": "Read as a new-file hunk in the diff."
+    }
+  ],
+  "confidence": 78
+}

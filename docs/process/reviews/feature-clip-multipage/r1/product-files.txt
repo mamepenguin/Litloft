@@ -1,0 +1,6 @@
+addons/knowledge/app/config.py
+addons/knowledge/app/main.py
+addons/knowledge/app/routers/clips.py
+addons/knowledge/app/services/extractors/base.py
+addons/knowledge/app/services/pagination.py
+addons/knowledge/app/services/worker.py
