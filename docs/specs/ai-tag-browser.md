@@ -64,10 +64,10 @@ sidebar; a combined list is not part of this change (see Checked, no action).
    gives the number applied, the number skipped as already tagged, and the list of files
    that failed with the reason for each.
 6. The page is reached from a link in the file detail's suggested-tags section (shown
-   exactly where that section is shown) and by its address. Because that section renders
-   only on a file that has pending suggestions, a further entry point that does not need
-   such a file is part of the design and is recorded under Agreed design; the spec is not
-   approved without it.
+   exactly where that section is shown), by an item "AI タグを見る" in the folder AI actions
+   menu beside "generate folder tags" (shown where that item is shown, so only when
+   `auto_tags` is on), and by its address. The menu item exists so the page can be reached
+   without opening a file that has pending suggestions.
 
 ### 2. Failure cases
 
@@ -218,6 +218,7 @@ swallows a failure into an empty result, unlike the worker's `_get_existing_tags
 - `addons/intelligence/frontend/pages/ai-tags.tsx` and its components (new page)
 - `addons/intelligence/frontend/api.ts`
 - `addons/intelligence/frontend/SuggestedTagsSection.tsx` (merge helper extracted to a shared module in the same directory; link to the page)
+- `addons/intelligence/frontend/FolderAIActionsMenuItems.tsx` (the "AI タグを見る" menu item)
 - `addons/intelligence/frontend/messages/ja.json`, `addons/intelligence/frontend/messages/en.json`
 - `frontend/src/lib/tags.ts` (`saveFileTags`, `ConflictError`) and `frontend/src/lib/frontmatter.ts` (`extractValidTags`): used, not changed
 - core `POST /api/drives/{drive}/files/query` (used, not changed)
@@ -243,7 +244,7 @@ I13. With `auto_tags` set to `"false"` the two read endpoints answer `available:
 I14. After the merge helper moves to a shared module, the file detail's Approve, Accept all and Dismiss save the same tags, with the same single retry on `ConflictError`, as before.
 I15. After Approve or Dismiss succeeds on a card, exactly that file's card leaves, the count drops by exactly one, and paging back does not show it; after a failure the card and the count are unchanged.
 I16. Tag rows are ordered by count descending then name, hold at most 1,000 rows, and a search finds a tag beyond them, case-insensitively.
-I17. The link to the page is shown exactly where the file detail's suggested-tags section is shown.
+I17. The link to the page is shown exactly where the file detail's suggested-tags section is shown, and the folder menu item exactly where "generate folder tags" is shown.
 
 ## Checked, no action
 
@@ -263,7 +264,58 @@ I17. The link to the page is shown exactly where the file detail's suggested-tag
 
 ## Agreed design
 
-To be filled once the design artifact is agreed with the human: its URL, the directory
-`docs/process/reviews/ai-tag-browser/design/`, and the visible decisions as checkable lines
-(regions and their order, columns at a stated width, card size, controls and labels, the
-states drawn). The spec is not approved before this section is filled.
+Agreed by the human on 2026-12-20, with the recommendations on the five open points
+(refuse at ten tags before writing; list capped at 1,000 with server-side search; the
+folder-menu entry point; suggestions only; Approve all kept).
+
+- Artifact: https://claude.ai/artifact/SxZZCjBCu7tkoV2BwYZZwD
+- Saved files: `docs/process/reviews/feature-ai-tag-browser/design/` (`canvas.json` and one
+  `*.dc.html` per artboard). The artboards are `Main` (tag chosen), `Confirm`, `Running`,
+  `Result`, `States`, `PhoneList`, `PhoneFiles`.
+- Scope of the design: this page only. The folder menu item uses the existing action menu
+  item and is not drawn; the "showing the 1,000 with the most files" line and the failed
+  listing page's inline error are specified in the text above and not drawn.
+
+Visible decisions, at 1440 px wide (`Main`):
+
+1. Regions, top to bottom: the page header (a trail line with the drive name, then the title
+   row, then one sentence), then one row holding the tag column and the files pane.
+2. The title row is a sparkle icon in amber, the title "AI タグ" (24 px, bold) and the muted
+   count "214 種類の候補" (the count comes from `total_tags`). The sentence under it says the
+   tags are suggestions that become real tags on approval.
+3. Tag column: 320 px wide, a search box (44 px high, rounded 16 px, placeholder "タグを検索")
+   above rows 44 px high; each row has the tag at the left and its count at the right,
+   muted. The chosen row has a 1 px accent outline and an 8 % accent tint. The gap to the
+   files pane is 24 px.
+4. Files pane: a row with the chosen tag as an amber dashed chip with a sparkle icon, the
+   muted "128 ファイル", and at the right the button "128 件すべて承認", which is the only
+   accent fill on the screen.
+5. Cards: 4 columns, 16 px gap, each 246 px wide; a 16:9 thumbnail with a duration pill at the
+   bottom right for video; under it the name (16 px, medium, at most two lines), the folder
+   path (13 px, muted, one line), and a row with "承認" (secondary, fills the row) and "却下"
+   (ghost). Cards have the resting card shadow and 12 px radius.
+6. Paging: 60 cards a page; below the grid, centred: "前へ", "1 / 3", "次へ"; "前へ" is
+   disabled on the first page.
+
+`Confirm`: a 440 px dialog (16 px radius) over a dimmed page; title "「beach」を 128 件すべて
+承認しますか" (18 px, bold); one body sentence; buttons right-aligned, "キャンセル"
+(secondary) then "128 件を承認" (accent).
+
+`Running`: the button is replaced by a progress bar and "承認中 54 / 128"; every card button
+is disabled (sand fill, silver text, no opacity), the pager's "次へ" is disabled, and the tag
+column text is dimmed.
+
+`Result`: above the files row, a teal 8 % panel with three lines (applied count with a check
+icon; skipped count in muted text; failed count with an alert icon in the danger colour), a
+list of the failed files (name at the left, reason at the right in the danger colour), and a
+secondary button "失敗した 2 件をやり直す". A failed card stays in the grid with its reason
+under the folder path in the danger colour and an alert icon.
+
+`States` (3 × 2 tiles on a grey surface, each with an icon, a 16 px semibold title and a
+sentence): load failure with "再読み込み"; locked drive with "ロックを解除"; unavailable for
+this drive; suggestions off (amber icon); a tag with no files with "一覧に戻る"; nothing pending
+(teal icon).
+
+`PhoneList` and `PhoneFiles` (390 px): the tag list takes the full width; the files view has
+the chip and count, a full-width accent button "128 件すべて承認", and 2 cards per row, each 165
+px wide, with the same buttons as at 1440. No emoji anywhere; icons are strokes.
