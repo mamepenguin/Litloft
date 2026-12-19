@@ -439,5 +439,5 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-CORE-216 | implemented | docs/specs/phone-sheet-menu-keyboard.md | sha256:c664a6dbbeec12aca7bcc1de837c5e28d9185bed7089bccf0958598bfff15845 |
 | SPEC-CORE-217 | implemented | docs/specs/phone-sheet-menu-keyboard.md | sha256:c664a6dbbeec12aca7bcc1de837c5e28d9185bed7089bccf0958598bfff15845 |
 | SPEC-CORE-218 | implemented | docs/specs/phone-sheet-menu-keyboard.md | sha256:c664a6dbbeec12aca7bcc1de837c5e28d9185bed7089bccf0958598bfff15845 |
-| SPEC-ADDON-216 | draft | docs/specs/clip-multipage.md | |
-| SPEC-ADDON-217 | draft | docs/specs/clip-multipage.md | |
+| SPEC-ADDON-216 | approved | docs/specs/clip-multipage.md | sha256:38c954e0250c251f5ff779d5640f2689a160468901e37b846d12627ede6d0117 |
+| SPEC-ADDON-217 | approved | docs/specs/clip-multipage.md | sha256:38c954e0250c251f5ff779d5640f2689a160468901e37b846d12627ede6d0117 |
