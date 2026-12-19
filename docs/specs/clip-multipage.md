@@ -141,8 +141,9 @@ Measured on 2026-12-18 with a prototype of this detection running the addon's ow
      on-host canonical under the segment or file-name shape of step 4 (*j* in place of
      *k*, the canonical's query also ignored), with both paths percent-decoded as UTF-8
      before they are compared and a trailing slash ignored. Examples: `/articles/9/3`
-     and `/articles/9/2?utm_source=x` with canonical `/articles/9`; `/n/x_3.html` with
-     canonical `/n/x.html`. Not later pages: `/amp/articles/9` or `/sp/articles/9` with
+     linking to `/articles/9/2`, and `/articles/9/2?utm_source=x` linking to itself
+     without the query (`/articles/9/2`), both with canonical `/articles/9`;
+     `/n/x_3.html` linking to `/n/x_2.html`, with canonical `/n/x.html`. Not later pages: `/amp/articles/9` or `/sp/articles/9` with
      canonical `/articles/9`, whose page 2 is still followed through the canonical.
 
    Otherwise page *k* is obtained, that join becomes the body, and the walk continues
@@ -333,7 +334,7 @@ No protected path is edited.
 ## Invariants
 
 I1. A clip whose job URL or page 1 final URL a registry site extractor matches, whose page 1 has no candidate that is page 2 under step 4, whose clipped page is a later page of its article (step 6), or whose page 1 Markdown with the longest possible note appended exceeds `CLIP_MAX_BODY_BYTES`, has the same body and frontmatter as before this change.
-I1b. A page 1 that has a page-2 candidate and is not a later page under step 6 hands that candidate to `fetch_html`; in particular page 1 with tracking parameters and a canonical of its own path, `?id=12345` linking to `?id=12345&page=2`, `?page=1`, `?read_more=1`, and page 1 reached at an AMP or smartphone path whose canonical is the article's path.
+I1b. A page 1 that step 3 lets follow, that has a page-2 candidate other than a URL handed to `fetch_html` or returned for page 1, and that is not a later page under step 6 hands that candidate to `fetch_html` (unless the deadline has already passed); in particular page 1 with tracking parameters and a canonical of its own path, `?id=12345` linking to `?id=12345&page=2`, `?page=1`, `?read_more=1`, and page 1 reached at an AMP or smartphone path whose canonical is the article's path.
 I2. Every URL the worker hands to `fetch_html` after page 1 is, for some *k*, a page *k* under step 4: on page 1's host and of the query, segment or file-name shape against page 1's final URL or canonical; a link of any other shape is never handed over, whatever its text or `rel`.
 I3. For one clip the worker hands `fetch_html` pages in increasing *k* without gaps, no two the same under step 4, at most 10 including page 1, and none later than `CLIP_FOLLOW_DEADLINE_SEC` after page 1's `fetch_html` call began.
 I4. Every `fetch_html` call after page 1 is made while the job's host lock is held, and begins at least 2 s after the worker's previous `fetch_html` call for the job's host.
@@ -417,7 +418,10 @@ I10. Only three stops give a complete clip: no candidate is page *k*, the clippe
   that is itself a later page (step 6) over following forward from it, which would
   need the clipped page's own number. The same rule ends a page 2 clipped with
   tracking parameters and a canonical to page 1, whose pager links to it without them,
-  which otherwise was fetched again and recorded as missing. A page is judged later by
+  which otherwise was fetched again and recorded as missing. A page 3 or later served at an alias path whose canonical
+  is page 1 (`/amp/articles/9/3`, canonical `/articles/9`) is not recognised and is
+  joined after its earlier pages; AMP and smartphone pages point their canonical at the
+  same page, so this needs a site that does not. A page is judged later by
   its own URL's page number against the canonical, not by its path differing from the
   canonical's, so a page 1 opened at an AMP, smartphone or alias path still follows;
   paths are percent-decoded first because Safari and WordPress write the escapes of a
