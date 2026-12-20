@@ -128,6 +128,8 @@ Why the data directory is mounted this way: [read-only mounts for addons](../adm
 
 The first start downloads the ML models (Whisper, CLIP, text embeddings, BLIP) into `data/addons/intelligence/models/`. Expect 1 to 3 GB.
 
+Once the text embedding model is downloaded, the addon converts it to ONNX Runtime format in the background, into `data/addons/intelligence/models/onnx/`. The conversion takes about ten seconds, needs 4 GiB of free disk and 3.5 GiB of available memory (more for the 130m, 310m and 311m models) while it runs, and adds about 140 to 370 MB for the small models. Searches and indexing are not held up: they use the PyTorch model until the conversion finishes and the ONNX copy afterwards. The ONNX copy is used only if it reproduces the PyTorch vectors on a fixed set of probes; otherwise the log says `ONNX encoder build rejected` and the PyTorch model stays in use. A conversion that cannot start (not enough disk or memory) is skipped with a warning and tried again at the next start. After three failed attempts it is not tried again until a library version changes; delete `models/onnx/1/<model>.status.json` to retry. A process that has already run a BLIP caption or an alignment keeps PyTorch loaded, so the memory saving applies to processes that have not.
+
 The first start after an upgrade that changes how keywords are counted tokenizes every file once in the background, which takes minutes on a large library. Until it finishes, keyword-based tag suggestions are missing or less precise. Pausing the index queue also pauses this work.
 
 The first start after the upgrade that splits the vector tables by embedding type rebuilds both tables before the addon answers. On a large library this takes several minutes. The log shows `vec partition migration: start` when the rebuild begins and `vec partition migration: done` when it ends. `docker compose ps` may show the addon `unhealthy` until then. Do not restart it: a restart throws the rebuild away and starts it over. The rebuild needs free disk of four times the vector data, and the addon refuses to start with `not enough free disk` when less is free. Most of it returns once the rebuild ends. `search.db` stays larger by about the size of the vectors, and later indexing reuses that space.
@@ -715,6 +717,7 @@ models:
   text_embedding: "ibm-granite/granite-embedding-97m-multilingual-r2"
   clip: "llm-jp/waon-siglip2-base-patch16-256"
   blip: "Salesforce/blip-image-captioning-base"   # empty = no image captions
+  onnx_encoders: true                              # false = always use PyTorch
 ```
 
 `text_embedding` accepts only these models:
@@ -869,7 +872,7 @@ There is no "reindex everything" button. Instead:
 - For one task on one file, choose **Index details** in the file's `…` menu, then **Regenerate** on a task (`metadata`, `clip`, `whisper`, `text`, `ocr`, `frame_ocr` or `page_ocr`). The file is indexed again on the next pass. A picture shows the `ocr` row while `features.image_ocr` is not `"false"`; a video shows `frame_ocr` while `features.video_frame_ocr` is not `"false"`, and a PDF shows `page_ocr` while `features.scanned_pdf_ocr` is not `"false"`.
 - For failed jobs, on the admin dashboard press **View** on the **N failed jobs** band and **Retry** a row. Files skipped because their type is not supported are not listed.
 
-Changing the text embedding model in the browser (or `models.text_embedding` in the file) rebuilds the whole text index at the next restart. Ask and text search are unavailable until it finishes. Detailed-summary citations are not rebuilt; run `backfill_detailed_citations --force` for that.
+Changing the text embedding model in the browser (or `models.text_embedding` in the file) rebuilds the whole text index at the next restart, on the PyTorch path: the ONNX copy of the new model is built after it starts and used from then on. Ask and text search are unavailable until the rebuild finishes. Detailed-summary citations are not rebuilt; run `backfill_detailed_citations --force` for that.
 
 Changing `models.clip` rebuilds CLIP embeddings at restart only if the new model's vector size differs. Changing the Whisper model does not re-transcribe anything; use **Regenerate** on the `whisper` task.
 
@@ -904,6 +907,7 @@ Changing `models.clip` rebuilds CLIP embeddings at restart only if the new model
 | Vision fails with `token_budget` | Raise `llm.vision_max_tokens`. Cut-off descriptions are not stored |
 | Every intelligence request fails and the core logs `SLOW REQUEST` | The addon is hung. See [Operational notes](#operational-notes) |
 | Container runs out of memory while indexing | Add memory, lower `whisper_idle_unload` and `blip_idle_unload` (e.g. 60), or lower `TRANSCRIPTION_MAX_INPUT_MEMORY_BYTES` |
+| The log says `ONNX encoder build ... skipped by the gate` | Less than 4 GiB of disk or 3.5 GiB of memory was free at start. The addon keeps using PyTorch and tries again at the next start. `models.onnx_encoders: false` turns the conversion off |
 | The LLM returns 429 | Set `llm.min_request_interval_ms: 1000` or raise `llm.retry_max_delay` |
 | LLM features do nothing on one drive | The drive has `llm_cloud` off and the feature's profile is an external server with no local fallback. Mark a local profile `offhost: false`, or set **Use instead on drives without cloud** |
 | Every LLM feature stopped after editing `search-config.yml` | The settings page shows the error in `profiles` or `routing`. Fix the yaml and restart, or save from the page |
