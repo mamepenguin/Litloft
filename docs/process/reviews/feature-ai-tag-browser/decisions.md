@@ -2,6 +2,64 @@
 
 decision:
 ran_in_app: yes
+at: e305b34770e64d6010fa3c8d597cba9ef63a1590
+by: agent
+evidence: |
+  Third R-5 run, targeted at what changed after the second run (addon commits 7164053, b8e8145, 9a9ecfc: the stale-tag render, the stale save, tag length in
+  UTF-16 units). The second and first runs are kept verbatim below under their own headings.
+  Environment: R-5 clone stack with drives, http://video-share-ai-tag-browser.localhost:3101. Images were built 23:53-23:55 (intelligence 23:53:41, frontend 23:55:01), after
+  the addon commit 9a9ecfc (23:53:33); containers had been up about a minute when the run started. Chrome extension not connected: headless Chromium through Playwright
+  (scripts in the session scratchpad r5/, no repository file touched), NEXT_LOCALE=ja, drive テスト画像. No container was started or stopped; the addon DB was read and seeded
+  inside video_share-ai-tag-browser-intelligence-1 (docker cp of a script + docker exec python).
+
+  State found: suggested_tags 388 pending + 1 dismissed; テスト画像 pending tags beach 63, sunset 3, street 1, 旅行 1 (earlier runs' approvals). Seeded in this run (suggested_tags,
+  model "r5-seed", status pending, free jpgs in file-id order); nothing else was removed or changed:
+    - alpha [alpha,bravo] 2mUlTgypuEf5 2qBlleIVISE9 3DmBN1dO9HDd; alpha 3EJl4_3v5kyd 3QQW2FWZJgwr 3_DpxhZtDk1J; bravo 3tIH_dLMOjP9 3vZUkDW-HRW0 3y1hZthJBrrU
+    - gamma [gamma,delta] 4-jiKY6fttxf 460Z3edacWf0 47R4NwDKtBQN; delta 4NrAB-6RcCk3
+    - 4Xf4WKhMSI22 with one candidate of 16 x U+20BB7; 4Y8GB4tRR5Oo with one candidate of 15 x U+20BB7
+    - epsilon [epsilon,zeta] 4kx42N-89pKM 4mBaZOq0zBDq 4pwA7eT7jERH 5-9pkfx9f_x0; zeta 59IEsOOOIlao 5EEIvpxiDCs6
+    - theta [theta,iota] 5GdMvhvH5R44 5KgAJ_YU1F92 5MzsdZTfvqVu; iota 5N0siBtDADzm
+    - kappa 5Xgp0lhnBxyV 5aczAqn1Mcww
+  Core writes made by the app during the run (tags written by the runs below): alpha on the six alpha files, gamma on the three gamma files, epsilon on the four epsilon files, theta on
+  5MzsdZTfvqVu, iota on 3 files (and on 5N0siBtDADzm by an out-of-band PUT I made while the confirm dialog was open), kappa on 2 files, beach approved on -S-Al4FlR5ld, beach dismissed on 1TeJOtBM1wXp.
+
+  1. Choose another tag, ids request held. Page on ?tag=alpha (6 cards, "6 件すべて承認"); a requestAnimationFrame sampler recorded the Approve/Dismiss buttons and the "N 件すべて承認"
+     button every frame; the browser's request to suggested-tag-index/files?tag=bravo was held 2,202 ms. Clicking the bravo row: the very next sampled frame (363 frames in all) had 0
+     承認, 0 却下 and no "件すべて承認" button, and the pane read "ファイルを読み込んでいます…"; a real mouse click at the old first 承認 button's coordinates 150 ms later sent no request
+     (no PUT/POST). After the release, one 25 ms stretch showed "6 件すべて承認" with 0 cards and the loading text (the new tag's own ids arrived, cards not yet); then 6 bravo cards.
+     Core tags afterwards of the six alpha files and the three bravo-only files: all [] (unchanged). PASS. Screenshots hold-1440, after-hold-1440.
+     Also (not in the list): after an Approve-all result was shown on kappa, choosing bravo with its ids held 2 s: result panel gone in the next frame, loading text, 0 cards, then 6 cards.
+  2. Approve all, then leave while the PUTs are delayed. (a) alpha (6 files), PUTs delayed 1.5 s, "承認中 0 / 6", browser Back to ?tag=bravo: 4 PUTs had started, 6 started and 6 finished by
+     2.4 s; after the end: no result panel, no "やり直す", 0 error texts, bravo pane "6 ファイル" with 6 cards; the six alpha files' core tags ["alpha"], the three bravo-only files [].
+     Column after: alpha gone, bravo 6; same after reload. (b) gamma (3 files) with a Next client navigation (window.next.router.push('?tag=delta')): same: no panel/retry/errors, delta 4 cards,
+     the three gamma files ["gamma"], 4NrAB-6RcCk3 []. Seen while the run was still going under the new tag (epsilon -> zeta, PUTs delayed 3 s, Back after 0.5 s; sampled every 0.3 s):
+     the zeta pane showed the chip, "6 ファイル", a progress bar "承認中 0 / 4" (the old run's progress) and 0 cards for about 2.5 s (until the PUTs finished); then 6 cards, no panel. Screenshot mid-run-back-1440.
+     PASS for the stated expectations.
+  3. Card Approve in flight, then another tag. ?tag=theta (3 cards), Approve on the first card (file 5MzsdZTfvqVu, PUT delayed 2 s), then clicked the iota row: 0.6 s later (PUT still in flight)
+     iota showed 4 cards incl. that file; after the PUT ended (1/1) still 4 cards, "4 ファイル", "4 件すべて承認"; the file's core tags ["theta"]; reload: iota 4 cards, theta 2. PASS.
+  4. 16 x U+20BB7 vs 15 x. The tag list response held 9 tags (beach, alpha, bravo, delta, gamma, sunset, street, 旅行, and the 15 x U+20BB7 tag, 15 code points / 30 UTF-16 units, count 1);
+     the 16 x tag (4Xf4WKhMSI22) was absent from the list and from total_tags (9); searching U+20BB7 returned only the 15 x row. PASS.
+  5. Regression. No ?tag= at 1440: tags request at 388 ms, files?tag=beach at 475 ms, files/query at 512 ms, cards visible at 600 ms; URL ?tag=beach; "10 種類の候補", row beach 63, pane "63 ファイル",
+     button "63 件すべて承認", 60 cards, pager "1 / 2". Approve one card: PUT /api/files/-S-Al4FlR5ld/tags ["beach"]; row 62, pane 62, button 62, header 10, first card changed. Dismiss one: POST dismiss
+     {"file_id":"1TeJOtBM1wXp","tag":"beach"}; row 61, pane 61, button 61, header 10; after reload 61/61/61/10. 390 px: list only (10 rows, header "10 種類の候補"), 0 cards, no files request, scrollWidth 390;
+     choosing sunset: URL ?tag=sunset, 3 cards, "タグ一覧" button 92 x 28 at (16, 193); click: back to the list, URL without ?tag=, 0 cards. Measured at 1440x900 (getBoundingClientRect):
+     head row 44 px high (top 172.8), first card top 232.8 = 60 px below the pane top, gap between the last card's bottom (4143.2) and the pager buttons' top (4151.2) = 8 px. PASS.
+  6. Screenshots retaken (gitignored, docs/process/reviews/feature-ai-tag-browser/r5/): main-1440 (beach 63), confirm-1440 (iota, "「iota」を 4 件すべて承認しますか"), running-1440 ("承認中 1 / 4", cards disabled,
+     3 cards), result-1440 ("3 件に追加しました / 1 件はすでにタグが付いていたので飛ばしました / 0 件は追加できませんでした", the tag gone from the column, no-files message with "一覧に戻る").
+     Not retaken: no failure case in this result (the earlier results' failure list is not repeated). The running capture shows "3 ファイル" against "承認中 1 / 4" because the file I tagged out of band
+     was already skipped and dropped from the held ids. Also taken: hold-1440, after-hold-1440, mid-run-back-1440, card-inflight-iota-1440, card-inflight-after-1440, mid-run-after-leave-push-1440,
+     running2-back-1440, running2-push-1440, after-leave-back-1440, after-leave-push-1440.
+  The scripts printed no console error and no HTTP status >= 400.
+pending: |
+  Not produced (unchanged from the second run): a locked drive for real, a drive with the addon policy off or auto_tags "false" through the real proxy, the core database being unreadable (503),
+  ConflictError retry, Approve on a non-.md file holding an invalid tag, the manifest timeout, the 50,000-file timing through the proxy. Not re-run this time: the .md frontmatter writes, the
+  ten-tag refusal, the 502/403/404 states, the file-detail and folder-menu entry points (code unchanged there since the second run, per the commit list). agent_cannot_verify items are not part of this change.
+
+## Second R-5 run (kept verbatim; superseded by the fields above for `at:`)
+
+```
+decision:
+ran_in_app: yes
 at: d1ade864d8c5125a3a149f1b27c4f5a1ebc4d5ca
 by: agent
 evidence: |
@@ -90,6 +148,7 @@ pending: |
   being unreadable (503), ConflictError retry, Approve on a non-.md file holding an invalid tag, the manifest timeout, the 50,000-file timing through the proxy (the first run measured it on the router
   functions). Not rechecked this run: the ten-tag refusal on a single card (seen in the Approve all result only), the card-level dismiss/approve failure texts. agent_cannot_verify items (iOS device,
   audio/video, home LAN playback, third-party services) are not part of this change.
+```
 
 ## Design check: disposition of each D- finding
 
