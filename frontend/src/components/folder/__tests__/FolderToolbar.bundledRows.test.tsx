@@ -61,6 +61,7 @@ vi.mock("next/navigation", () => ({
 
 const AI_ROWS = [
   "Create AI tag candidates…",
+  "View AI tags",
   "Create AI summaries…",
   "Create image descriptions…",
 ];
@@ -118,7 +119,7 @@ describe.runIf(addonsLinked)("the folder toolbar's menus with the bundled addon 
   it("puts the AI actions in the … menu, after its own rows", async () => {
     renderToolbar();
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-    await waitFor(() => expect(rows().slice(-3)).toEqual(AI_ROWS));
+    await waitFor(() => expect(rows().slice(-AI_ROWS.length)).toEqual(AI_ROWS));
     for (const row of ADD_ROWS) expect(rows()).not.toContain(row);
   });
 
