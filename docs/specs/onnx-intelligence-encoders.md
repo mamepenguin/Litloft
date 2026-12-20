@@ -160,21 +160,25 @@ carry 222's keys from the start, so 222 adds no format number.
       directory is never deleted or rebuilt.
    3. **Not to be retried.** The status file `<name>.status.json` exists and its `versions`
       equal the current ones, and its state is `rejected` or its `attempts` is 3 or more. A
-      state of `building` here is a build that was killed and is read as `interrupted` with
-      the same `attempts`. One WARNING says so and how to retry (delete the file).
+      state of `building` here is a leftover of a build that was killed (an interrupted
+      attempt); it is read like `failed` with the same `attempts`. One WARNING says so and how
+      to retry (delete the file).
       A status whose `versions` differ is read as absent.
    4. **Gate.** The conditions of item 3 are met. If not, one WARNING names the figure and
       nothing is written or deleted.
    5. **Build.** A directory that exists but is not valid is deleted. The status file is
       written as `building` with `attempts` one higher than the old one (0 if absent or read
       as absent), and the children of step 4 run.
-   The task does not read the Hugging Face cache; whether the model is there is found by the
-   child (step 5).
+   The task reads the Hugging Face cache only for `refs/main` (item 4) and, for the three large
+   text models, the size of the weight file (item 3); a large model whose weight file is
+   absent is skipped with a WARNING (`not cached`), nothing written. Whether the files are
+   all there and loadable offline is found by the child (step 5).
 3. The build lock is `<model_cache_dir>/onnx/1/.lock`, taken with `fcntl.flock` without
    waiting and held for the whole pass. A process that cannot take it logs one INFO line and
    does nothing else: it starts no child and deletes and writes nothing, so two stacks on one
-   `data/` never destroy each other's build; its encoders stay on torch until its next start,
-   because the "ready" record of item 11 is made once per process. The gate (rule 2.4): the
+   `data/` never destroy each other's build; its encoders use a directory that is already valid but it never installs one,
+   and a model with no valid directory stays on torch until its next start, because the
+   "ready" record of item 12 is made once per process. The gate (rule 2.4): the
    volume of `onnx/` has at least 4 GiB free, and the memory available is at least the
    figure for the model: 3.5 GiB for `ruri-v3-30m`, granite 97m and every SigLIP 2 id; for
    `ruri-v3-130m`, `ruri-v3-310m` and granite 311m, `3 GiB + 2 x` the size of the model's
@@ -200,7 +204,9 @@ carry 222's keys from the start, so 222 adds no format number.
    or `max_length`, `image_size`, `resample`, `mean`, `std`). `not_cached` is a load failure
    in offline mode (the files are absent or partial): the server's own loader downloads them
    on first use as today, and a later start builds.
-6. The task reads the outcomes. If every part is `ok`, it merges the part files into
+6. The task reads the outcomes, and treats a part whose `lowest_cosine` is below 0.99999 as
+   `rejected` whatever its `outcome` says (the comparison is a pure function of two vectors in
+   `probes.py`, which CI tests). If every part is `ok`, it merges the part files into
    `meta.json` (adding `format`, `kind`, `model`, `onnxruntime`, `machine`, `files` with the
    sizes it reads from disk, `build_seconds` and `lowest_cosine`), deletes the part files,
    writes `meta.json` last and atomically, renames `<tmp>` to the model's directory in one
@@ -208,8 +214,7 @@ carry 222's keys from the start, so 222 adds no format number.
    status: `rejected` (a probe below 0.99999, naming it), `failed` (the reason: the child's
    `failed` outcome, `timeout`, `exit <n>`, `signal <n>`, no readable outcome), keeping
    `attempts`; for `not_cached` it restores the `attempts` it had before the build (deleting
-   the file if that was 0), and logs a WARNING. An INFO line records the outcome, the time and
-   the lowest cosine.
+   the file if that was 0), and logs a WARNING. The log lines are those of item 8.
 7. After the last model the task releases the lock and ends.
 8. At a clean shutdown, or when the task raises, a running child is terminated, `<tmp>` is
    deleted, a status of `building` is restored to the `attempts` it had before the build
@@ -238,24 +243,31 @@ carry 222's keys from the start, so 222 adds no format number.
     releases the full torch model today, never during an `embed_image` call; its last-use time
     is stamped when the session is created and when each call ends.
 11. `EMBEDDING_DIM` and `CLIP_DIM` are set from `meta.json` when an ONNX encoder loads, and
-    keep their static values before. Every session is created with the CPU memory arena and
+    keep their static values before (the two agree by I4). Every session is created with the CPU memory arena and
     memory pattern disabled and 2 intra-op threads.
 
 **Which path a call takes (221, 222).**
 
 12. There are three encoders: text embedding (one session), the CLIP text encoder (the body
     session and the mapped table) and the CLIP image encoder (the vision session). Each has its
-    own lock, separate from the `_lock` of `clip.py`. The first call for a model in a process
-    reads the directory (item 4's validity check) and records "ready" or "not ready"; the
-    startup task records "ready" the moment its own build installs the directory, and nothing
-    else changes the record. A call that finds "ready" takes its encoder's lock, creates the
-    encoder's session once, and only then drops the torch model object of that encoder (module
-    globals set to `None`; a call in flight on torch keeps its reference and finishes). The
-    torch loader reads the record again under the same lock, so a thread that chose torch before
-    the switch cannot load the torch model again. A call that finds "not ready" takes the torch
-    path. An encoder never goes back from ONNX to torch in a process. The vision session is
-    created on the first `embed_image` or `load_image_model` call, not at the switch of the text
-    encoder, and is created again after an idle release by the same rule.
+    own lock. A torch loader holds its encoder's lock for the whole load, and takes the
+    legacy lock of `clip.py` or `embedder.py` inside it, never the other way round; the
+    switch and the creation of a session take the encoder's lock, so a switch waits for a torch
+    load already running and no torch load can finish after it. The ONNX path keeps its own
+    in-flight count for the vision session under the image encoder's lock; the torch path keeps
+    using `_lock` and its counter. The first call for a model in a process reads the directory
+    (item 4's validity check) and records "ready" or "not ready"; the startup task records
+    "ready" the moment its own build installs the directory. A call that finds "ready" takes its
+    encoder's lock, creates the encoder's session once, and only then drops the torch model
+    object of that encoder (module globals set to `None`; a call in flight on torch keeps its
+    reference and finishes). If that first creation fails, the record becomes "torch for the
+    process" for that encoder, one WARNING is logged, and the encoder takes the torch path; the
+    image encoder's torch path then loads only the processor, not the torch text tower, when the
+    CLIP text encoder is on ONNX. A call that finds "not ready" or "torch for the process" takes
+    the torch path. An encoder that has created its session once never goes back to torch in a
+    process: a later failure (the vision session after an idle release) raises to the caller.
+    The vision session is created on the first `embed_image` or `load_image_model` call, not at
+    the switch of the text encoder.
 
 ### 2. Failure cases
 
@@ -263,30 +275,31 @@ carry 222's keys from the start, so 222 adds no format number.
 |---|---|---|
 | Start | `models.onnx_encoders` is false | no task; no artifact is loaded; every call takes the torch path |
 | Start | the model is not in the supported tables, or is a 222 model while only 221 is merged | skipped by name with an INFO; torch path as today |
-| Start | another process holds the build lock | one INFO; this process starts no child and deletes and writes nothing; its encoders stay on torch until its next start |
+| Start | another process holds the build lock | one INFO; this process starts no child and deletes and writes nothing; its encoders use a valid directory if one exists, else stay on torch until its next start |
 | Start | the task raises (cannot write the status file, cannot spawn) | one ERROR with the traceback; the cleanup of step 8 runs; the server and every call carry on |
 | Build | the model files are not in the Hugging Face cache, or only partly | the child reports `not_cached`; WARNING; the attempt is not counted; the next start tries again |
 | Build | the gate fails: not enough free disk or memory, or the readers fail | WARNING; nothing written; the next start tries again |
 | Build | the export raises, `onnx` is missing, or the disk fills | `<tmp>` deleted; status `failed` with the reason |
 | Build | a probe is below 0.99999 | `<tmp>` deleted; status `rejected` naming the probe and its cosine |
 | Build | the child exceeds 600 s, exits non-zero without an outcome, or is killed by a signal | `<tmp>` deleted; status `failed` (`timeout`, `exit <n>`, `signal <n>`) |
-| Build | the server is killed (SIGKILL, OOM, power) | `<tmp>` and status `building` remain; the next start reads the status as `interrupted` with the same `attempts` (rule 2.3) |
+| Build | the server is killed (SIGKILL, OOM, power) | `<tmp>` and status `building` remain; the next start counts it as an attempt (rule 2.3) |
 | Build | a second model needs a build | strictly sequential: one child at a time |
 | Start | `meta.json` missing, torn or unreadable, or for another model, kind, format, snapshot, `onnxruntime` version or machine; or `dim` differing from the static table; or a listed file missing or of another size | not ready; handled by rules 2.3 to 2.5 |
 | Start | the status file is torn or unreadable | read as absent |
-| Load | a session cannot be created from a ready directory, or the token table cannot be mapped | WARNING; that encoder takes the torch path for the process; nothing is written or deleted, so the same WARNING appears at each start until the owner deletes the directory |
+| Load | the first session of an encoder cannot be created from a ready directory, or the token table cannot be mapped | one WARNING per process and encoder; that encoder takes the torch path for the process; nothing is written or deleted, so the same WARNING appears at each start until the owner deletes the directory |
 | Encode | the vision session cannot be created again after an idle release, or a session raises on one input | the exception reaches the caller as the torch path's would; no per-call fallback |
 | Call | the artifact is not ready, or is being built | the torch path answers at once; nothing waits |
 
 ### 3. States
 
 - **Artifact, per model**, changed only by the startup task:
-  `absent` -> `building` -> `ready`; `building` -> `rejected` or `failed`; `building` ->
-  `interrupted` (found at the next start); `building` -> its earlier state (clean shutdown, task
-  raising, `not_cached`); `ready` -> `absent` (an invalid directory deleted under rule 2.5).
-  `rejected`, and `failed` or `interrupted` with 3 attempts, go back to retryable only when a
-  library version changes or the status file is deleted by hand; `failed` and `interrupted`
-  with fewer attempts are retried at each start.
+  `absent` -> `building` -> `ready`; `building` -> `rejected` or `failed`; a `building` left
+  by a kill is an interrupted attempt and counts like `failed`; `building` -> its earlier state
+  (clean shutdown, task raising, `not_cached`); `invalid` -> `absent` (a directory that is not
+  valid is deleted under rule 2.5). `rejected`, and `failed` or a leftover `building` with 3
+  attempts, go back to retryable only when a library version changes or the status file is
+  deleted by hand; `failed` and a leftover `building` with fewer attempts are retried at each
+  start.
 - **Encoder path, per encoder, per process**: `torch` -> `onnx` once, never back. An encoder
   with no ready artifact stays `torch`. Within `onnx` the vision session is `absent` -> `loaded`
   (first call) -> `released` (idle) -> `loaded` (next call); the text session, the CLIP text
@@ -314,7 +327,7 @@ carry 222's keys from the start, so 222 adds no format number.
   the current ones; `dim` equals the static table entry for the model; `snapshot` equals the
   directory `refs/main` names in the model's cache folder, when that exists; every listed file
   exists with its size. A cache folder with no `refs/main` skips only the snapshot test.
-- `<name>.status.json`: `state` (`building`, `failed`, `rejected`, `interrupted`), `reason`,
+- `<name>.status.json`: `state` (`building`, `failed`, `rejected`), `reason`,
   `lowest_cosine` (or null), `started` (ISO time), `attempts` (integer), and `versions`
   (`onnxruntime`, `torch`, `transformers`, `sentence_transformers`, `onnx`), read with
   `importlib.metadata` without importing them. It is written atomically (write beside it,
@@ -350,8 +363,8 @@ first imports: `blip.py` and `aligner.py` import without it today, and that stay
 `check_idle_unload`.
 
 A model change (`embedding-overrides.json`) rebuilds the text index on the torch path at that
-start, as today, because the new model has no artifact yet; the start after it is the first
-that can use one.
+start, as today, because the new model has no artifact yet; the process that builds one switches to it for the
+calls after the build.
 
 Tests that pin the state this change moves are rewritten to keep what they guard:
 `tests/test_clip_image_idle_unload.py` (SPEC-ADDON-049 I6, now over the vision session as well
@@ -360,11 +373,14 @@ as the full model), `tests/test_ml_imports.py`, and the `SentenceTransformer` fa
 
 ### 8. Error behavior
 
-An operator sees, per model, one INFO line when an artifact becomes ready or is found ready at
-start (`backend=onnx`, `build_seconds` and `lowest_cosine` from `meta.json`), and, in a process
-that holds the lock, one WARNING when a supported model stays on torch (`backend=torch` and the
-reason: status file contents, gate figure, `not_cached`, load failure). A model skipped because
-it is unsupported, or a process that lost the lock, is one INFO line. A user sees nothing, and a
+An operator sees, per model: one INFO line when the build installs an artifact (the outcome,
+`build_seconds`, `lowest_cosine`); one WARNING for each build outcome `rejected`, `failed` and
+`not_cached`, and for a model that is not to be retried or fails the gate (the reason, the
+status file contents or the gate figure); one INFO line, from the first call in any process that
+switches an encoder, `backend=onnx` with `build_seconds` and `lowest_cosine` from `meta.json`;
+and one WARNING per process and encoder when the first session cannot be created
+(`backend=torch`). A model skipped because it is unsupported, and a process that lost the lock,
+are one INFO line each. A user sees nothing, and a
 failed build never fails a request.
 
 ### 9. User-visible behavior
@@ -410,9 +426,9 @@ failed build never fails a request.
 
 ## Probes
 
-Fixed in `app/encoders/probes.py`. Text probes, each encoded alone and then all together as one
-padded batch (each with the model's query prefix and with its passage prefix; the SigLIP
-probes without a prefix). The same set is used for every text model and every SigLIP id:
+Fixed in `app/encoders/probes.py`. Text probes. For a text embedding model each is encoded alone and then all together as one
+padded batch, each with the model's query prefix and with its passage prefix. For a SigLIP id
+each is encoded alone, without a prefix. The same set is used for every model:
 
 1. `猫が走っているシーン`  2. `Thank you ` (trailing space)  3. `  leading and trailing  `
 4. `全角スペース` followed by U+3000, and the same led by U+3000  5. `line one\nline two\n`
@@ -437,7 +453,7 @@ All paths are inside the `addons/intelligence` repository unless marked core.
   `_ensure_siglip_full_loaded`; the support list is the SigLIP entries of `_CLIP_DIMS`
   (`_is_siglip_model` is a prefix test used only to pick the loader); the `open_clip` path is
   not changed. Callers that need no edit and are the surface to test: `loft_media.py` (302,
-  640), `indexer.py` (2585), `clip_concepts.py` (131), `image_query.py` (146).
+  640), `indexer.py` (2585), `clip_concepts.py` (131), `image_query.py` (147; `embed_image` at 266), and the `embed_image` callers `clip.py` (1265, 1310, 1439), `loft_media.py` (396).
 - `app/workers/ml_imports.py`: called only by the torch path and the build child.
 - New `app/encoders/` with `__init__.py`: `store.py` (paths, lock, `meta.json`, status files,
   validity, the gate, the thread constant), `text.py`, `siglip.py` (222), `probes.py`,
@@ -454,8 +470,8 @@ All paths are inside the `addons/intelligence` repository unless marked core.
 - `tests/`: store, status-file, lock, gate, runner and encoder tests over fakes (a numpy fake
   session and a fake tokenizer passed in); the import-hygiene test; the rewritten tests named
   in item 7; `conftest.py` stubs `tokenizers` and `onnx` as it stubs `onnxruntime`;
-  `test_listing_call_inventory.py` (SPEC-ADDON-001 I7), whose table gains the directory
-  listings of `.tmp-*` cleanup and `refs/main` lookup. Tests that read
+  `test_listing_call_inventory.py` (SPEC-ADDON-001 I7), whose table gains the one
+  directory listing of the `.tmp-*` cleanup (reading `refs/main` is a file read). Tests that read
   `search-config.yml.example` (`test_image_ocr_status.py:168`,
   `test_spec_addon_144_scene_fill.py:317`) are checked.
 - Core: `docs/addons/intelligence.md`, `docs/getting-started/installation.md`,
@@ -469,9 +485,13 @@ All paths are inside the `addons/intelligence` repository unless marked core.
   edited. The test image has no `torch`, `onnxruntime` or `tokenizers`, so CI runs the logic
   over fakes, and `_real.py` and `build.py` are the lines CI cannot reach. The coverage floor
   lives in the CI step (`PYTEST_ADDOPTS`, as `pytest.ini:10-14` says), and the population rules
-  in `.coveragerc` and `scripts/check-coverage-population.py`; the floor is not moved. Whether
-  `_real.py` and `build.py` are listed in `.coveragerc`'s omit list is the human's decision
-  (question in the approval request).
+  in `.coveragerc` and `scripts/check-coverage-population.py` (the script is duplicated in sibling
+  repositories); the floor tolerates a fall of 0.0108 points only. A few hundred lines that CI
+  cannot reach therefore need one of: (a) listing `build.py` and the session-constructing lines
+  of `_real.py` in `.coveragerc`'s omit list (and in the population script and its sibling
+  copies), (b) running them in CI by editing `Dockerfile.test` (CRITICAL), (c) lowering the
+  floor in the CI step (CRITICAL). This is the human's decision (question in the approval
+  request); `_real.py` is kept to the session constructors and the exporter calls either way.
 
 ## Invariants
 
@@ -485,7 +505,9 @@ whitespace that `str.strip()` removes at the ends of the prefixed string (U+3000
 included) gives the same vector as without it, to cosine 0.99999.
 I3. (221) For any list of texts, each result row is in the order of the input and equals, to
 cosine 0.99999, the result of encoding that text alone; the same holds for lists longer than 32
-rows, lists whose padded size passes 16,384 tokens, and duplicates.
+rows, lists whose padded size passes 16,384 tokens, and duplicates; and no call of the session
+receives more than 32 rows or more than 16,384 padded tokens, except one row that is longer
+than that on its own.
 I3b. (221, 222) Calls made at the same time from several threads, with items of different
 lengths (texts; single images; CLIP queries), return what the same calls made one after another
 return, to cosine 0.99999.
@@ -500,10 +522,10 @@ I6. (221, 222) A call made while the artifact is not ready, or with the model un
 before this change returns for the same input and does not wait for any build; startup
 completes, and the first request is answered, without waiting for any build.
 I6b. (221, 222) A build starts only when the volume has at least 4 GiB free and the memory
-available is at least the figure of item 3 for the model, and not for a model whose files the
-child cannot load offline; when it does not start, nothing is written or deleted under
-`onnx/1/` except by the leftover `.tmp-*` cleanup; and a ready directory is never deleted,
-rebuilt or given a new status by any start.
+available is at least the figure of item 3 for the model; when it does not start, nothing is
+written or deleted under `onnx/1/` except `onnx/1/` and `.lock` themselves, the leftover
+`.tmp-*` cleanup, and the deletion of a status file that sits beside a ready directory; and a
+ready directory is never deleted or rebuilt by any start.
 I7. (221, 222) Only the startup task, holding `.lock`, starts a child, one at a time per data
 directory, and only it creates, rewrites or deletes anything under `onnx/1/` (a child writes
 only into its own `<tmp>`); an encoder call starts no process and writes nothing there; no
@@ -511,18 +533,19 @@ deletion reaches outside `onnx/1/`; the Hugging Face cache is not written by the
 I7b. (221, 222) After a clean shutdown, or after the task raises, no child is running, no
 `.tmp-*` remains, the lock is released, and a status that read `building` has the `attempts` it
 had before that build.
-I8. (221, 222) A model whose status is `rejected`, or `failed`, `interrupted` or a leftover
-`building` with `attempts` of 3 or more, is not built by a start whose `onnxruntime`, `torch`,
+I8. (221, 222) A model whose status is `rejected`, or `failed` or a leftover `building` with `attempts` of 3
+or more, is not built by a start whose `onnxruntime`, `torch`,
 `transformers`, `sentence-transformers` and `onnx` versions equal those the status file records;
-when any of them differs the status is read as absent; a status below 3 attempts is built again
-at the next start that passes the gate, the lock and the cache check.
+when any of them differs the status is read as absent; a `failed` status or a leftover
+`building` below 3 attempts is built again at the next start that passes the gate and the lock.
 I9. (221, 222) Every ONNX Runtime session created by `app/encoders/` has the CPU memory arena
 and the memory pattern disabled and 2 intra-op threads; while an encoder is on ONNX it has at
 most one session (the vision session being none while released), and no torch model of that
 encoder is loaded again in the process.
 I9b. (221, 222) `models.onnx_encoders` is true only for the bool true or the string `true` and
 false only for the bool false or the string `false`, any other value giving a WARNING and true;
-`EMBEDDING_DIM` and `CLIP_DIM` take `dim` from `meta.json` when an ONNX encoder loads.
+`EMBEDDING_DIM` takes `dim` from `meta.json` when the ONNX text encoder loads (checked with a
+model whose dimension is not the starting value 384).
 I10. (221, 222) In a fresh interpreter that imports the real modules with the artifact ready,
 `models.blip` empty and no alignment job, and calls each encoder of the phase (221: `embed_query`
 and `embed_passages` and no CLIP call; 222: also `embed_text_clip` and `embed_image`), none of
@@ -537,7 +560,7 @@ inside the intelligence container, and by the server's RSS.
 
 ## Revises
 
-SPEC-ADDON-049 I6. `search_images` and `find_segments` called without the new arguments return the same results in the same order as before that change, except that hits whose scores differ by less than 0.0045 may swap and a hit whose score is within 0.0045 of a score floor may fall on the other side of it (SPEC-ADDON-222 I1), and `/search`, `/search/images` and `/search/scene-segments` answer as before under that same exception; the SigLIP image encoder (the full model on the torch path, the vision session on the ONNX path) is released after `clip_image_idle_unload` idle seconds and never while an `embed_image` call runs, the next `embed_image` after a release returns a vector equal, to cosine 0.99999, to the one before it for the same image, and the text encoder is never released by it; the release of the torch full model when the image encoder switches to ONNX drops only the module's reference, and a call in flight keeps its own and finishes.
+SPEC-ADDON-049 I6. `search_images` and `find_segments` called without the new arguments return the same results in the same order as before that change, except that hits whose scores differ by less than 0.0045 may swap and a hit whose score is within 0.0045 of a score floor may fall on the other side of it (SPEC-ADDON-222 I1), and `/search`, `/search/images` and `/search/scene-segments` answer as before under that same exception, scores differing by at most 0.0045 and the score-dependent gates (`score_cutoff_margin`, `score_gap_threshold`, `score_cutoff_ratio` and the flat-set test) being allowed to fall on the other side of their threshold within that margin; the SigLIP image encoder (the full model on the torch path, the vision session on the ONNX path) is released after `clip_image_idle_unload` idle seconds and never while an `embed_image` call runs, the next `embed_image` after a release returns a vector equal, to cosine 0.99999, to the one before it for the same image, and the text encoder is never released by it; the release of the torch full model when the image encoder switches to ONNX drops only the module's reference, and a call in flight keeps its own and finishes.
 
 ## Checked, no action
 
@@ -569,7 +592,7 @@ SPEC-ADDON-049 I6. `search_images` and `find_segments` called without the new ar
   at each start until the owner deletes the directory.
 - **A kernel kill of the server during the first build.** The gate is read once before each
   build, so a server that grows after it can still be the process the kernel kills; that is
-  the `interrupted` row, and three such starts stop the retries.
+  the killed-server row of the failure table, and three such starts stop the retries.
 - **Two stacks on one `data/` running different images.** Different `onnxruntime` versions or
   machines would judge each other's directory invalid and rebuild alternately. Two stacks on
   one `data/` are not supported (CLAUDE.md), and the lock keeps the damage to one pass.
