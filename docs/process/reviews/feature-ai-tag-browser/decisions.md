@@ -55,6 +55,22 @@ pending: |
   ConflictError retry, Approve on a non-.md file holding an invalid tag, the manifest timeout, the 50,000-file timing through the proxy. Not re-run this time: the .md frontmatter writes, the
   ten-tag refusal, the 502/403/404 states, the file-detail and folder-menu entry points (code unchanged there since the second run, per the commit list). agent_cannot_verify items are not part of this change.
 
+
+author_resolutions: |
+  Latest review (r9), B findings and recorded entries:
+  - claude-read:T1 accept: the answer of a request that started for another tag can blank the new tag's pane or open a dialog that names the old tag, only when a tag is chosen inside one request time; nothing is written with the wrong tag (the dialog names its tag and the confirmed run uses the stored one).
+  - claude-read:T2 accept: removing the result and card-error resets from the render-phase block would show nothing different, because the loading panel hides them while the held ids are null; the missed defect is invisible.
+  - claude-read:T3 accept: three reset sites for tag-scoped state is a maintenance cost with no user-visible effect today.
+  - claude-read:entry-1 accept: a tag chosen while Approve all fetches its ids can show a dialog for the old tag or an empty pane until reload; rare, visible, recoverable, and nothing is written with the wrong tag.
+  - claude-read:entry-2 accept: the pane now blanks to a loading panel for the length of the ids request on every tag switch; this is the effect of fixing review r8 S1, which let Approve write the new tag onto the previous tag's cards.
+  Earlier reviews (r6 to r8), B findings left open:
+  - R1, R2, R3, R4 accept: reaches into core modules and endpoints that the touch list did not name (`_get_indexed_file_or_404`, `GET /api/files/{id}`, the file-seed cache, the addon page loader); each is read-only or an existing contract, and a change to any of them breaks a test or the page visibly.
+  - R5 accept: the test harness reads the merged message file, which every frontend test run already needs (the merge runs before tests in CI and in the image build).
+  - R8 accept: Approve all can start while a card action on one of its files is still saving only if the confirmation is opened and confirmed inside that window; the worst result is one retried conflict or a failure shown for that file.
+  - R10 accept: a wrong reason text on a refused note when the refusal class is renamed; the card still fails and is not retried (those assertions exist).
+  - S2 accept: after browser back during Approve all, the new tag's pane shows the old run's progress bar and no cards until the run ends; seen in R-5 run 3, self-resolving, writes nothing wrong, and the spec does not say what the pane shows in that window.
+  - S3 accept: restates R8 and R10 and notes that the surrogate fix is tested on `valid_tag` only.
+
 ## Second R-5 run (kept verbatim; superseded by the fields above for `at:`)
 
 ```

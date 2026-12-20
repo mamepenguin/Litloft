@@ -1,0 +1,9 @@
+addons/intelligence/frontend/AiTagsPage/AiTagsPageContainer.tsx
+addons/intelligence/frontend/FolderAIActionsMenuItems.test.tsx
+addons/intelligence/frontend/FolderAIActionsMenuItems.tsx
+addons/intelligence/frontend/SuggestedTagsSection.tsx
+addons/intelligence/frontend/aiTagsHarness.ts
+addons/intelligence/frontend/api.ts
+addons/intelligence/frontend/messages/en.json
+addons/intelligence/frontend/messages/ja.json
+addons/intelligence/manifest.json

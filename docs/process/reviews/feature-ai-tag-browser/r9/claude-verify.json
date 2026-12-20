@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "T1",
+      "status": "confirmed",
+      "note": "I read the code and the claim holds. handleApproveAll (AiTagsPageContainer.tsx:540-575) awaits getSuggestedTagFiles and then calls setTagFiles, setHeldIds([]), setFiles([]) or setConfirm({tag: selectedTag, ...}) without comparing selectedTagRef.current. The tag-row buttons are disabled only while running !== null (Presenter:757), not while confirmBusy, so the tag can change during the fetch. handleApprove (482-486) and handleDismiss (514-519) call setCardErrors without a tag check. Only dropHeldId (421-426) and the result guard (633) check the tag. The effects are limited: the stale confirm dialog carries the old tag, and the empty-list write only blanks the new tag's cards. No wrong write to core follows."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "T2",
+      "status": "confirmed",
+      "note": "aiTags.followup.test.tsx:404-429 asserts only hasCard('x1.md') false, approveAllButtons length 0, and saveFileTags not called. It does not assert that result, cardErrors or page were reset. It does not assert that no per-card Approve or Retry exists during the loading window. If setResult(null) and setCardErrors({}) are deleted from the render-phase block (AiTagsPageContainer.tsx:222-223), the test still passes. The ids-effect `.then` at 343-344 and the `!selectedTag` branch at 325-326 repeat the same resets. In this test those resets run on arrival and nothing else depends on them."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "T3",
+      "status": "confirmed",
+      "note": "The tag-scoped reset appears three times: the render-phase block at AiTagsPageContainer.tsx:214-224, the `!selectedTag` branch of the ids effect at 314-328, and the `.then` at 334-347. The sets differ slightly: the `.then` also sets tagFiles and the listing flags, and the render-phase block also sets tagFilesLoading. The r7 guards still sit at 421-426 (dropHeldId) and 633 (result). This is a duplication and maintenance observation, not a behavioral defect."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 10,
+      "impact": 2,
+      "reason": "Every list, search or ids request rebuilds the index with no cache, so on a home-LAN personal tool the user may see a small latency but no wrong result."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 4,
+      "reason": "Switching tag in the sub-second window while Approve all fetches its ids can open a confirmation for the old tag (the tag is named in it) or blank the new tag's cards until reload, which is a rare, visible and recoverable glitch."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 10,
+      "impact": 1,
+      "reason": "Every tag switch now shows a brief loading panel instead of the old cards, which is a deliberate and harmless visual change that prevents acting on stale cards."
+    }
+  ],
+  "specification_compliance": [
+    "I11 holds: tag rows, paging and the clear-tag action are disabled while running !== null, and Approve and Dismiss return early while running. The confirmation fetch window (confirmBusy) does not block a tag change, which is the T1 gap.",
+    "I8 and I9: approveFile and the worker loop were read and appear consistent with the invariants. Only the tag-switch race code was examined in depth.",
+    "I15: dropHeldId and dropFileFromTagRow run only on success, and dropHeldId is guarded by the current tag."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The tag-scoped reset exists in three places (render phase, the ids effect, the ids `.then`). A future edit that changes one can drift from the others.",
+    "A render-phase setState in AiTagsPageContainer depends on loadedTag, so any added tag-scoped state must be reset in the same block."
+  ],
+  "test_coverage": [
+    "aiTags.followup.test.tsx covers the Approve all run that ends after a route change and the card-clearing on tag change. It does not cover a tag change during the Approve all confirmation fetch (T1), and the reset of result, cardErrors and page is unasserted (T2)."
+  ],
+  "not_verified": [
+    "I did not read the backend router, the SQL, or I1-I7 and I12-I14 and I16-I17.",
+    "I could not run the tests or the mutation, so the T2 mutation result comes from reading the code.",
+    "I did not read the Presenter dialog to confirm how the old tag appears in the stale confirmation.",
+    "I did not check ja.json or en.json, the docs or the manifest."
+  ],
+  "confidence": 80
+}
