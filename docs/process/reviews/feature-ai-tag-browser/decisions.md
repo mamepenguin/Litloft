@@ -1,6 +1,6 @@
 # Decisions
 
-decision:
+decision: ship. The human wrote "ship" on 2026-12-21, after being shown the one recorded item (every index request rebuilds the index with no cache; measured 1.28 to 1.46 s on 50,000 files x 10 candidates against the 5 s target, not yet measured through the proxy or on the real search.db).
 ran_in_app: yes
 at: e305b34770e64d6010fa3c8d597cba9ef63a1590
 by: agent
