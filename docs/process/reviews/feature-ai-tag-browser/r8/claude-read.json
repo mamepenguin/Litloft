@@ -1,0 +1,241 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "S1",
+      "origin": "reviewer",
+      "claim": "When the viewer chooses another tag, the page keeps the previous tag's held ids, cards and Approve all result until the new ids response arrives, while Approve, Dismiss and Retry failed already act on the new tag.",
+      "impact": "Within the request time of the ids endpoint (it rebuilds the whole index on every request, with a 5 s target on large drives), the cards of tag A are still on screen under tag B's chip. Approve on one of them saves tag B onto a file that never had B as a candidate, and the card then leaves. Dismiss sends B for that file, which is a harmless no-op. Retry failed in a leftover result panel of tag A runs A's failed file ids with tag B. This is a silent wrong tag write on real files, and it needs a click inside the loading window.",
+      "evidence": "AiTagsPageContainer.tsx:298-345: when selectedTag changes the effect only sets tagFilesLoading and clears the error. heldIds, files, result and cardErrors are reset only inside the .then (lines 322-328). handleApprove (~line 470), handleDismiss and handleRetryFailed (640-645) read selectedTag, which is already the new tag. The listing effect (355-) does not clear files either. The Presenter disables card buttons only for running !== null or busy (AiTagsPagePresenter.tsx, AiTagCard locked).",
+      "repro": "not_reproduced. Open ?tag=beach, then click the row 'sunset' and click Approve on a beach card before the sunset ids response returns (delay the /suggested-tag-index/files response). The file gets 'sunset' as a tag.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "reason": "I6 says a suggested tag becomes a file tag only through Approve of a suggestion. Here a tag that is not a candidate of that file is written. It is also the root of the R7, N2 and V1 family, which the guards of earlier rounds patch only at the edges.",
+        "invariant_ref": "I6"
+      },
+      "severity": "MEDIUM",
+      "proposed_fix": "Clear heldIds, files, result and cardErrors synchronously when selectedTag changes, or disable card actions and Retry failed while tagFilesLoading is true, or key the held state by tag and ignore it when the tag differs."
+    },
+    {
+      "id": "S2",
+      "origin": "reviewer",
+      "claim": "The r7 fix for N2 and V1 (a tag check before setResult in runApproveAll) covers only a run that ends after the route changed. A run whose route changes stays running and keeps starting files for the old tag, and the new tag's pane then shows no cards while it runs.",
+      "impact": "After browser back during Approve all, the page shows the new tag's chip, a progress bar and no cards (the listing effect is skipped while running !== null) until the whole run for the old tag ends. Nothing is written wrongly. The viewer sees an empty pane for the duration of the run.",
+      "evidence": "AiTagsPageContainer.tsx:355-364 returns early when running !== null; runTokenRef is bumped only on unmount (lines ~219-221); handleSelectTag blocks only the in-page buttons (647-651), not browser navigation.",
+      "repro": "not_reproduced. Start Approve all on a large tag, press browser back to another ?tag=, observe the pane.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "I11 says leaving the page starts no further file, and a route change inside the page is not leaving it. Nothing declared is broken. It is a display oddity at the edge of the same tag-switch family.",
+        "invariant_ref": null
+      },
+      "severity": "LOW"
+    },
+    {
+      "id": "S3",
+      "origin": "reviewer",
+      "claim": "The r7 round did not address R8 (Approve all is not guarded by busyIds) or R10 (the TagEditRefusedError reason text is never asserted), and the lone-surrogate fix has a test only for valid_tag, not for the endpoint answering 200 with such a stored row.",
+      "impact": "A card Approve can overlap an Approve all on the same file in a narrow window, and approveErrorKey could stop recognising TagEditRefusedError without a test failing. Both are small.",
+      "evidence": "AiTagsPageContainer.tsx:524-531 (handleApproveAll checks running and confirmBusy only); aiTags.card.test.tsx and aiTags.approveAll.test.tsx throw a plain Error for the refused-note case; test_spec_addon_218_ai_tag_index.py:262-267 tests valid_tag only.",
+      "repro": "not_reproduced. Mutation: make approveErrorKey always return errorSaveFailed; no listed test should fail.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "No declared invariant is clearly broken. These are left-over gaps from r6 and r7.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    }
+  ],
+  "specification_compliance": [
+    "I2: valid_tag now counts UTF-16 units with sum(2 if ord(c) > 0xFFFF else 1 ...), which cannot raise on a lone surrogate. The regex then rejects it, because Python \\w does not match a surrogate. The earlier N1 crash is gone. \\w and \\p{L}\\p{N} agree on letters and numbers in the cases I reasoned about, and the shared table now has astral rows 15 (valid) and 16 (invalid).",
+    "I15: dropHeldId(tag, id) is guarded against a tag change, and the final setResult/setCardErrors of runApproveAll are now guarded as well. The state held across a tag switch is still not cleared before the new ids arrive (S1).",
+    "I6: a write of the wrong tag is possible inside the tag-switch loading window (S1). Otherwise a tag reaches a file only through approveFile and mergeAndSaveTags.",
+    "I4: the core read is inside the try block and answers 503 with a warning that names the drive. The candidate loop is outside it, which is now safe because valid_tag cannot raise.",
+    "I12, I13: dismiss returns 400 when auto_tags is 'false', 404 through _get_indexed_file_or_404, and success without change when the tag is absent. It writes in one get_search_db() block.",
+    "I1, I3, I5, I7 to I11, I14, I16, I17: I did not re-derive these from scratch in this round. The r7 fix diff does not touch them."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "After choosing another tag, the previous tag's cards stay visible and clickable until the new tag's ids arrive, and Approve then applies the new tag to them.",
+      "frequency": 2,
+      "impact": 8,
+      "reason": "Clicking a card's Approve right after switching tags on a drive where the index request is slow silently writes a tag the file never had as a candidate."
+    },
+    {
+      "behavior": "After browser back during Approve all, the new tag's pane shows a progress bar and no cards until the old run ends.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "The listing effect is paused while running, so the viewer sees an empty pane for the length of the run."
+    },
+    {
+      "behavior": "Every tag list, search, ids or Approve all confirmation request rebuilds the whole index from both databases.",
+      "frequency": 10,
+      "impact": 3,
+      "reason": "Each debounced search and tag click loads all of the drive's file ids and tag pairs, so a large drive can feel slow."
+    }
+  ],
+  "regression_risks": [
+    "valid_tag no longer encodes, so it cannot raise on unusual strings. Reverting to len() would be caught by the 16-character astral row of the case table.",
+    "selectedTagRef is updated in a post-commit effect. A tag switch in the same tick as a finishing action could read the old value. I saw no test that fails because of it.",
+    "Held state (heldIds, files, result, cardErrors) is not keyed by tag, so any new action that reads selectedTag during a switch inherits S1.",
+    "The tests depend on the generated frontend/src/messages/ja.json and on the shared case-table JSON read from both Python and vitest."
+  ],
+  "test_coverage": [
+    "New in r7: a followup test checks that a run ending after the route changed shows no result panel and no retry. Removing the added line in runApproveAll would fail it. valid_tag is tested directly with two lone-surrogate strings.",
+    "Still untested: Approve, Dismiss or Retry failed clicked during the tag-switch loading window (S1), the note-refused reason text (R10), Approve all started while a card action is in flight (R8), and the pane shown while a run continues after browser back (S2).",
+    "The harness server answers instantly, so no test holds the /files response to open the S1 window."
+  ],
+  "not_verified": [
+    "I could not run any test, type-check or lint.",
+    "I read most files through the supplied diff. In the working copy I opened suggested_tag_index.py in full, AiTagsPageContainer.tsx lines 80-160, 290-365 and 555-655, and the TAG_RE and length rules in frontend/src/lib/frontmatter.ts.",
+    "I did not trace the Presenter's card disabling in the working copy, so the S1 claim that card buttons stay enabled during loading rests on the diff.",
+    "I did not measure the 5 s target for 50,000 files, which the spec assigns to R-5.",
+    "I did not recheck r6 findings R1 to R5 against the code. I took them as unchanged.",
+    "I did not compare Python \\w with \\p{L}\\p{N} over every Unicode category."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/main.py",
+      "read": "full",
+      "reason": "Both hunks (import and include_router) read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/app/routers/suggested_tag_index.py",
+      "read": "full",
+      "reason": "Whole file opened in the working copy."
+    },
+    {
+      "path": "addons/intelligence/frontend/AiTagsPage/AiTagsPageContainer.tsx",
+      "read": "partial",
+      "reason": "Working copy lines 80-160, 290-365 and 555-655, plus the rest through the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/AiTagsPage/AiTagsPagePresenter.tsx",
+      "read": "full",
+      "reason": "New file read in the supplied diff; not changed by r7."
+    },
+    {
+      "path": "addons/intelligence/frontend/AiTagsPage/index.ts",
+      "read": "full",
+      "reason": "One-line re-export in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/FolderAIActionsMenuItems.aiTags.test.tsx",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/FolderAIActionsMenuItems.test.tsx",
+      "read": "partial",
+      "reason": "Only the changed hunk in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/FolderAIActionsMenuItems.tsx",
+      "read": "partial",
+      "reason": "Changed hunks (Link import and the menu row) in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/SuggestedTagsSection.aiTags.test.tsx",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/SuggestedTagsSection.tsx",
+      "read": "partial",
+      "reason": "Changed hunks (import swap, removed helper, new Link) in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/aiTagValidity.test.ts",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/aiTagsHarness.ts",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/api.ts",
+      "read": "partial",
+      "reason": "Only the added hunk (types and three functions) in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/mergeAndSaveTags.ts",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/messages/en.json",
+      "read": "partial",
+      "reason": "Only the added aiTags block and viewAiTags key in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/messages/ja.json",
+      "read": "partial",
+      "reason": "Only the added aiTags block and viewAiTags key in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/pages/ai-tags.tsx",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/manifest.json",
+      "read": "partial",
+      "reason": "Only the three added proxy routes in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/__tests__/aiTags.approveAll.test.tsx",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/__tests__/aiTags.card.test.tsx",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/__tests__/aiTags.followup.test.tsx",
+      "read": "full",
+      "reason": "New file read in the diff, including the test added in r7."
+    },
+    {
+      "path": "addons/intelligence/frontend/__tests__/aiTags.index.test.tsx",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/ai_tag_index_db.py",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/fixtures/ai_tag_validity_cases.json",
+      "read": "full",
+      "reason": "Whole file read in the diff, including the astral rows."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_218_ai_tag_index.py",
+      "read": "full",
+      "reason": "New file read in the diff, including the lone-surrogate test added in r7."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_218_ai_tag_manifest.py",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_219_dismiss_tag.py",
+      "read": "full",
+      "reason": "New file read in the diff."
+    }
+  ],
+  "confidence": 74,
+  "trajectory": "The r7 round (one fix commit) did three things. It replaced the encode call in valid_tag with a per-character sum, which removes the one new failure path that the r6 fix had added and adds no state. It added one line in runApproveAll that skips setResult and setCardErrors when the selected tag differs from the run's tag. It added one test for each. The r7 line is the second guard of the same family as the r6 R7 fix: r6 added selectedTagRef and a tag argument to dropHeldId, and r7 reuses that ref in a second place. Each round patches one more place where tag-keyed state meets a tag switch. The cause is still there. heldIds, files, result and cardErrors are not keyed by tag, and they are not cleared when the tag changes, only when the new ids arrive (S1). So the design is being patched case by case in that area, and the next round will probably add a third guard. A single reset or tag-keyed state would replace all of them. The round removed no branch, but it did remove the lone-surrogate failure path that the previous round introduced."
+}
