@@ -441,3 +441,6 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-CORE-218 | implemented | docs/specs/phone-sheet-menu-keyboard.md | sha256:c664a6dbbeec12aca7bcc1de837c5e28d9185bed7089bccf0958598bfff15845 |
 | SPEC-ADDON-216 | implemented | docs/specs/clip-multipage.md | sha256:9a6914d090b5bbe7449f855f53ee76224a20ff3b7f12becb8ca3d6154f63135b |
 | SPEC-ADDON-217 | implemented | docs/specs/clip-multipage.md | sha256:9a6914d090b5bbe7449f855f53ee76224a20ff3b7f12becb8ca3d6154f63135b |
+| SPEC-ADDON-218 | implemented | docs/specs/ai-tag-browser.md | sha256:087f646194c4d5b61d246dfab8af6ebec7e0700526416e27c6beb4eacb59e9e6 |
+| SPEC-ADDON-219 | implemented | docs/specs/ai-tag-browser.md | sha256:087f646194c4d5b61d246dfab8af6ebec7e0700526416e27c6beb4eacb59e9e6 |
+| SPEC-ADDON-220 | implemented | docs/specs/ai-tag-browser.md | sha256:087f646194c4d5b61d246dfab8af6ebec7e0700526416e27c6beb4eacb59e9e6 |

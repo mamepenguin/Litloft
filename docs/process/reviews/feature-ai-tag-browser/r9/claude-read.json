@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "T1",
+      "origin": "reviewer",
+      "claim": "The render-phase reset clears the page's tag-scoped state, but the async tails of handleApproveAll, handleApprove and handleDismiss still write shared state from a closure that holds the tag they started for, without checking the currently selected tag.",
+      "impact": "If the viewer switches tag while 'Approve all' is fetching its ids, a zero-id or available:false answer for the old tag overwrites heldIds, tagFiles and files of the new tag (the new tag then shows 'no files' or the disabled state), or a confirmation dialog for the old tag opens over the new tag's page. A card Approve or Dismiss that fails after a switch puts its error on the same file's card under the new tag. Nothing is written to a file with the wrong tag, because the dialog names its tag and the confirmed run uses the stored tag. It needs a tag switch inside one request time.",
+      "evidence": "AiTagsPageContainer.tsx:552-569 (handleApproveAll sets setTagFiles/setHeldIds([])/setFiles([]) or setConfirm({tag: selectedTag...}) after the await, with no selectedTagRef check); :482-486 and :514-519 (setCardErrors on failure without a tag check). dropHeldId (421-426) and the result guard (633) are the only guarded writes.",
+      "repro": "not_reproduced. By reading: click 'Approve all' on tag A, then choose tag B before the ids response returns; with a zero-id response for A, B's pane shows 'no files'.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "No declared invariant is broken on the normal path; it is the same tag-switch family left at its edges, and it needs an artificial timing overlap.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Compare the tag the call started for with selectedTagRef before each post-await state write, or key the held state by tag so a write for another tag is ignored."
+    },
+    {
+      "id": "T2",
+      "origin": "reviewer",
+      "claim": "The new test is named for 'cards and result are gone at once, so no action can write the new tag onto them', but it asserts only that one card is absent and that no 'Approve all' button exists; the reset of result, cardErrors and page, and the absence of any Approve/Retry action during the loading window, are not asserted.",
+      "impact": "Removing setResult(null), setCardErrors({}) or setPage(1) from the new render-phase block would leave the test green, because the presenter shows the loading panel while heldIds is null and so hides the stale state. The test pins the heldIds reset only.",
+      "evidence": "aiTags.followup.test.tsx:404-429 asserts hasCard('x1.md') false, approveAllButtons length 0, then saveFileTags not called. AiTagsPageContainer.tsx:214-224 holds the nine setters. Mutation: delete setResult(null) and setCardErrors({}) from the block; the test still passes.",
+      "repro": "Mutation as above: expected survivor.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "A test gap and a name that claims more than it asserts. No declared invariant is broken, because the stale state is not visible while heldIds is null.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "T3",
+      "origin": "reviewer",
+      "claim": "The tag-scoped reset now exists in three places (the new render-phase block, the `!selectedTag` branch of the ids effect, and the `.then` of the ids request), and the r7 guards on dropHeldId and on setResult remain next to it.",
+      "impact": "A later edit to one reset site (a new piece of tag-scoped state) can miss another, and the next reader cannot tell which reset is the one that matters. No user-visible effect today.",
+      "evidence": "AiTagsPageContainer.tsx:214-224, 314-328, 334-347; guards at 421-426 and 633.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Maintainability; no invariant is broken.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Keep the render-phase reset as the single reset, and delete the duplicated setters in the effect's `!selectedTag` branch and in the `.then`, or key the container by tag."
+    }
+  ],
+  "specification_compliance": [
+    "I15 and I6 (the r8 S1 finding): the render-phase block drops heldIds, files, page, result and cardErrors in the render that sees another tag. The presenter then shows the loading panel (heldCount is null), so no old card, 'Approve all' button or result panel can be clicked while the new tag's ids load. The window in which an old card would read the new tag is closed. A stale ids response is still ignored through filesReqRef, and a stale listing response is cancelled when heldIds changes.",
+    "I15: dropHeldId stays guarded by selectedTagRef, so an action that ends after a switch cannot drop a card from the new tag. The error path of a card action and the tail of handleApproveAll are not guarded (T1).",
+    "I11: tag buttons and Back are blocked while a run is going. Browser back during a run is not blocked, so the run for the old tag continues (S2, from r8) and the new tag's pane shows no cards until it ends. The run's final result is guarded against a changed tag. I did not change my reading of this.",
+    "I17: the folder menu `Link` is drawn under the same `fileIds.length === 0` gate as the other rows, and the file section link is drawn only in the branch where the pending tags are shown. Whether the host also gates the slot on auto_tags is not checked.",
+    "I13 and manifest: the three routes carry `pre_check addon_feature auto_tags` and `require_drive`, and the two read routes `timeout: 30` (manifest.json:714-751).",
+    "I1 to I5, I7 to I10, I12, I14, I16: nothing in the r8 fix touches them, and I did not re-derive them. `viewAiTags` sits in the `file` namespace of both message files (line 257-351 range), which the section and the menu use, and the `aiTags` block is a separate namespace at line 728."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Every tag list, search, ids or Approve all confirmation request rebuilds the whole index from both databases, with no cache.",
+      "frequency": 10,
+      "impact": 2,
+      "reason": "Each debounced search keystroke and tag click repeats the full read, so a large drive may feel slow, but results stay correct."
+    },
+    {
+      "behavior": "If the viewer switches tag while 'Approve all' is fetching its ids, the answer for the old tag can open a confirmation dialog for that old tag, or reset the new tag's held ids to an empty list.",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "It needs a tag switch inside one request time; the viewer sees a dialog naming the other tag, or a 'no files' pane for the new tag until reload."
+    },
+    {
+      "behavior": "Choosing another tag now drops the previous cards at once and shows a loading panel until the new ids arrive, where the old cards used to stay visible.",
+      "frequency": 8,
+      "impact": 1,
+      "reason": "On every tag switch the pane blanks for the length of the ids request; this is the intended effect of the fix."
+    }
+  ],
+  "regression_risks": [
+    "The render-phase block runs setState during render of the same component. It is valid React and is guarded by `loadedTag !== selectedTag`, but a new tag-scoped state added later has to be added there too, or it will keep the old tag's value (T3).",
+    "The new block compares the raw selectedTag string. A URL that changes only in case (`beach` to `Beach`) is a reload with a reset, while handleSelectTag skips a fold-equal tag; that is consistent but untested.",
+    "The listing effect's `.finally` skips `setListingLoading(false)` once cancelled, so after a reset listingLoading can stay true until the next ids response resets it. It is hidden by the loading panel and by the error panel, so I saw no visible effect.",
+    "The harness `filesGate` is never cleared once set, so a later test in the same file that reuses the server would wait on an already resolved promise; `server` is recreated in beforeEach, so no effect today.",
+    "Carry-over from r6 to r8 and not addressed by this fix: handleApproveAll is not guarded by busyIds (R8), and the TagEditRefusedError reason text is never asserted (R10)."
+  ],
+  "test_coverage": [
+    "The new test (aiTags.followup.test.tsx:404-429) opens the S1 window with `filesGate`, and would fail if `setHeldIds(null)` were removed from the render-phase block, because the 'Approve all' button would stay. It does not fail if the other eight setters are removed (T2).",
+    "The existing tests 'an Approve that finishes after another tag was chosen' and 'an Approve all still running when the route changes' still hold with the reset, because the reset happens before the guarded writes. I could not run them.",
+    "Still untested: an Approve all whose ids response ends after a tag switch (T1), browser back during a run with the progress pane (S2), the note-refused reason text (R10), Approve all started while a card action is in flight (R8).",
+    "FolderAIActionsMenuItems.test.tsx: the row-count test counts four `menuitem` elements and filters out the key 'viewAiTags'; the first test counts only `button` elements, so the added `a` does not change it."
+  ],
+  "not_verified": [
+    "I could not run any test, type-check or lint, so I do not know that the new test or the edited existing tests pass.",
+    "I did not check whether the host that renders FolderAIActionsMenuItems gates the slot on auto_tags (I17).",
+    "I did not run the page under Next's real router, where useSearchParams updates inside a transition, so the render-phase reset is judged by reading only.",
+    "I did not read en.json and ja.json beyond the namespace boundaries and the diff's aiTags block, and I did not check ja/en parity tests.",
+    "I did not read the backend router, the presenter or mergeAndSaveTags again in this round, because the r8 fix does not touch them.",
+    "I did not measure the 5 s target for 50,000 files (R-5)."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/frontend/AiTagsPage/AiTagsPageContainer.tsx",
+      "read": "full",
+      "reason": "Lines 150-722 opened in the working copy, including the new block at 210-224; lines 1-150 read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/FolderAIActionsMenuItems.test.tsx",
+      "read": "full",
+      "reason": "Whole working copy opened (lines 1-357)."
+    },
+    {
+      "path": "addons/intelligence/frontend/FolderAIActionsMenuItems.tsx",
+      "read": "full",
+      "reason": "Whole working copy opened (lines 1-199)."
+    },
+    {
+      "path": "addons/intelligence/frontend/SuggestedTagsSection.tsx",
+      "read": "full",
+      "reason": "Whole working copy opened (lines 1-252)."
+    },
+    {
+      "path": "addons/intelligence/frontend/aiTagsHarness.ts",
+      "read": "full",
+      "reason": "Whole file read in the supplied diff as a new file, including the new filesGate hunk; not reopened in the working copy."
+    },
+    {
+      "path": "addons/intelligence/frontend/api.ts",
+      "read": "partial",
+      "reason": "Working copy lines 670-740 (the added index types and three functions); the rest of the file is unchanged by this change."
+    },
+    {
+      "path": "addons/intelligence/frontend/messages/en.json",
+      "read": "partial",
+      "reason": "The added `viewAiTags` key and the `aiTags` block in the supplied diff, plus the top-level namespace lines in the working copy."
+    },
+    {
+      "path": "addons/intelligence/frontend/messages/ja.json",
+      "read": "partial",
+      "reason": "The added `viewAiTags` key and the `aiTags` block in the supplied diff, plus the top-level namespace lines in the working copy."
+    },
+    {
+      "path": "addons/intelligence/manifest.json",
+      "read": "partial",
+      "reason": "Working copy lines 700-760 (the three added proxy routes and their neighbours)."
+    },
+    {
+      "path": "addons/intelligence/frontend/__tests__/aiTags.followup.test.tsx",
+      "read": "partial",
+      "reason": "The new test hunk (lines 404-429) and the neighbouring r6/r7 tests in the supplied diff, not the working copy."
+    }
+  ],
+  "confidence": 74,
+  "trajectory": "Reading the fix diffs in order: r6 added selectedTagRef and a tag argument to dropHeldId (a ref and a guard). r7 added a second guard on setResult/setCardErrors that reads the same ref, and replaced the encode call in valid_tag with a per-character sum (which removed the one failure path the previous round had added). r8 adds a new state (loadedTag) and a render-phase reset block that drops cards, held ids, page, result and card errors in the render that sees another tag. This is the root-cause step that r8's review proposed, and it makes the old stale-card window impossible, but it removed nothing: the two earlier guards remain, and the same reset now lives in three places (render block, the `!selectedTag` branch of the ids effect, the `.then` of the ids request). So each round still adds a branch or a piece of state on top of the earlier one, and the design is being patched, though r8 is the first round that addresses the cause and not an edge. The edges that stay unguarded are the async tails of handleApproveAll and of the card-action error paths (T1), and the run that continues after browser back (S2). A single reset, with the guards deleted, or keying the container by tag, would end the series."
+}
