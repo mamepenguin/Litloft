@@ -1,0 +1,42 @@
+Round 2 (core 90d3f2d4f, addons/intelligence b6f27c1). Output of the scripts in this directory, run in the
+intelligence container of an r5_stack clone with INTELLIGENCE_DATA_DIR=/intelligence-data/granite-run
+(the granite artifact built by that server). Warnings from sentence_transformers removed.
+
+== granite_vec.py (796 real passages of 151 to 306 chars, 32 real queries)
+model ibm-granite/granite-embedding-97m-multilingual-r2 queries 32 passages 796 chars min/median/max 151 201 306
+encoder state after first onnx call: onnx
+batch of 64 mixed lengths (chars): 154 to 261 median 201
+mixed batch of 64, onnx vs torch: rows=64 min_cosine=0.999999881 max_abs_elem_diff=5.29e-07
+mixed batch of 64, onnx batch vs torch alone: rows=64 min_cosine=0.999999881 max_abs_elem_diff=5.07e-07
+mixed batch of 64, onnx batch vs onnx alone: rows=64 min_cosine=0.999999940 max_abs_elem_diff=1.79e-07
+short row padded against the longest passage (306 chars), onnx vs torch alone: rows=16 min_cosine=1.000000000 max_abs_elem_diff=3.13e-07
+31 shortest + longest in one batch, onnx vs torch: rows=32 min_cosine=0.999999881 max_abs_elem_diff=3.76e-07
+all 796 real passages in calls of 64, onnx vs torch: rows=796 min_cosine=0.999999881 max_abs_elem_diff=1.14e-06
+queries, onnx vs torch: rows=32 min_cosine=1.000000000 max_abs_elem_diff=4.17e-07
+top-20 over 796 real passages, 32 queries: same set 32/32, different order 0, max score difference 7.75e-07
+
+== granite_vec2.py (real indexed text of 2 to 9,000 chars in one batch; torch one row at a time)
+transcript <=12: 12 passages, chars 2..12
+transcript 30-80: 12 passages, chars 31..80
+transcript 250-334: 12 passages, chars 250..295
+frame text 700-1000: 12 passages, chars 709..997
+visual description 1000-1583: 4 passages, chars 1015..1583
+pdf 4000: 2 passages, chars 4000..4000
+pdf 9000: 1 passages, chars 9000..9000
+encoder state: onnx
+one batch of 55 chars 2 to 9000
+one mixed batch, onnx batch vs torch each alone: rows=55 min_cosine=0.999999881 max_abs_elem_diff=4.60e-07
+  tier transcript <=12: min_cosine=0.999999940
+  tier transcript 30-80: min_cosine=1.000000000
+  tier transcript 250-334: min_cosine=0.999999881
+  tier frame text 700-1000: min_cosine=0.999999881
+  tier visual description 1000-1583: min_cosine=1.000000000
+  tier pdf 4000: min_cosine=1.000000119
+  tier pdf 9000: min_cosine=1.000000000
+same batch reversed, onnx vs onnx: rows=55 min_cosine=1.000000000 max_abs_elem_diff=0.00e+00
+(the script was killed with exit 137 at its last step, the 9,000 character row paired with short rows)
+
+== granite_pairs.py
+rows 19 chars 4 to 1583
+onnx batches containing padded short rows vs torch alone: min cosine 0.999999881 over 10 batches
+state onnx
