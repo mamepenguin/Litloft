@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "V1",
+      "origin": "verifier",
+      "claim": "After the route changes during a running Approve all, handleRetryFailed runs the old run's failed file ids against the newly selected tag.",
+      "impact": "If the user presses Retry failed in the result panel that N2 leaves under the new tag, the new tag is approved onto files that were failures of the previous tag and may not carry the new tag as a candidate. This is a silent wrong tag write.",
+      "evidence": "AiTagsPageContainer.tsx:639-644: handleRetryFailed takes ids from result.failed and calls runApproveAll(selectedTag, ids) with the current selectedTag, not the tag the result belongs to. runApproveAll's final setResult at lines 616-617 is not guarded against a route change (see N2), so result.failed can belong to the previous tag.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Reachable only by browser back during a run, which is outside ordinary use. It is a consequence of N2 and no declared invariant states it directly; I6 still holds because the write goes through Approve.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Store the tag in the ApproveAllResult and use it for retry, or drop result when the selected tag differs from the run's tag."
+    }
+  ],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "N1",
+      "status": "confirmed",
+      "note": "suggested_tag_index.py:33 calls tag.encode(\"utf-16-le\") with the strict handler. A lone surrogate raises UnicodeEncodeError. The call sits in the candidate loop (lines 89-104), after the try block at 56-79 that only covers the core DB read, so it surfaces as a 500 for the whole drive. The encode runs before the regex check at line 34. It is unreachable in practice: the only writer, auto_tags.py:749, uses json.dumps(ensure_ascii=False), and SQLite cannot store a lone surrogate. The dismiss writer at line 209 does the same."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "N2",
+      "status": "confirmed",
+      "note": "AiTagsPageContainer.tsx:615-629 runs setRunning(null), setResult(...) and setCardErrors(...) guarded only by isActive(), which checks mountedRef and runTokenRef. A route change does not bump runTokenRef or unmount. The tag-change effect at 298-345 resets result and cardErrors only when the new tag's files response arrives. A run that ends after that reset puts its result and failures under the new tag. The test at aiTags.followup.test.tsx:346-370 asserts only the card count and the presence of x1.md and x2.md, not the result panel."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "N3",
+      "status": "confirmed",
+      "note": "handleApproveAll at AiTagsPageContainer.tsx:524-531 checks only running and confirmBusy, not busyIds, so it can start while a single-card Approve or Dismiss is in flight. errorNoteRefused is mapped at line 84 and defined in messages, but aiTags.approveAll.test.tsx:210 and aiTags.card.test.tsx:254 throw a plain Error, so no test reaches the TagEditRefusedError branch or its text. The astral rows exist only in fixtures/ai_tag_validity_cases.json:14-15, consumed by the shared case table. I found no dedicated test for the encode path."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 0,
+      "impact": 6,
+      "reason": "A lone surrogate cannot be stored by the addon's own writers (ensure_ascii=False plus SQLite UTF-8 binding), so it needs hand-edited data; the tag list would answer 500 and the page would show a failed state."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Browser back during a long Approve all, finishing after the new tag's files have loaded, puts the old run's applied, skipped and failed counts and per-file errors under the new tag, which is confusing but writes nothing by itself."
+    }
+  ],
+  "specification_compliance": [
+    "I4: the core read is wrapped and answers 503, but the candidate loop is outside the try block (N1 only, unreachable in normal data).",
+    "I11: handleSelectTag and handleClearTag are blocked while running, but browser back is not, which is the N2 gap.",
+    "I15: dropHeldId is guarded against a tag change, but the result panel and card errors are not.",
+    "I12/I13: dismiss at suggested_tag_index.py:169-222 returns 400 when auto_tags is \"false\", 404 through _get_indexed_file_or_404, and success without change when the tag is absent. Consistent with the spec as read."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "After the route changes during a running Approve all, Retry failed in the leftover result panel approves the new tag onto the old run's failed files.",
+      "frequency": 1,
+      "impact": 6,
+      "reason": "Browser back mid-run followed by pressing Retry failed applies the wrong tag to those files with no warning."
+    }
+  ],
+  "regression_risks": [
+    "A 500 from valid_tag would take the whole index down for a drive instead of skipping one candidate, but only with a stored lone surrogate, which the code's writers cannot produce.",
+    "Concurrent single-card Approve and Approve all on the same file are not mutually excluded (R8). The ConflictError retry and the re-read check limit the harm."
+  ],
+  "test_coverage": [
+    "The R7 test checks the card count after a route change during a run but not the result panel or card errors.",
+    "The note-refused reason text (errorNoteRefused) is never asserted; both tests throw a plain Error.",
+    "The astral UTF-16 rule is covered by two rows of the shared case table, with no test of non-encodable input."
+  ],
+  "not_verified": [
+    "I did not run any test or the code, so the N1 exception and the N2 sequencing are confirmed by reading only.",
+    "I did not read the Presenter, mergeAndSaveTags, manifest.json, main.py registration, the docs or the i18n files.",
+    "I did not check the frontend aiTagValidity.test.ts against the same case table.",
+    "I did not check git history to establish which lines the R6 and R7 commits introduced."
+  ],
+  "confidence": 85
+}
