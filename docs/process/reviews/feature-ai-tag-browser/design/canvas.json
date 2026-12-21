@@ -1,0 +1,74 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-20T09:00:00Z"
+ },
+ "title": "AI タグ ビュー（Litloft）",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 940,
+   "title": "通常: タグ選択中"
+  },
+  "Confirm.dc.html": {
+   "x": 1560,
+   "y": 0,
+   "w": 1440,
+   "h": 940,
+   "title": "一括承認の確認"
+  },
+  "Running.dc.html": {
+   "x": 0,
+   "y": 1060,
+   "w": 1440,
+   "h": 940,
+   "title": "一括承認の実行中"
+  },
+  "Result.dc.html": {
+   "x": 1560,
+   "y": 1060,
+   "w": 1440,
+   "h": 700,
+   "title": "一括承認の結果"
+  },
+  "States.dc.html": {
+   "x": 0,
+   "y": 2120,
+   "w": 1440,
+   "h": 520,
+   "title": "異常・空の状態"
+  },
+  "PhoneList.dc.html": {
+   "x": 1560,
+   "y": 2120,
+   "w": 390,
+   "h": 844,
+   "title": "スマホ: タグ一覧"
+  },
+  "PhoneFiles.dc.html": {
+   "x": 2070,
+   "y": 2120,
+   "w": 390,
+   "h": 844,
+   "title": "スマホ: ファイル"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Confirm.dc.html",
+  "Running.dc.html",
+  "Result.dc.html",
+  "States.dc.html",
+  "PhoneList.dc.html",
+  "PhoneFiles.dc.html"
+ ],
+ "notes": {},
+ "designSystems": []
+}

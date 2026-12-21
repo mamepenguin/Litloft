@@ -278,6 +278,18 @@ Modes (`features.auto_tags`):
 - `"manual"`: created when someone presses **Create AI tag candidates**. Default.
 - `"on_index"`: created for every newly indexed file.
 
+#### AI tags page
+
+**View AI tags** (in the **AI tag candidates** section of a file's page) and **View AI tags** in the folder's `…` menu open `/drive/<drive>/addons/intelligence/ai-tags`. The page lists every candidate tag of the drive that is still waiting, with the number of files that hold it, most files first. Choosing a tag lists those files; each card has **Approve** and **Dismiss**, and **Approve all N** approves the tag for every file that holds it.
+
+- The page is read from the intelligence addon's own database. Core search, the sidebar's tag list and `File.tags` never include a candidate until it is approved.
+- Candidates that differ only in letter case are one row, and the most common spelling is shown. A candidate the file already has, one that could not be saved as a tag (spaces, more than 30 characters), and a dismissed one are not listed.
+- The tag list shows at most 1,000 tags, with the most files first; the search box finds the rest. A tag with more than 10,000 files processes the first 10,000.
+- Approving saves through the same path as the file page: a Markdown note gets the tag in its frontmatter, any other file gets it in its tag set. A file that already has ten tags, or whose tags cannot be saved from here, is refused with its reason and nothing is written.
+- **Approve all** asks first, runs at most four files at a time, and keeps every control disabled until it ends. It then lists what was added, what was skipped because the file already had the tag, and what failed, with **Retry the N failed files**.
+- **Dismiss** removes that tag from that file's candidates only; the file's other candidates stay.
+- With `features.auto_tags` set to `"false"`, or the addon's policy off for the drive, the page says so and writes nothing.
+
 ### AI summaries
 
 - **AI summary**: one sentence and one paragraph. Shown on the file's page only; never written into the file or the core database. Skipped when the file has less usable text than `summaries.min_context_chars`.
@@ -849,6 +861,7 @@ Whisper (or the `haas_local` recognizer, when that is the provider), BLIP, the O
 - On a player file, **Transcript**, **Scenes** and **Detailed summary** are [panels under the player](../user-guide/viewers-and-players.md#panels-under-the-player); in a narrow window and on a phone they are tabs in the inspector. **Transcript** has **Clean up with AI**, a switch between **Text chunks**, **Words** and **External** when there is more than one source, and a button on each line that adds it to the capture basket — on a touch screen, **引用** (Quote) under the line you tap. **Detailed summary**'s **Save as file** also makes the note the file's summary note, which appears in the **Note** panel. On a file without a player, **Detailed summary** is an inspector tab of its own, after **Pages**; the inspector widens while it is selected so the summary reads at about 30 characters a line, and a citation jumps the open PDF or EPUB to the cited page or chapter in place rather than leaving the page.
 - **Similar files** under the inspector's **Related** tab. It searches when the file opens, or when you open the inspector (on a phone, the sheet), so the results are usually there by the time you open the tab, and each result shows keywords it shares with the current file.
 - **Index details** in the file's `…` menu (see below).
+- **View AI tags** in the folder's `…` menu and in the **AI tag candidates** section of a file's page: the [AI tags page](#ai-tags-page).
 - **AI** in the folder's `…` menu: **Create AI tag candidates…**, **Create AI summaries…** and **Create image descriptions…**. Each asks first and says how many files. That count is the files the folder has loaded so far, which may not be the whole folder.
 - On the admin dashboard, the **Index Status** widget (queues, models, **Pause** / **Resume**) and, when something failed, a **N failed jobs** band whose **View** opens the **Failed jobs** list, with **Retry** and **Exclude** per row. It counts OCR tasks in the queue and shows **Text in image**, **Text in video** and **Text in scanned pages** progress bars, and a **Scene change scan** bar for the videos whose scan is still pending; pending scans also appear as a **Scene change scan** row of the queue breakdown.
 

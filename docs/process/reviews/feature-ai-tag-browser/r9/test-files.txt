@@ -1,0 +1,1 @@
+addons/intelligence/frontend/__tests__/aiTags.followup.test.tsx

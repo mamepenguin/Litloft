@@ -1,0 +1,232 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "N1",
+      "origin": "reviewer",
+      "claim": "The R6 fix computes the tag length with `tag.encode(\"utf-16-le\")` with no error handler, so a candidate that contains a lone surrogate raises UnicodeEncodeError inside `_load_index`, which is outside the try block that converts core errors into 503.",
+      "impact": "One stored candidate with a lone surrogate (JSON text such as \"\\ud800\", which `json.loads` accepts) makes both read endpoints answer 500 for the whole drive, so the tag list and the ids endpoint fail until that row is regenerated or dismissed. Before the fix, `len()` plus the regex simply rejected the tag. Model-produced text with a lone surrogate is rare.",
+      "evidence": "addons/intelligence/app/routers/suggested_tag_index.py:33 `len(tag.encode(\"utf-16-le\")) // 2`, called from the candidate loop in `_load_index` (valid_tag(tag)), where only the core DB read is wrapped in try/except. The encode runs before the `_TAG_RE.fullmatch` check, so the regex never gets to reject it.",
+      "repro": "not_reproduced. By reading: json.loads('[\"\\\\ud800\"]') returns a str with a lone surrogate, and str.encode('utf-16-le') raises UnicodeEncodeError (surrogates not allowed).",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "No declared invariant names this. I4 covers only a core DB failure. It is a regression of the R6 fix on unusual stored data.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Run the regex first, or count units without encoding, e.g. sum(2 if ord(c) > 0xFFFF else 1 for c in tag)."
+    },
+    {
+      "id": "N2",
+      "origin": "reviewer",
+      "claim": "The R7 fix guards only `dropHeldId`; when the route changes during a running Approve all (browser back), the run's final `setResult` and `setCardErrors` still apply to the newly chosen tag's view.",
+      "impact": "The result panel (applied, skipped and failed counts and the failed file list) of tag A is shown under tag B, and a failed file's error and retry appear on B's card for the same file id. Retry on that card then approves B, not A. This needs a route change during a run, because tag buttons are disabled while it runs. No data is lost.",
+      "evidence": "AiTagsPageContainer.tsx runApproveAll end: `setRunning(null); setResult({applied, skipped, failed});` and `setCardErrors(... item.fileId ...)`, with no check against selectedTagRef. The tag-change effect only does setResult(null) and setCardErrors({}) at the moment of the change. The new test 'an Approve all still running when the route changes' asserts only the card count and never the result panel.",
+      "repro": "not_reproduced. Start Approve all on 'beach' with a file that fails, press browser back to ?tag=sunset before it ends, and read the result panel.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "I9 and I15 are met on the normal path. This is the same family as R7, left at the edges (the result and error state), and it is unlikely in normal use.",
+        "invariant_ref": null
+      },
+      "severity": "LOW"
+    },
+    {
+      "id": "N3",
+      "origin": "reviewer",
+      "claim": "R8 (Approve all not guarded by busyIds) and R10 (the note-refused reason text is never asserted) were left open by the fix round, and the astral fix is covered only by case-table rows.",
+      "impact": "Overlap of a card Approve with Approve all on one file stays possible in a narrow window, and `approveErrorKey` could stop recognising TagEditRefusedError with no test failing. Both are small.",
+      "evidence": "AiTagsPageContainer.tsx handleApproveAll still checks only running and confirmBusy; aiTags.card.test.tsx and aiTags.approveAll.test.tsx still throw a plain Error for the refused-note case.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "No declared invariant is clearly broken. These are leftovers from r6.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    }
+  ],
+  "specification_compliance": [
+    "I2: the addon rule now counts UTF-16 units and the shared table has 15 and 16 astral-character rows. The frontend test runs the same table through extractValidTags, whose `name.length` and \\p{L}\\p{N}_- rule agree with the new Python rule. Python \\w and \\p{L}\\p{N} differ only in marginal numeric categories, which the table does not cover. The one new gap is the lone-surrogate crash (N1).",
+    "I15 and R7: dropHeldId(tag, id) now returns when the currently selected tag (selectedTagRef, folded) differs from the action's tag. The row count still drops for the action's own tag, which is correct. The two new tests would fail without the guard. The result panel and card errors are still not tag-scoped (N2).",
+    "R9: the duplicated ten-tag block was removed. The remaining check is the same as before, so I7's refusal before any write is unchanged.",
+    "I1, I3 to I6, I8 to I14, I16 and I17: nothing in the r6 fix diff touches them, and I did not re-derive them from scratch."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "A stored candidate with a lone surrogate now makes the index endpoints answer 500 for the whole drive.",
+      "frequency": 1,
+      "impact": 6,
+      "reason": "A model-produced or damaged candidate row triggers it, and the user sees the tag list error state until that row is regenerated or dismissed."
+    },
+    {
+      "behavior": "After the route changes during Approve all, the finished run's result panel and failure errors appear under the newly chosen tag.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "The user presses browser back during a run and sees counts and errors that belong to another tag."
+    }
+  ],
+  "regression_risks": [
+    "valid_tag now encodes to UTF-16 before the regex check, so unusual strings can raise instead of returning False (N1).",
+    "dropHeldId reads selectedTagRef, which is updated in a post-commit effect. A tag switch that lands in the same tick as a finishing action could use the old value. This is harmless in the tests I read.",
+    "If the same tag is chosen again (A, B, A) while an action for A is in flight, the guard passes and the id is dropped from the freshly loaded A list, which is correct because the file is applied.",
+    "The shared astral rows make the vitest validity test and the Python case table depend on the same JSON file and the extractValidTags rule in core."
+  ],
+  "test_coverage": [
+    "Python: the parametrized case table now includes the 15 and 16 astral-character rows, so reverting to len() is caught by the 16-character row. The lone-surrogate case is not tested.",
+    "Frontend: two new tests cover an Approve and an Approve all that finish after another tag was chosen. Removing the guard in dropHeldId would fail both. They do not assert the result panel or card errors.",
+    "Still untested: the note-refused reason text (R10) and Approve all started while a card action is in flight (R8)."
+  ],
+  "not_verified": [
+    "I could not run any test, type-check or lint.",
+    "I did not read the whole working copy of most files. I read the new and changed files through the supplied diff, and opened only suggested_tag_index.py lines 1-50, frontmatter.ts around TAG_RE and extractValidTags, and AiTagsPageContainer.tsx lines 80-160 in the working copy.",
+    "I did not compare Python \\w with \\p{L}\\p{N} over all Unicode categories (combining marks, rare numeric categories).",
+    "I did not measure the 5 s target for 50,000 files, which the spec assigns to R-5.",
+    "I did not recheck the findings from r6 that the fix round did not touch (R1 to R5, R8, R10) against the code. I took them as unchanged."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/main.py",
+      "read": "full",
+      "reason": "Both hunks (import and include_router) read in the supplied diff; unchanged by the r6 fixes."
+    },
+    {
+      "path": "addons/intelligence/app/routers/suggested_tag_index.py",
+      "read": "full",
+      "reason": "Whole new file read in the diff; lines 1-50 also opened in the working copy, including the changed valid_tag."
+    },
+    {
+      "path": "addons/intelligence/frontend/AiTagsPage/AiTagsPageContainer.tsx",
+      "read": "full",
+      "reason": "Whole new file read in the diff; lines 80-160 (approveFile, where the duplicate block was removed) also opened in the working copy."
+    },
+    {
+      "path": "addons/intelligence/frontend/AiTagsPage/AiTagsPagePresenter.tsx",
+      "read": "full",
+      "reason": "Whole new file read in the diff; unchanged by the r6 fixes."
+    },
+    {
+      "path": "addons/intelligence/frontend/AiTagsPage/index.ts",
+      "read": "full",
+      "reason": "One-line re-export in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/FolderAIActionsMenuItems.aiTags.test.tsx",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/FolderAIActionsMenuItems.test.tsx",
+      "read": "partial",
+      "reason": "Only the changed hunk (row-count test) in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/FolderAIActionsMenuItems.tsx",
+      "read": "partial",
+      "reason": "Changed hunks (Link import and the menu Link row) in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/SuggestedTagsSection.aiTags.test.tsx",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/SuggestedTagsSection.tsx",
+      "read": "partial",
+      "reason": "Changed hunks (import swap, removed helper, new Link) in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/aiTagValidity.test.ts",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/aiTagsHarness.ts",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/api.ts",
+      "read": "partial",
+      "reason": "Only the added hunk (index types and three functions) in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/mergeAndSaveTags.ts",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/messages/en.json",
+      "read": "partial",
+      "reason": "Only the added aiTags block and viewAiTags key in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/messages/ja.json",
+      "read": "partial",
+      "reason": "Only the added aiTags block and viewAiTags key in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/pages/ai-tags.tsx",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/manifest.json",
+      "read": "partial",
+      "reason": "Only the three added proxy routes in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/__tests__/aiTags.approveAll.test.tsx",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/__tests__/aiTags.card.test.tsx",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/frontend/__tests__/aiTags.followup.test.tsx",
+      "read": "full",
+      "reason": "New file read in the diff, including the two tests added by the r6 fix."
+    },
+    {
+      "path": "addons/intelligence/frontend/__tests__/aiTags.index.test.tsx",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/ai_tag_index_db.py",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/fixtures/ai_tag_validity_cases.json",
+      "read": "full",
+      "reason": "Whole file read in the diff, including the two astral rows added by the fix."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_218_ai_tag_index.py",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_218_ai_tag_manifest.py",
+      "read": "full",
+      "reason": "New file read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_219_dismiss_tag.py",
+      "read": "full",
+      "reason": "New file read in the diff."
+    }
+  ],
+  "confidence": 72,
+  "trajectory": "There is one fix round since r6 (the single fix commit). It fixed R6 by changing the length measure to UTF-16 units and adding two table rows. It fixed R7 by adding one ref (selectedTagRef) and a tag argument to dropHeldId, with two tests. It fixed R9 by deleting a dead block. The R6 fix is a one-line change in the rule itself and adds no state. The R7 fix adds one ref and a guard, which is small but is a piece of state that mirrors the route. Because the guard covers only the held ids and not the result panel or card errors (N2), the same family of race still exists at its edges, so that area is being patched case by case and is worth watching. The round removed one branch (the duplicate ten-tag block). The R6 change introduced one new failure path, the lone-surrogate crash (N1). R8 and R10 were not addressed."
+}

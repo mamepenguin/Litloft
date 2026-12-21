@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "S1",
+      "status": "confirmed",
+      "note": "Confirmed in AiTagsPageContainer.tsx. When selectedTag changes, the effect at 298-345 only calls setTagFilesLoading(true) and setTagFilesError(null) (315-316). heldIds, files, result and cardErrors are reset only inside the .then success branch (321-328). The .catch (333-335) sets only tagFilesError, so the old held ids stay after a failed ids request. The Presenter filesPane (AiTagsPagePresenter.tsx:485, 499) shows the loading or error panel only when heldCount === null. The old heldCount is non-null, so it renders the old cards (633-644) under the new tag chip (561). Card buttons are disabled only by running !== null or busy (638-639). handleApprove (453-480) and handleDismiss (482-513) read the new selectedTag, so Approve applies the new tag to a file from the old tag's list, and Dismiss removes it from that file. The window is short on success, but after a failed ids request it lasts until the user retries. This breaks I15 and the intent of I6/I12."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "S2",
+      "status": "confirmed",
+      "note": "Confirmed. handleSelectTag and handleClearTag are blocked while running (647-656), but browser back or forward still changes searchParams. The ids effect (298-345) then runs and sets heldIds to the new tag, setFiles([]) and setResult(null). The listing effect (355-364) returns early while running !== null, so no cards load for the new tag. The Presenter shows the progress bar (567-583) with no cards. The old run keeps going: runTokenRef is bumped only on unmount (214-220), and the workers check isActive() only. dropHeldId is guarded by selectedTagRef (405-410), so the new tag's ids are not corrupted. The r7 guard at line 617 only skips setResult after the run ends. After the run, setRunning(null) re-triggers the listing effect and cards appear. The effect is cosmetic and temporary."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "S3",
+      "status": "confirmed",
+      "note": "Confirmed. R8: handleApproveAll (524-532) checks only running, confirmBusy, drive and tag, not busyIds. The Approve all button is disabled only by confirmBusy (Presenter 588). So a card Approve in flight and a later Approve all can process the same file at once. The run uses approveFile(id, tag, true) and the card uses skipIfPresent=false, so they can race. R10: grep finds no TagEditRefusedError in any frontend test, and the tests throw a plain Error (aiTags.card.test.tsx:254, aiTags.approveAll.test.tsx:210-211). The errorNoteRefused branch (Container 83-85) is therefore never asserted. Lone surrogate: the only test is test_spec_addon_218_ai_tag_index.py:266, assert valid_tag(\"\\ud800\") is False. No test checks that the endpoint answers 200 with such a stored row."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 7,
+      "reason": "Clicking Approve or Dismiss on an old tag's card right after choosing another tag, or after the new tag's ids request failed, applies or dismisses the new tag on the wrong file with no visible sign, but the window is short and recoverable by editing the file's tags."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Pressing browser back during a running Approve all shows the new tag's pane with a progress bar and no cards until the run ends, which is odd but self-resolving."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 10,
+      "impact": 2,
+      "reason": "Every tag list, search, ids or confirmation request recomputes the index from both databases (suggested_tag_index.py:42-74, no cache), which costs a little latency on a home-LAN library of ordinary size."
+    }
+  ],
+  "specification_compliance": [
+    "I15: not met in the window after a tag switch (S1). Old cards stay actionable under the new tag, and a failed ids request leaves them there.",
+    "I11: Approve, Dismiss and Approve all cannot start while a run is going (running !== null guards at Container 456, 485, 527). The run is not cancelled when browser back changes the tag (S2), but this does not break the text of I11.",
+    "I7/I8/I9/I10: the Container logic matches the text. approveFile re-reads and verifies the tags, skips a file that already carries the tag, and the run continues past failures.",
+    "I13: the Presenter maps 403 to locked and 404 to unavailable, and does not show an empty list in those cases."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Approve all can start while a single-card Approve is still in flight, because handleApproveAll does not check busyIds. Both then process the same file at once.",
+      "frequency": 1,
+      "impact": 4,
+      "reason": "It needs a click on Approve all within the milliseconds to seconds of a card Approve. The usual outcome is the same tag saved twice, or one ConflictError retry, and a possible false failure shown."
+    }
+  ],
+  "regression_risks": [
+    "Resetting heldIds, files and cardErrors as soon as selectedTag changes, not on the response, would touch the listing, paging and Approve all result logic.",
+    "Making a run follow a route change would touch runTokenRef and the guard at Container line 617."
+  ],
+  "test_coverage": [
+    "Frontend tests aiTags.index, card, approveAll and followup exist, but none switches tag while the ids request is pending or after it failed, and none checks the cards disabled in that state.",
+    "No test throws TagEditRefusedError, so the errorNoteRefused reason text is never checked.",
+    "Backend: the case table covers valid_tag with a lone surrogate. No test covers an endpoint answering with such a stored row.",
+    "No test covers browser back during a running Approve all."
+  ],
+  "not_verified": [
+    "I did not run any test. I could not run commands.",
+    "I did not read the backend routers, core validators or manifest beyond locating the index-building function.",
+    "I did not check mergeAndSaveTags or the ConflictError retry path (I14).",
+    "I did not check the exact timing window of the ids request in a real browser.",
+    "I did not read the Presenter lines 1-440, the card component or the messages files in full."
+  ],
+  "confidence": 80
+}
