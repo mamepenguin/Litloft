@@ -272,6 +272,8 @@ A file's page can show **AI tag candidates**. Nothing is applied until someone a
 
 Candidates come from three sources inside the file's own drive: CLIP scores against a built-in vocabulary and the drive's existing tags, tags on visually similar files that are already tagged, and keywords from the transcript and filename. With an LLM configured, it picks the final candidates from these. Without one, these are the candidates.
 
+A dismissed candidate is remembered for that file (in `rejected_tags` in the addon's database) and is never suggested for it again, including after the candidates are created again. **Dismiss** on a file's page records every candidate the file does not already have. For other files, tags that visually similar files have dismissed count as votes against the tag: it is left out when more similar files dismissed it than carry it, and ranked lower otherwise. A tag you add to the file by hand overrides its dismissal while the file has it.
+
 Modes (`features.auto_tags`):
 
 - `"false"`: off.
