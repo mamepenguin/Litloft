@@ -1,0 +1,8 @@
+addons/intelligence/tests/conftest.py
+addons/intelligence/tests/onnx_encoder_doubles.py
+addons/intelligence/tests/test_listing_call_inventory.py
+addons/intelligence/tests/test_spec_addon_221_config.py
+addons/intelligence/tests/test_spec_addon_221_encode.py
+addons/intelligence/tests/test_spec_addon_221_import_hygiene.py
+addons/intelligence/tests/test_spec_addon_221_padded_tokenizer.py
+addons/intelligence/tests/test_spec_addon_221_runner.py
