@@ -1,0 +1,10 @@
+addons/intelligence/tests/onnx_encoder_doubles.py
+addons/intelligence/tests/onnx_siglip_doubles.py
+addons/intelligence/tests/test_clip_image_idle_unload.py
+addons/intelligence/tests/test_spec_addon_221_import_hygiene.py
+addons/intelligence/tests/test_spec_addon_222_image_encoder.py
+addons/intelligence/tests/test_spec_addon_222_import_hygiene.py
+addons/intelligence/tests/test_spec_addon_222_real_model_contract.py
+addons/intelligence/tests/test_spec_addon_222_revises.py
+addons/intelligence/tests/test_spec_addon_222_runner.py
+addons/intelligence/tests/test_spec_addon_222_text_encoder.py

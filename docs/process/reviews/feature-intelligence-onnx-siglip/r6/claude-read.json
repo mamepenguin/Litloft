@@ -1,0 +1,210 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "MEDIUM",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "check_idle_unload now takes _clip_image_encoder_lock on every tick whenever clip_image_idle_unload > 0, and that lock is held for the whole torch AutoModel load and for vision-session creation, while the caller is a synchronous call on the asyncio event loop (indexer._idle_unload_worker).",
+      "impact": "The event loop is a place the diff reaches that is not in the touch-point list. A 60 s idle tick that lands during a torch full-model load (about 10 to 17 s measured in R-5) freezes /health and every request until the load ends. This also happens with models.onnx_encoders false, and for 1 to 2 s during ONNX vision-session creation. The old code returned without any lock while _siglip_full_model was None.",
+      "evidence": "clip.py:621-642: check_idle_unload takes the lock at 627 before it looks at _siglip_full_model. clip.py:529-554: _ensure_siglip_full_loaded holds _clip_image_encoder_lock across the processor load and AutoModel.from_pretrained. clip.py:454-463 and 659-660: session creation under the same lock. indexer.py:2569-2589: async worker, sync call at 2585, no to_thread. The only test of the idle check against a held lock is item12_the_idle_check_finds_the_image_encoder_lock_free_while_the_text_session_is_created. It gates the text session, which uses a different lock; the vision-creation and torch-full-load cases are untested.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "No declared invariant covers event-loop latency. The spec (item 10, Concurrency) says the idle check takes the image lock and finds it free while other encoders' sessions are created, but not while the image encoder itself is loading. A stall is a slow answer, not a wrong result.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Make the idle check not wait: use a non-blocking acquire (acquire(blocking=False), skip the tick if held), or run it through asyncio.to_thread."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "The SigLIP probe gates compare with `if value < lowest`, so a NaN cosine never lowers `lowest`; an ONNX encoder that returns NaN for every probe leaves lowest at 1.0 and the part reports outcome ok.",
+      "impact": "A broken export that produces NaN or inf vectors would pass the I1 gate, be installed, and then serve NaN query and image vectors. The user would see a silent wrong result. It needs a broken export, which was not seen in R-5.",
+      "evidence": "build.py:374-389 (siglip-text loop) and 462-476 (siglip-vision loop): `if value < lowest`. probes.py:14-20: cosine returns nan when a norm is nan, since only `denominator == 0.0` is guarded. siglip.py:29-34: normalize_vector leaves a NaN vector as is, because `norm > 0.0` is False for NaN. runner.py:631-637 trusts `lowest_cosine` from the child as reported. build.py:213-222 (text part) has the same pattern and is pre-existing.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "reason": "I1 says an artifact is installed only if every probe's cosine is at least 0.99999. A NaN cosine is not at least 0.99999, yet the gate lets it through.",
+        "invariant_ref": "I1"
+      },
+      "severity": "LOW",
+      "proposed_fix": "Treat a non-finite cosine as a miss (for example `if not value >= lowest_so_far_or_threshold`, or reject on `not np.isfinite(value)`), in probes.cosine or in the loops."
+    },
+    {
+      "id": "F3",
+      "origin": "reviewer",
+      "claim": "Sub-file places the diff reaches that the touch-point list does not name: the new clip.mark_onnx_ready called from runner.py:404; store.SIGLIP_MODEL_DIMS, a second copy of the support list that the touch points place in _CLIP_DIMS; the comment-only edit of the `memory:` block in search-config.yml.example; and the changed World.configure default clip model in tests/onnx_encoder_doubles.py, shared by every 221 test.",
+      "impact": "No user-visible effect. The runner decides builds from store.SIGLIP_MODEL_DIMS while clip.py decides loaders from _CLIP_DIMS, so adding an id to only one list leaves that model silently on torch (the build logs an INFO skip). The runner test SIGLIP_IDS only checks _CLIP_DIMS ids against the runner's list, not the reverse. The shared-double change means the 221 tests now skip models.clip by name instead of building it.",
+      "evidence": "runner.py:402-404 (runner imports app.workers.clip and calls mark_onnx_ready, mirroring 221's embedder.mark_onnx_ready at runner.py:342-344). store.py:40-45 against clip.py:93-103. search-config.yml.example:637-643 (comment only). onnx_encoder_doubles.py hunk: `configure(..., clip=UNSUPPORTED_CLIP)`. test_spec_addon_222_runner.py:62-63 (SIGLIP_IDS).",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Every changed path sits inside a listed file or directory. These are only sub-file or function-level items the list does not name, and they break no declared invariant.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Name mark_onnx_ready and the second dimension table in the touch-point list, or derive store.SIGLIP_MODEL_DIMS from _CLIP_DIMS."
+    }
+  ],
+  "specification_compliance": [
+    "I1 (SigLIP probes): a part is installed only when its child reports ok with lowest_cosine >= 0.99999. The runner rechecks the number (runner.py:631-657) and the install is one os.replace after meta.json (runner.py:399-400). The exception is a NaN cosine, which passes the child's own comparison (F2).",
+    "I4: static _CLIP_DIMS and database.py:452 are unchanged. valid_meta rejects a dim that differs from store.SIGLIP_MODEL_DIMS (store.py:212-250). CLIP_DIM is only reassigned inside clip.py.",
+    "I5/I7/I7b: the siglip build runs into a .tmp-<name>-<pid> directory, two children one after the other, and _cleanup_context restores the status and removes the directory (runner.py:664-681). An encoder call writes nothing under onnx/1. One caveat: after an idle release, the vision session is re-created from artifact_dir without calling valid_meta again (clip.py:399-406). It is the same directory that passed the check at first creation.",
+    "I6: with the state not_ready, torch, or the setting false, calls fall through to the unchanged torch path. The _ensure_siglip_* functions return None only when the encoder is taken over, and the two-iteration loops converge. No call waits for a build.",
+    "I8: _process_siglip_model copies the 221 retry rules (rejected, or failed/building with attempts >= 3, are not retried when versions match). I did not run the tests.",
+    "I9: the vision session is set to None under the image lock only when _onnx_image_calls == 0. The state stays onnx, so _ensure_siglip_full_loaded returns None and no torch full model is loaded again. All sessions come from _real.create_session (arena off, pattern off, 2 threads).",
+    "I9b: CLIP_DIM is taken from meta['dim'] at the switch (clip.py:378, 441).",
+    "I10: siglip.py imports only numpy. clip.py's new top-level imports (app.encoders.siglip, app.encoders.store) are stdlib and numpy only. Verified by R-5 evidence in decisions.md, not re-run.",
+    "SPEC-ADDON-049 I6 revision (I20): the idle release of the vision session respects _onnx_image_calls and the text session is never released. The torch full-model drop only nulls module references, so an in-flight call keeps its own."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "The idle-unload tick can block the event loop for the length of a torch full-model load or an ONNX vision-session creation, with onnx_encoders on or off.",
+      "frequency": 2,
+      "impact": 3,
+      "reason": "A 60 s tick landing during the first picture's model load after a restart or an idle release stalls /health and requests for seconds; this is F1."
+    },
+    {
+      "behavior": "The ONNX embed_image converts any PIL mode to RGB, while the torch path raised on RGBA, palette, grayscale, CMYK and 1-bit images.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "The callers already convert to RGB (R-5 read them), so a user sees no difference."
+    },
+    {
+      "behavior": "meta.json records the snapshot name of the siglip-text child only, although the siglip-vision child reads refs/main again as a separate process.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "If refs/main moves between the two children, the vision weights come from another snapshot than the one recorded. The artifact is then judged not valid at the next check and rebuilt at the next start, so the user sees a wasted build."
+    },
+    {
+      "behavior": "After an idle release the vision session is created again from the directory without re-running the item 4 validity check, and without a torch fallback if creation fails (the error reaches the caller).",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "It needs the directory to change under a running process; the spec fixes the no-fallback rule."
+    },
+    {
+      "behavior": "embed_image, load_image_model and embed_text_clip raise RuntimeError('... unavailable') after two loop passes.",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "Reading the state machine, I could not find a normal path to it; it is a defensive branch."
+    }
+  ],
+  "regression_risks": [
+    "Every importer of app.workers.clip (database.py:1244, routers/files.py, workers/ocr.py, frame_scan.py, video_visual.py, image_query.py, search.py) now also imports app.encoders.store and app.encoders.siglip at import time. These import only stdlib (including fcntl) and numpy, so there is no heavy import and no cycle. store reaches runner lazily.",
+    "Lock layering in clip.py: the text lock and the image lock are taken before the legacy _lock. I found no path that takes them in the reverse order, and no nested text-then-image path. _ensure_siglip_full_loaded calls _ensure_siglip_text_loaded before it takes the image lock.",
+    "With models.onnx_encoders false, check_idle_unload still takes the image lock on every tick (F1). The torch loader's lock scope changed from _lock to image lock plus _lock.",
+    "The 221 text build path was refactored: build.py:_dynamo_kw replaces inline code, and probes._token_count uses attention_mask when present. For the 221 tokenizer, which is not padded, the count equals len(ids).",
+    "Hugging Face cache drift (D4 in decisions.md): a refs/main move during the server's own torch load makes valid_meta fail for the whole process. For siglip this leaves the artifact unused until the next start. It is documented and self-healing."
+  ],
+  "test_coverage": [
+    "Strong over fakes: the 222 runner, text, image and revises tests cover install shape, gate figures, retry rules, rejection by a probe below the line for each part, shutdown cleanup, I3b races, idle release and re-creation, and per-encoder fall back to torch.",
+    "Gap, idle check against the image lock: no test holds the vision-session creation gate or a torch AutoModel load (FakeTransformers.block) while check_idle_unload runs, so F1 would pass every test.",
+    "Gap, NaN gate: no test feeds a NaN-returning fake session through the probe loops, and these loops live in build.py, which CI cannot reach (it is in .coveragerc's omit list). F2 is therefore untested at every level, not just at the unit level.",
+    "Surviving mutant, as I read it (not run): deleting clip.py:534-535 (the processor-only load in _ensure_siglip_full_loaded) appears to survive, because no test puts the text encoder on ONNX first and then fails vision-session creation. The trigger is outside ordinary use.",
+    "test_spec_addon_222_real_model_contract.py replaces real-model checks with a feed-key check and an AST check for unbound np/torch names in build.py; the numeric parity is only checked by R-5 (decisions.md), not by CI.",
+    "tests/onnx_encoder_doubles.py is shared with the 221 tests, and its default clip model changed to an open_clip id. The 221 tests therefore no longer exercise a models.clip pass by default; the 222 tests cover that."
+  ],
+  "not_verified": [
+    "I ran nothing: no tests, no mutations, no real onnxruntime, torch, transformers or tokenizers. The F1 stall and F2 NaN pass are from reading the code only.",
+    "I did not check a SigLIP id other than llm-jp/waon-siglip2-base-patch16-256, and I did not check the real HF processors' behavior (attention_mask return, fast image processors) beyond what R-5's decisions.md reports.",
+    "build.py's siglip functions and _real.py cannot be reached by CI (omitted in .coveragerc); I read build.py in full, but their numeric behavior rests on R-5's report.",
+    "I did not check conftest.py stubs, test_listing_call_inventory.py, config.py's bool parse, main.py's lifespan wiring, text.py, or requirements.txt; they are not in this commit's product list. I did not check the docs/addons/intelligence.md and installation.md wording against behavior.",
+    "Of the test files, I read the new ones only through the diff in the prompt, not from disk. For the three modified test files I saw only the changed hunks."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/encoders/build.py",
+      "read": "full",
+      "reason": "Read the whole file from disk, including the unchanged text build for context."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/probes.py",
+      "read": "full",
+      "reason": "Read the whole file from disk (lines 1-104)."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/runner.py",
+      "read": "full",
+      "reason": "Read lines 1-711 from disk in several ranges, including _install_siglip and _process_siglip_model."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/siglip.py",
+      "read": "full",
+      "reason": "Read the whole new file from disk."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/store.py",
+      "read": "full",
+      "reason": "Read the whole file from disk."
+    },
+    {
+      "path": "addons/intelligence/app/workers/clip.py",
+      "read": "full",
+      "reason": "Read lines 60-554 and 560-780 from disk, covering every changed hunk and its enclosing functions; the unchanged open_clip and frame code was not read."
+    },
+    {
+      "path": "addons/intelligence/search-config.yml.example",
+      "read": "partial",
+      "reason": "Read lines 628-655 (the changed memory comment hunk) and the onnx_encoders key with context by grep; the rest of the file is unchanged."
+    },
+    {
+      "path": "addons/intelligence/tests/onnx_encoder_doubles.py",
+      "read": "partial",
+      "reason": "Only the changed hunks (UNSUPPORTED_CLIP and the configure default), read in the prompt's diff."
+    },
+    {
+      "path": "addons/intelligence/tests/onnx_siglip_doubles.py",
+      "read": "full",
+      "reason": "New file, read in full in the prompt's diff, not from disk."
+    },
+    {
+      "path": "addons/intelligence/tests/test_clip_image_idle_unload.py",
+      "read": "partial",
+      "reason": "Only the changed hunk (onnx_encoders=False in _settings), from the prompt's diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_221_import_hygiene.py",
+      "read": "partial",
+      "reason": "Only the changed parametrize hunk, from the prompt's diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_222_image_encoder.py",
+      "read": "full",
+      "reason": "New file, read in the prompt's diff, not from disk."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_222_import_hygiene.py",
+      "read": "full",
+      "reason": "New file, read in the prompt's diff, not from disk."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_222_real_model_contract.py",
+      "read": "full",
+      "reason": "New file, read in the prompt's diff, not from disk."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_222_revises.py",
+      "read": "full",
+      "reason": "New file, read in the prompt's diff, not from disk."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_222_runner.py",
+      "read": "full",
+      "reason": "New file, read in the prompt's diff, not from disk."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_222_text_encoder.py",
+      "read": "full",
+      "reason": "New file, read in the prompt's diff, not from disk."
+    }
+  ],
+  "confidence": 76
+}
