@@ -2,7 +2,7 @@
 
 decision:
 ran_in_app: yes
-at: f6b7d60ebd3eaa30f60c5b90847cf5c05a81a511
+at: 5fba34c6271cca8e5e9cfbe185bef731314b6a07
 by: agent
 evidence: |
   Setup. Own clone stack (`scripts/dev/r5_stack.py clone` + `up backend frontend intelligence`) at
@@ -86,6 +86,51 @@ evidence: |
   buttons "8 件すべて却下" and "8 件すべて承認" are each broken over two lines ("却/下", "承/認") beside the long
   tag chip + "8 ファイル"; with the short tag 音声 (s2-04-failed-880.png) they were on one line. These are the
   header buttons, not the strips, and the strips themselves are not affected.
+  Re-run at 5fba34c62 (core) / 5ad5f8c (addons/intelligence): header buttons `whitespace-nowrap` + `shrink-0` from sm.
+  Own clone stack again (`r5_stack.py clone` + `up backend frontend intelligence`, frontend image rebuilt), Playwright
+  Chromium, drive 動画. The drive's longest tag was 10 characters, so tags were added to the clone's search DB (inside
+  the intelligence container; the app caps a tag at 30 UTF-16 units and `[\w-]+`, so spaces are not allowed):
+  Extended_Orchestral_Soundtrack (30, 12 files), アンビエントミュージックとサウンドスケープ作品集 (24, 12 files),
+  アンビエントミュージックとサウンドスケープ作品集合体の記録保 (30, 8 files), next to サウンドトラック (8 files).
+  Measured in the page (button Range rects for line count, computed white-space / flex-shrink, scrollWidth,
+  elementFromPoint on the "N ファイル" span), screenshots r5/s7-<locale>-<width>-<len>c-<tag>.png and
+  s7-<locale>-<width>-{approve,dismiss}-running-*.png. Running states were produced with route stubs that hold the
+  PUT /api/files/*/tags or POST .../dismiss-tag for 4 s and then answer 500, measured at 1.2 s (no data changed).
+  Seen as expected: in every case at 880 / 1280 / 700 / 660 / 390 px, ja and en, idle and both running states, both header
+  buttons are one line (one Range rect line, computed `white-space: nowrap`, `flex-shrink: 0` from sm and 1 at 390),
+  same y, 36 px high; at 390 they stay stacked full width (x=16..374, approve above dismiss). "却下中…" is one line.
+  English at 880 (Extended_Orchestral_Soundtrack, 12 files): "Dismiss all 12" and "Approve all 12" one line each.
+  The chip shows an ellipsis (`text-overflow: ellipsis`, inner scrollWidth > clientWidth) instead of wrapping.
+  Document scrollWidth equals the viewport at 880 and 1280 (idle and both running states), at 700 and 660 (idle),
+  and at 390 with サウンドトラック.
+  Differences from what was asked (observed; nothing judged):
+  a. The "N ファイル" count is not intact when the tag is long. Idle, 880 px: with Extended_Orchestral_Soundtrack the count
+     box is x=588..662 and the Dismiss all button x=588..722, so the button is painted over the count
+     (elementFromPoint at the count's left, centre and right all return the button; s7-ja-880-30c-Extended.png,
+     s7-en-880-30c-Extended.png "12 files" not visible). The left group (chip + count) has scrollWidth 302 > clientWidth 216:
+     the chip shrinks to 216 but the count overflows the group. Same for the 24- and 30-character Japanese tags at 880
+     (count x=588 and 601, covered) and at 1280 for the 24- and 30-character Japanese tags (count under the button;
+     Extended_Orchestral_Soundtrack at 1280 is fine: chip 600..877, count 889..963). The real 9-10 character tags are
+     partly covered at 880 (エンターテイメント: count 546..613, button starts 601; スピリットファーラー 561..626, button
+     605; サウンドエフェクト, チューチューアイス also). サウンドトラック (8 characters) at 880: count 532..600, button 601,
+     visible.
+  b. 700 and 660 px (above sm): the chip collapses to the icon and an ellipsis (inner width 0-9 px) and the count is under
+     the Dismiss all button for every long tag and for サウンドトラック too (700: count 421..488, button 421; 660: count
+     394..462, button 381). No page overflow there (scrollWidth == viewport).
+  c. 390 px with a long tag: the page overflows horizontally. Extended_Orchestral_Soundtrack: scrollWidth 483 / 390, the count
+     is at x=409..483, outside the viewport; the 24-character Japanese tag: 564 / 390; the 30-character one: 558 / 390 (the
+     chip itself is 358 px wide and the count sits beyond it; s7-ja-390-24c-*.png). With サウンドトラック 390 is clean
+     (scrollWidth 390, count 292..360). The two buttons are stacked full width as before.
+  d. Approve all running (progress in place of the approve button): the progress group is `min-w-[340px]`, so the header is
+     squeezed. 880 px, 30-character Japanese tag: chip 0 px (icon only), count x=394..462 under the Dismiss all button
+     (388..516); the same happens with サウンドトラック (s7-ja-880-approve-running-8c-*.png). 700 px: document scrollWidth
+     848 / 700 for the long tag and for サウンドトラック (page overflows). 390 px, long tag: 558 / 390 (same as idle).
+     1280: chip 136 px, count under the button. English 880: same (count x=395..440 under the button at 395..516).
+  e. Dismiss all running ("却下中…"), long tag: no page overflow at 880, 1280 or 700 (scrollWidth == viewport); the count
+     is under the button at 880 (622..690 vs 622..728), 1280 and 700, and at 390 the page overflows 558 / 390 as in the idle
+     state.
+  Stack stopped and the clone removed with `r5_stack.py destroy` (own stack only).
+
 pending: |
   Not verified: a tag with more than 10,000 files (cap text "first 10,000 of M" and the cap itself in the UI; only the 422
   on 10,001 ids and the 10,000-id request were run by curl); `auto_tags` set to "false" (400); core unreadable (503) and a
@@ -97,3 +142,6 @@ pending: |
   that the Done artboard does not draw; at 1280 px with the sidebar open the existing card's 却下 button is cut off
   ("Dism") (card layout is not in this diff). Design comparison of every artboard is left to the design-checker.
   The agent_cannot_verify items in PROJECT.md do not apply to this change.
+  Re-run at 5fba34c62, not verified: a real Approve all or Dismiss all progress with the real backend at these widths
+  (running states used held requests that ended in a stubbed 500); tags other than the four above and the 10-character
+  real ones; widths between 700 and 880 other than 660 / 700; Safari / iOS WebView rendering (Chromium only).
