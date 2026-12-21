@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "MEDIUM",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "clip.py:624-627 takes _clip_image_encoder_lock on every tick when clip_image_idle_unload > 0, before it looks at _siglip_full_model and whether onnx_encoders is on. _ensure_siglip_full_loaded holds the same lock across the processor load and AutoModel.from_pretrained (clip.py:529-554). Vision-session creation runs under it too (clip.py:458-459, 659-660, via _ensure_onnx_image_session_locked at 426). indexer.py:2569-2585 is an async worker that calls check_clip_image_idle_unload() synchronously with no to_thread, so a tick that lands during a load blocks the event loop. I could not look at the test the reader names."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "build.py:374-389 and 462-476 use `if value < lowest` with lowest starting at 1.0. probes.cosine (probes.py:14-20) returns nan when a vector holds NaN, because only a zero denominator is guarded. `nan < 1.0` is False, so lowest stays 1.0. siglip.normalize_vector (siglip.py:29-34) leaves NaN vectors as they are. The grep for isnan/isfinite found no finite check in app/encoders/. The child reports lowest_cosine 1.0, outcome ok. The runner accepts it at runner.py:631-637 (1.0 >= 0.99999, via _number at 283-288). One NaN probe is also skipped, not only all of them. The text part has the same pattern at build.py:211-222. This is a gap against I1, which asks every probe to reach cosine 0.99999. It needs the ONNX session to return NaN, which is unlikely in normal use."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F3",
+      "status": "confirmed",
+      "note": "All four places exist as described. runner.py:402-404 imports app.workers.clip and calls clip.mark_onnx_ready, defined at clip.py:279-284. store.py:40-45 defines SIGLIP_MODEL_DIMS with the same four SigLIP ids as the SigLIP entries of clip.py:93-103 _CLIP_DIMS, so the support list is duplicated. onnx_encoder_doubles.py:600 has configure(..., clip=UNSUPPORTED_CLIP). SIGLIP_IDS is at test_spec_addon_222_runner.py:72. The search-config.yml.example comment block at lines 637-643 is comment text only. Each is a touch point the list does not name. None of them breaks a declared invariant, so this is an observation."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 2,
+      "impact": 3,
+      "reason": "When the 60-second idle tick lands during a torch full-model load or a vision-session creation, the event loop stalls for seconds and the UI or API answers late; it needs the tick to coincide with a load, so it happens only a few times a year."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 2,
+      "impact": 1,
+      "reason": "An RGBA, palette, grayscale or CMYK image is now embedded where the torch path raised, which only widens what works; the user sees no difference unless such an image is indexed."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 0,
+      "impact": 2,
+      "reason": "The recorded snapshot name could differ from the vision child's only if the Hugging Face refs/main changed between the two child runs, which a single-user home setup almost never does; the effect is a misleading field in meta.json."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 1,
+      "impact": 4,
+      "reason": "If vision.onnx is deleted or damaged after a build, the next embed_image after an idle release raises, with no torch fallback, and indexing of images fails until the user repairs the cache; that needs hand-damaged files."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 4,
+      "frequency": 0,
+      "impact": 5,
+      "reason": "Only a race in which the encoder state changes between the two loop passes (for example mark_onnx_ready while a call is running) gives the RuntimeError 'unavailable', so one embed or search call fails."
+    }
+  ],
+  "specification_compliance": [
+    "I1: the SigLIP probe gates compare with `value < lowest`, so a NaN cosine is never counted and an artifact can pass (F2). The threshold itself (0.99999) is applied as declared (runner.py:631-637).",
+    "I20 / revised SPEC-ADDON-049 I6: the image encoder is released after clip_image_idle_unload and not while a call runs (clip.py:628-633 checks _onnx_image_calls == 0; unload_full_model checks _siglip_image_calls). The torch full model is released by dropping the module's reference (clip.py:442-443). I did not check the cosine part of the revision.",
+    "I9: session creation goes through _real.create_session (clip.py:426, siglip.py:19, 26). The arena, memory-pattern and thread options inside _real.py were not read.",
+    "I6: a state of not_ready or torch returns None and the code falls back to the torch path (clip.py:396-398, 693)."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "check_idle_unload now takes _clip_image_encoder_lock for every configuration with clip_image_idle_unload > 0, including when onnx_encoders is false, so the torch-only path also gets a possible event-loop stall (F1).",
+    "A NaN or inf ONNX output is not caught at build time, so a bad artifact could be installed (F2). Text part: the same pattern, build.py:211-222."
+  ],
+  "test_coverage": [
+    "I did not read the tests. The reader says the only test of the idle check against a held lock covers the text-session lock, not the vision-creation or torch-full-load cases; I did not confirm that. No test with a NaN output from the fake session was found, but I did not search the tests for one."
+  ],
+  "not_verified": [
+    "The test files: whether the idle-check test the reader names exists, and whether any test feeds NaN to the probe gates.",
+    "_real.py: session options (arena, memory pattern, 2 threads), the exporter calls, and the I10 import hygiene.",
+    "The torch path's behavior on non-RGB images, which decides unspecified entry 1.",
+    "Whether clip_image_idle_unload is above 0 by default, and how long a real torch load takes.",
+    "The core docs, the submodule pointer, the Dockerfiles and the coverage floor.",
+    "I could not run anything, so there is no dynamic reproduction of any finding."
+  ],
+  "confidence": 82
+}

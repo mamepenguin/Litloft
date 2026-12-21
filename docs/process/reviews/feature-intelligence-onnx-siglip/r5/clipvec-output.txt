@@ -1,0 +1,4 @@
+clipvec.py onnx (fresh interpreter, server on torch config beside it): {"mode": "onnx", "queries": 42, "images": 14, "text_secs_per_query": 0.1615, "image_secs_per_image": 0.6939, "dim": 768, state_text onnx, state_image onnx, rss_mb 1096, hwm_mb 1096, torch_in_sys_modules false}
+clipvec.py torch: {"mode": "torch", "queries": 42, "images": 14, "text_secs_per_query": 1.3108, "image_secs_per_image": 1.2109, "dim": 768, rss_mb 1448, hwm_mb 1478, torch_in_sys_modules true}
+cmpvec.py: text queries: n=42 min_cosine=0.999999881 max_abs_elem_diff=8.79e-07 norms 1.000000..1.000000
+           images: n=14 min_cosine=0.999999940 max_abs_elem_diff=2.15e-06 norms 1.000000..1.000000

@@ -1,0 +1,12 @@
+2026-12-21 14:19:53,447 [INFO] app.workers.embedder: Text encoder switched to ONNX: backend=onnx build_seconds=28.846009035012685 lowest_cosine=0.999999999998906
+2026-12-21 14:19:55,416 [INFO] app.workers.clip: CLIP image encoder switched to ONNX: backend=onnx build_seconds=35.57699488202343 lowest_cosine=0.9999999999926679
+2026-12-21 14:20:26,349 [INFO] app.workers.blip: Loading BLIP model: Salesforce/blip-image-captioning-base
+2026-12-21 14:20:28,646 [INFO] app.workers.blip: BLIP model loaded successfully
+2026-12-21 14:20:32,178 [INFO] app.indexer: CLIP indexed: Ubw6WdV4lCa5
+2026-12-21 14:20:35,143 [INFO] app.indexer: CLIP indexed: 6l2MT5heA7ej
+2026-12-21 14:20:36,247 [INFO] app.indexer: CLIP indexed: rEFBM7GJ6XIs
+2026-12-21 14:20:36,865 [INFO] app.workers.clip: CLIP indexed 1/1 frames for 8lddHoRFPqiz
+2026-12-21 14:20:39,007 [INFO] app.indexer: CLIP indexed: NG3hjQRkhfQc
+2026-12-21 14:20:40,496 [INFO] app.indexer: CLIP indexed: 8lddHoRFPqiz
+2026-12-21 14:21:17,573 [INFO] app.workers.clip: CLIP text encoder switched to ONNX: backend=onnx build_seconds=35.57699488202343 lowest_cosine=0.9999999999926679
+2026-12-21 14:21:52,991 [INFO] app.workers.clip: Releasing SigLIP vision session (idle timeout)

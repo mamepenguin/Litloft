@@ -1,0 +1,15 @@
+== clip text search (scene-segments, images on 動画 and テスト画像): ONNX run 1 vs torch
+{'lists': 126, 'set_diff': 0, 'order_diff': 5, 'rows': 13985, 'maxd': 0.00010000000000001674, 'empty_both': 2}
+('ja', '猫が走っているシーン', 'img_テスト画像', 'order', 2, [('PA3gl0bZgzN7', 'VE3-DcjfQIx1', 0.0369, 0.0369, 0.0369, 0.0369), ('VE3-DcjfQIx1', 'PA3gl0bZgzN7', 0.0369, 0.0369, 0.0369, 0.0369)])
+('ja', 'ゲームの戦闘シーン', 'img_テスト画像', 'order', 2, [('bzYvi35qjaVI', 'ZQ3YLQjC-o9h', 0.0418, 0.0418, 0.0418, 0.0418), ('ZQ3YLQjC-o9h', 'bzYvi35qjaVI', 0.0418, 0.0418, 0.0418, 0.0418)])
+('ja', 'スマートフォンの画面を操作する', 'img_動画', 'order', 2, [('UeDZWlMDAuLl', 'xbSxkq3SHPfH', 0.0366, 0.0366, 0.0366, 0.0366), ('xbSxkq3SHPfH', 'UeDZWlMDAuLl', 0.0366, 0.0366, 0.0366, 0.0366)])
+('emptyish', '。', 'img_テスト画像', 'order', 2, [('xtJTb4jN2PzS', 'Z0CgfMrZNrXI', 0.0542, 0.0542, 0.0542, 0.0542), ('Z0CgfMrZNrXI', 'xtJTb4jN2PzS', 0.0542, 0.0542, 0.0542, 0.0542)])
+('emptyish', 'の', 'img_テスト画像', 'order', 2, [('MJGolTjHmJMe', 'NzQGvt_cUBjp', 0.049, 0.049, 0.049, 0.049), ('NzQGvt_cUBjp', 'MJGolTjHmJMe', 0.049, 0.049, 0.049, 0.049)])
+
+== ONNX run 1 vs ONNX run 2
+{'lists': 126, 'set_diff': 0, 'order_diff': 0, 'rows': 13985, 'maxd': 0.0, 'empty_both': 2}
+
+== by-image: ONNX run 1 vs torch
+{'requests': 28, 'lists': 84, 'set_diff': 0, 'order_diff': 0, 'status_diff': 0, 'rows': 146, 'maxd': 0.0, 'rows_total': 146}
+== by-image: ONNX run 1 vs ONNX run 2
+{'requests': 28, 'lists': 84, 'set_diff': 0, 'order_diff': 0, 'status_diff': 0, 'rows': 146, 'maxd': 0.0, 'rows_total': 146}
