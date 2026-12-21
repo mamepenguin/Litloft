@@ -1,0 +1,35 @@
+MiB; one fresh container per run on a COW copy of the same search.db; 31 new files (30 pictures, 1 video without sound) unless the label says otherwise.
+
+A   (new code, blip off)
+  final sample: VmRSS 2423  RssAnon 2404  RssFile 19  VmHWM 2785  libtorch maps 0 | last 60 s VmRSS min/mean/max 2108/2287/2574 | cgroup current 2448 peak 4676 MiB
+  helper: none | captions stored 0
+A2  (new code, blip off)
+  final sample: VmRSS 1888  RssAnon 1870  RssFile 17  VmHWM 2547  libtorch maps 0 | last 60 s VmRSS min/mean/max 1871/2046/2292 | cgroup current 1926 peak 3906 MiB
+  helper: none | captions stored 0
+A3  (new code, blip off)
+  final sample: VmRSS 1912  RssAnon 1881  RssFile 31  VmHWM 2684  libtorch maps 0 | last 60 s VmRSS min/mean/max 1912/2063/2314 | cgroup current 2196 peak 4534 MiB
+  helper: none | captions stored 0
+Aold (previous code, blip off)
+  final sample: VmRSS 1809  RssAnon 1794  RssFile 14  VmHWM 2376  libtorch maps 0 | last 60 s VmRSS min/mean/max 1724/1861/2091 | cgroup current 1837 peak 3678 MiB
+  helper: none | captions stored 0
+B   (new code, blip on)
+  final sample: VmRSS 2038  RssAnon 2020  RssFile 18  VmHWM 2517  libtorch maps 0 | last 60 s VmRSS min/mean/max 1789/1968/2217 | cgroup current 2052 peak 6134 MiB
+  helper: pid 248 seen 32-268 s (237 s), VmHWM 1407 MiB | captions stored 31, first to last 153 s (5.10 s per caption)
+B2  (new code, blip on)
+  final sample: VmRSS 2023  RssAnon 2007  RssFile 15  VmHWM 2611  libtorch maps 0 | last 60 s VmRSS min/mean/max 2016/2137/2309 | cgroup current 2073 peak 5684 MiB
+  helper: pid 261 seen 31-207 s (177 s), VmHWM 1424 MiB | captions stored 31, first to last 116 s (3.88 s per caption)
+B3  (new code, blip on)
+  final sample: VmRSS 1655  RssAnon 1642  RssFile 13  VmHWM 2485  libtorch maps 0 | last 60 s VmRSS min/mean/max 1651/1795/2030 | cgroup current 1690 peak 6653 MiB
+  helper: pid 253 seen 30-207 s (178 s), VmHWM 1431 MiB | captions stored 31, first to last 117 s (3.90 s per caption)
+Bold  (previous code ddae4de, blip on)
+  final sample: VmRSS 1445  RssAnon 1429  RssFile 15  VmHWM 3810  libtorch maps 24 | last 60 s VmRSS min/mean/max 1417/1608/1839 | cgroup current 1490 peak 5591 MiB
+  helper: none | captions stored 31, first to last 60 s (2.01 s per caption)
+Bold2 (previous code ddae4de, blip on)
+  final sample: VmRSS 1493  RssAnon 1394  RssFile 99  VmHWM 3895  libtorch maps 24 | last 60 s VmRSS min/mean/max 1471/1673/2007 | cgroup current 2561 peak 5528 MiB
+  helper: none | captions stored 31, first to last 46 s (1.53 s per caption)
+A-audio (new code, blip off, 2 videos with sound)
+  final sample: VmRSS 2243  RssAnon 2223  RssFile 19  VmHWM 2945  libtorch maps 24 | last 60 s VmRSS min/mean/max 2088/2387/2626 | cgroup current 2280 peak 4204 MiB
+  helper: none | captions stored 0
+B-audio (new code, blip on, 2 videos with sound)
+  final sample: VmRSS 2133  RssAnon 2113  RssFile 20  VmHWM 2819  libtorch maps 24 | last 60 s VmRSS min/mean/max 1858/2109/2391 | cgroup current 2178 peak 5721 MiB
+  helper: pid 305 seen 44-280 s (237 s), VmHWM 1423 MiB | captions stored 33, first to last 191 s (5.98 s per caption)

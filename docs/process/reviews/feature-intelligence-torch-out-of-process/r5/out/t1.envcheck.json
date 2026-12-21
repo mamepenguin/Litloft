@@ -1,0 +1,31 @@
+{
+ "helper_pid": 337,
+ "server_env_names": 26,
+ "helper_env_names": [
+  "HF_R5_MARKER",
+  "HOME",
+  "LANG",
+  "PATH",
+  "PYTHONUNBUFFERED"
+ ],
+ "equals_allowlist_of_server_env": true,
+ "extra_in_helper": [],
+ "missing_in_helper": [],
+ "secret_like_names_in_server": [
+  "ASSEMBLYAI_API_KEY",
+  "CORE_INTERNAL_SECRET",
+  "DEEPGRAM_API_KEY",
+  "ELEVENLABS_API_KEY",
+  "GEMINI_API_KEY",
+  "LLM_API_KEY",
+  "LLM_API_KEY_CLAUDE",
+  "LLM_API_KEY_OPENROUTER",
+  "LLM_API_KEY_R5DUMMY",
+  "OPENAI_API_KEY",
+  "SEARCH_WEBHOOK_SECRET"
+ ],
+ "secret_like_names_in_helper": [],
+ "R5_NOT_ALLOWLISTED_in_helper": false,
+ "LLM_API_KEY_R5DUMMY_in_helper": false,
+ "HF_R5_MARKER_in_helper": true
+}

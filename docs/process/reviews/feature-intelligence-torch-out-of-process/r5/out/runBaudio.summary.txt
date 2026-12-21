@@ -1,0 +1,7 @@
+samples 453 span_s 454.9
+PID1 last: VmRSS 2133 RssAnon 2113 RssFile 20 VmHWM 2819 libtorch 24
+PID1 max VmRSS in span 2670 any libtorch True
+cgroup current last 2173 peak last 5721 max current 5527
+helper pid 305: seen 44..280 s (237 s), max VmRSS 1420 MiB, VmHWM 1423 MiB, pgid 305 ppid 1
+max simultaneous helpers 1
+zombies seen []

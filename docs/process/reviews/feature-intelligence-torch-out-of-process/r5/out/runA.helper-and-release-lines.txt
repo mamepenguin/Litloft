@@ -1,0 +1,4 @@
+2026-12-21 20:10:28,997 [INFO] app.workers.embedder: Text encoder switched to ONNX: backend=onnx build_seconds=25.284550244978163 lowest_cosine=0.999999999998906
+2026-12-21 20:10:30,845 [INFO] app.workers.clip: CLIP image encoder switched to ONNX: backend=onnx build_seconds=18.670987696037628 lowest_cosine=0.9999999999926679
+2026-12-21 20:11:28,465 [INFO] app.workers.ocr: Releasing OCR engine (idle timeout)
+2026-12-21 20:11:28,473 [INFO] app.workers.clip: Releasing SigLIP vision session (idle timeout)

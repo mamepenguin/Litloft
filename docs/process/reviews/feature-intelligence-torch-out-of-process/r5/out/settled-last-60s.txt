@@ -1,0 +1,11 @@
+runA last 60 s (60 samples): VmRSS min/mean/max (2108, 2287, 2574)  RssAnon (2085, 2268, 2555)  RssFile (19, 19, 22)  VmHWM(last) 2785  cg_current (2158, 2307, 2594)  libtorch max 0
+runA2 last 60 s (60 samples): VmRSS min/mean/max (1871, 2047, 2292)  RssAnon (1852, 2029, 2275)  RssFile (17, 18, 18)  VmHWM(last) 2547  cg_current (1899, 2077, 2309)  libtorch max 0
+runA3 last 60 s (60 samples): VmRSS min/mean/max (1912, 2064, 2314)  RssAnon (1880, 2032, 2283)  RssFile (31, 31, 32)  VmHWM(last) 2684  cg_current (2192, 2335, 2588)  libtorch max 0
+runAold last 60 s (60 samples): VmRSS min/mean/max (1724, 1862, 2091)  RssAnon (1688, 1829, 2055)  RssFile (14, 33, 40)  VmHWM(last) 2376  cg_current (1767, 2098, 2376)  libtorch max 0
+runB last 60 s (60 samples): VmRSS min/mean/max (1789, 1968, 2217)  RssAnon (1770, 1949, 2198)  RssFile (18, 19, 20)  VmHWM(last) 2517  cg_current (1790, 2077, 3077)  libtorch max 0
+runB2 last 60 s (60 samples): VmRSS min/mean/max (2016, 2137, 2309)  RssAnon (1999, 2122, 2294)  RssFile (15, 15, 16)  VmHWM(last) 2611  cg_current (2046, 2168, 2345)  libtorch max 0
+runB3 last 60 s (60 samples): VmRSS min/mean/max (1651, 1795, 2030)  RssAnon (1637, 1782, 2017)  RssFile (13, 13, 14)  VmHWM(last) 2485  cg_current (1693, 1831, 2085)  libtorch max 0
+runBold last 60 s (60 samples): VmRSS min/mean/max (1417, 1609, 1839)  RssAnon (1401, 1591, 1823)  RssFile (15, 18, 19)  VmHWM(last) 3810  cg_current (1461, 1650, 1938)  libtorch max 24
+runBold2 last 60 s (60 samples): VmRSS min/mean/max (1471, 1674, 2007)  RssAnon (1372, 1574, 1907)  RssFile (99, 99, 100)  VmHWM(last) 3895  cg_current (2550, 2737, 2989)  libtorch max 24
+runAaudio last 60 s (60 samples): VmRSS min/mean/max (2088, 2388, 2626)  RssAnon (2064, 2350, 2579)  RssFile (17, 37, 46)  VmHWM(last) 2945  cg_current (2157, 2520, 2840)  libtorch max 24
+runBaudio last 60 s (60 samples): VmRSS min/mean/max (1858, 2109, 2391)  RssAnon (1830, 2088, 2370)  RssFile (20, 21, 28)  VmHWM(last) 2819  cg_current (1965, 2399, 3237)  libtorch max 24

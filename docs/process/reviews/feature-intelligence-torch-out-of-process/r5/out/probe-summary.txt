@@ -1,0 +1,6 @@
+t1 health: 569 samples every 0.5 s over 284 s (until the container was replaced), all status 200: True, median 1 ms, p95 2 ms, max 256 ms
+t1 search: 569 samples every 0.5 s over 284 s (until the container was replaced), all status 200: True, median 28 ms, p95 89 ms, max 1124 ms
+t2 health: 345 samples every 0.5 s over 172 s (until the container was replaced), all status 200: True, median 1 ms, p95 2 ms, max 8 ms
+t2 search: 345 samples every 0.5 s over 172 s (until the container was replaced), all status 200: True, median 34 ms, p95 96 ms, max 1182 ms
+t3 health: 842 samples every 0.5 s over 420 s (until the container was replaced), all status 200: True, median 1.0 ms, p95 3 ms, max 149 ms
+t3 search: 842 samples every 0.5 s over 420 s (until the container was replaced), all status 200: True, median 30.0 ms, p95 73 ms, max 1119 ms

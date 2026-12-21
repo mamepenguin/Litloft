@@ -1,0 +1,6 @@
+samples 255 span_s 255.8
+PID1 last: VmRSS 1962 RssAnon 1944 RssFile 17 VmHWM 2547 libtorch 0
+PID1 max VmRSS in span 2421 any libtorch False
+cgroup current last 1996 peak last 3906 max current 3743
+max simultaneous helpers 0
+zombies seen [(161, 'ffprobe')]

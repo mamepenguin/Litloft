@@ -1,0 +1,4 @@
+samples 340 span 340.6
+helper first seen at 38 s
+before first caption (8 s window): PID1 VmRSS 2792 MiB, cg_current 3960 MiB, libtorch 24
+while a helper exists (300 samples): PID1 VmRSS max 3583, helper RSS max 1413, cg_current max 6030, cg_peak 6093, max simultaneous helpers 1

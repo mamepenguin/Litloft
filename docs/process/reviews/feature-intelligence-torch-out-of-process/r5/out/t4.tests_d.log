@@ -1,0 +1,71 @@
+VM-wide helper processes before: 0
+== part 1: docker stop, helper idle
+ Container video_share-torch-out-intelligence-1 Started 
+started t4 06:27:02
+idle after 6 s
+stored before: 0
+made 2
+{"added":2,"missing":0,"recovered":0,"updated":1,"total":1480}
+06:27:44
+stored now 2 helper [161] at 06:27:57
+video_share-torch-out-intelligence-1
+docker stop (idle helper) took 0.79 s
+2026-12-21 21:27:50,128 [INFO] app.idf_backfill: IDF term backfill: written=2 skipped=0 failed=0 held=0 remaining=0
+INFO:     127.0.0.1:45890 - "GET /health HTTP/1.1" 200 OK
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+2026-12-21 21:28:04,173 [INFO] app.indexer: Stopping index manager
+2026-12-21 21:28:04,173 [INFO] app.main: Semantic search service stopped
+INFO:     Application shutdown complete.
+INFO:     Finished server process [1]
+VM-wide helper processes after stop: 0
+== part 2a: docker stop (default timeout), helper busy
+ Container video_share-torch-out-intelligence-1 Started 
+started t4 06:28:05
+idle after 6 s
+stored before: 0
+made 20
+{"added":10,"missing":0,"recovered":0,"updated":1,"total":1490}
+06:28:42
+stored now 3 helper [127] at 06:28:57
+video_share-torch-out-intelligence-1
+docker stop (busy helper, default timeout) took 8.69 s
+2026-12-21 21:28:59,755 [WARNING] app.helpers.manager: BLIP helper dropped reply for request id 4
+2026-12-21 21:29:06,043 [INFO] app.indexer: Stopping index manager
+2026-12-21 21:29:06,043 [INFO] app.main: Semantic search service stopped
+INFO:     Application shutdown complete.
+INFO:     Finished server process [1]
+VM-wide helper processes after stop: 0
+== part 2b: docker stop -t 60, helper busy
+ Container video_share-torch-out-intelligence-1 Started 
+started t4 06:29:07
+idle after 6 s
+stored before: 0
+made 20
+{"added":10,"missing":0,"recovered":0,"updated":1,"total":1500}
+06:29:44
+stored now 3 helper [127] at 06:29:59
+video_share-torch-out-intelligence-1
+docker stop -t 60 (busy helper) took 8.67 s
+2026-12-21 21:30:02,535 [WARNING] app.helpers.manager: BLIP helper dropped reply for request id 4
+2026-12-21 21:30:07,426 [INFO] app.indexer: Stopping index manager
+2026-12-21 21:30:07,427 [INFO] app.main: Semantic search service stopped
+INFO:     Application shutdown complete.
+INFO:     Finished server process [1]
+VM-wide helper processes after stop: 0
+== part 3: docker kill, helper busy
+ Container video_share-torch-out-intelligence-1 Started 
+started t4 06:30:09
+idle after 6 s
+stored before: 0
+made 20
+{"added":20,"missing":0,"recovered":0,"updated":1,"total":1520}
+06:30:46
+stored now 3 helper [126] at 06:31:02
+video_share-torch-out-intelligence-1
+killed at 06:31:02
+VM-wide helper processes 12 s after kill: 0
+Exited (137) 12 seconds ago
+video_share-torch-out-intelligence-1
+VM-wide helper processes at the end: 0
+done

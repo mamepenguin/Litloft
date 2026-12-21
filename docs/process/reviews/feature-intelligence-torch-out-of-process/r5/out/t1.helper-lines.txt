@@ -1,0 +1,4 @@
+2026-12-21 21:05:27,252 [WARNING] app.helpers.manager: BLIP helper stderr: Using a slow image processor as `use_fast` is unset and a slow processor was saved with this model. `use_fast=True` will be the default behavior in v4.52, even if the model was saved with a slow processor. This will result in minor differences in outputs. You'll still be able to use a slow processor with `use_fast=False`.
+2026-12-21 21:06:48,421 [INFO] app.helpers.manager: BLIP helper stopped with code 0
+2026-12-21 21:06:54,209 [WARNING] app.helpers.manager: BLIP helper stderr: Using a slow image processor as `use_fast` is unset and a slow processor was saved with this model. `use_fast=True` will be the default behavior in v4.52, even if the model was saved with a slow processor. This will result in minor differences in outputs. You'll still be able to use a slow processor with `use_fast=False`.
+2026-12-21 21:07:48,458 [INFO] app.helpers.manager: BLIP helper stopped with code 0

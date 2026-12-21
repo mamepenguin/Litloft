@@ -1,0 +1,4 @@
+samples 334 span 334.5
+no helper in this run (in-process BLIP)
+PID1 VmRSS max 4558 cg_current max 3906 cg_peak 4070
+PID1 VmRSS at 25-40 s (before captions): 668..3030 cg_current 1629..3386

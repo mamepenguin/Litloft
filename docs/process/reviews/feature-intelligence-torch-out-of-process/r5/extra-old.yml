@@ -1,0 +1,5 @@
+# Previous addon commit (ddae4de) app/ over the image's app/ (same image, same packages).
+services:
+  intelligence:
+    volumes:
+      - /private/tmp/claude-502/s/345381977866/scratchpad/blip-r5/old-app:/app/app:ro
