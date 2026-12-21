@@ -16,9 +16,10 @@ Two changes to the intelligence addon's AI tag suggestions, for the single owner
   split by Unicode character classes, with no vocabulary of any language, and it errs
   toward keeping a candidate.
 - SPEC-ADDON-231. The AI tags page gets "Dismiss all", the counterpart of "Approve all":
-  for the selected tag it dismisses the tag on every file that lists it, in one request,
-  and records the rejection of SPEC-ADDON-226 for each of those files. The target is the
-  tag's whole file list, not a hand-picked subset of it.
+  for the selected tag it dismisses the tag on the files the confirmation dialog counted,
+  in one request that carries those file ids, and records the rejection of SPEC-ADDON-226
+  for each. Like Approve all it takes the first 10,000 files of a larger list. The target is
+  the tag's file list, not a hand-picked subset of it.
 
 Measured on this machine's data before design (the test drives, 28 pending rows,
 148 candidates): 4 candidates (2.7%) were a whole word of their file's path or title, all
@@ -32,66 +33,88 @@ was not measured.
 SPEC-ADDON-230.
 
 1. The worker takes a file to tag. After it reads the file's rejections (SPEC-ADDON-226)
-   it reads the file's drive-relative path from core and takes the file's title from its
-   indexed row.
+   it reads the file's drive-relative path and its title from core's `files` row, the two
+   fields the name search matches.
 2. It builds the file's name words: for each folder name, the file name without its last
    extension, and the title, the normalized text of the whole component and each maximal
    run of letters and digits in it. Normalizing is NFKC, then case folding, then trimming.
    A run is a stretch of characters whose Unicode general category is a letter (`L*`) or a
    number (`N*`); every other character, `_` and `-` included, ends a run.
-3. The TF-IDF channel drops a keyword that is a name word before its cut to the top
-   candidates, so the next keyword takes its place. The final filter drops every
-   candidate that is a name word, so k-NN, CLIP and LLM output is covered too.
+3. The TF-IDF and CLIP channels drop a name word before their cut to the top candidates,
+   fetching that many more, so the next candidate takes its place. The k-NN list is
+   filtered where the three lists are assembled, before they are merged and the merged
+   list is cut. The final filter drops every name word again, so the LLM's output is
+   covered too.
 4. What remains is saved as before.
 
 SPEC-ADDON-231.
 
 1. The viewer selects a tag on `/drive/{drive}/addons/intelligence/ai-tags`. The header
    shows "Dismiss all N" beside "Approve all N".
-2. Pressing it asks the server for the tag's file list (the request "Approve all" makes),
-   and opens a dialog that names the tag and the number of files, which is the full
-   count and is not capped at 10,000.
-3. Confirming sends one request `POST /suggested-tag-index/dismiss-tag` with the tag. The
-   server computes the same list the page shows, then in one write transaction, for every
-   file in it, removes the tag (trimmed, case-insensitive) from the row's candidates, sets
-   the row to `dismissed` when no candidate remains, and records the tag, trimmed and
-   lower-cased, in `rejected_tags` for that file. It answers the number of files changed.
-4. The page removes the tag's row from the list and shows the tag's empty state, with
-   the number dismissed.
+2. Pressing it asks the server for the tag's file list (the request "Approve all" makes)
+   and opens a dialog that names the tag and the number of ids the list returned: at most
+   10,000, and for a larger list "first 10,000 of M", as Approve all's dialog says.
+3. Confirming sends one request `POST /suggested-tag-index/dismiss-tag` with the body
+   `{"tag": <string>, "file_ids": [<string>, ...]}` (at most 10,000 ids; more is 422). The
+   server computes the drive's list for the tag with the function the list endpoints use,
+   keeps the ids that are in it, and in one write transaction, for each of them, removes the
+   tag (trimmed, case-insensitive) from the row's candidates, sets the row to `dismissed`
+   when no candidate remains, and records the tag, trimmed and lower-cased, in
+   `rejected_tags` for that file. It answers `{"status": "ok", "dismissed": <number of
+   files changed>}`.
+4. The page drops the Approve all result panel, the card errors and the held ids, removes
+   the tag's row from the list, and shows the tag's empty state with "N dismissed" above
+   it; when the server answers 0, it shows the empty state alone.
 
 ### 2. Failure cases
 
 SPEC-ADDON-230.
 
-- Core cannot be read for the file's path: the worker generates without the name filter and
-  logs a warning. A suggestion that repeats a name word is harmless, so failing open is
-  chosen over writing nothing.
+- Core cannot be read for the file's path and title: the worker generates without the name
+  filter and logs a warning. A suggestion that repeats a name word is harmless, so failing
+  open is chosen over writing nothing.
 - A file with no folders: only the file name and the title count.
 - Every candidate is a name word: no row is written, as with all candidates rejected
-  (SPEC-ADDON-226); the file is retried by the usual triggers and ends the same way.
+  (SPEC-ADDON-226); the file is retried by the usual triggers and ends the same way, each
+  retry running the channels and, when a profile resolves, one LLM call. Accepted, and
+  stated in item 10.
 
 SPEC-ADDON-231.
 
 - Core cannot be read: 503, nothing written.
 - A write fails: the transaction is rolled back, the request fails, nothing is recorded.
 - `auto_tags` set to `"false"`: 400, as per-tag Dismiss does.
-- The request fails on the page: the dialog closes with an error line and a retry, the
-  list and counts unchanged.
+- Pressing "Dismiss all" when the file list answers `available: false`, an empty list or
+  an error: the same three outcomes as Approve all (the disabled state, the empty state
+  with the list cleared, and the error line with a retry); no dialog opens.
+- The dismissal request fails on the page: the dialog closes with an error line and a
+  retry; the list, counts and cards are unchanged. "Retry" re-presses the button: it
+  fetches the list again and opens the dialog with the count of that moment.
+- The response is lost after the server committed: the retry answers 0 and the page shows
+  the empty state alone.
+- A file is approved in another tab after the dialog opened: if the server sees the tag
+  applied it leaves that file alone (I7); in the instant between that check and the write
+  the file may get a rejection for a tag it carries, which a carried tag overrides
+  (SPEC-ADDON-226 I3, I5), so it is harmless.
 
 ### 3. States
 
 SPEC-ADDON-230: none. The filter holds no state.
 
-SPEC-ADDON-231, page: idle -> confirming (dialog open) -> running (request in flight) ->
-done (tag row gone, empty state) or failed (error line, back to idle with the tag's list
-as before). Cancel in the dialog returns to idle. While confirming or running, no
-Approve, Dismiss, Approve all or Dismiss all can start.
+SPEC-ADDON-231, page: idle -> loading the list (button busy) -> confirming (dialog open) ->
+running (request in flight) -> done (tag row gone, empty state) or failed (error line; the
+state is idle again with the tag's list as before). Cancel in the dialog returns to idle;
+loading the list can also end in the disabled, empty or error outcome of item 2. Not
+allowed: starting a card Approve or Dismiss, Approve all, or a second Dismiss all while the
+page is loading the list, confirming or running; starting it while a card action is in
+flight or while Approve all runs; and changing or clearing the selected tag while
+confirming or running.
 
 ### 4. Data read and written
 
-- Read (230): core `files.file_path` for the file, the search DB `indexed_files.title`.
+- Read (230): core `files.file_path` and `files.title` for the file.
 - Read (231): core `files`, `file_tags` and `tags` (which files carry the tag), the search
-  DB `suggested_tags`, `indexed_files`.
+  DB `suggested_tags`, `indexed_files`: the same reads as the list endpoints.
 - Written (231): search DB `suggested_tags` (`tags`, `status`) and `rejected_tags`.
 - Written (230): only the existing `suggested_tags` row for the file, with fewer
   candidates. No table, column or migration is added.
@@ -108,9 +131,9 @@ and the request touches only files of that drive.
 
 ### 7. Effect on existing features
 
-- `_filter_tags`, `_safe_tfidf_candidates` and `_process_file` in `auto_tags.py` gain the
-  name words. The older tests that call them stay valid because the new argument is
-  optional.
+- `_filter_tags`, `_safe_tfidf_candidates`, `_safe_clip_candidates`, `_generate_candidates`
+  and `_process_file` in `auto_tags.py` gain the name words. The older tests that call
+  them stay valid because the new argument is optional.
 - The candidate lists handed to the LLM as "reference candidates" are the channels'
   output, so TF-IDF's name words no longer reach the LLM as references. The LLM still sees
   the file name and may output a name word; the final filter removes it.
@@ -140,11 +163,15 @@ and the request touches only files of that drive.
 ### 10. Non-functional
 
 - 230: three string comparisons per candidate against a set of at most a few dozen words;
-  one more read of one core row per file.
-- 231: one request and one write transaction, however many files the tag has. The search
-  DB write lock is held for the transaction, with no `await` inside it, as the other
-  writers do (`get_search_db`). A drive with a tag on many thousands of files is a few
-  thousand small updates in that one transaction.
+  one more read of one core row per file. A file whose candidates are all name words (or
+  all rejected) is picked up again by every trigger that enqueues files without a row
+  (startup in `on_index` mode, the indexer), and each pass runs the three channels and,
+  when a profile resolves, one LLM call, possibly off-host. This is accepted: such files
+  are few, and recording the outcome would add a stored state.
+- 231: one request and one write transaction for at most 10,000 files, a few thousand small
+  updates at most. The search DB write lock is held for the transaction, with no `await`
+  inside it, as the other writers do (`get_search_db`); the indexer's writers wait for it
+  for at most their lock timeout.
 - Privacy: a drive is a security boundary; both changes read and write only the request
   drive's files.
 
@@ -153,6 +180,8 @@ and the request touches only files of that drive.
 - `addons/intelligence/app/workers/auto_tags.py` (`_process_file`, `_safe_tfidf_candidates`, `_filter_tags`; reads the file's core path)
 - `addons/intelligence/app/name_words.py` (new: the pure word-set builder)
 - `addons/intelligence/app/routers/suggested_tag_index.py` (new route `POST /suggested-tag-index/dismiss-tag`)
+- `addons/intelligence/manifest.json` (the route's proxy entry: `POST`, `pre_check` `addon_feature` `auto_tags`, `require_drive`, a `timeout`), `addons/intelligence/tests/test_spec_addon_218_ai_tag_manifest.py` (pins the route table)
+- the core pointer for `addons/intelligence` (an addon change reaches core only through the bumped gitlink)
 - search DB tables `suggested_tags` and `rejected_tags` (written by 231), core tables `files`, `file_tags`, `tags` (read)
 - `addons/intelligence/frontend/api.ts` (a client for the route)
 - `addons/intelligence/frontend/AiTagsPage/AiTagsPageContainer.tsx`, `addons/intelligence/frontend/AiTagsPage/AiTagsPagePresenter.tsx` (the button, the dialog, the states)
@@ -164,23 +193,26 @@ and the request touches only files of that drive.
 
 ## Invariants
 
-I1. A candidate whose normalized form (NFKC, case-folded, trimmed) equals the normalized whole text of a component of the file's drive-relative path (each folder name, the file name without its last extension) or of its title, or equals one maximal run of letters and numbers of such a component, is not written into the file's suggestions, whichever of k-NN, CLIP, TF-IDF or the LLM produced it.
+I1. A candidate whose normalized form (NFKC, case-folded, trimmed) equals the normalized whole text of a component of the file's drive-relative path in core (each folder name, the file name without its last extension) or of its core title, or equals one maximal run of letters and numbers of such a component, is not written into the file's suggestions, whichever of k-NN, CLIP, TF-IDF or the LLM produced it.
 I2. A candidate that only contains a name word, or lies inside one run of a name, is kept: `art` for `party.mp4`, `子ザメ` for `おでかけ子ザメ`; `_` and `-` end a run, and only the Unicode categories `L*` and `N*` make one, with no word list of any language.
-I3. The TF-IDF channel drops its name words before its cut, so a dropped keyword leaves room for the next one.
-I4. When the file's path cannot be read from core, the worker generates as it does without this change and writes the suggestions, and the filter writes nothing to `rejected_tags` or to any other table.
-I5. `POST /suggested-tag-index/dismiss-tag` changes exactly the rows of the files the tag's file list holds for the request drive at that moment, uncapped by the 10,000 listing limit: it removes the tag (trimmed, case-insensitive) from each row's candidates, sets the row `dismissed` only when none remain, and records the tag, trimmed and lower-cased, in `rejected_tags` for that file; no other row, no file tag, no frontmatter changes.
+I3. A name word is dropped from the TF-IDF and CLIP candidates before their cut, with the fetch widened by their number, and from the k-NN candidates before the three lists are merged and the merged list is cut, so a name word does not take a place from another candidate.
+I4. When the file's path and title cannot be read from core, the worker generates as it does without this change and writes the suggestions, and the filter writes nothing to `rejected_tags` or to any other table.
+I5. `POST /suggested-tag-index/dismiss-tag` changes exactly the rows of the files whose ids the request names and that are in the request drive's list for that tag (the list the list endpoints return, with all its exclusions) at that moment: it removes the tag (trimmed, case-insensitive) from each row's candidates, sets the row `dismissed` only when none remain, and records the tag, trimmed and lower-cased, in `rejected_tags` for that file; no other row, no file tag, no frontmatter changes.
 I6. A bulk dismiss is all or nothing: when core cannot be read it answers 503 and writes nothing, and a failed write leaves every row's candidates and status, and `rejected_tags`, as they were.
-I7. A bulk dismiss leaves a file that carries the tag in core, a file that is in trash or missing, and a file of another drive unchanged and records no rejection for it; a repeat of the same request, or a tag no pending file lists, succeeds with a count of 0 and changes nothing.
-I8. The number in the "Dismiss all" confirmation equals the number of files the dismissal changes, and the number the success state reports equals the files changed.
-I9. While a "Dismiss all" is confirming or running, and while an "Approve all" is, no Approve, Dismiss, Approve all or Dismiss all can start anywhere on the page; after a failure the tag's list, counts and cards are as they were and a retry is offered.
-I10. With `auto_tags` set to `"false"` the route answers 400 and writes nothing, and a drive whose addon policy is off or that is locked closes it as it closes the other `/suggested-tag-index` routes.
+I7. A bulk dismiss leaves a named file unchanged, with no rejection, when it is not in the list: its row is `dismissed`, its indexed row is inactive, core holds it in trash, missing or another drive, it carries the tag in core, or the tag is not one `saveFileTags` accepts; a repeat of the same request, or a tag no pending file lists, answers `dismissed: 0` and changes nothing.
+I8. The number in the "Dismiss all" dialog equals the number of ids the request carries, and a file the dialog did not count is never dismissed by that request.
+I9. While the page loads the list for "Dismiss all", while its dialog is open, and while it runs, and while an "Approve all" runs, no card Approve or Dismiss, "Approve all" or "Dismiss all" can start and the selected tag cannot be changed or cleared, a card action in flight keeps "Dismiss all" from starting, and leaving the page starts no further file; after a failure the tag's list, counts and cards are as they were and a retry is offered.
+I10. The route is declared in the addon's manifest so the proxy reaches it under `pre_check` `addon_feature` `auto_tags` with `require_drive`; with `auto_tags` set to `"false"` it answers 400 and writes nothing, more than 10,000 ids answers 422, and a drive whose addon policy is off or that is locked closes it as it closes the other `/suggested-tag-index` routes.
 
 ## Revises
 
-SPEC-ADDON-220 I11. While Approve all or Dismiss all runs, no Approve, Dismiss, Approve all or Dismiss all can start anywhere on the page, and leaving the page starts no further file.
+SPEC-ADDON-220 I11. While Approve all runs, while the page loads the list for Dismiss all, while its dialog is open, and while it runs, no card Approve or Dismiss, Approve all or Dismiss all can start anywhere on the page and the selected tag cannot be changed or cleared, and leaving the page starts no further file.
+SPEC-ADDON-226 I3. A tag rejected for a file (compared trimmed and case-insensitively) is never written into that file's suggestions by the worker, whichever of k-NN, CLIP, TF-IDF or the LLM produced it, including after Regenerate; it is dropped inside each channel before that channel's cut, so a rejection leaves room for the next candidate; and apart from the k-NN votes of I6 and the filter on the file's own name words (SPEC-ADDON-230), only the file's own rejections shape its suggestions.
 
 ## Checked, no action
 
+- The Prohibitions in `backend-conventions.md` (no language-dependent rules): the name rule uses Unicode general categories, NFKC and case folding, and no vocabulary or grammar of any language, so the first clause does not apply. Its reach does depend on script, and the author claims the second clause as well: in a name written without spaces, a name word is found only when it is a whole component or is delimited by punctuation or a space (measured on the local sample: the four dropped candidates were all delimited Japanese title parts; none was a TF-IDF keyword). The rule fails toward keeping a candidate, and a kept candidate is the state before this change, so the closed path is a designed state and not a degradation.
+- Name words never becoming tags: the owner's own argument is that the name search finds them. A tag is an exact filter and also feeds collections and k-NN, so a file in `京都/` will not carry `京都` unless the owner adds it by hand, and k-NN will not spread it to similar files. This follows from the request; whether it is wanted for the title and the folders alike is the owner's question at approval.
 - Hand-picking several files for one dismissal: the request asks for a tag across its files, which is the counterpart of Approve all. A subset is a different feature.
 - Rejecting a name word and remembering it as a rejection: a name word is not "not for this kind of file", it is redundant. Writing it to `rejected_tags` would also feed the k-NN vote against the tag for other files, which is wrong. The filter writes nothing (I4).
 - Dropping already pending name-word candidates: pending rows are not rewritten. The owner has not seen them as wrong, and Regenerate applies the rule. The tag list shows what is pending, which is the truthful view.
@@ -189,6 +221,10 @@ SPEC-ADDON-220 I11. While Approve all or Dismiss all runs, no Approve, Dismiss, 
 - Script-change boundaries as extra word edges (kana to kanji): needs per-script rules, which the Prohibitions in `backend-conventions.md` forbid unless measured. Not done; `子ザメ` stays visible.
 - Stemming or plural folding (`cats` for `cat`): language-dependent.
 - Per-file progress and concurrency for the bulk dismiss, like Approve all: the work is one write transaction on the addon's own DB, where Approve all calls a core write per file. A single request is faster and all-or-nothing; there is nothing to show progress of.
+- A bulk dismiss that dismisses everything the tag lists at the moment of the request, without ids: the number in the dialog could then differ from what is dismissed. The ids bind the action to what the owner saw (I8), at the price of the 10,000 cap Approve all already has.
+- Re-checking core inside the write transaction: the window between the core read and the write is milliseconds, one owner, and a rejection on a file that carries the tag is overridden by the tag (SPEC-ADDON-226 I5).
+- The title read from core against the indexed title: the indexed one is refreshed only when a file moves, while the name search reads core, so core is used.
+- A new stored marker for "every candidate was a name word": it would stop the repeated recomputation but adds state; the repeat is accepted in item 10.
 - A dismissed tag's effect on other files' pending rows: the rejection counts as a vote against for later generation only (SPEC-ADDON-226 I9). Nothing is rewritten.
 - Undo of a bulk dismiss: there is no undo screen for rejections (SPEC-ADDON-226). The dialog states the count so the owner chooses knowingly.
 - Internal API changes: none; the route is the addon's own. R1 to R5 are not engaged.
