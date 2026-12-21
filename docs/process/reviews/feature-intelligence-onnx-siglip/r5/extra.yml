@@ -1,0 +1,9 @@
+# Extra overlay for the R-5 clone: lets a run pick the data dir and the config file by environment,
+# and mounts this r5/ directory read-only at /r5. No writable bind outside .r5-stack/.
+services:
+  intelligence:
+    environment:
+      - INTELLIGENCE_DATA_DIR=${R5_DATA:-/intelligence-data}
+      - SEARCH_CONFIG_PATH=${R5_CFG:-/app/search-config.yml}
+    volumes:
+      - /Users/libre/Sources/video_share-memory-onnx/docs/process/reviews/feature-intelligence-onnx-siglip/r5:/r5:ro

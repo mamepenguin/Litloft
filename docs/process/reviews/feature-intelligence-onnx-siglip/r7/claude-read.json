@@ -1,0 +1,185 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "MEDIUM",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "check_idle_unload no longer waits for the image-encoder lock, but when the torch full model is loaded and idle it still calls unload_full_model(), which blocks on the module-wide _lock that a torch text-model or processor load holds for seconds, on the event loop.",
+      "impact": "The fix for the previous F1 is complete for the ONNX vision session and the torch full-model load, which both hold the image lock. A narrow stall remains: the tick reaches unload_full_model while another thread holds _lock inside a torch load, and /health and requests wait until that load ends. It needs the full model to be loaded and idle past the timeout while a torch text load or open_clip load is under way. The old code had the same blocking call.",
+      "evidence": "clip.py:641-648: the tick passes `_siglip_full_model is None`, `_siglip_image_calls > 0` and the idle test, then calls unload_full_model(). clip.py:610-618: unload_full_model does `with _lock:` (blocking). clip.py:483-507: _ensure_siglip_text_loaded holds _lock across from_pretrained. indexer.py:2585 calls the tick without to_thread. The comment at clip.py:627-628 says a held lock skips the tick, which is true only for the image lock.",
+      "repro": "not_reproduced",
+      "introduced": "pre-existing",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "No declared invariant covers event-loop latency. A stall is a slow answer, not a wrong result. The blocking call is unchanged from before this change.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Use _lock.acquire(blocking=False) in the tick path of unload_full_model, or run the tick through asyncio.to_thread."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "The non-finite guard lives only in probes.cosine and returns the sentinel -1.0, and no test covers the build loops that consume it (build.py is omitted from CI coverage), so the rejection reason and status show 'lowest cosine -1.0' with nothing that says the vector was NaN or inf.",
+      "impact": "The I1 gate now rejects a NaN or inf encoder, which closes the earlier F2. The status file and log then show a cosine of -1.0, as if the vectors were opposite, and this sends a person looking for a sign error instead of a numeric overflow. The guard test calls cosine() and lowest_cosine() directly, so a later edit of the loops in _build_siglip_text, _build_siglip_vision or _build_text that bypasses probes.cosine would pass CI.",
+      "evidence": "probes.py:20-23 returns -1.0 for a non-finite value. build.py:387 and 474 (siglip loops) and 212-220 (text loops) call probes.cosine and compare with `value < lowest`. test_spec_addon_222_review_findings.py:18-24 tests only cosine and lowest_cosine. runner.py:647-651 writes the rejected status with reason 'probe N lowest cosine -1.0 below 0.99999'.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "The gate holds, so I1 is not broken. What remains is a misleading figure and a test that cannot see the loops.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Name the non-finite case in the child's reason string (for example by checking np.isfinite on the ONNX vector in the loop), or leave it and accept the sentinel."
+    }
+  ],
+  "specification_compliance": [
+    "I1: probes.cosine returns -1.0 for any non-finite result (probes.py:20-23), so a NaN or inf ONNX vector lowers `lowest` in every probe loop (build.py:212-220, 387, 474), the child reports rejected, and the runner re-checks `lowest >= 0.99999` (runner.py:631-637). The earlier NaN pass-through is closed. An all-zero vector gives 0.0 and was already rejected.",
+    "I3b / I9 / revised I6 (I20): check_idle_unload releases the vision session only when _onnx_image_calls == 0 and the idle time has passed, under the image lock (clip.py:629-640). The text session is never touched by it. A skipped tick only delays the release by one 60 s tick. embed_image increments the call count under the same lock and stamps the end time in finally (clip.py:690-698).",
+    "I6: a state of not_ready, torch or the setting false sends calls to the unchanged torch path. The two-pass loops in embed_image, load_image_model and _encode_text_clip_siglip finish in one or two passes. No call waits for a build.",
+    "I4 / I9b: valid_meta rejects a dim that differs from store.SIGLIP_MODEL_DIMS (store.py:248-250). CLIP_DIM is set from meta['dim'] when either session is created (clip.py:378, 441).",
+    "I5 / I7 / I7b: one .tmp directory is shared by two children, installed by one os.replace after meta.json (runner.py:399-400). _cleanup_context removes the .tmp directory and restores the status on shutdown or a raised task (runner.py:664-681). An encoder call writes nothing under onnx/1.",
+    "I8: _process_siglip_model uses the same retry rules as the text model: rejected, or failed/building with attempts >= 3, are not retried while versions match (runner.py:558-578).",
+    "I10: siglip.py imports only numpy at the top, and clip.py's new top-level imports are app.encoders.siglip and app.encoders.store. I did not run the fresh-interpreter test. _real.py is outside my list."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "The idle tick silently skips a pass when the image-encoder lock is held, so the vision session or torch full model is released up to one tick (60 s) later than the timeout.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "A tick that lands while an image call is taking the lock or a model is loading is skipped, and the user sees RAM held for one more minute."
+    },
+    {
+      "behavior": "A rejected status caused by a non-finite vector records lowest_cosine -1.0, which a reader takes for opposite vectors.",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "It needs a broken export that returns NaN or inf, and the user sees an unusual cosine in the status file and log."
+    },
+    {
+      "behavior": "A missing torch, transformers or numpy in the build child is reported as outcome not_cached ('load failed'), which is not counted as an attempt, so the build is retried at every start with a warning that talks about the cache.",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "It needs the libraries missing from the image; the text part does the same, so it is not new."
+    }
+  ],
+  "regression_risks": [
+    "check_idle_unload now returns early, before the torch full-model idle release, whenever the image lock is held. With onnx_encoders false and a 600 s timeout, the torch release is delayed by at most one tick per skip.",
+    "The probes.cosine change also reaches the 221 text build loops (build.py:212-220). A non-finite text vector is now rejected where it used to pass. This is the intended direction, and a finite vector gives the same value as before.",
+    "The idle tick still blocks on _lock in unload_full_model (F1). It is the old behavior and is unchanged.",
+    "Lock layering in clip.py is unchanged: the text and image locks are taken before _lock, and the tick takes the image lock without waiting, so the fix adds no new lock order.",
+    "The new test file patches clip.settings and clip._clip_image_encoder_lock-related globals with monkeypatch. It uses the real module-level lock, so a test that leaks a held lock would hang it. I found none."
+  ],
+  "test_coverage": [
+    "New guards in test_spec_addon_222_review_findings.py: (1) cosine and lowest_cosine with NaN and inf, which kills a mutant that removes the isfinite branch; (2) the idle tick finishing within 2 s while the image lock is held, then releasing the session once the lock is free, which kills a mutant that goes back to `with lock:`; (3) a set equality of store.SIGLIP_MODEL_DIMS with the siglip ids of _CLIP_DIMS, which closes the earlier F3 in both directions.",
+    "Gap: the probe loops of the two SigLIP child parts and of the text part live in build.py, which CI does not reach. No test would fail if a loop stopped using probes.cosine or compared with the wrong operator.",
+    "Gap: no test holds the lock through a torch full-model load (FakeTransformers.block) while the tick runs. The new test holds the lock directly, which proves the non-blocking acquire but not the load path.",
+    "Gap: no test covers the remaining blocking call to unload_full_model while _lock is held by a torch load (F1).",
+    "The 222 runner, text, image and revises suites over fakes are unchanged from the previous round. I read them through the diff and did not run them."
+  ],
+  "not_verified": [
+    "I ran nothing: no tests, no mutations, no real onnxruntime, torch, transformers or tokenizers. Every claim is from reading the code.",
+    "_real.py, config.py (bool parse), main.py (lifespan wiring), text.py, conftest.py stubs, requirements.txt and .coveragerc were not in my list and I did not open them. Session options for I9 rest on the earlier review and R-5.",
+    "I did not check the Hugging Face SigLIP 2 processor's behavior (fast or slow image processor, lowercasing, pad id) against the PIL preprocessing in siglip.py. That rests on R-5's real-model report.",
+    "I did not check the core docs wording (docs/addons/intelligence.md, installation.md) against behavior.",
+    "I read the test files through the prompt's diff and not from disk. For the three modified test files I saw only the changed hunks."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/encoders/build.py",
+      "read": "full",
+      "reason": "Read lines 1-270 from disk; the remaining new SigLIP export, build and main hunks were read in the diff in the prompt."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/probes.py",
+      "read": "full",
+      "reason": "Read the whole file from disk."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/runner.py",
+      "read": "full",
+      "reason": "Read the whole file from disk (lines 1-711)."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/siglip.py",
+      "read": "full",
+      "reason": "Read the whole file from disk."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/store.py",
+      "read": "full",
+      "reason": "Read the whole file from disk."
+    },
+    {
+      "path": "addons/intelligence/app/workers/clip.py",
+      "read": "partial",
+      "reason": "Read lines 55-815 from disk, covering every changed hunk and its enclosing functions; the unchanged frame-extraction code after line 765 was not read."
+    },
+    {
+      "path": "addons/intelligence/search-config.yml.example",
+      "read": "partial",
+      "reason": "Read the changed memory comment hunk in the diff and the onnx_encoders and clip_image_idle_unload keys by grep; the rest of the file is unchanged."
+    },
+    {
+      "path": "addons/intelligence/tests/onnx_encoder_doubles.py",
+      "read": "partial",
+      "reason": "Only the changed hunks (UNSUPPORTED_CLIP and the configure default), read in the diff in the prompt."
+    },
+    {
+      "path": "addons/intelligence/tests/onnx_siglip_doubles.py",
+      "read": "full",
+      "reason": "New file, read in full in the diff in the prompt."
+    },
+    {
+      "path": "addons/intelligence/tests/test_clip_image_idle_unload.py",
+      "read": "partial",
+      "reason": "Only the changed hunk (onnx_encoders=False in _settings), from the diff in the prompt."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_221_import_hygiene.py",
+      "read": "partial",
+      "reason": "Only the changed parametrize hunk, from the diff in the prompt."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_222_image_encoder.py",
+      "read": "full",
+      "reason": "New file, read in full in the diff in the prompt."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_222_import_hygiene.py",
+      "read": "full",
+      "reason": "New file, read in full in the diff in the prompt."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_222_real_model_contract.py",
+      "read": "full",
+      "reason": "New file, read in full in the diff in the prompt."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_222_review_findings.py",
+      "read": "full",
+      "reason": "Not in the fixed list above but added by the fix commit; read in full in the diff in the prompt."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_222_revises.py",
+      "read": "full",
+      "reason": "New file, read in full in the diff in the prompt."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_222_runner.py",
+      "read": "full",
+      "reason": "New file, read in full in the diff in the prompt."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_222_text_encoder.py",
+      "read": "full",
+      "reason": "New file, read in full in the diff in the prompt."
+    }
+  ],
+  "trajectory": "The record shows one fix round (8376da7 to 267fd94), which answered the three earlier findings. It added one branch in probes.cosine (a non-finite value returns the sentinel -1.0), one branch in check_idle_unload (a failed non-blocking acquire skips the tick, which adds the state 'the tick did not run'), one test module, and a test that ties the two id lists together. It removed nothing, but each addition is local, replaces a gap and does not rest on a branch from an earlier round. The sentinel -1.0 mixes an error value with a measurement, which is a small patch and not a design change. The non-blocking fix covers the image lock but not the _lock call in unload_full_model (F1), which shows the fix followed the earlier finding's wording and did not check the tick end to end. I see no sign that the design is being patched round after round; with only one round on record I cannot judge a longer trend.",
+  "confidence": 78
+}

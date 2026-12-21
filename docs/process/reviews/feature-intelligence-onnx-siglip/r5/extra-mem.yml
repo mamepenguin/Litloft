@@ -1,0 +1,4 @@
+# R5 gate test: a 2 GiB memory limit on the intelligence container.
+services:
+  intelligence:
+    mem_limit: 2g

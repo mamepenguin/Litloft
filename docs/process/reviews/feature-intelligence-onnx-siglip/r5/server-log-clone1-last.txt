@@ -1,0 +1,4 @@
+2026-12-21 14:14:17,874 [INFO] app.workers.embedder: Text encoder switched to ONNX: backend=onnx build_seconds=31.37014828698011 lowest_cosine=0.999999999998906
+2026-12-21 14:14:37,759 [INFO] app.workers.clip: CLIP image encoder switched to ONNX: backend=onnx build_seconds=23.21281048899982 lowest_cosine=0.9999999999926679
+2026-12-21 14:14:38,104 [INFO] app.indexer: CLIP indexed: G5puWw2G4x4n
+2026-12-21 14:14:38,204 [INFO] app.indexer: CLIP indexed: rOs5uaBQVECq
