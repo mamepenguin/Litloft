@@ -32,11 +32,19 @@ drive-wide ban. The audience is the single owner of the library.
 2. On a file's page the viewer presses Dismiss on the AI tag candidates section. The
    addon reads the file's tags from core, sets the row's status to `dismissed` (as today)
    and records as rejected every candidate of the row that the file does not already have,
-   in one transaction.
-3. Later the auto-tag worker runs for the file (Regenerate, or the sweep for a file with
-   no row). It reads the file's rejections and drops those tags from every channel (k-NN,
-   CLIP, TF-IDF) before merging, and from the final list whichever channel or the LLM
-   produced it.
+   in one transaction. The candidates are the row's `tags` entries: an unparsable or
+   non-list value has none, entries that are not strings or are blank are skipped, the
+   rest are recorded trimmed and lower-case (so spellings that differ only in case are one
+   record) whether or not they could become a tag. The file's tags are every `file_tags`
+   row of the file's id, read so that a failure raises (not through `_get_existing_tags`,
+   which returns an empty list on failure).
+3. Later the auto-tag worker runs for the file. It runs when someone presses Regenerate or
+   uses the folder's "generate tags" (`/batch/suggested-tags`, which queues files that have
+   no row), and, only when `auto_tags` is `"on_index"`, at addon start, after a metadata
+   batch and after a transcription for a file that has no row. It reads the file's
+   rejections and drops those tags inside each channel (k-NN, CLIP, TF-IDF) before the
+   channel's cut to ten, so the next candidate takes its place, and again from the final
+   list whichever channel or the LLM produced it.
 4. When the worker runs for another file, the k-NN channel finds the visually similar
    files in the same drive, reads the rejections of those files, and for each tag it
    would recommend compares the neighbors that carry the tag with the neighbors that
@@ -54,20 +62,21 @@ drive-wide ban. The audience is the single owner of the library.
   not an active indexed file of the drive, or no row → 404 as today.
 - Whole-row Dismiss: the file's tags cannot be read from core → 503; the status and the
   rejections are unchanged and the section keeps showing the candidates (the file page
-  swallows the error as today). No row, or a file that is not an active indexed file of the
+  swallows the error as today). The status update or the insert of the records fails →
+  neither persists, the addon re-raises (a 500) and the file page swallows it as today. No row, or a file that is not an active indexed file of the
   request drive → 404 and nothing recorded. A row already `dismissed` that still holds
   candidates the file does not carry → 200 and those are recorded: the viewer pressed
   Dismiss again, and a row dismissed before this change is not backfilled by anything
   else.
 - Worker, rejections of the file cannot be read: the run writes nothing for that file and
-  logs a warning. The file has no row, so the next sweep finds it, but the sweep runs only
-  at addon start and only when `auto_tags` is `"on_index"`; in `"manual"` mode nothing
-  runs until someone presses Regenerate, as for any run that wrote no row today.
+  logs a warning. The file has no row, so the triggers of Normal flow 3 find it again; in
+  `"manual"` mode nothing runs until someone presses Regenerate or "generate tags".
 - Worker, every candidate of a run is rejected: no row is written, as for a run with no
-  candidates today (`_process_file` returns without writing). Under `"on_index"` the file
-  is tried again at each addon start; in `"manual"` mode the Regenerate on the file page
-  polls and then shows nothing. Both are today's behavior for an empty result and are not
-  changed here.
+  candidates today (`_process_file` returns without writing). The file is then tried again
+  at each trigger of Normal flow 3, and each try can call the LLM; in `"manual"` mode the
+  Regenerate on the file page polls and then shows nothing. This is today's behavior for
+  an empty result; rejections make it more likely and do not change it (see the question
+  about a marker row).
 - k-NN, rejections of the neighbors cannot be read: the channel returns no tags for that
   run and logs a warning. It never returns tags as if there were no rejections. The run
   continues with the other channels, and the row it writes then holds no k-NN tags; it
@@ -118,7 +127,11 @@ drive boundary (`.claude/rules/design-decisions.md`) holds. Not an Internal API 
 - `workers/auto_tags.py` reads the file's rejections and excludes them; `workers/tag_knn.py`
   reads the neighbors' rejections. CLIP and TF-IDF candidates drop the file's rejections;
   they do not use other files' rejections.
-- Regenerate keeps its behavior (delete the row, re-queue) and keeps rejections.
+- Regenerate keeps its behavior (delete the row, re-queue) and keeps rejections. The other
+  callers of the worker (`/batch/suggested-tags`, the startup sweep, the metadata batch and
+  `requeue_after_whisper`) are unchanged and all go through the same filters.
+- Whole-row Dismiss has no `auto_tags` mode gate today and keeps none: it records in every
+  mode. Per-tag Dismiss keeps its 400 when `auto_tags` is `"false"`.
 - The AI tags page index, Approve and Approve all are unchanged. Pending candidates on
   other files stay as they are.
 - `_purge_file` and `purge_drive` also delete the file's rejections.
@@ -164,20 +177,22 @@ unreadable `rejected_tags` in the worker or k-NN.
 
 ## Invariants
 
-I1. A per-tag Dismiss either removes the candidate from the file's row and records it as rejected for that file (trimmed, lower-case), or does neither: a failure of either write leaves the candidate list and `rejected_tags` as they were; dismissing a tag that is not among the file's candidates succeeds and records nothing.
-I2. A whole-row Dismiss records as rejected, for that file, exactly the row's candidates that the file does not carry in core (case-insensitive), in the same transaction as the status change, also when the row was already `dismissed`; it answers 503 and changes neither the status nor the rejections when the file's core tags cannot be read, and 404 and records nothing for a file that is not an active indexed file of the request drive or has no row.
-I3. A tag rejected for a file (compared trimmed and case-insensitively) is never written into that file's suggestions by the worker, whichever of k-NN, CLIP, TF-IDF or the LLM produced it, including after Regenerate; and apart from the k-NN votes of I6, only the file's own rejections shape its suggestions.
+I1. A per-tag Dismiss either removes the candidate from the file's row and records it as rejected for that file (trimmed, lower-case), or does neither: a failure of either write leaves the candidate list and `rejected_tags` as they were; dismissing a tag that is not among the file's candidates succeeds and records nothing; and a file that is not an active indexed file of the request drive, or has no row, gets 404 and nothing recorded.
+I2. A whole-row Dismiss records as rejected, for that file, exactly the row's string candidates, trimmed and lower-cased, that the file does not carry in core (case-insensitive), in the same transaction as the status change, also when the row was already `dismissed`, and in every `auto_tags` mode; a failure of either write leaves the status and `rejected_tags` as they were; it answers 503 and changes neither when the file's core tags cannot be read, and 404 and records nothing for a file that is not an active indexed file of the request drive or has no row.
+I3. A tag rejected for a file (compared trimmed and case-insensitively) is never written into that file's suggestions by the worker, whichever of k-NN, CLIP, TF-IDF or the LLM produced it, including after Regenerate; it is dropped inside each channel before that channel's cut, so a rejection leaves room for the next candidate; and apart from the k-NN votes of I6, only the file's own rejections shape its suggestions.
 I4. When a file's rejections cannot be read, the worker writes no suggestions for the file.
 I5. Approve, Regenerate and a file carrying the tag delete no rejection; a file's rejections are deleted when its intelligence data is purged (`_purge_file`, `purge_drive`), and a purge completes whether or not `rejected_tags` exists.
-I6. A tag that k-NN would recommend (it has at least `min_support` neighbors carrying it) is not recommended when the neighbors that rejected it and do not carry it outnumber the neighbors that carry it (a tie keeps it); otherwise its score is the sum of the similarities of the carrying neighbors minus the sum of the similarities of the rejecting ones, a tag whose score is not above zero is not recommended, and the remaining tags are ranked by that score before the cut to `top_tags`; when the neighbors' rejections cannot be read the channel returns no tags.
-I7. Only rejections of the k nearest active files of the request drive count toward I6 (not those of another drive, of an inactive file, of the file itself, or of a file that is not a neighbor), and a neighbor that carries a tag in core, case-insensitively, counts as carrying it and never as rejecting it, even when it has a rejection for it.
-I8. When no neighbor has a rejection, k-NN returns the same tags, scores and order as it does without this change.
+I6. Let a tag entry be a spelling in the neighbors' tag lists as `_load_tags_for_files` returns them (as today, tag rows labelled for another drive are not in them), its carriers the neighbors whose list holds that exact spelling, and its rejecters the neighbors with a rejection for its trimmed lower-case form whose list holds no spelling of that form. An entry with at least `min_support` carriers is not recommended when its rejecters outnumber its carriers (a tie keeps it); otherwise, when it has at least one rejecter, its score is the sum of its carriers' similarities minus the sum of its rejecters' similarities and it is not recommended unless that is above zero; the remaining entries are ranked by score before the cut to `top_tags`; and when the neighbors' rejections cannot be read the k-NN channel contributes no tags to that run, while the run's other channels still do.
+I7. Only rejections of the k nearest active files of the request drive count as rejecters in I6 (not those of another drive, of an inactive file, of the file itself, or of a file that is not a neighbor), and a neighbor whose list holds any spelling of the tag never counts as a rejecter of it, even when it has a rejection for it.
+I8. When no neighbor has a rejection (and the file has none), k-NN returns the same tags, scores and order as it does without this change, and when no neighbor carries a tag it returns early without reading `rejected_tags`.
 I9. A rejection changes no `suggested_tags` row other than its own file's, no file tag, and no frontmatter; it affects only suggestions generated after it for other files.
 I10. Startup creates `rejected_tags` when it is absent and leaves every other table's columns and rows unchanged; running it twice changes nothing.
 
+I1 to I5 and I10 belong to SPEC-ADDON-226, I6 to I8 to SPEC-ADDON-227, and I9 to both.
+
 ## Revises
 
-SPEC-ADDON-219 I12. Dismiss removes only the given tag (case-insensitive) from the file's candidates and records that tag as rejected for the file, inside one write transaction, keeps its other candidates and the row's status unless none remain, answers success without change or record when the tag is already absent, answers 404 for a file that is not an active indexed file of the request drive, and changes nothing in core.
+SPEC-ADDON-219 I12. Dismiss removes only the given tag (case-insensitive) from the file's candidates and records that tag as rejected for the file, inside one write transaction, keeps its other candidates and the row's status unless none remain, answers success without change or record when the tag is already absent, answers 404 and records nothing for a file that is not an active indexed file of the request drive or has no row, and changes nothing in core.
 
 SPEC-ADDON-218 I14. After the merge helper moves to a shared module, the file detail's Approve and Accept all save the same tags, with the same single retry on `ConflictError`, as before, and its Dismiss sets the row's status as before and also records the row's rejections as this spec's I2 states.
 
@@ -191,6 +206,8 @@ SPEC-ADDON-218 I14. After the merge helper moves to a shared module, the file de
 - What the file page shows for a row that is `dismissed` but still lists its candidates (after a reload, or when Accept still works): not changed here. The rejections are recorded either way.
 - A file moved to another drive keeps its rejections: they are the file's own data, only that file's own suggestions use them there, and votes come only from in-drive neighbors (I7), so nothing crosses the boundary that was not the owner's.
 - Writing an empty row when every candidate was rejected, so that the sweeps skip the file: not done; an empty result writes no row today, and a row written to stop retries would be a new state for the page's readers.
+- A marker row when every candidate of a run is rejected, so that the triggers skip the file: not done (it is a question for the human). An empty result writes no row today and the same retries happen for it.
+- Per-tag Dismiss skipping a tag the file already carries: not done; it needs a core read and a 503 case. A stale page can therefore record a rejection for a tag approved a moment earlier; it is ignored while the file carries the tag and applies if the tag is later removed.
 - A screen to list or undo rejections: not built. A hand-added tag overrides a rejection, and Regenerate cannot bring a rejected tag back, which is what the owner asked for.
 - A per-tag Dismiss on the file page: the file page keeps its whole-row Dismiss only; this change adds no control.
 - Approving a rejected tag from the AI tags page: unreachable, because Dismiss removes it from the candidates and I3 keeps it from coming back. An Approve through other paths (the file page, bulk tagging) is not blocked by a rejection.
