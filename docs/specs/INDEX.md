@@ -451,5 +451,5 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-ADDON-225 | implemented | docs/specs/x-bot-fetch.md | sha256:0c777c5783bd979b82dd9d0a29a84919e7cbabed14fb2087b8ba93aff1f94ded |
 | SPEC-ADDON-226 | implemented | docs/specs/ai-tag-rejections.md | sha256:d72089814d5f8846c6b57250b9cac4d820ce667e24da72eaade0690ef290ccf0 |
 | SPEC-ADDON-227 | implemented | docs/specs/ai-tag-rejections.md | sha256:d72089814d5f8846c6b57250b9cac4d820ce667e24da72eaade0690ef290ccf0 |
-| SPEC-ADDON-228 | draft | docs/specs/blip-caption-helper.md | |
-| SPEC-ADDON-229 | draft | docs/specs/blip-caption-helper.md | |
+| SPEC-ADDON-228 | approved | docs/specs/blip-caption-helper.md | sha256:8746b09a30da47512aad5a1f42dcfd1f0812ec72d697e33e0aba9b530b484d6b |
+| SPEC-ADDON-229 | approved | docs/specs/blip-caption-helper.md | sha256:8746b09a30da47512aad5a1f42dcfd1f0812ec72d697e33e0aba9b530b484d6b |

@@ -3,7 +3,7 @@
 SPEC-ID: SPEC-ADDON-228
 SPEC-ID: SPEC-ADDON-229
 
-Approval:
+Approval: sha256:8746b09a30da47512aad5a1f42dcfd1f0812ec72d697e33e0aba9b530b484d6b Yuichi Senga 2026-12-22
 
 <!--
 Leave the Approval line empty. After a human approves this spec, the approval step
