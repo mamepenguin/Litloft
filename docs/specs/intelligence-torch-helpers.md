@@ -47,7 +47,9 @@ while it runs does not shrink; it moves to a process the operating system takes 
 - **SPEC-ADDON-229, forced alignment.** `aligner.load_waveform`, `align_segment`, `align_span`
   and `job_scope` keep their signatures and outcomes. An alignment helper holds the wav2vec2
   models and the decoded waveforms, is shared by the jobs inside `job_scope`, and exits when
-  the last job leaves it, as the models are released today.
+  the last job leaves it, as the models are released today. Refine calls `align_segment` while
+  it holds the search-DB write lock, so that call never waits and never starts a helper
+  (below); follow-up calls `align_span`, which counts attempts, so that call may wait.
 - **SPEC-ADDON-230, the helper contract.** What both helpers share: how they start, what
   environment they get, how a reply is matched to its request, what a crash or a timeout
   means, and that none outlives the server.
@@ -94,27 +96,51 @@ Caption (228):
 Alignment (229):
 
 1. A refine or follow-up job enters `aligner.job_scope()` (or `acquire_job()`); the count of
-   active jobs rises. No helper starts yet.
-2. The first call that needs the model (`load_waveform`, `align_span`, `align_segment`) starts the
-   alignment helper (`python -m app.helpers.aligner`) and waits for `ready`.
+   active jobs rises under a short counter lock. No helper starts yet, and entering waits for
+   nothing else.
+2. `load_waveform(path)` (refine; called through `asyncio.to_thread`, before the job takes the
+   write lock) and `align_span` (follow-up; called through `asyncio.to_thread`) are the calls
+   that start the alignment helper (`python -m app.helpers.aligner`) and wait for `ready`.
+   `align_segment` never starts one.
 3. `load_waveform(path)` asks the helper to decode the file once and keep the waveform under
-   that path. The caller receives an opaque handle that stands for it; `None` still means the
-   file is missing or cannot be decoded, and the caller still skips every chunk of the file.
-4. `align_segment(handle, start, end, text, language)` and `align_span(path, start, end, text,
-   language)` send the request; the helper loads the wav2vec2 model for the language if it is
-   not cached (the cache keeps at most two languages), aligns, and replies with the units or
-   with the outcome name. `align_span` decodes only the span, in the helper.
-5. When the last job leaves its scope the manager tells the helper to stop; the helper drops
-   its models and waveforms and exits. A job that enters later starts a new helper.
+   that path. The caller receives a handle: a small object naming the path and the helper it
+   was decoded in. `None` means the file is missing or cannot be decoded, or the helper could
+   not start; the caller skips every chunk of the file, which keeps the old words.
+4. `align_segment(handle, start, end, text, language)` sends the request to the helper that
+   the handle names, if that helper is alive and ready; the helper loads the wav2vec2 model
+   for the language if it is not cached (the cache keeps at most two languages), aligns, and
+   replies with the units. It returns the units, or `None` as today. `align_span(path, start,
+   end, text, language)` decodes only the span in the helper, and returns the outcome name and
+   units as today. A blank language or an empty text is answered in the server, before any
+   helper is involved, as today.
+5. When the last job leaves its scope the manager stops the helper in the background (a
+   thread), without the caller waiting; the helper drops its models and waveforms and exits.
+   A job that enters while the old helper is still stopping waits (in its own thread, at most
+   10 seconds, then the old helper is killed) before a new one starts: there is never more than
+   one live helper per kind.
 
 Shared (230):
 
 1. The helper's command is the server's own interpreter and the same image; there is nothing
    new to install. Its working set is whatever `transformers` or `whisperx` needs.
-2. A request carries an id. The manager serves one request per helper at a time.
+2. A request carries an id. The manager serves one request per helper at a time. The deadline
+   of a request runs from the moment its last byte is written to the helper and covers that
+   request only; the write itself is under the same deadline. A caller that waits behind
+   another request has no deadline of its own beyond the other request's.
 3. A helper that is not asked anything for the idle period, or a job count that falls to 0,
-   ends the helper. A parent that dies leaves the helper reading end-of-file on its input,
-   and the helper exits.
+   ends the helper. A helper reads its input on a separate thread, so it also sees a stop
+   message or end-of-file from a dead parent while it is busy, and exits within 10 seconds.
+4. A helper is started in its own process group with `close_fds`, and every exit or kill of it
+   is followed by killing its group (the `ffmpeg` it started) and reaping it with `wait`.
+5. The helper's standard error is read continuously by a reader thread of the manager, line by
+   line with a bounded line length, logged at warning level at most 10 lines a second; the
+   reader ends with the child.
+6. The helper's environment is exactly: `PATH`, `HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `TZ`,
+   every name starting `HF_`, `TRANSFORMERS_`, `TORCH_`, `OMP_`, `MKL_`, `XDG_`, `HUGGINGFACE_`,
+   and the proxy variables `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` in either case,
+   whatever of these the server has.
+7. Pixels go through the pipe only (raw RGB bytes with the width and height in the request
+   header); no scratch file is written.
 
 ### 2. Failure cases
 
@@ -128,11 +154,20 @@ Shared (230):
   that was not attempted, because follow-up counts every `load_failed` as one of its
   `MAX_ALIGN_ATTEMPTS` and gives up on the utterance's word times after the last.
 - **The helper dies while serving a request** (killed for memory, crashes): that request fails
-  as above (`None`, or `load_failed`); the manager forgets the helper; the next request starts
-  a new one (subject to the 30 second rule when it died before replying to its first request).
+  as above (`None`, or `load_failed` for `align_span`, `None` for `align_segment`); the manager
+  forgets the helper. A helper that had answered at least one request before it died does not
+  open the 30 second window, and the next request starts a new one at once. A helper that died
+  before answering any request is a failed start and opens the window. A `ready` that does not
+  arrive within 120 seconds is a failed start.
 - **A request takes too long**: `generate_caption` waits at most 300 seconds, an alignment
-  request at most 600 seconds. On timeout the manager kills the helper, fails the request as
-  above, and discards the helper so a late reply can never be taken for the next request's.
+  request at most 120 seconds for `align_segment` (one chunk) and 600 seconds for `align_span`
+  and `load_waveform`. On timeout the manager kills the helper's group, fails that request as
+  above, and discards the helper so a late reply can never be taken for the next request's. A
+  `align_segment` timeout or death marks the helper handle dead for the rest of the job: the
+  job's later `align_segment` calls return `None` at once, so the write lock is held for one
+  window at most 120 seconds more than it is today, not for ten times that.
+- **A job's handle names a helper that is gone** (it died, was killed, or stopped and was
+  replaced): `align_segment` returns `None` at once; it does not decode again or start a helper.
 - **A reply for another request id arrives**: it is dropped and logged; the waiting request
   keeps waiting for its own id.
 - **The helper writes something that is not a protocol line** to its standard output (a
@@ -144,9 +179,18 @@ Shared (230):
   `unreachable` (retryable), as today.
 - **Alignment returns no units**: `no_result`, as today.
 - **`models.blip` is empty**: no helper starts and no model loads, as today.
-- **The server shuts down or is killed while a helper runs**: see I11.
-- **A request arrives while the server is shutting down**: it fails with the same results; no
-  new helper starts once shutdown began.
+- **The server shuts down or is killed while a helper runs**: see I11. Both managers are
+  stopped at the same time in the lifespan, with 8 seconds in total before their groups are
+  killed.
+- **A request arrives while the server is shutting down**: no new helper starts. A caption
+  returns `None`; `align_segment` returns `None`; `align_span` raises `aligner.ShuttingDown`
+  (a `RuntimeError`) instead of returning `load_failed`, so follow-up does not count a
+  `words_pending_attempts` for an attempt that never ran.
+- **A caption lost to a failure stays lost.** `clip.py` marks the picture or video as indexed
+  before or whatever the caption's result (`clip_indexed`, `clip_thumbnail_indexed`), and no
+  pass looks for a missing caption; a caption that failed here is made only after a CLIP
+  reindex of that file. This is how a failed in-process caption behaves today and this change
+  keeps it.
 
 ### 3. States
 
@@ -157,9 +201,9 @@ A helper manager (one for BLIP, one for alignment) is in one of:
 | `absent` | no child | a request: `starting` |
 | `starting` | child spawned, `ready` not yet read | `ready`: `idle`; exit before `ready` or 120 s: `failed` |
 | `idle` | model loaded, no request | a request: `busy`; idle timeout or last job leaves: `stopping`; child exits: `absent` |
-| `busy` | one request in flight | reply: `idle`; timeout or child exit: `failed` |
-| `stopping` | stop message sent, child draining | exit (or kill after 10 s): `absent` |
-| `failed` | start or request failed | 30 seconds after the failure: `absent`; a caption request inside the window returns `None` at once, an alignment request waits for the window to end |
+| `busy` | one request in flight | reply: `idle` (or `stopping` when the stop was asked meanwhile); timeout: `absent` after killing the group; child exit: `absent`, or `failed` when it had answered no request |
+| `stopping` | stop message sent, child draining | exit (or kill after 10 s): `absent`; a request that arrives waits for this, then starts a new helper |
+| `failed` | start failed | 30 seconds after the failure: `absent`; a caption request inside the window returns `None` at once, an `align_span` request waits for the window to end |
 
 The alignment manager's job count (`_active_jobs`) is independent of this state: it only
 decides when `stopping` happens.
@@ -198,6 +242,15 @@ inherited (I10).
 - `clip.py` callers of `blip.generate_caption` (pictures, video first frames) and the
   auto-tag worker that reads the stored captions: no change in behavior, and the caption text
   is the same for the same pixels (I2).
+- Refine (`refine.py`) calls `align_segment` inside `_apply`, which holds the search-DB write
+  lock for one window of 10 chunks (`database.py` documents that lock and its 300 second
+  timeout). The helper must be started before that lock is taken (`load_waveform` does it),
+  and `align_segment` never waits for a start or the 30 second window.
+- Follow-up enters and leaves `job_scope` once per item (`followup.py`), so each correction
+  item starts a helper when none is alive and the helper is stopped after it; the cost per
+  item is the interpreter start, the import of `torch` and `whisperx`, and the model load,
+  where the server paid only the model load. Items in a burst do not overlap (one worker), and
+  a helper still stopping from the previous item is waited for, up to 10 seconds.
 - Refine (`refine.py`), follow-up (`followup.py`) and extraction edits (SPEC-ADDON-067, 068 and
   070 in `docs/specs/extraction-edits.md`) call `aligner`; their handling of the outcomes
   `aligned`, `unsupported`, `load_failed`, `unreachable`, `no_result` does not change, and
@@ -214,10 +267,10 @@ inherited (I10).
 ### 8. Error behavior
 
 The user sees nothing new. A caption that could not be made leaves the picture without a
-BLIP caption, and it is tried again at a later index pass because nothing is stored (the
-existing `_has_blip_caption` check is false). An alignment that failed keeps the stored words
-(refine) or leaves the utterance with no word rows (a corrected utterance), as the aligner's
-non-success outcomes do today. The logs name the helper (`blip` or `aligner`), the state, the
+BLIP caption until the file is reindexed (see Failure cases). An alignment that failed keeps
+the stored words (refine) or leaves the utterance with no word rows after the third counted
+failure (a corrected utterance), as the aligner's non-success outcomes do today. A helper that
+is killed for memory counts as one such failure. The logs name the helper (`blip` or `aligner`), the state, the
 reason (exit code or signal, timeout, malformed line, start failure) and, for a failed start,
 that the next try is not before 30 seconds.
 
@@ -227,8 +280,10 @@ that the next try is not before 30 seconds.
 - Memory: the server process no longer climbs to the torch floor after the first picture or
   alignment. The container's total during a caption or a job is the server plus the child.
 - Time: the first caption after the helper started pays the model load (as the first caption
-  did after an idle unload), plus the interpreter start (a few seconds). Captions inside one
-  helper's life cost the same as today plus the transfer of the pixels.
+  did after an idle unload), plus the interpreter start and the import of `torch` and
+  `transformers` (a few seconds). Captions inside one helper's life cost the same as today
+  plus the copy of the pixels. A correction (follow-up) that finds no helper pays the same
+  start, which it did not pay before; the alignment itself is unchanged.
 - Docs: `docs/addons/intelligence.md` says BLIP and alignment run in a helper process that
   exits when idle, and that the memory they need while running is in that process.
 
@@ -238,7 +293,11 @@ that the next try is not before 30 seconds.
   its ONNX floor (I1, I6, and the pass line below). The helper's own peak is reported, not
   limited here.
 - Concurrency: one request at a time per helper (the BLIP caller already runs in one worker
-  thread; refine chunks run in sequence per job). Parallel callers wait on a lock.
+  thread; refine chunks run in sequence per job). Parallel callers wait on a lock; each waiting
+  caller occupies one thread of the server's executor (64 threads) for at most the other
+  request's deadline, the 10 seconds of a stop, or the 30 seconds of the window.
+- Two helpers can live at once (BLIP and alignment); the container's total is then the sum.
+  The server is not designed to run two processes on one data directory.
 - Image size: this change does not change which images reach `generate_caption`; the pixels
   of a large picture cost one copy through the pipe (or a scratch file) per request.
 - Privacy: nothing leaves the machine that did not before.
@@ -261,7 +320,13 @@ sums of parts (the sum of parts missed 328 MiB on SPEC-ADDON-222).
 - New package `app/helpers/`: the manager (spawn, protocol, state, timeouts), `app/helpers/blip.py`
   and `app/helpers/aligner.py` as `python -m` entry points.
 - `app/workers/clip.py`: only if a call site needs a different argument; none planned.
-- `app/workers/refine.py`, `app/workers/followup.py`: only the waveform handle type, if needed.
+- `app/workers/refine.py` (`_apply`, `realign_words_for_chunk`, the `load_waveform` call) and
+  `app/workers/followup.py` (`_realign_utterance`, `ShuttingDown` handling): the waveform handle
+  type, and no alignment wait under the write lock.
+- `app/helpers/` imports nothing of `app.config`, `app.database`, `app.models`, `app.workers`
+  or `app.main`: a static test pins the imports of the manager, which the server loads.
+- The addon is a git submodule: the addon change merges first, then the core pointer
+  (`addons/intelligence`) is bumped in the same core pull request.
 - `app/indexer.py`: the idle task call of `check_blip_idle_unload` (unchanged call).
 - `app/config.py`, `search-config.yml.example`: no new keys; comments on
   `memory.blip_idle_unload` change.
@@ -276,54 +341,83 @@ sums of parts (the sum of parts missed 328 MiB on SPEC-ADDON-222).
 
 ## Invariants
 
-I1. With ONNX encoders in use, after a BLIP caption has been made through `generate_caption`,
-the server process has not imported `torch`, `transformers` or `whisperx`, and `libtorch` is
-not mapped in it.
-I2. The caption returned for an image through the helper equals the caption `BlipProcessor` and
-`generate` give in the same environment for the same pixels, token limit and beam count.
+Checked over a fake helper in CI unless the line says R-5 (the real `torch`, `transformers` and
+`whisperx` are stubbed in CI, so the invariants that need them are measured in R-5).
+
+I1. (R-5) With ONNX encoders in use, after a BLIP caption has been made through
+`generate_caption`, the server process has not imported `torch`, `transformers` or `whisperx`,
+and `libtorch` is not mapped in it.
+I2. (R-5) The caption returned for an image through the helper equals the caption
+`BlipProcessor` and `generate` give in the same environment for the same pixels, token limit and
+beam count; the helper receives the pixels, mode and size unchanged.
 I3. The BLIP helper exits after `memory.blip_idle_unload` seconds without a request when that
 value is above 0, stays when it is 0, and the next caption after its exit starts a new one and
 succeeds.
 I4. A caption that fails (helper cannot start, is killed, times out, or the model cannot load)
-returns `None`, stores nothing, leaves the file eligible for a caption at a later pass, and
-raises nothing into the indexer.
-I5. With `models.blip` empty, no helper is started, no model is loaded and `generate_caption`
-returns `None`.
-I6. With ONNX encoders in use, after a refine or follow-up alignment job, the server process has
-not imported `torch`, `transformers` or `whisperx`, and `libtorch` is not mapped in it.
-I7. For the same file, span, text and language, `align_segment` and `align_span` return the
-same units and the same outcome name (`aligned`, `unsupported`, `load_failed`, `unreachable`,
-`no_result`) as the in-process aligner did, and `unsupported` is the only outcome a caller may
-treat as final.
-I8. The alignment helper starts no earlier than the first alignment call inside a job scope,
-is shared by overlapping jobs, and exits when the last job leaves its scope, whether it left
-normally, by exception or by cancellation.
-I9. When the alignment helper dies or times out during a request, that request ends as
-`load_failed`; it is never reported as `aligned`, `no_result` or `unsupported`, and no stored
-word row is replaced because of it.
-I10. A helper's environment contains no variable whose name starts with `LLM_API_KEY` and no
-`CORE_INTERNAL_SECRET`, and a helper opens no listening socket.
-I11. When the server process ends, by exit or by being killed, each helper it started has exited
-within 10 seconds.
-I12. After a helper fails to start, a further start is not attempted for 30 seconds; a caption
-request in that window returns `None` without spawning a process, and an alignment request in
+returns `None`, stores nothing, and raises nothing into the indexer; with `models.blip` empty no
+helper is started and `generate_caption` returns `None`.
+I5. (R-5) With ONNX encoders in use, after a refine or follow-up alignment job, the server
+process has not imported `torch`, `transformers` or `whisperx`, and `libtorch` is not mapped in
+it.
+I6. (R-5) For the same file, span, text and language, `align_span` returns the same outcome name
+(`aligned`, `unsupported`, `load_failed`, `unreachable`, `no_result`) and `align_span` and
+`align_segment` the same units as the in-process aligner did.
+I7. The alignment helper starts no earlier than the first `load_waveform` or `align_span`, is
+shared by overlapping jobs, and exits when the last job leaves its scope, whether it left
+normally, by exception or by cancellation; at most one helper of each kind is alive at any time,
+including while the previous one is stopping.
+I8. When the alignment helper dies, is killed or times out during a request, `align_segment`
+returns `None` and `align_span` returns `load_failed` for that request, never `aligned`,
+`no_result` or `unsupported`; and every later `align_segment` of a job whose helper died returns
+`None` without waiting, without starting a helper and without a second timeout.
+I9. A helper's environment is exactly the set of names in item 6 of the shared flow, whatever
+the server's environment holds, so it contains no `LLM_API_KEY*` and no `CORE_INTERNAL_SECRET`;
+the helper is started with `close_fds`.
+I10. When the server process ends, by a clean exit or by being killed, each helper it started
+has exited within 10 seconds even while it is busy, and no process of its group (the `ffmpeg`
+it started) and no zombie remains; the same holds after every timeout kill.
+I11. After a helper fails to start, a further start is not attempted for 30 seconds; a caption
+request in that window returns `None` without spawning a process; an `align_span` request in
 that window spawns nothing until it ends and returns `load_failed` only after a start it made
-failed, so consecutive `load_failed` results of one utterance are at least 30 seconds apart.
-I13. A reply is delivered only to the request whose id it carries: after a timeout the helper
-is discarded, and a late or foreign reply is never returned for another request, so a caption is
-never stored against the wrong file.
-I14. The helper's standard output carries only protocol lines: a library that prints there
-cannot be read as a reply, and a malformed line never completes a request.
-I15. With `models.onnx_encoders` false, or a model id the ONNX path does not cover, the torch
+failed, so consecutive `load_failed` results of one utterance are at least 30 seconds apart;
+`align_segment` neither starts a helper nor waits in the window.
+I12. A reply is delivered only to the request whose id it carries; after a timeout the helper is
+discarded, and a late or foreign reply is never returned for another request, so a caption is
+never stored against the wrong file. A request's deadline runs from its last byte written, and
+a request waiting behind another one cannot kill the helper that serves that other one.
+I13. The helper's standard output carries only protocol lines: a library that prints there
+cannot be read as a reply, and a malformed line never completes a request. A helper that writes
+more than a pipe's capacity to its standard error during a request does not stall that request.
+I14. With `models.onnx_encoders` false, or a model id the ONNX path does not cover, the torch
 encoders load in the server as before this change.
-I16. `blip.check_idle_unload` returns within 100 milliseconds while a caption request is in
-flight, while the helper is starting and while it is stopping, and never stops a helper that has
-a request in flight.
+I15. `blip.check_idle_unload`, `aligner.acquire_job`, `aligner.release_job`, `aligner.job_scope`
+(entry and exit) and `aligner.release_all` return within 100 milliseconds while a request is in
+flight, while a helper is starting, while it is stopping and while it hangs, and
+`check_idle_unload` never stops a helper that has a request in flight.
+I16. While the server is shutting down, `align_span` raises `aligner.ShuttingDown` and does not
+return `load_failed`, no `words_pending_attempts` is added by a request that did not run, and
+no helper is started.
+I17. The imports of the manager, of `app/helpers/__init__` and of the code the server loads for
+it are limited to the standard library and `numpy`, so the server never imports `torch`,
+`transformers` or `whisperx` through them.
+I18. The handle returned by `load_waveform` names the helper that decoded it; a handle of a
+helper that is gone makes `align_segment` return `None` at once, and `align_segment` never
+decodes again.
 
 ## Revises
 
-None. SPEC-ADDON-221 and 222 say, in their documentation, that BLIP and alignment bring torch
-back; that sentence is replaced in `docs/addons/intelligence.md` and is not an invariant.
+SPEC-ADDON-222 I7. Only the startup task, holding `.lock`, starts a build child, one at a time
+per data directory, and only it creates, rewrites or deletes anything under `onnx/1/`; an
+encoder call starts no process and writes nothing there; the helper managers of SPEC-ADDON-230
+start the only other children of the server, at most one live helper per kind, and they write
+nothing under `onnx/1/`.
+SPEC-ADDON-222 I7b. After a clean shutdown, or after the startup task raises, no build child is
+running, no `.tmp-*` remains, the lock is released, and a status that read `building` has the
+`attempts` it had before that build; a helper of SPEC-ADDON-230 may be running for the 10
+seconds of its own stop.
+
+SPEC-ADDON-221 and 222 say, in their documentation, that BLIP and alignment bring torch back;
+that sentence is replaced in `docs/addons/intelligence.md` and is not an invariant.
 
 ## Checked, no action
 
@@ -349,5 +443,15 @@ back; that sentence is replaced in `docs/addons/intelligence.md` and is not an i
   documented knob; no new key.
 - **The 4 GiB free-disk and 3.5 GiB memory gates of the artifact build.** Not applied: the
   helpers use files that are already in the model cache and no new disk.
+- **A retry pass for lost captions.** The existing behavior (no pass) is kept; adding a
+  pending condition to `clip.py` is a separate change.
+- **Capping the helper's waveform cache.** The decoded waveform of every path of the job stays
+  in the helper until the last job leaves, as it stays in the server today (about 690 MB for a
+  three-hour file); a cap is a change in refine's behavior.
+- **Moving the alignment out of the search-DB write lock.** It would restructure refine's
+  windows; this change keeps the lock structure and bounds what the helper adds to it (I8).
+- **A single start window for all callers.** Caption and `align_segment` fail at once
+  because neither counts attempts and neither may stall a worker or the write lock;
+  `align_span` waits because follow-up counts every `load_failed`.
 - **The 743 NULL-drive vector rows and the startup compaction** that kept 400 MiB in the
   server on one clone: a different cause (production has 16 such rows); not part of this.
