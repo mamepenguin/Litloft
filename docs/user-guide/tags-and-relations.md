@@ -36,6 +36,7 @@ With the [intelligence addon](../addons/intelligence.md#auto-tags), a file's pag
 
 - Press the check on a tag to add it, or **Add all**.
 - **Close** discards the candidates. **Create again** asks for a new set.
+- A tag you dismiss is not suggested for that file again, even after **Create again**, and it is less likely to be suggested for similar files.
 
 An administrator may need to turn the feature on, and it may only run when you press **Create AI tag candidates**.
 

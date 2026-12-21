@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "R1",
+      "origin": "reviewer",
+      "claim": "The diff changes addons/intelligence/frontend/SuggestedTagsSection.tsx (handleRegenerate now calls setData(null)) and adds a test to SuggestedTagsSection.test.tsx, but the touch-point list says this file and the AI tags page are 'read only, unchanged'.",
+      "impact": "A user-visible behavior change that no invariant covers. On the file page, pressing Create again now removes the old candidate set at once. If the new run finds nothing (for example every candidate is rejected), the section stays empty. Before, the stale set remained until the poll replaced it. A reader who trusts the touch-point list would not look at the frontend.",
+      "evidence": "addons/intelligence/frontend/SuggestedTagsSection.tsx:101-104 (`setRegenerating(true); setData(null); setAcceptedTags(...); setHidden(false);`). Touch points in docs/specs/ai-tag-rejections.md: 'SuggestedTagsSection.tsx and the AI tags page: read only, unchanged'. New test at addons/intelligence/frontend/SuggestedTagsSection.test.tsx:245-270.",
+      "repro": "Read the diff. Open the file page with a pending set, press Close, then AI > Create AI tag candidates. Before the change, the old candidates reappear because setHidden(false) runs while data is still set. After the change they do not.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "No declared invariant (I1-I10) covers the frontend, so this is an unplanned touch point rather than an invariant break. The change itself looks like a sensible fix to a stale-candidates flash that dismissals make more visible.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Either add the frontend change to the touch-point list and the spec, or drop the one-line change and its test from this commit."
+    },
+    {
+      "id": "R2",
+      "origin": "reviewer",
+      "claim": "Three existing test files and one new helper outside the declared touch points are edited: test_auto_tags.py, test_llm_routing_callers.py and test_tag_knn.py each stub the new readers (_get_rejected_tags / _load_rejections), and tests/ai_tag_rejection_db.py is new.",
+      "impact": "Test-only. The stubs hide the new readers from the older tests, so those tests no longer exercise the real rejected_tags read. The new spec tests do cover it.",
+      "evidence": "test_auto_tags.py:434 `monkeypatch.setattr(at, \"_get_rejected_tags\", lambda fid: set())`; test_llm_routing_callers.py:45 (the same stub); test_tag_knn.py:44 `monkeypatch.setattr(tag_knn, \"_load_rejections\", lambda ids: {})`.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Tests are usually an implicit touch point. This is only a note that they are not listed. It breaks no invariant.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    }
+  ],
+  "specification_compliance": [
+    "I1: the per-tag Dismiss does the row update and the INSERT OR IGNORE in one get_search_db session. A tag that is absent returns early with no insert. 404 comes from _get_indexed_file_or_404 and the row check. The recorded tag is the trimmed lower-case needle. Compliant.",
+    "I2: the whole-row Dismiss reads the file's core tags with a raising reader and returns 503 on failure. The status UPDATE and the inserts share one session. It has no mode gate, it records again for an already dismissed row, and it skips non-strings, blanks and carried tags. A missing row gives 404. A small ordering point: the core read comes before the row check, so a file with no row and an unreadable core gets 503 where I2 says 404. The spec does not fix the order.",
+    "I3/I4: _get_rejected_tags failure returns before any write. CLIP and TF-IDF over-fetch by len(rejected), drop rejected tags, then cut. k-NN drops the file's own rejections before its cut. _filter_tags drops them from the final list, so LLM output is covered.",
+    "I5: _purge_file probes sqlite_master before deleting from rejected_tags. purge_drive reuses _purge_file. Regenerate (files.py) deletes only the suggested_tags row.",
+    "I6/I7/I8: the carrier and rejecter logic matches the spec. Ties keep the tag. A score of 0 or less is dropped. A neighbor whose list holds any spelling of the tag is not a rejecter. Only the neighbors list is consulted. The early return when no neighbor carries a tag is equivalent to the old `not tags_by_file`, because the dict only holds files with tags. A failed rejection read returns [] with a warning.",
+    "I9: no code path touches other files' rows, core, or frontmatter.",
+    "I10: CREATE TABLE IF NOT EXISTS runs at startup. No other table changes."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Pressing Regenerate or Create again on the file page now clears the visible candidate list at once (setData(null)), so the old set is not shown while a new one is generated, and nothing is shown if the new run finds nothing.",
+      "frequency": 3,
+      "impact": 2,
+      "reason": "It happens whenever someone presses Create AI tag candidates after Close. They see an empty section or a Generating row instead of the old candidates reappearing."
+    },
+    {
+      "behavior": "The whole-row Dismiss now needs the core DB. If core cannot be read it answers 503 and the dismissal does not happen, and the file page swallows the error without telling the user.",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "It needs the core DB to be unreadable. The spec states the 503, but the silent swallow in the UI is not described."
+    }
+  ],
+  "regression_risks": [
+    "The k-NN early return changed from `not tags_by_file` to `not any(tags_by_file.get(fid) ...)`. These are equivalent today because _load_tags_for_files only stores files with at least one tag. If it ever stores empty lists, the behavior would still hold.",
+    "CLIP and TF-IDF now over-fetch by len(rejected). The TF-IDF existing-tag filter moved after the cut to _MAX_TFIDF_CANDIDATES, so a carried tag now takes a slot where before it did not. This is pre-existing behavior and the rejection filter does not change it.",
+    "Any older database without rejected_tags makes per-tag and whole-row Dismiss fail with a 500. Startup creates the table, so this only affects a database that skipped init.",
+    "The worker's rejection read happens before _get_indexed_file, so a failure of the read blocks files that would have been skipped anyway. Harmless."
+  ],
+  "test_coverage": [
+    "test_spec_addon_226_rejections.py covers I1, I2, I3, I4, I5, I9 and I10 with real search-DB rows, trigger-injected failures, a dropped table and an unreadable core.",
+    "test_spec_addon_227_knn_votes.py covers I6 (ties, zero and negative scores, min_support, spelling cases) and I8 (one read, early return without a read). I7 is checked on the real partitioned vector tables.",
+    "The frontend test fails if setData(null) is removed.",
+    "I did not read the test files. Their coverage is taken from the diff in the prompt, not from running them."
+  ],
+  "not_verified": [
+    "I did not run any test or mutant.",
+    "I did not read the test files in full, only the diff in the prompt, and the test-file coverage entries say so.",
+    "I did not check whether require_drive / _get_indexed_file_or_404 in suggested_tag_index.py behave as I1 assumes.",
+    "I did not check the docs files (user guide, addon page, design-decisions) beyond the diff.",
+    "I did not verify the submodule pointer commit contents against the diff shown.",
+    "I did not check how get_tfidf_keywords_for_file and score_file_concepts treat an enlarged k / top_k."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/database.py",
+      "read": "partial",
+      "reason": "Read lines 1865-1895 (the new _create_rejected_tags_table and its neighbors) and the get_search_db / get_search_db_read definitions. The call site near line 197 was read through grep, not opened."
+    },
+    {
+      "path": "addons/intelligence/app/indexer.py",
+      "read": "partial",
+      "reason": "Read lines 3195-3244, the whole changed hunk of _purge_file with its context."
+    },
+    {
+      "path": "addons/intelligence/app/purge.py",
+      "read": "partial",
+      "reason": "Read through grep only: the docstring line and the _purge_file reuse at lines 50 and 79. The change is a one-line docstring."
+    },
+    {
+      "path": "addons/intelligence/app/routers/files.py",
+      "read": "full",
+      "reason": "Read lines 1925-2044, covering dismiss_suggested_tags in full and regenerate_suggested_tags."
+    },
+    {
+      "path": "addons/intelligence/app/routers/suggested_tag_index.py",
+      "read": "partial",
+      "reason": "Read lines 160-235, covering the whole dismiss_suggested_tag function."
+    },
+    {
+      "path": "addons/intelligence/app/workers/auto_tags.py",
+      "read": "partial",
+      "reason": "Read lines 205-304 and 355-604, covering _process_file, candidate generation, _filter_tags and _get_rejected_tags. The imports at the top of the file were not opened."
+    },
+    {
+      "path": "addons/intelligence/app/workers/tag_knn.py",
+      "read": "partial",
+      "reason": "Read lines 225-404, covering _load_tags_for_files, _load_rejections and recommend_tags_by_similarity in full. The import at line 29 was seen through grep."
+    },
+    {
+      "path": "addons/intelligence/frontend/SuggestedTagsSection.test.tsx",
+      "read": "partial",
+      "reason": "Read lines 200-271, covering the new test and its neighbors."
+    },
+    {
+      "path": "addons/intelligence/frontend/SuggestedTagsSection.tsx",
+      "read": "partial",
+      "reason": "Read lines 40-190, covering handleRegenerate and the render conditions around the setData(null) change."
+    },
+    {
+      "path": "addons/intelligence/tests/ai_tag_rejection_db.py",
+      "read": "not_read",
+      "reason": "Not opened; judged from the diff in the prompt only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_auto_tags.py",
+      "read": "not_read",
+      "reason": "Not opened; the diff is one stub line."
+    },
+    {
+      "path": "addons/intelligence/tests/test_llm_routing_callers.py",
+      "read": "not_read",
+      "reason": "Not opened; the diff is one stub line."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_226_rejections.py",
+      "read": "not_read",
+      "reason": "Not opened; judged from the diff in the prompt only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_227_knn_votes.py",
+      "read": "not_read",
+      "reason": "Not opened; judged from the diff in the prompt only."
+    },
+    {
+      "path": "addons/intelligence/tests/test_tag_knn.py",
+      "read": "not_read",
+      "reason": "Not opened; the diff is one stub line."
+    }
+  ],
+  "confidence": 78
+}

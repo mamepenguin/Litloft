@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R1",
+      "status": "confirmed",
+      "note": "SuggestedTagsSection.tsx:101-105 has handleRegenerate calling setData(null) right after setRegenerating(true). The new test is at SuggestedTagsSection.test.tsx:245-270. docs/process/reviews/feature-ai-tag-rejections/r6/product-files.txt lists both frontend files as changed product files. docs/specs/ai-tag-rejections.md:173 says this file is 'read only, unchanged'. I could not run git diff, so I did not confirm that the setData(null) line is new in this diff. The product-files list and the new test make that very likely."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R2",
+      "status": "confirmed",
+      "note": "The stubs exist: test_auto_tags.py:434 and test_llm_routing_callers.py:45 stub at._get_rejected_tags, and test_tag_knn.py:44 stubs tag_knn._load_rejections. The new helper addons/intelligence/tests/ai_tag_rejection_db.py exists. The spec's touch points list no test files. The stubbed readers are real: auto_tags.py:582 and tag_knn.py:286. This is a documentation mismatch, not a behavior defect."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 4,
+      "impact": 2,
+      "reason": "Pressing Regenerate or Create again on the file page clears the old candidate list at once, so the user sees an empty section until the new run finishes (and sees nothing if it finds none), which is a minor visual change that is easy to understand."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 4,
+      "reason": "If the core DB cannot be read while the user presses Dismiss on the file page, the endpoint answers 503 (files.py:1953-1960) and handleDismiss swallows the error (SuggestedTagsSection.tsx:94-95), so the row stays visible with no message and the user has to retry; this is rare on a single-user LAN setup."
+    }
+  ],
+  "specification_compliance": [
+    "I2 (whole-row Dismiss): files.py:1941 calls _get_indexed_file_or_404 first, which gives 404 for an inactive or foreign-drive file. The core-tag read failure gives 503 before any write (1953-1960). The UPDATE status and the INSERT OR IGNORE into rejected_tags run inside one get_search_db session, so they are one transaction. A missing row gives 404 (1970, 1985), and the UPDATE also runs when the status is already 'dismissed'. Candidates are filtered to strings, trimmed, lower-cased, de-duplicated and checked against carried tags, so the row-dismiss code looks compliant. I did not verify that get_search_db rolls back on an exception.",
+    "The touch-point list says SuggestedTagsSection.tsx is unchanged, but it was changed (R1). The test files and helper outside the touch points were also edited (R2)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The frontend setData(null) in handleRegenerate changes what the section shows during Regenerate, outside the spec's declared scope. Other tests that rely on the old list staying visible during regeneration could be affected.",
+    "Tests now stub _get_rejected_tags and _load_rejections to empty values, so those existing tests no longer exercise real rejection reads. Coverage of I3 to I8 depends on the new tests."
+  ],
+  "test_coverage": [
+    "A new frontend test (SuggestedTagsSection.test.tsx:245-270) covers hiding old candidates during Regenerate. I did not open the backend rejection tests, so I cannot judge how well I3 to I8 are covered."
+  ],
+  "not_verified": [
+    "I did not run any tests or git commands, and I could not diff the commit, so I did not confirm which lines are new.",
+    "I did not read auto_tags.py or tag_knn.py to check I3 to I8 (per-channel filtering before the cut, rejecter and carrier voting, I8 early return).",
+    "I did not read database.py, indexer.py, purge.py or suggested_tag_index.py to check I1, I5 and I10.",
+    "I did not verify the transaction and rollback behavior of get_search_db.",
+    "I did not read the doc edits (design-decisions.md, intelligence.md, tags-and-relations.md) or the submodule pointer."
+  ],
+  "confidence": 78,
+  "coverage": []
+}
