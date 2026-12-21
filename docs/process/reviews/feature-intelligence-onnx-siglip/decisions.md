@@ -1,6 +1,6 @@
 # Decisions
 
-decision:
+decision: ship (the owner, 2026-12-21, in their own message: "このまま出荷。"). The idle RSS pass line of item 10 is accepted as unmet: 1,228 MiB with the default models on the ONNX path against 1,720 to 1,746 MiB on torch; the spec text is left as approved.
 ran_in_app: yes
 at: f2dc00da5e41d7c234f053b23ec7240952859bb2
 by: agent
