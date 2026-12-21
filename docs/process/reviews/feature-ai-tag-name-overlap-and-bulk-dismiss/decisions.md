@@ -2,7 +2,7 @@
 
 decision:
 ran_in_app: yes
-at: b297743bf06d10ef2acdb0a5377ec26693653f74
+at: f6b7d60ebd3eaa30f60c5b90847cf5c05a81a511
 by: agent
 evidence: |
   Setup. Own clone stack (`scripts/dev/r5_stack.py clone` + `up backend frontend intelligence`) at
@@ -60,6 +60,32 @@ evidence: |
   Add (chip 雨 -> file tag), 閉じる (section gone, row dismissed), すべて追加 (3 tags applied), 作り直す (new candidates).
   Nothing in the intelligence log reported an error or traceback.
   Stack stopped and the clone removed with `r5_stack.py destroy` (own stack only).
+
+  Re-run at f6b7d60eb (core) / f37badd (addons/intelligence): the Retry button in the Dismiss all error strips
+  now has `shrink-0 whitespace-nowrap`. Own clone stack again (`r5_stack.py clone` + `up backend frontend
+  intelligence`, frontend image rebuilt), Playwright Chromium, ja locale, drive 動画. Both strips were produced
+  with route stubs (500 on POST .../dismiss-tag for the request failure; 500 on GET .../suggested-tag-index/files
+  after the page had loaded for the list-fetch failure). Measured in the page (getBoundingClientRect / Range
+  rects), screenshots r5/s6-<width>-*.png (a = request failure, b = list-fetch failure, *-retry-dialog, *-done).
+  1. 390 px, request failure (tag サウンド, s6-390-a-request-failure.png) and list-fetch failure (tag 音声,
+     s6-390-b-list-fetch-failure.png): strip x=16..374 inside the 390 viewport, document scrollWidth 390; 再試行
+     is one line (66x32 px, one text line rect); the message wraps to 2 lines inside its span with no clipping
+     (scrollWidth <= clientWidth, scrollHeight <= clientHeight). Cards and counts unchanged (6 before, 6 after).
+  2. Retry, 390 px: request failure, 再試行 with the 500 still stubbed reopened the dialog; after the stub was
+     removed, 件を却下 closed the dialog and showed the result line "件を却下しました" (s6-390-a-retry-done.png).
+     List-fetch failure, 再試行 with the stub still on left the strip in place (same measurements, still one
+     line, no dialog); after the stub was removed 再試行 opened 「音声」を 6 件すべて却下しますか, and confirming
+     dismissed them (s6-390-b-*). 880 px: same sequence for request failure (tag サウンドトラック, 8 files:
+     retry reopened the dialog, confirm after fault removal dismissed, result line shown) and list-fetch failure
+     (tag エンターテイメント, 5 files: strip persisted on a failing retry, dialog after fault removal, dismissed).
+  3. 880 px (s6-880-a-request-failure.png, s6-880-b-list-fetch-failure.png): strip x=360..864 in the content
+     column, 1 message line, 再試行 66x32 on one line at the strip's right end, no overflow (scrollWidth 880).
+     Compared by eye with the first run's s2-04-failed-880.png: same strip (red tint, message left, grey
+     再試行 right). Dismissals in this re-run (4 tags) changed only the throwaway clone.
+  Observed, not judged (880 px, tag サウンドトラック, s6-880-a-request-failure.png): in the header the two
+  buttons "8 件すべて却下" and "8 件すべて承認" are each broken over two lines ("却/下", "承/認") beside the long
+  tag chip + "8 ファイル"; with the short tag 音声 (s2-04-failed-880.png) they were on one line. These are the
+  header buttons, not the strips, and the strips themselves are not affected.
 pending: |
   Not verified: a tag with more than 10,000 files (cap text "first 10,000 of M" and the cap itself in the UI; only the 422
   on 10,001 ids and the 10,000-id request were run by curl); `auto_tags` set to "false" (400); core unreadable (503) and a
