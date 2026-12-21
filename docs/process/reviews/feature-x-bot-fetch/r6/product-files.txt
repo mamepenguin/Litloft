@@ -1,0 +1,4 @@
+addons/knowledge/app/services/extractor.py
+addons/knowledge/app/services/extractors/base.py
+addons/knowledge/app/services/extractors/sites/x.py
+addons/knowledge/app/services/worker.py

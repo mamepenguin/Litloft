@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "docs/process/reviews/feature-x-bot-fetch/r6/test-files.txt:16-19 lists test_x_bot_fixtures.py, test_x_bot_page.py, test_x_bot_walk.py and x_pages.py as changed test files. It does not list tests/test_x_extractor.py or tests/test_worker.py. docs/specs/x-bot-fetch.md:267 names only those two. The four files exist under addons/knowledge/tests/. This is a gap between the touch points and the diff, and no invariant covers it."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "x.py:532-544 `_find_status_entry` collects every node with a matching focalTweetId and a metadata object. It returns the first node at the greatest depth (`max(depth ...)`, then `next(... if depth == deepest)`), not the first in document order. docs/specs/x-bot-fetch.md:85 says that with two such entries the first in document order is used. The two differ when two entries sit at different depths and the shallower one comes first. The tests insert same-depth sibling entries, so they do not exercise this. I3 only requires the entry whose focalTweetId equals the id, so no invariant is broken."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F3",
+      "status": "confirmed",
+      "note": "x.py:934-935 call `_legacy_article` inside the `try` of the fetched-page branch. x.py:948-952 turn any `Exception` into `NoReadablePost()`. base.py:72-87 `enforce_size_ceiling` raises ValueError, and `_legacy_article` calls it at x.py:839. For a fetched page, extractor.py:79-81 then return an empty article, so the job fails. The pasted route (x.py:910-923) lets the exception reach the dispatcher, which falls back to generic (extractor.py:65-78). Before this change the fetched route also fell back to generic, so I9's \"yields what it yielded before\" is not kept for this case. Real-world frequency is about zero, because an X post's text is far below the body cap."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 4,
+      "reason": "X changes the type of an optional crawler-page field, so the clip fails with the empty-body error and the user must paste the HTML by hand."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 0,
+      "impact": 3,
+      "reason": "An earlier-format page whose body exceeds the size cap, which a post's text almost never does, fails the job instead of falling back to the generic extraction."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "A twitter.com clip fetches x.com photo pages under twitter.com's host lock, so two jobs can briefly overlap on x.com. Screen names are fixed characters and there is no adversary, so the user sees nothing."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 6,
+      "impact": 1,
+      "reason": "Every photo clip re-parses the status page at each walk step and again in extract, which costs milliseconds and produces the same result."
+    }
+  ],
+  "specification_compliance": [
+    "I1: worker.py:219-228 and 263-269 pass `Twitterbot/1.0` (x.py:851) to both the status fetch and each photo fetch.",
+    "I4/I5: x.py:554-585 accept only an https pbs.twimg.com/media/ status image, and x.py:651-709 apply the same prefix check to photo pages. x.py:766-773 cap the images at four and skip duplicates. next_url returns None when there is no status photo, so no photo request is made.",
+    "I6: worker.py:253-288 send PageRejected, FetchError and decode errors to `_retry_or_fail`. A BlockedURL on a photo page is a permanent failure, as for any fetch.",
+    "I8: x.py:943-952 and extractor.py:79-81 turn an unreadable fetched page into an empty article, which worker.py:305-308 fails with the empty-body failure. The pasted route returns None and falls back to generic.",
+    "I9: both next_url (x.py:870-877) and extract (x.py:928-935) read a page with GraphQL copies of the post through the earlier reader, and next_url makes no photo request for it. The exception to this is F3's oversize case.",
+    "I11/I13: worker.py:216-218 use `fetch_url` to strip the photo/video suffix. The walk runs inside the host lock with a politeness wait before each photo fetch, and the cap is four images.",
+    "Step 2 (the first entry in document order) is not followed exactly; see F2."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "A fetched page that carries a GraphQL results document without the post (for example a not-found page) and also carries a router stream is read by the crawler reader and fails the job. Before this change it fell back to the generic extraction. Only the pure results-without-stream case returns None.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "It needs a not-found X page that also embeds the new stream; the user sees a failed clip and can paste the HTML."
+    }
+  ],
+  "regression_risks": [
+    "The fetched route now fails the job on any exception from the earlier-format reader. Before, such an exception fell back to the generic extraction.",
+    "`_find_status_entry` picks the deepest entry, not the first. If X nests the focal entry differently, the wrong entry may be chosen when two entries carry the same id.",
+    "Every X status clip now makes up to four requests under one host lock, so a slow photo page delays other jobs for the same host."
+  ],
+  "test_coverage": [
+    "New tests are test_x_bot_fixtures.py, test_x_bot_page.py and test_x_bot_walk.py, with helpers in x_pages.py. The existing test_x_extractor.py and test_worker.py are not in the diff.",
+    "Same-depth duplicate entries are tested, but entries at different depths are not.",
+    "I did not find a test that makes the earlier-format reader raise on a fetched page, such as the oversize case."
+  ],
+  "not_verified": [
+    "I ran no tests, because I only have read tools.",
+    "I did not read the fixtures, the new test files or `_JsLiteralParser` in full.",
+    "I did not verify the docs changes (knowledge.md, env-variables.md, ios-app.md, notes.md) or the gitlink bump.",
+    "I did not read worker.py `_retry_or_fail`/`_fail` or the clips.py router call.",
+    "I did not diff against origin/develop, so I could not check whether the earlier fetched-route behavior was exactly the generic fallback."
+  ],
+  "confidence": 78
+}
