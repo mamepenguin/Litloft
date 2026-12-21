@@ -1,0 +1,14 @@
+addons/intelligence/.coveragerc
+addons/intelligence/app/config.py
+addons/intelligence/app/encoders/__init__.py
+addons/intelligence/app/encoders/_real.py
+addons/intelligence/app/encoders/build.py
+addons/intelligence/app/encoders/probes.py
+addons/intelligence/app/encoders/runner.py
+addons/intelligence/app/encoders/store.py
+addons/intelligence/app/encoders/text.py
+addons/intelligence/app/main.py
+addons/intelligence/app/workers/embedder.py
+addons/intelligence/requirements.txt
+addons/intelligence/scripts/check-coverage-population.py
+addons/intelligence/search-config.yml.example

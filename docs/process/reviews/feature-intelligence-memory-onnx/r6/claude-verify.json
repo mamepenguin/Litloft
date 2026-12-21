@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R1",
+      "status": "confirmed",
+      "note": "embedder.py:17 imports app.encoders.store and :50 sets `_MODEL_DIMS = _encoder_store.TEXT_MODEL_DIMS`. The name stays in embedder.py as the spec says, but the dict is defined in store.py and runner.py:373 and store.py:205 read it from there. This is a layout deviation that does not change behavior."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R2",
+      "status": "confirmed",
+      "note": "build.py:181-183 imports `app.workers.embedder` and calls `embedder._get_prefixes()`. build.py:233 imports `app.config`. runner.py:340-342 imports embedder inside `_install` to call `mark_onnx_ready`. build.py:131 imports `sentence_transformers` and never calls `ml_imports.import_ml_libraries()`, although the touch-point list says the build child calls ml_imports."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R3",
+      "status": "confirmed",
+      "note": "config.py:51-54 lowercases a string and accepts it when it is `true` or `false`. So `True`, `FALSE` and the like parse as bools with no warning. I9b allows only the exact strings `true` and `false`. A plain YAML `True` is already a bool, so only a quoted mixed-case string reaches this branch."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R4",
+      "status": "confirmed",
+      "note": "embedder.py:243-256: `embed_texts` takes the torch branch once `_get_onnx_encoder` returns None. `_ensure_loaded` (183-190) checks only `_loaded` and `_model`, never `_encoder_state`. `mark_onnx_ready` (102-103) moves a `not_ready` state to `ready`. If thread A has chosen torch and waits on `_encoder_lock` while thread B creates the session, B sets `_model=None` and `_loaded=False` (161-162). A then loads torch again and keeps it, which breaks I9. The window is narrow: it needs an install to land during a request."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R5",
+      "status": "confirmed",
+      "note": "runner.py:326 writes `meta[\"dim\"] = outcome.get(\"dim\")` with no comparison to `TEXT_MODEL_DIMS`, and runner.py:339 deletes the status. store.py:238-240 `valid_meta` rejects any other dim. The next start (runner.py:378, 425) removes the directory and rebuilds with `base_attempts` 0, so the attempt cap never applies. It needs the child's real dim to differ from the static table, which is unlikely for the allowlisted models."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R6",
+      "status": "confirmed",
+      "note": "tests/test_spec_addon_221_import_hygiene.py:71-80 runs the real child with the inherited environment. It asserts only that three error strings are absent from stderr, so a child that crashes on import still passes. The test sets neither INTELLIGENCE_DATA_DIR (config.py:1202 defaults to /intelligence-data) nor HF_HUB_OFFLINE. Where sentence_transformers is installed, the child would use the real cache and could reach the network. CI has no sentence_transformers, so the child returns `not_cached`."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R7",
+      "status": "confirmed",
+      "note": "runner.py:186-188 `_log_child_output` logs each line with `logger.debug`. The status reason is only the child's `reason` field or `exit N` / `signal N` (runner.py:271-277). build.py:239 calls `logger.exception`, which writes to the child's stderr, and that stderr is shown only at DEBUG. The spec (line 194) says the last 200 lines are logged, without a level."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Only on a build run (first start or after a library version change), the child loads the whole settings loader, which costs some startup time and the user sees nothing."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Only when the user quotes a mixed-case string such as \"True\" in the YAML; the value is read as the intended bool, so the user sees no problem."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 0,
+      "impact": 4,
+      "reason": "It needs the model's real dimension to differ from the static allowlist, which does not happen for the five fixed models; the user would see a rebuild at every start."
+    }
+  ],
+  "specification_compliance": [
+    "I9: the torch model can be reloaded by a thread that chose torch before the switch to ONNX (R4); the window is narrow.",
+    "I9b: mixed-case strings `True` and `FALSE` are accepted without a WARNING (R3); the spec allows only the exact strings `true` and `false`.",
+    "Touch points: the allowlist is an alias into store.py (R1), and the build child does not call ml_imports (R2). Both contradict the touch-point text but break no declared invariant.",
+    "I8 and the attempt cap: a child-reported dim that differs from the table is installed and rebuilt at every start because the status is deleted (R5). It breaks no declared invariant under normal use.",
+    "Item 4: child output is logged only at DEBUG (R7), so the spec's 'last 200 lines logged' is met only when DEBUG is on."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "A race between an install and a torch-path request can reload the torch text model after the switch to ONNX (R4).",
+    "A hygiene test that passes when the child crashes gives false assurance, and it could use the real cache or network on a machine that has sentence_transformers (R6).",
+    "A child's traceback is invisible at the default log level, which slows diagnosis of failed builds (R7)."
+  ],
+  "test_coverage": [
+    "I read the config parse tests only as described by the reader; none covers a mixed-case string (R3).",
+    "The import-hygiene test asserts only the absence of three error strings in the child's stderr (R6).",
+    "The runner's dim mismatch path (R5) and the ensure_loaded-after-switch race (R4) have no test that I could find in the files I read."
+  ],
+  "not_verified": [
+    "I did not read the tests directory beyond the import-hygiene test, so I did not check whether any test covers R4, R5 or R3.",
+    "I did not read app/encoders/_real.py, text.py or the SigLIP/clip.py parts, so I did not check I1, I2, I3, I3b, I9 session options or I10 (these need real libraries).",
+    "I did not check main.py shutdown wiring, the lock handling in store.py, or the I7b status restoration beyond runner.py's `_cleanup_context`.",
+    "I could not run anything, so every finding is confirmed by reading code only."
+  ],
+  "confidence": 78
+}
