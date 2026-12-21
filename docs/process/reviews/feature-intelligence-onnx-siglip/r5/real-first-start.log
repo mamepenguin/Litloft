@@ -1,0 +1,6 @@
+2026-12-21 13:32:09,780 [INFO] app.workers.embedder: Loading text embedding model: cl-nagoya/ruri-v3-30m
+2026-12-21 13:32:37,089 [INFO] app.encoders.runner: ONNX encoder installed for cl-nagoya/ruri-v3-30m: outcome=ok build_seconds=31.37014828698011 lowest_cosine=0.999999999998906
+2026-12-21 13:32:37,431 [INFO] app.workers.embedder: Text encoder switched to ONNX: backend=onnx build_seconds=31.37014828698011 lowest_cosine=0.999999999998906
+2026-12-21 13:32:42,580 [INFO] app.workers.clip: Loading SigLIP text encoder: llm-jp/waon-siglip2-base-patch16-256
+2026-12-21 13:32:46,482 [INFO] app.workers.clip: SigLIP text encoder loaded (dim=768)
+2026-12-21 13:33:01,690 [INFO] app.encoders.runner: ONNX encoder installed for llm-jp/waon-siglip2-base-patch16-256: outcome=ok build_seconds=23.21281048899982 lowest_cosine=0.9999999999926679

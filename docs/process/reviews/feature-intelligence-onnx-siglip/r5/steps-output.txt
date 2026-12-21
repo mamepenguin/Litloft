@@ -1,0 +1,6 @@
+python start: RSS 10 MiB (anon 4, file 5)
+imports of the workers (no model): RSS 83 MiB (anon 59, file 23)
+after first text query (text session): RSS 348 MiB (anon 307, file 41)
+after first CLIP text query (body session + mapped table): RSS 855 MiB (anon 813, file 41)
+after first image (vision session): RSS 1249 MiB (anon 1207, file 41)
+torch imported: False

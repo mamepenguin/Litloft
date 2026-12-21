@@ -1,0 +1,2 @@
+encoder states: {'cl-nagoya/ruri-v3-30m': 'onnx'} {'llm-jp/waon-siglip2-base-patch16-256': 'onnx'} {'llm-jp/waon-siglip2-base-patch16-256': 'onnx'}
+{'torch': False, 'transformers': False, 'sentence_transformers': False, 'onnx': False, 'ml_dtypes': False, 'onnxruntime': True, 'tokenizers': True}

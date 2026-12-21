@@ -1,0 +1,5 @@
+# R5 gate test: a 1 MiB tmpfs over the fresh dir's onnx directory (nothing leaves the container).
+services:
+  intelligence:
+    tmpfs:
+      - /intelligence-data/siglip-run/models/onnx:size=1m

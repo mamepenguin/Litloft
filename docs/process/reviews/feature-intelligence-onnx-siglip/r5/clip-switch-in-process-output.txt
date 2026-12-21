@@ -1,0 +1,6 @@
+RSS at start (clip artifact absent, build running): 1039 MiB
+query 1 before INSTALL (torch): (200, 5.421) RSS 2150 MiB
+INSTALL seen at 14:28:21 RSS 2150 MiB
+query 2 (new string) after INSTALL: (200, 0.906) RSS 2384 MiB
+RSS 3 s later: 2384 MiB
+query 3 (new string): (200, 0.112) RSS 2385 MiB
