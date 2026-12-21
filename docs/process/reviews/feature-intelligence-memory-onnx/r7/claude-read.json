@@ -1,0 +1,195 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "trajectory": "The record holds one earlier round (r6), so there is no run of rounds to compare. In this round, the R3 fix removed code: the `lowered` variable and the case-insensitive branch are gone, and the parse now matches I9b exactly. The R4 fix added code. It adds `_onnx_artifact_taken_over()`, a new \"returns None\" outcome for `_ensure_loaded`, a recursive `embed_texts` call, and a third place that reads `_encoder_state` (the fast path, `_get_onnx_encoder` and now this check). The recursion ends only if `_get_onnx_encoder` changes the state or returns a session. Nothing enforces that, and F1 is the one state where it does not hold. This is the start of a patch pattern: the text encoder's path choice is now spread over three reads of one dict plus a recursion, where a single decision made under `_encoder_lock` would do. It is not yet a design that is being patched round after round.",
+  "findings": [
+    {
+      "id": "R1",
+      "origin": "reviewer",
+      "claim": "The R4 fix makes `embed_texts` and `_ensure_loaded` call each other. `_ensure_loaded` returns None whenever the state is `ready` or `onnx`, and `embed_texts` then calls itself. If `_get_onnx_encoder` returns None while the state stays `onnx` (the `_onnx_model != model_name` branch at embedder.py:121-124), the recursion never ends.",
+      "impact": "Not reachable in ordinary use. It needs `models.text_embedding` to differ from the model whose session is held, and settings are frozen after startup, so only a test or a future hot reload can get there. If reached, the call ends in RecursionError instead of falling back to torch.",
+      "evidence": "app/workers/embedder.py:121-124 returns None with the state left at `onnx`; :203-204 `_onnx_artifact_taken_over()` is true for `onnx`, so `_ensure_loaded` returns None; :273-274 `return embed_texts(texts)`.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "No declared invariant is broken in normal use; this is a loop with no guard. Mapping every state that makes `_get_onnx_encoder` return None to a state `_onnx_artifact_taken_over` treats as false would remove it.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Have `_onnx_artifact_taken_over` also require `_onnx_session is not None and _onnx_model == model_name` when the state is `onnx`, or do the retry once instead of by recursion."
+    },
+    {
+      "id": "R2",
+      "origin": "reviewer",
+      "claim": "The R6 hygiene-test fix isolates the environment (data dir, db path, HF offline) for the accepted run only. That run still asserts only that three error strings are absent, so a child that crashes after argument parsing and imports still passes.",
+      "impact": "The risk that the test touches the real model cache is removed. The test is still a weak guard for the child's entry point, and the `--part text` acceptance is not pinned by an exit code or an outcome line.",
+      "evidence": "tests/test_spec_addon_221_import_hygiene.py:69-95: `isolated` env is passed to `accepted` only; the asserts are three `not in accepted.stderr` checks.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Test quality only; no invariant is broken.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    }
+  ],
+  "specification_compliance": [
+    "I9b: the R6 fix is in place. config.py:52 accepts only the exact strings `true` and `false`, and any other value logs one WARNING and gives True. The new parameters `\"True\"`, `\"FALSE\"` and `\"False\"` in test_spec_addon_221_config.py would fail on the old lowercasing code.",
+    "I9 (no torch model loaded again after the switch): the R4 fix does close the window. `_ensure_loaded` re-reads the state inside `_encoder_lock` (embedder.py:200-204), and the switch holds the same lock when it drops the model (:117-163), so a torch load cannot finish after a switch. The new test `..._a_call_that_chose_torch_before_the_switch_does_not_load_torch_after_it` would fail without the fix, because a torch model would be constructed. R1 is a loop hazard in the new path, not a failure of this invariant.",
+    "I6: a call with the artifact not ready still goes to torch, and the retry only happens when the state is already `ready` or `onnx`, so no call waits for a build. A call that finds `ready` does wait for a torch load in flight, which item 12 allows.",
+    "I2, I3, I1, I5, I6b, I7, I7b, I8: runner.py, text.py and store.py are unchanged since r6 and I found nothing new in them. The order of rules 2.1 to 2.5, the gate before any deletion, the cleanup in `finally` and the status restore all read as before.",
+    "Still open from r6 and not touched by these fixes: R1 (the allowlist alias in store.py), R2 (build child imports `app.config` and `embedder`, and does not call `ml_imports`), R5 (a child-reported `dim` is not checked against the table before install, so the rebuild repeats at each start with no attempt cap), R7 (child output is logged only at DEBUG). None breaks a declared invariant in normal use."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "`embed_texts` retries itself recursively when `_ensure_loaded` returns None, with no depth guard.",
+      "frequency": 0,
+      "impact": 5,
+      "reason": "It is reachable only if the configured text model changes after an ONNX session for another model was created, which frozen settings prevent; the user would see a RecursionError on an embedding call."
+    },
+    {
+      "behavior": "An installed artifact whose child-reported `dim` differs from the static table is deleted and rebuilt at every start, because the status file is removed at install (carried over from r6 R5).",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "It needs an upstream model dimension change; the user sees repeated builds of about 10 seconds and the torch path."
+    }
+  ],
+  "regression_risks": [
+    "`_ensure_loaded` now holds `_encoder_lock` for the whole torch load. A first call that must create the ONNX session waits for a torch load already running in another thread. This is the ordering item 12 asks for, but it can block a request for the length of a model load.",
+    "`_ensure_loaded` may now return None, and `embed_texts` is its only caller in app/. Any other caller or test that expects a model object would get None when the state is `ready` or `onnx`. test_ml_imports.py calls `_ensure_loaded` directly; it passes only while `_encoder_state` for the default model is not `ready` or `onnx`, which the `world` fixture's restore keeps true.",
+    "The `embed_query` LRU keeps torch-path vectors across the switch. They agree with ONNX vectors to cosine 0.99999, but no test pins it.",
+    "build.py and _real.py stay out of the coverage floor, so the code that decides whether an artifact is installed is checked only by R-5."
+  ],
+  "test_coverage": [
+    "The R4 fix has a regression test that forces the stale decision by patching `_get_onnx_encoder` for its first call. It covers the `ready` state. The `onnx` state, where a call that chose torch finds the switch already done, is not tested. That is the state in which R1's loop would show.",
+    "The R3 fix has parameters for `\"True\"`, `\"FALSE\"` and `\"False\"`, each expecting True and exactly one WARNING. This covers the finding.",
+    "The existing suite still covers the gate boundaries, the retry and no-retry statuses, version changes, shutdown, lock contention and the torch-in-flight switch over fakes. I did not re-read every body.",
+    "I10 and the numeric parts of I1 to I3 are not checked in CI; they are left to R-5."
+  ],
+  "not_verified": [
+    "I did not run any code or test. I did not check that the new R4 test fails on the old code except by reading it.",
+    "I did not check numeric agreement with real onnxruntime, tokenizers or torch (I1, I2, I3), or I10.",
+    "I read the tests only partly: the R4 test, the config test and the hygiene test in full, and the others from the diff text. I did not trace every helper in onnx_encoder_doubles.py.",
+    "I did not read app/workers/clip.py, because the SigLIP part belongs to phase 222 and is not in this diff.",
+    "I did not verify the sibling copies of check-coverage-population.py, or the owner approval the NOT_MEASURED comment claims.",
+    "I did not check how `_export_transformer` behaves across torch versions or for models near the 2 GB protobuf limit."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/.coveragerc",
+      "read": "full",
+      "reason": "The two-line change was read in the diff."
+    },
+    {
+      "path": "addons/intelligence/app/config.py",
+      "read": "partial",
+      "reason": "On disk, lines 1-70 (the whole ModelConfig and __post_init__) and the ModelConfig construction site at 1265-1275. The rest of the file is unchanged by this change."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/__init__.py",
+      "read": "full",
+      "reason": "One-line docstring file, read in the diff."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/_real.py",
+      "read": "full",
+      "reason": "The new file was read in full in the diff."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/build.py",
+      "read": "full",
+      "reason": "The new file was read in full in the diff."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/probes.py",
+      "read": "full",
+      "reason": "The new file was read in full in the diff."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/runner.py",
+      "read": "full",
+      "reason": "The new file was read in full in the diff, and lines 300-528 were read on disk."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/store.py",
+      "read": "full",
+      "reason": "The new file was read in full in the diff."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/text.py",
+      "read": "full",
+      "reason": "The new file was read in full in the diff."
+    },
+    {
+      "path": "addons/intelligence/app/main.py",
+      "read": "partial",
+      "reason": "The two hunks (task start and cancel at shutdown) were read in the diff, and the start site by grep on disk. The rest of lifespan was not read."
+    },
+    {
+      "path": "addons/intelligence/app/workers/embedder.py",
+      "read": "full",
+      "reason": "The whole file (lines 1-318) was read on disk."
+    },
+    {
+      "path": "addons/intelligence/requirements.txt",
+      "read": "full",
+      "reason": "The pin changes were read in the diff."
+    },
+    {
+      "path": "addons/intelligence/scripts/check-coverage-population.py",
+      "read": "partial",
+      "reason": "Only the changed NOT_MEASURED hunk was read in the diff."
+    },
+    {
+      "path": "addons/intelligence/search-config.yml.example",
+      "read": "full",
+      "reason": "The changed hunk was read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/conftest.py",
+      "read": "partial",
+      "reason": "Only the stub-list hunk was read in the diff, plus a grep for encoder state on disk."
+    },
+    {
+      "path": "addons/intelligence/tests/onnx_encoder_doubles.py",
+      "read": "partial",
+      "reason": "Read in the diff. I read the fakes and the world fixture's snapshot and restore logic and did not trace every helper."
+    },
+    {
+      "path": "addons/intelligence/tests/test_listing_call_inventory.py",
+      "read": "full",
+      "reason": "The one-line hunk was read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_221_config.py",
+      "read": "full",
+      "reason": "The whole file was read in the diff, including the new mixed-case parameters."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_221_encode.py",
+      "read": "partial",
+      "reason": "Read in the diff; the new R4 test at the end was read closely and the other tests skimmed."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_221_import_hygiene.py",
+      "read": "full",
+      "reason": "The whole file was read in the diff, including the new isolated environment."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_221_padded_tokenizer.py",
+      "read": "full",
+      "reason": "The whole file was read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_221_runner.py",
+      "read": "partial",
+      "reason": "Read in the diff; I read the test names and the gate, no-retry and shutdown cases and did not read every body."
+    }
+  ],
+  "confidence": 74
+}

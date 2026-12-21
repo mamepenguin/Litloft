@@ -1,0 +1,278 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "R1",
+      "origin": "reviewer",
+      "claim": "The allowlist `_MODEL_DIMS` is no longer defined in `app/workers/embedder.py`; it is an alias of `app.encoders.store.TEXT_MODEL_DIMS`, so the code that reads the allowlist now depends on the new module. This is outside the touch-point text, which says the allowlist stays in embedder.py.",
+      "impact": "Behaviour is unchanged today because both names are one dict object. Any later edit of the allowlist, or a test that rebinds `embedder._MODEL_DIMS`, no longer reaches the build gate (`runner._process_text_model`) or `valid_meta`. The consumers `database.py`, `embedding_overrides.py` and `routers/admin.py` are reached without being listed.",
+      "evidence": "app/workers/embedder.py:50 `_MODEL_DIMS = _encoder_store.TEXT_MODEL_DIMS`; consumers app/database.py:445-447, app/embedding_overrides.py:62-64, app/routers/admin.py:780,854-857; runner.py:373 and store.py:205 read `TEXT_MODEL_DIMS`.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "No declared invariant is broken, but a file set outside the listed touch points is reached.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "R2",
+      "origin": "reviewer",
+      "claim": "The build child imports `app.config` and `app.workers.embedder` (for `_get_prefixes`), and the runner imports `app.workers.embedder` to call `mark_onnx_ready`. The touch-point list names neither coupling. The child never calls `ml_imports.import_ml_libraries()`, although the list says that module is called by the build child.",
+      "impact": "The child runs the server's full settings loader (yaml, overrides and env defaults) just to read prefixes, so a config error makes the child fail with a build outcome instead of a clear cause. The first import of transformers in the child is also unguarded by `ml_imports`.",
+      "evidence": "app/encoders/build.py main() `import app.config as config`; `_build_text` `from app.workers import embedder` and `embedder._get_prefixes()`; runner.py `_install` `from app.workers import embedder; embedder.mark_onnx_ready(model)`; `from sentence_transformers import SentenceTransformer` in build.py without ml_imports.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "This is an unlisted reach with no invariant broken. The single-process child makes the missing ml_imports guard harmless.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "R3",
+      "origin": "reviewer",
+      "claim": "`ModelConfig.__post_init__` lowercases a string before comparing, so `\"True\"`, `\"FALSE\"` and `\"False\"` are accepted as bools without a warning. I9b allows only the exact strings `true` and `false` and says any other value gives a WARNING and true.",
+      "impact": "A user who quotes `onnx_encoders: \"False\"` silently turns ONNX off, where the invariant says it should warn and stay on. The tests pin only the lowercase strings and `yes`, `maybe`, `0`, `5`, so a mixed-case value is not covered.",
+      "evidence": "app/config.py:51-55 `lowered = value.lower(); if lowered in (\"true\",\"false\")`. tests/test_spec_addon_221_config.py has no mixed-case parameter.",
+      "repro": "Set `models:\\n  onnx_encoders: \"False\"`. load_settings returns False and logs no warning. Spec I9b expects True with one WARNING.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "reason": "The accepted values differ from the exact set that I9b defines.",
+        "invariant_ref": "I9b"
+      },
+      "severity": "LOW"
+    },
+    {
+      "id": "R4",
+      "origin": "reviewer",
+      "claim": "The torch path does not recheck the encoder state after `_get_onnx_encoder` returns None. A thread that has chosen torch can enter `_ensure_loaded` after another thread has switched to ONNX and dropped `_model`, and it then loads the torch model again and keeps it.",
+      "impact": "The torch model stays resident next to the ONNX session, which breaks the no-torch-model-after-switch rule. The window is microseconds, between the `not_ready` decision and taking `_encoder_lock`, and it needs a build to finish at that moment.",
+      "evidence": "app/workers/embedder.py:243-256 `embed_texts` decides on `_get_onnx_encoder(...) is None`, then calls `_ensure_loaded()`; `_ensure_loaded` (186-228) checks only `_loaded and _model is not None`, not `_encoder_state`.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "reason": "I9 says no torch model of that encoder is loaded again once the encoder is on ONNX, and this path can load one.",
+        "invariant_ref": "I9"
+      },
+      "severity": "LOW"
+    },
+    {
+      "id": "R5",
+      "origin": "reviewer",
+      "claim": "A child result with outcome ok is installed without checking `outcome[\"dim\"]` against the static table. If it differs, the installed directory fails `valid_meta` at the next start and is deleted and rebuilt, and the status file is gone each time, so the attempt cap never applies.",
+      "impact": "This can only happen if an upstream model changes its dimension. Each start then spends about 10 s of CPU and up to about 2 GB of memory on a build, and the encoder stays on torch. I4 itself holds, because the directory is never ready.",
+      "evidence": "runner.py `_install` writes `meta[\"dim\"] = outcome.get(\"dim\")` and deletes the status. store.py:238-240 `valid_meta` rejects a dim other than the table entry. runner.py `_process_text_model` then deletes the directory and rebuilds.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "This needs an upstream model change and breaks no invariant. It only wastes work at each start.",
+        "invariant_ref": null
+      },
+      "severity": "LOW"
+    },
+    {
+      "id": "R6",
+      "origin": "reviewer",
+      "claim": "test_spec_addon_221_import_hygiene runs the real `python -m app.encoders.build --part text --model cl-nagoya/ruri-v3-30m` with the default environment, and it asserts only that three error strings are absent. A child that crashes on import still passes. Where sentence_transformers is installed, the child would reach the real model cache and the network instead of staying inside tmp_path.",
+      "impact": "The test is weak as a guard, and on a machine with the ML libraries it can touch `/intelligence-data` and download a model. CI is unaffected, because sentence_transformers is absent there and the child reports not_cached.",
+      "evidence": "tests/test_spec_addon_221_import_hygiene.py: the accepted run asserts only `\"No module named 'app\" not in stderr`, `invalid choice` and `unrecognized arguments`. app/config.py:1202 defaults INTELLIGENCE_DATA_DIR to /intelligence-data. The test sets neither that variable nor HF_HUB_OFFLINE.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "This is test quality only and no invariant is broken.",
+        "invariant_ref": null
+      },
+      "severity": "LOW"
+    },
+    {
+      "id": "R7",
+      "origin": "reviewer",
+      "claim": "The build child's output is logged only at DEBUG, and the status `reason` carries only the exception text. An operator who sees `failed` or `exit 1` cannot see the child's traceback at the default log level.",
+      "impact": "A failed export is hard to diagnose without raising the log level. The model stays on torch, and no request is affected.",
+      "evidence": "runner.py `_log_child_output` uses `logger.debug(\"ONNX build child: %s\", line)`. The spec item 1.4 says the last 200 lines are logged.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "This is an observability gap with no invariant broken. The spec gives no level.",
+        "invariant_ref": null
+      },
+      "severity": "INFO"
+    }
+  ],
+  "specification_compliance": [
+    "I1: the runner independently re-checks lowest_cosine >= 0.99999 before installing, whatever the child's outcome says, and tests cover the boundary values 0.99999, 1.0 and 0.9999899. The actual probe comparison lives in build.py, which is omitted from coverage and checked only by R-5.",
+    "I2, I3: text.encode_texts strips each text, pads in numpy with a mask, sorts by length and batches at 32 rows and 16,384 padded tokens, with a row over the cap as a batch of one. The tests check this over a fake session.",
+    "I3b: the cold-start race is covered by tests. embedder takes `_encoder_lock` for the session creation and the switch, so one session is created.",
+    "I4: valid_meta requires dim to equal the table, and the swap does not touch the vector tables. The DB-dump test compares the setting off and on.",
+    "I5, I6b, I7, I7b, I8: runner order matches rules 2.1-2.5 (unsupported, ready, no-retry, gate, build). The lock is taken without waiting, `.tmp-*` is cleaned only under the lock, and the finally block terminates the child, removes tmp and restores status attempts. The gate runs before any deletion of an invalid directory.",
+    "I9: sessions are created with arena off, pattern off and 2 threads in `_real.create_session`. See R4 for a narrow race that can reload torch after the switch.",
+    "I9b: partly off, see R3. EMBEDDING_DIM is set from meta on the switch.",
+    "I10: not checked in CI. It is delegated to R-5 by the spec.",
+    "Touch points: docs/reference/configuration.md is named in the Phases table but is not changed by the diff, and it does not mention models.* keys today. The sibling copies of check-coverage-population.py that item (a) says to update are not in this diff.",
+    "The ONNX phase for models.clip is intentionally skipped with an INFO line, as the phase table for 221 states."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "The build child boots the server's whole settings loader (`app.config`) and imports `app.workers.embedder`, only to obtain the configured prefixes and the model cache directory.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "At each build, a broken search-config.yml can make the child fail at import time and write a failed status with an unclear reason."
+    },
+    {
+      "behavior": "A string such as \"True\" or \"FALSE\" for `models.onnx_encoders` is accepted as a bool without a warning (case-insensitive parse).",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "A user who writes a quoted, capitalised false silently disables ONNX; I9b says warn and use true."
+    },
+    {
+      "behavior": "An installed artifact whose child-reported dim differs from the static table is deleted and rebuilt at every start, because its status file was already removed.",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "It needs an upstream model dimension change. The user then sees repeated 10 s builds and the torch path."
+    }
+  ],
+  "regression_risks": [
+    "The embedder's torch load now takes `_encoder_lock` before `_lock`. Any other code that takes `_lock` first and then calls into the switch would deadlock. A grep found no other taker of `embedder._lock`, but I did not trace external callers.",
+    "embedder.py now imports `app.encoders.store` and `app.encoders.text` at module top, which loads numpy-only modules. The boot cycle config -> embedding_overrides -> embedder is safe only because store.py imports `app.config` lazily; a future top-level config import there would reopen the circular import.",
+    "The coverage floor now omits build.py and _real.py entirely. This includes the probe-comparison and export logic that decides whether an artifact is installed. A bug there is visible only through R-5 or a user's log.",
+    "Dimension handling: EMBEDDING_DIM is reassigned on the switch. Callers that cached the old value earlier in the process (not traced here) would see the static value until restart. I4 says the two agree.",
+    "A cached `embed_query` LRU holds torch-path vectors across the switch. This is acceptable at cosine 0.99999 but is not tested."
+  ],
+  "test_coverage": [
+    "Strong over fakes: store validity matrix (about 40 breakages), the gate boundaries including cgroup v1 and v2, no-retry and retry statuses, version-change reads, the clean-shutdown restore, the raised task, the lock held by another process, and the torch-in-flight versus switch ordering.",
+    "Gaps: I10 (fresh interpreter without torch) is not run in CI, and build.py and _real.py are omitted from coverage. The config parse is not tested for mixed-case strings (R3). The `_ensure_loaded` race after the switch is untested (R4). The padded-tokenizer test covers `_tokens_without_padding`.",
+    "The import-hygiene test checks the static top-level imports and a subprocess import of the server-side modules. Its build-child subprocess check is weak (R6)."
+  ],
+  "not_verified": [
+    "I did not run any code. The numeric agreement of I1, I2 and I3 with real onnxruntime, tokenizers and torch is unchecked, and so is I10.",
+    "I did not open the tests (conftest.py, onnx_encoder_doubles.py, test_spec_addon_221_*.py, test_listing_call_inventory.py) from disk. I judged them from the diff text only.",
+    "I did not verify that the sibling copies of check-coverage-population.py exist or are expected to match, nor the owner approval claimed in the NOT_MEASURED comment.",
+    "I did not read app/workers/clip.py or other callers for use of `embedder._model`, `_loaded` or `EMBEDDING_DIM` beyond a grep over app/. I did not trace the export behaviour for models near the 2 GB protobuf limit.",
+    "The build.py `_export_transformer` behaviour across torch versions (the `dynamo` keyword) is unchecked."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/.coveragerc",
+      "read": "full",
+      "reason": "The whole change (two omit lines) was read in the diff."
+    },
+    {
+      "path": "addons/intelligence/app/config.py",
+      "read": "full",
+      "reason": "I read the ModelConfig hunk and its enclosing dataclass on disk (lines 1-70), plus the load_settings data-dir lines (1200-1220)."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/__init__.py",
+      "read": "full",
+      "reason": "One-line docstring file, read in the diff."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/_real.py",
+      "read": "full",
+      "reason": "The new file was read in full in the diff."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/build.py",
+      "read": "full",
+      "reason": "The new file was read in full in the diff."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/probes.py",
+      "read": "full",
+      "reason": "The new file was read in full in the diff."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/runner.py",
+      "read": "full",
+      "reason": "The new file was read in full in the diff, and lines 300-528 were opened on disk."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/store.py",
+      "read": "full",
+      "reason": "The new file was read in full in the diff, and lines 150-260 were opened on disk."
+    },
+    {
+      "path": "addons/intelligence/app/encoders/text.py",
+      "read": "full",
+      "reason": "The new file was read in full in the diff."
+    },
+    {
+      "path": "addons/intelligence/app/main.py",
+      "read": "full",
+      "reason": "I read both hunks (task creation and cancel at shutdown) and the surrounding lifespan structure (lines 90-150 and the grep of yield/finally)."
+    },
+    {
+      "path": "addons/intelligence/app/workers/embedder.py",
+      "read": "full",
+      "reason": "I opened lines 1-300 on disk, which cover every changed hunk and the whole module."
+    },
+    {
+      "path": "addons/intelligence/requirements.txt",
+      "read": "full",
+      "reason": "The change (onnx and ml_dtypes pins) was read in the diff."
+    },
+    {
+      "path": "addons/intelligence/scripts/check-coverage-population.py",
+      "read": "partial",
+      "reason": "I read only the changed NOT_MEASURED hunk in the diff."
+    },
+    {
+      "path": "addons/intelligence/search-config.yml.example",
+      "read": "full",
+      "reason": "The changed hunk was read in the diff. The two tests that read this file were also grepped."
+    },
+    {
+      "path": "addons/intelligence/tests/conftest.py",
+      "read": "partial",
+      "reason": "I read only the stub-list hunk in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/onnx_encoder_doubles.py",
+      "read": "partial",
+      "reason": "Read in the diff. I skimmed the fakes and the world fixture and did not trace every helper."
+    },
+    {
+      "path": "addons/intelligence/tests/test_listing_call_inventory.py",
+      "read": "full",
+      "reason": "The one-line hunk was read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_221_config.py",
+      "read": "full",
+      "reason": "The new file was read in full in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_221_encode.py",
+      "read": "partial",
+      "reason": "Read in the diff. I skimmed the batching, validity and concurrency tests."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_221_import_hygiene.py",
+      "read": "full",
+      "reason": "The new file was read in full in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_221_padded_tokenizer.py",
+      "read": "full",
+      "reason": "The new file was read in full in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_221_runner.py",
+      "read": "partial",
+      "reason": "Read in the diff. I skimmed the test names and the gate, no-retry and shutdown cases and did not read every body."
+    }
+  ],
+  "confidence": 72
+}
