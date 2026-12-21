@@ -43,14 +43,15 @@ pruned from these pages):
   `metadata.headMetadata.image.url`, `isQuoteOrReply`, `hasArticle`, `status`.
   - `text` is the whole text: the post `x.com/mtmtharb/status/2111436901140004968` (195
     characters, which SPEC-ADDON-205's fixture carries as a `note_tweet`, X's long-post form)
-    is complete. `t.co` links are unexpanded and a reply keeps its leading `@name`. None of the
-    seven posts measured had an `&` in its text, so whether this field carries HTML entities
-    is not measured.
+    is complete. `t.co` links are unexpanded and a reply keeps its leading `@name`. The field
+    carries raw characters: two posts whose text contains `&` (`x.com/statusisdown/status/2133393988560269414`,
+    `x.com/ATT/status/2110017738999513205`) carry `&`, not `&amp;`.
   - `description` equals `text` except that X drops the `t.co` link it appends for attached
     media (4 of 7 posts measured). For a post that is only a link card it is the card's title.
   - `image.url` is one image, `https://pbs.twimg.com/media/<id>?format=webp&name=large`, also
-    for a post with two photos. For a post without photos (the reply and the article measured)
-    it is the author's avatar, `https://pbs.twimg.com/profile_images/…`.
+    for a post with two photos. For a post without photos (the reply, the article and the two
+    AT&T posts measured) it is the author's avatar, `https://pbs.twimg.com/profile_images/…`.
+    Unmeasured: a post whose only media is sensitive, a quote post, a photo-only post.
 - `<screen_name URL>/photo/N` (`x.com/<screenName>/status/<id>/photo/N`) carries
   `canonicalPath:"/<screenName>/status/<id>"`, `selectedIndex:N-1` and either
   `selectedMedia:{media_url_https:"https://pbs.twimg.com/media/<id>.jpg",type:"photo",…}` or
@@ -80,25 +81,31 @@ SPEC-ADDON-223 (fetch, text, title):
    the worker applies to the job's URL host. No other URL's request changes, including an X URL
    that is not a status URL (a profile, an article path), which keeps the default user agent.
 2. The extractor finds the script that holds `$_TSR.router=` and reads the focal post: the
-   router entry whose `focalTweetId` equals `<id>` of the URL. Fields of any other entry are
-   never used. Each field it needs (`focalTweetId`, `authorName`, `screenName`, `text`,
+   innermost object literal that holds `focalTweetId:"<id>"` (`<id>` of the URL) and a
+   `metadata` object, called the entry; with two such entries, the first in document order. Fields
+   outside the entry (another route's, the author's bio) are never used. Each field it needs (`focalTweetId`, `authorName`, `screenName`, `text`,
    `status`, `hasArticle`) must be an inline literal of the entry, a string decoded as a JSON
    string and a flag as `!0`/`!1`; a missing field, a value that does not decode, or a `$R[n]`
    reference where a literal belongs makes the page unreadable (step 9). `description`,
    `isQuoteOrReply` and `image.url` are optional: absent, they count as absent, false and no
    image. When a page carries both the stream and a GraphQL results document, the stream is
-   used.
+   used. On a fetched X status page an exception of the extractor, whatever its cause (a parse
+   error, the body ceiling), is step 9 and never the generic pipeline.
 3. Title: `<authorName> (@<screenName>) on X`, as SPEC-ADDON-205 step 7.
 4. Text, in this order:
-   a. Start from `metadata.text`, used as given (no entity decoding; see the measurement
-      note and R-5 in item 10).
-   b. If it ends with a `t.co` link and `headMetadata.description` equals the text with that
-      link and the whitespace before it removed, use the description (X's own cut of the link
-      it appends for attached media). Otherwise keep the text whole: a `t.co` link that
-      `description` keeps is part of the post.
-   c. If `isQuoteOrReply` is true and the text starts with one or more `@name` tokens followed
-      by whitespace and something else, drop those tokens and the whitespace (X shows them as
-      "Replying to"; SPEC-ADDON-205 made the same choice).
+   a. Start from `metadata.text`, used as given: the field carries raw characters, so the
+      `&amp;`/`&lt;`/`&gt;` decoding step of SPEC-ADDON-205's renderer is not applied to it (it
+      stays for the earlier format).
+   b. If, ignoring trailing whitespace, it ends with a `t.co` link and `headMetadata.description`
+      (trailing whitespace ignored) equals the text with that link and the whitespace before it
+      removed, use the description (X's own cut of the link it appends for attached media).
+      Otherwise keep the text whole: a `t.co` link that `description` keeps is part of the post.
+   c. If `isQuoteOrReply` is true and the text starts with one or more `@name` tokens, separated
+      and followed by whitespace of any kind (spaces, tabs, line breaks), and something else
+      follows, drop those tokens and the whitespace (X shows them as "Replying to";
+      SPEC-ADDON-205 made the same choice).
+   c2. If photo 1 exists (step 5) and what is left is only whitespace or one `t.co` link, the
+      text is empty (a photo-only post: the link is the media link).
    d. `t.co` links are written as autolinks `<https://t.co/…>`, unexpanded: the crawler page
       carries no entities to expand them with.
    e. The result is rendered with the same neutralisation as SPEC-ADDON-205 step 5 (backslash
@@ -117,14 +124,17 @@ SPEC-ADDON-224 (the other photos):
 7. When photo 1 exists, the extractor names the next URL to fetch from the pages fetched so far,
    and the worker fetches it: `https://x.com/<screenName>/status/<id>/photo/2`, then `/photo/3`,
    then `/photo/4`, each with `Twitterbot/1.0`, the same host lock, per-host wait, `fetch_html`
-   and failure handling as step 1. A photo page counts only when it has the stream,
-   `canonicalPath` equal to `/<screenName>/status/<id>` and `selectedIndex` equal to `N-1`.
-   Its `selectedMedia` of type `photo` with an `http(s)` `media_url_https` that is not already
-   written adds that URL as the next image line. `selectedMedia:null`, a media of another type,
-   a URL already written, or the page after `/photo/4` ends the walk. A post therefore costs at
-   most four requests per attempt.
-8. The images are written in photo order. The extractor is given the pages fetched, in order,
-   alongside the status page, so it stays a function of the documents it receives.
+   and failure handling as step 1. A photo page counts only when it has the stream and, as inline literals under the rule of
+   step 2, `canonicalPath` equal to `/<screenName>/status/<id>`, `selectedIndex` equal to `N-1`
+   and `selectedMedia` (an object or `null`). A `selectedMedia` of type `photo` whose
+   `media_url_https` is `http(s)` and not already written adds that URL as the next image line;
+   one whose URL is not `http(s)` makes the page fail the checks. `selectedMedia:null`, a media of
+   another type, a URL already written, or the page after `/photo/4` ends the walk. A post
+   therefore costs at most four `fetch_html` calls per attempt.
+8. The status page is read before any photo page is requested: a page that holds no readable
+   post fails the job (step 9) with no photo request. The body is then built once, after the
+   walk, from the status page and the photo pages in order; the extractor stays a function of
+   the documents it is given.
 
 SPEC-ADDON-225 (a page that holds no post):
 
@@ -150,7 +160,7 @@ SPEC-ADDON-225 (a page that holds no post):
   with fewer photos than the post has. Only `selectedMedia:null` and the other stops of step 7
   end the walk.
 - A request is blocked by the URL checks (`BlockedURL`): the job fails permanently as today.
-- The body passes `CLIP_MAX_BODY_BYTES`: the existing extraction failure.
+- The body passes `CLIP_MAX_BODY_BYTES`: on a fetched X status page, step 9.
 
 ### 3. States
 
@@ -199,9 +209,11 @@ every page.
   Media Import, the rest to Web Clip. A video post clipped through the Web Clip box gets its
   text and no image.
 - Clip covers read the first image within 4096 bytes of the file: a post with photos gets a
-  cover; a text-only post none, as before.
-- `docs/addons/knowledge.md` line "An X article is clipped like any other page" becomes false
-  and is replaced (Touch points).
+  cover when its frontmatter and text leave the first image line inside those bytes (a long
+  post may not, as in SPEC-ADDON-205); a text-only post gets none, as before.
+- `docs/addons/knowledge.md` line "An X article is clipped like any other page" becomes false,
+  and the `KNOWLEDGE_USER_AGENT` entries of `docs/addons/knowledge.md` and
+  `docs/reference/env-variables.md` no longer apply to X status URLs (Touch points).
 
 ### 8. Error behavior
 
@@ -222,8 +234,9 @@ article cannot be clipped from its URL.
 
 ### 10. Non-functional
 
-- At most 4 requests to X per attempt, one at a time, each after the per-host wait (2 s), so a
-  four-request attempt spends at least 6 s waiting. Retries repeat the attempt (at most 3
+- At most 4 `fetch_html` calls to X per attempt (a call may follow redirect hops, as every
+  fetch), one at a time, each after the per-host wait (2 s), so a four-call attempt spends at
+  least 6 s waiting. Retries repeat the attempt (at most 3
   attempts, as every fetch failure).
 - Privacy: X receives the status URL and the photo URLs of the post the owner chose, and the
   string `Twitterbot/1.0`. Nothing about the drive, the viewer or Litloft is sent.
@@ -231,7 +244,7 @@ article cannot be clipped from its URL.
   extractor reads, and are real pages measured on 2026-12-21; they pin what was measured, not
   what X serves later.
 - Verification on live X is the `r5-runner`'s through the running stack (outbound requests to
-  `x.com` are allowed): a text-only post, a one-photo post, a two-photo post, a reply, a long post
+  `x.com` are allowed): a text-only post, a one-photo post, a two-photo post, a photo-only post, a reply, a long post
   and one whose text contains `&`, plus a failing X article. After deployment the owner clips one
   post on production.
 
@@ -254,24 +267,28 @@ article cannot be clipped from its URL.
 - `addons/knowledge/tests/test_x_extractor.py`, `addons/knowledge/tests/test_worker.py`
 - `addons/knowledge/tests/fixtures/` (new crawler-page and photo-page fixtures with goldens; the
   existing `x_*` fixtures stay)
-- `docs/addons/knowledge.md` (Web Clip: X posts, X articles)
-- `docs/user-guide/ios-app.md` (Sharing to Litloft: an X article cannot be clipped from its URL)
+- `docs/addons/knowledge.md` (Web Clip: X posts, X articles; the `KNOWLEDGE_USER_AGENT` entry)
+- `docs/reference/env-variables.md` (`KNOWLEDGE_USER_AGENT` does not apply to X status URLs)
+- `docs/user-guide/ios-app.md` and `docs/user-guide/notes.md` (an X article cannot be clipped
+  from its URL)
 - The core gitlink `addons/knowledge`
 
 ## Invariants
 
-I1. A fetch of an X status page and of each of its photo pages is sent with the user agent `Twitterbot/1.0`, and a fetch of any other URL, an X URL that is not a status URL included, is sent with the user agent it was sent with before this change.
+I1. A fetch of an X status page and of each of its photo pages is sent with the user agent `Twitterbot/1.0`.
 I2. A clip of an X post whose crawler page carries the post writes the title `<authorName> (@<screenName>) on X` and a body of the post's text and photos, and the body contains no text of X's own page (the JavaScript notice, login or sign-up prompts, "Relevant people", terms).
 I3. The text and the photos written are those of the post whose id is in the URL: the router entry whose `focalTweetId` equals that id, never another entry the page carries.
-I4. The images written are, in order, the `.jpg` of the status page's `pbs.twimg.com/media/` photo, then the `selectedMedia` of `/photo/2`, `/photo/3` and `/photo/4` for as long as each page counts under step 7; they are never more than four, never the same URL twice, and they are adjacent image lines.
+I4. The images written are, in order, the `.jpg` of the status page's `pbs.twimg.com/media/` photo, then the `selectedMedia` of `/photo/2`, `/photo/3` and `/photo/4` for as long as each page counts under step 7; they are never more than four, never the same URL twice, and they are adjacent image lines; a post whose text is empty keeps only them.
 I5. No image other than a `pbs.twimg.com/media/` photo is written (an avatar, a card or video thumbnail never is), and a status page whose image is not such a photo causes no photo-page request.
-I6. A photo page that fails to fetch, answers non-200, answers without the stream, or fails the `canonicalPath` or `selectedIndex` check makes the job a failed fetch and never ends the walk; the walk ends only by `selectedMedia:null`, a media of another type, a URL already written, or after `/photo/4`.
-I7. In the text, a leading run of `@name` tokens is dropped only when `isQuoteOrReply` is true and something follows it, a trailing `t.co` link is dropped only when `headMetadata.description` equals the text without it, every other `t.co` link is written as `<https://t.co/…>`, and nothing else of the post's text is dropped or decoded.
-I8. A fetched X status page that holds no readable post (the browser shell, a wall, `status` other than `available`, an X article, no author, neither text nor image, a missing or undecodable field) fails the job with the existing empty-body failure, the generic pipeline does not run on it, no body is published and the failed clip's placeholder and `knowledge.clip.failed` event are those of any failed clip; the pasted-HTML route is not affected, and for an X URL it still yields the generic extraction of the pasted HTML.
+I6. A photo page that fails to fetch, answers non-200, answers without the stream, or fails the checks of step 7 makes the job a failed fetch, which is retried like any fetch failure, and is never read as the end of the photos.
+I7. In the text, a leading run of `@name` tokens is dropped only when `isQuoteOrReply` is true and something follows it, a trailing `t.co` link is dropped only when `headMetadata.description` equals the text without it, every other `t.co` link is written as `<https://t.co/…>`, a photo-only post's text is empty, and nothing else of the post's text is dropped or decoded (a literal `&amp;` of the post stays `&amp;`).
+I8. A fetched X status page that holds no readable post (the browser shell, a wall, `status` other than `available`, an X article, no author, neither text nor image, a missing or undecodable field) fails the job with the existing empty-body failure, the generic pipeline does not run on it, no body is published, an exception of the extractor on such a page ends the same way, and the failed clip's placeholder and `knowledge.clip.failed` event are those of any failed clip; the pasted-HTML route is not affected, and for an X URL it still yields the generic extraction of the pasted HTML.
 I9. A page whose scripts embed at least one GraphQL results document and no stream (the earlier format) is read by the SPEC-ADDON-205 reader and yields the body and title it yielded before this change, an article and a not-found page included; a page with both uses the stream.
 I10. Every URL written into the body by the X extractor is `http` or `https`.
-I11. A job makes at most four requests to X per attempt, one after the other, each through `fetch_html` under the worker's host lock and per-host wait.
-I12. A clip of a URL the X extractor does not match has the same requests, body and frontmatter as before this change.
+I11. A job makes at most four `fetch_html` calls to X per attempt, one after the other, under the worker's host lock and per-host wait, and a page that holds no readable post causes no call after the first.
+I12. A clip of a URL the X extractor does not match, an X URL that is not a status URL included, has the same requests (user agent included), body and frontmatter as before this change.
+I13. The clip's frontmatter `url` is the URL the job was given, and the status page is fetched at that URL with any `/photo/<n>` or `/video/<n>` suffix removed.
+I14. A failed fetch of the status page or of a photo page is retried as any fetch failure, and a fetched status page that holds no readable post is not retried.
 
 ## Revises
 
@@ -321,4 +338,14 @@ SPEC-ADDON-216 I3. For a clip that no registry site extractor matches, the worke
 - The host lock's key: the worker keys it on the job URL's host (`twitter.com` for a `twitter.com`
   job) while photo pages are on `x.com`, so a `twitter.com` job and an `x.com` job could overlap
   their requests to X. One owner clips one post at a time in normal use; no second key is added.
+- A job URL that is not an X status URL but lands on one (a `t.co` or other short link): fetched
+  with the default user agent as before and out of scope; the share sheet and the Web Clip box
+  hand over the `x.com` URL.
+- Photo 1 is taken from the status page without its own `/photo/1` check (one request saved per
+  clip). Unmeasured cases (a quote post's image, a sensitive photo, a photo-only post) could give
+  a wrong or missing first photo without a signal; R-5 covers a photo-only post, and a failure
+  seen there reopens this.
+- A link X shows as a card and also drops from `description`: dropped only when the text ends
+  with it and `description` equals the text without it (I7); a card link `description` keeps
+  stays, as measured on `2111437355303551260`.
 - Rewriting already-saved X clips: not requested.
