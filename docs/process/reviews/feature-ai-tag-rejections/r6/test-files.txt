@@ -1,0 +1,6 @@
+addons/intelligence/tests/ai_tag_rejection_db.py
+addons/intelligence/tests/test_auto_tags.py
+addons/intelligence/tests/test_llm_routing_callers.py
+addons/intelligence/tests/test_spec_addon_226_rejections.py
+addons/intelligence/tests/test_spec_addon_227_knn_votes.py
+addons/intelligence/tests/test_tag_knn.py

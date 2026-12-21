@@ -1,0 +1,9 @@
+addons/intelligence/app/database.py
+addons/intelligence/app/indexer.py
+addons/intelligence/app/purge.py
+addons/intelligence/app/routers/files.py
+addons/intelligence/app/routers/suggested_tag_index.py
+addons/intelligence/app/workers/auto_tags.py
+addons/intelligence/app/workers/tag_knn.py
+addons/intelligence/frontend/SuggestedTagsSection.test.tsx
+addons/intelligence/frontend/SuggestedTagsSection.tsx
