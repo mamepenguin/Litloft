@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "MEDIUM",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "Code matches the claim. clip.py:629-630 skips the tick only when _clip_image_encoder_lock is busy. clip.py:641-647 then reads _siglip_full_model, _siglip_image_calls and _siglip_full_last_used without any lock and calls unload_full_model(). clip.py:613 does a blocking `with _lock:`. clip.py:483-507 (text load) and clip.py:291 (processor load) hold _lock across from_pretrained. indexer.py:2585 calls the tick directly, with no to_thread, so the event loop can block. The comment at clip.py:627-628 therefore holds only for the image-encoder lock. Reachability is narrow: the torch full model must be loaded and idle (calls==0) while another thread holds _lock for a multi-second load. _ensure_siglip_full_loaded loads the text model first, and the text model is cleared only at clip.py:379-380. The stall would last seconds and be rare."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "probes.py:21-22 returns -1.0 for a non-finite cosine. build.py:212-220, 387 and 474 compare the result with `value < lowest` and fold it into lowest_cosine. runner.py:291-296 builds the reason from `lowest cosine {lowest} below 0.99999`, so a NaN or inf vector is recorded as -1.0 with no mention of non-finite output. The only test for the guard is test_spec_addon_222_review_findings.py:19-22, which covers probes.cosine and lowest_cosine. build.py is in the .coveragerc omit list (line 40), so the build loops that consume the sentinel have no test. The outcome is still safe: -1.0 < 0.99999, so the artifact is rejected and nothing is installed. This is a diagnostics and test gap, not a correctness hole."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "The tick lands while a vision session load holds the image lock (a few seconds), so the idle release comes at most about 60 s later and the user sees nothing."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 0,
+      "impact": 2,
+      "reason": "A build whose ONNX output contains NaN or inf is rejected, and the user reading the status file or log sees lowest_cosine -1.0 and may take it for opposite vectors; this needs a broken export and has no ordinary trigger."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 0,
+      "impact": 3,
+      "reason": "The build child cannot import torch or transformers, which is unusual because the same image runs the torch path; the build is then retried at every start with a warning that talks about the cache, and the ONNX encoder never appears."
+    }
+  ],
+  "specification_compliance": [
+    "I6 (fallback with no waiting) holds for encoder calls: the tick is not an encoder call. The F1 stall is a rare idle-unload path and does not break I6 or the revised I20 release rules (the torch full model is released only when calls==0).",
+    "I1 (rejected on a probe miss, nothing installed) holds for non-finite vectors: probes.cosine gives -1.0, which is below 0.99999, so the build is rejected (runner.py:523-539, 632-652)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "check_idle_unload still takes the module-wide _lock on the event loop for the torch full model (clip.py:613). If another path holds _lock for a long load at that moment, the indexer's background tick stalls.",
+    "Build-loop logic in build.py (probe index, lowest_cosine, reason text) is outside CI coverage by the .coveragerc omit, so changes there are checked only by R-5."
+  ],
+  "test_coverage": [
+    "probes.cosine and lowest_cosine have a NaN/inf test (test_spec_addon_222_review_findings.py:18-24).",
+    "The build.py loops that call probes.cosine have no test, because the file is omitted from CI coverage.",
+    "I did not look for a test of the check_idle_unload path that reaches unload_full_model() while _lock is held."
+  ],
+  "not_verified": [
+    "I could not run any test or the code, so the F1 stall and the F2 reason text come from reading the code, not from reproduction.",
+    "I did not check whether the pre-change check_idle_unload also took _lock in a blocking way (git history was not available to me).",
+    "I did not check how the build child reports a missing numpy, or whether any test pins the not_cached outcome for a failed torch import (unspecified entry 2).",
+    "I did not read the rest of app/encoders (_real.py, store.py, siglip.py, text.py) or the other callers beyond the grep results."
+  ],
+  "confidence": 80
+}

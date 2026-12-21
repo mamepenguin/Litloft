@@ -1,0 +1,232 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "The diff adds four test files that the declared touch points do not name (tests/test_x_bot_fixtures.py, tests/test_x_bot_page.py, tests/test_x_bot_walk.py, tests/x_pages.py), while the two test files the touch points do name (tests/test_x_extractor.py, tests/test_worker.py) are not in the diff.",
+      "impact": "No runtime effect. A reader who audits the change against the touch-point list will not find the tests that actually pin the new behavior. The new harness (x_pages.py) also depends on the existing tests/clip_pages.py Site class and on tests/conftest.py fixtures, and neither is listed.",
+      "evidence": "Diff headers for addons/knowledge/tests/test_x_bot_*.py and tests/x_pages.py. The spec's Touch points name only tests/test_x_extractor.py, tests/test_worker.py and tests/fixtures/. test_worker.py was read at lines 40-220 and still passes the X legacy fixture through the new worker path (x_reply.html: results carry the post, so next_url returns None and extract runs with pages=[]).",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Only the touch-point list is incomplete. No declared invariant is broken and no product code is reached.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Add the three new test modules and x_pages.py to the touch-point list, or delete the two named test files from it."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "_find_status_entry picks the entry of greatest nesting depth among the candidates and then the first at that depth. Step 2 of the spec says that with two entries the first in document order is used.",
+      "impact": "If one page carried two entries for the same post id at different nesting depths, the code would clip the deeper one, not the first. No measured page has this shape, and the tests only put both entries at the same depth, so no test pins the rule.",
+      "evidence": "x.py (diff, _find_status_entry): `deepest = max(depth for depth, _ in candidates); return next(node for depth, node in candidates if depth == deepest)`. The tests use with_entry_before and with_own_entry_twice, which insert an entry as a sibling route match at the same depth.",
+      "repro": "not_reproduced. Reading only: a page where the first entry sits at depth d and a second entry of the same id sits at depth d+1 would return the second.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "The mismatch needs a page shape that was never measured. I3 (the entry whose focalTweetId equals the URL's id) still holds, because both candidates are entries of that id.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Return the first candidate in walk order, or drop the depth rule and state in the spec that the deepest entry is used."
+    },
+    {
+      "id": "F3",
+      "origin": "reviewer",
+      "claim": "XExtractor.extract wraps the earlier-format reader (_legacy_article) in the same try/except as the crawler reader, for a fetched page. An exception from the earlier reader, for example the body-size ceiling, now returns NoReadablePost and fails the job. Before this change the exception reached the dispatcher, which fell back to the generic pipeline.",
+      "impact": "An oversize post in the earlier GraphQL format now fails the clip instead of yielding the generic body it yielded before. I9 says the earlier format yields what it yielded before. Step 2 and the failure list say a body over the ceiling is step 9 on a fetched X page, so the spec contradicts itself here. Very rare, because it needs a post over CLIP_MAX_BODY_BYTES.",
+      "evidence": "x.py (diff, XExtractor.extract, pages-is-not-None branch): `if copies: return _legacy_article(doc, post_id)` sits inside `try:` and the following `except Exception` returns NoReadablePost(). The same condition on the pasted route (pages is None) is unchanged. extractor.py:76 also returns an empty article for any exception when unreadable_on_error is set.",
+      "repro": "not_reproduced. A mutation to check: set CLIP_MAX_BODY_BYTES low and fetch a 205-format fixture. The expected result today is failed with 'extract: empty article body'. Before the change it was a generic body.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "The spec contradicts itself between I9 and step 2 and the failure list, and the case is practically unreachable. It is not a clear break of one invariant.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Decide which text governs. If I9 does, call _legacy_article outside the try, or let its exceptions reach the dispatcher."
+    }
+  ],
+  "specification_compliance": [
+    "I1: the worker passes user_agent='Twitterbot/1.0' to fetch_html for the status page and for every photo page, and passes none for extractors that declare no user_agent. Consistent with the code I read at worker.py 207-290.",
+    "I8/I14: NoReadablePost is turned into an empty ExtractedArticle only when the page was fetched (pages is not None), and the worker then fails the job permanently with 'extract: empty article body'. The pasted route leaves pages as None and keeps the generic result. Consistent.",
+    "I6: next_url raises PageRejected from _photo_page_state, and the worker sends that to _retry_or_fail. A fetch error, a non-200 answer or a decode failure of a photo page takes the same retry path. Consistent. A BlockedURL fails permanently, as before.",
+    "I4/I5/I11: photo 1 is accepted only under https://pbs.twimg.com/media/. The walk stops at four images or at the first null, non-photo or duplicate media. A post with no photo 1 makes no photo request. At most four fetch_html calls per attempt, each after _politeness_wait. Consistent.",
+    "I9: results that carry the post go to _legacy_article, and next_url returns None for them, so no photo request follows. The stream is read only when no results document carries the post. Consistent apart from F3.",
+    "I13: fetch_url strips /photo/<n> or /video/<n> and keeps the query. The frontmatter url is the job's url. Consistent.",
+    "I3: the entry is chosen by focalTweetId equal to the URL's id. The tie-break among several entries differs from step 2 (F2).",
+    "Touch-point question: the product files reached are x.py, base.py, extractor.py and worker.py, all listed. All the docs files in the diff are listed. The only unplanned places are the new test files and the test harness they depend on (F1). The change does not reach routers/clips.py, fetcher.py, config.py or the registry file."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "An optional field of the crawler page with the wrong type (headMetadata or image not an object, description a non-string, isQuoteOrReply not a flag, or a bare $R[n] reference in their place) makes the whole page unreadable and fails the clip. The spec only says such fields count as absent when absent.",
+      "frequency": 1,
+      "impact": 5,
+      "reason": "If X starts sharing an object by reference (for example headMetadata.image pointing to the author image), a post that is otherwise readable fails with the empty-body failure instead of losing only its image."
+    },
+    {
+      "behavior": "A page in the earlier format whose reader raises (for example an oversize body) is turned into NoReadablePost by the extractor itself, and the job fails. The generic fallback is skipped.",
+      "frequency": 0,
+      "impact": 4,
+      "reason": "It needs a post over the body ceiling in the earlier format. The user sees a failed clip where the old code gave a generic body."
+    },
+    {
+      "behavior": "The photo-page URL is built from the screenName read out of the fetched page, with no check of its characters, and is fetched under the host lock of the job's own host (twitter.com for a twitter.com job, while the photo pages are on x.com).",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "A twitter.com job and an x.com job can overlap their requests to X. The spec records this and accepts it, but it is not stated as an invariant."
+    },
+    {
+      "behavior": "next_url and extract each re-parse the status page and re-validate every photo page, so the status page is parsed once per walk step plus once more in extract, and the same checks run in both places.",
+      "frequency": 10,
+      "impact": 1,
+      "reason": "Every X clip pays the extra parsing. It is harmless apart from a small CPU cost, but it duplicates the validation logic in two places."
+    }
+  ],
+  "regression_risks": [
+    "The worker now looks up the registry extractor for every job and reads user_agent, fetch_url, supports_pages and next_url by getattr. A future site extractor that happens to define one of these names would change its fetch without anyone intending it.",
+    "Splitting decode_body out of the extract try block keeps the permanent 'extract: ...' failure for a decode error on the status page. A decode error on a photo page is now a retried 'fetch: ...' failure.",
+    "x.py now holds two readers and a hand-written JavaScript literal parser (_JsLiteralParser) that recurses without a depth limit, and next_url only catches PageRejected. A RecursionError or an unexpected exception inside next_url on a photo page would escape _process without the retry path.",
+    "The worker's per-attempt cost for a failing photo page is three attempts of up to four requests, plus the 2 s wait before each request."
+  ],
+  "test_coverage": [
+    "The new tests run the real worker, extractor and publisher with a fake fetch_html that records URL and user agent. They cover the golden bodies, the entry choice for two entries at the same depth, the text rules, photo 1 selection, the walk's stop conditions, retry versus failure for bad photo pages, BlockedURL, the pasted route, and the not-matched URLs. I read these only as diff text in the brief; I did not open the files or run them.",
+    "I did not find tests for: two entries of the same id at different depths (F2), the earlier-format reader raising on a fetched page (F3), an optional field of the wrong type, or an exception other than PageRejected raised from next_url.",
+    "test_every_unreadable_case_differs_from_the_readable_page_in_one_field returns early for the unedited cases and only asserts that the script is balanced for the rest. It checks the fixture builders, not the product.",
+    "tests/test_worker.py and tests/test_x_extractor.py are not in the diff. The visible test_worker.py X test uses the earlier-format fixture and still follows the new worker path."
+  ],
+  "not_verified": [
+    "I did not run any test or any mutation. I only had Read, Glob and Grep.",
+    "I did not open the fixture files or the three test modules. I saw their content only in the diff text of the brief.",
+    "I read x.py lines 290-500 from the file. The JavaScript parser and the crawler-reader hunks (roughly lines 1-290 and 500 to the end) I read from the diff only.",
+    "I did not read tests/test_x_extractor.py, so I did not check whether the old 205 tests still pass with the refactored extract and _legacy_article.",
+    "I did not read fetcher.py beyond the user_agent parameter, so I did not check the redirect, size-cap or content-type behavior for photo pages.",
+    "I did not check the live behavior of X, or the formats of video, quote and sensitive-media posts, which the spec marks as unmeasured.",
+    "I did not read the worker's _retry_or_fail, _fail and _politeness_wait bodies, or the rest of the worker after line 410, apart from the lease constants."
+  ],
+  "coverage": [
+    {
+      "path": "addons/knowledge/app/services/extractor.py",
+      "read": "full",
+      "reason": "Read the whole file, including extract_article and the NoReadablePost and unreadable_on_error handling."
+    },
+    {
+      "path": "addons/knowledge/app/services/extractors/base.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/knowledge/app/services/extractors/sites/x.py",
+      "read": "partial",
+      "reason": "Opened lines 290-500 (_post_id through _images and _render_text). The JavaScript literal parser, the crawler reader, next_url and extract I read from the diff in the brief."
+    },
+    {
+      "path": "addons/knowledge/app/services/worker.py",
+      "read": "partial",
+      "reason": "Read lines 150-410 (_process and the start of _follow_pages). Grepped the lease and politeness constants. The rest of the file was not opened."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_bot_amp_reply.html",
+      "read": "not_read",
+      "reason": "Seen only as diff text in the brief; the file was not opened."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_bot_amp_reply.md",
+      "read": "not_read",
+      "reason": "Seen only as diff text in the brief; the file was not opened."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_bot_amp_text.html",
+      "read": "not_read",
+      "reason": "Seen only as diff text in the brief; the file was not opened."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_bot_amp_text.md",
+      "read": "not_read",
+      "reason": "Seen only as diff text in the brief; the file was not opened."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_bot_article.html",
+      "read": "not_read",
+      "reason": "Seen only as diff text in the brief; the file was not opened."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_bot_long.html",
+      "read": "not_read",
+      "reason": "Seen only as diff text in the brief; the file was not opened."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_bot_long.md",
+      "read": "not_read",
+      "reason": "Seen only as diff text in the brief; the file was not opened."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_bot_one.html",
+      "read": "not_read",
+      "reason": "Seen only as diff text in the brief; the file was not opened."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_bot_one_photo2_null.html",
+      "read": "not_read",
+      "reason": "Seen only as diff text in the brief; the file was not opened."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_bot_reply.html",
+      "read": "not_read",
+      "reason": "Seen only as diff text in the brief; the file was not opened."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_bot_shell.html",
+      "read": "not_read",
+      "reason": "Seen only as diff text in the brief; the file was not opened."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_bot_two.html",
+      "read": "not_read",
+      "reason": "Seen only as diff text in the brief; the file was not opened."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_bot_two_photo1.html",
+      "read": "not_read",
+      "reason": "Seen only as diff text in the brief; the file was not opened."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_bot_two_photo2.html",
+      "read": "not_read",
+      "reason": "Seen only as diff text in the brief; the file was not opened."
+    },
+    {
+      "path": "addons/knowledge/tests/fixtures/x_bot_two_photo3_null.html",
+      "read": "not_read",
+      "reason": "Seen only as diff text in the brief; the file was not opened."
+    },
+    {
+      "path": "addons/knowledge/tests/test_x_bot_fixtures.py",
+      "read": "not_read",
+      "reason": "Seen only as diff text in the brief; the file was not opened."
+    },
+    {
+      "path": "addons/knowledge/tests/test_x_bot_page.py",
+      "read": "not_read",
+      "reason": "Seen only as diff text in the brief; the file was not opened."
+    },
+    {
+      "path": "addons/knowledge/tests/test_x_bot_walk.py",
+      "read": "not_read",
+      "reason": "Seen only as diff text in the brief; the file was not opened."
+    },
+    {
+      "path": "addons/knowledge/tests/x_pages.py",
+      "read": "not_read",
+      "reason": "Seen only as diff text in the brief; the file was not opened."
+    }
+  ],
+  "confidence": 72
+}

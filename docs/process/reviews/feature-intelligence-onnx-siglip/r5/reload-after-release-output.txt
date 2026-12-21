@@ -1,0 +1,3 @@
+RSS before (vision session released): 1619 MiB
+r5_new_b0.jpg 200 [(0, 1.0)] RSS 2349 MiB
+r5_new_b3.jpg 200 [(0, 1.0)] RSS 2302 MiB

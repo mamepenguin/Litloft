@@ -445,6 +445,9 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-ADDON-219 | implemented | docs/specs/ai-tag-browser.md | sha256:087f646194c4d5b61d246dfab8af6ebec7e0700526416e27c6beb4eacb59e9e6 |
 | SPEC-ADDON-220 | implemented | docs/specs/ai-tag-browser.md | sha256:087f646194c4d5b61d246dfab8af6ebec7e0700526416e27c6beb4eacb59e9e6 |
 | SPEC-ADDON-221 | implemented | docs/specs/onnx-intelligence-encoders.md | sha256:d52a7b89c7ce2290948839b097c67c133c4e67208777fc4fc1015b4a54329874 |
-| SPEC-ADDON-222 | approved | docs/specs/onnx-intelligence-encoders.md | sha256:d52a7b89c7ce2290948839b097c67c133c4e67208777fc4fc1015b4a54329874 |
+| SPEC-ADDON-222 | implemented | docs/specs/onnx-intelligence-encoders.md | sha256:d52a7b89c7ce2290948839b097c67c133c4e67208777fc4fc1015b4a54329874 |
+| SPEC-ADDON-223 | implemented | docs/specs/x-bot-fetch.md | sha256:0c777c5783bd979b82dd9d0a29a84919e7cbabed14fb2087b8ba93aff1f94ded |
+| SPEC-ADDON-224 | implemented | docs/specs/x-bot-fetch.md | sha256:0c777c5783bd979b82dd9d0a29a84919e7cbabed14fb2087b8ba93aff1f94ded |
+| SPEC-ADDON-225 | implemented | docs/specs/x-bot-fetch.md | sha256:0c777c5783bd979b82dd9d0a29a84919e7cbabed14fb2087b8ba93aff1f94ded |
 | SPEC-ADDON-226 | implemented | docs/specs/ai-tag-rejections.md | sha256:d72089814d5f8846c6b57250b9cac4d820ce667e24da72eaade0690ef290ccf0 |
 | SPEC-ADDON-227 | implemented | docs/specs/ai-tag-rejections.md | sha256:d72089814d5f8846c6b57250b9cac4d820ce667e24da72eaade0690ef290ccf0 |

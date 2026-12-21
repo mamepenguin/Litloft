@@ -1,0 +1,5 @@
+G5puWw2G4x4n before [0.0858] [['clip_thumbnail', 1]] | after [0.0858] [('clip_thumbnail', 1)] [('2026-09-14 14:42:03.412375', 1)]
+Ofvcg2p3-K1Y before [0.1395] [['clip_thumbnail', 1]] | after [0.1395] [('clip_thumbnail', 1)] [('2026-09-14 14:42:03.412720', 1)]
+rOs5uaBQVECq before [0.1297] [['clip_thumbnail', 1]] | after [0.1297] [('clip_thumbnail', 1)] [('2026-09-14 14:42:03.411986', 1)]
+NCqS2YkWqX9w before [0.1004] [['clip_thumbnail', 1]] | after [0.1004] [('clip_thumbnail', 1)] [('2026-09-14 14:42:03.412144', 1)]
+72R7GBxxbrw9 before [[10.0, 0.2201]] [['clip', 2], ['clip_thumbnail', 1]] | after [(0.0, 0.2161)] [('clip', 1), ('clip_thumbnail', 1)] [('2026-09-14 14:42:03.411448', 1)]

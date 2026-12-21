@@ -7,7 +7,7 @@ Litloft runs as a Docker Compose stack: a backend, a frontend, and any addon con
 - Docker with Compose v2 (Linux, macOS, or Windows with WSL2).
 - Git, to clone the repository and pull updates.
 - Python 3, to run `configure.py`. Nothing else is installed on the host. ffmpeg, Node.js and the AI runtimes run inside the containers.
-- At least 5 GB of disk space for the database, thumbnails and, if you enable AI, the models. The addon's one-time ONNX conversion of the text embedding model needs 4 GiB free while it runs.
+- At least 5 GB of disk space for the database, thumbnails and, if you enable AI, the models. The addon's one-time ONNX conversion of the text embedding and SigLIP 2 models needs 4 GiB free while it runs.
 
 ## Get the code
 

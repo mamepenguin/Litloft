@@ -96,6 +96,7 @@ While a note is open, `Cmd/Ctrl+K` opens search limited to this drive's notes. T
   the Library grouped the same way.
 - A clip is a card: its first picture, the title, then the site it came from and a reading time. Home and shelf pages add how long ago it was clipped. A red dot marks a clip you have not opened. Choosing a card opens the clip's file page.
 - Right-click any clip card or row — or hold it — for the file menu. **Recently opened** also offers **Remove from history** on Home and on its own page when you have a profile; on an **Unverified** row the menu opens from the picture and the title, not from **Mark as verified**.
+- A post on X is clipped as its text and up to four photos. An X article cannot be clipped from its link: the clip fails, as for any page Litloft cannot read, and you can paste the page's HTML instead.
 - A clip with no picture shows a plain grey block, and so does one whose picture does not load. The site is the host of the clip's `url`, or failing that of the first link in the start of the page.
 
 A clip's first picture is either a file in the drive or an image on the source site. In the second case your browser loads it from that site when the card is drawn, without telling the site which page it came from. A site that is slow or refuses leaves the grey block; the clip itself is not affected.

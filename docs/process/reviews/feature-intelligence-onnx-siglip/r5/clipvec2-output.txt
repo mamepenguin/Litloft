@@ -1,0 +1,18 @@
+onnx errors: {}
+onnx done 14 dim 768 torch_in_sys_modules False
+torch errors: {'rgba_half_transparent': 'ValueError: Unable to infer channel dimension format', 'palette': 'ValueError: Unsupported number of image dimensions: 2', 'gray': 'ValueError: Unsupported number of image dimensions: 2', 'gray_alpha': 'ValueError: Unable to infer channel dimension format', 'cmyk': 'ValueError: Unable to infer channel dimension format', '1bit': 'ValueError: Unsupported number of image dimensions: 2'}
+torch done 8 dim 768 torch_in_sys_modules True
+1bit                     only in onnx
+cmyk                     only in onnx
+gray                     only in onnx
+gray_alpha               only in onnx
+large_3000x2000          cosine=1.000000119 max_abs_elem_diff=9.62e-07
+palette                  only in onnx
+real_0                   cosine=1.000000000 max_abs_elem_diff=1.46e-06
+real_1                   cosine=1.000000000 max_abs_elem_diff=2.29e-06
+real_2                   cosine=1.000000119 max_abs_elem_diff=4.40e-07
+rgb                      cosine=1.000000000 max_abs_elem_diff=4.43e-07
+rgba_half_transparent    only in onnx
+tall_50x2000             cosine=1.000000119 max_abs_elem_diff=1.73e-06
+tiny_8x8                 cosine=1.000000119 max_abs_elem_diff=7.19e-07
+wide_2000x50             cosine=1.000000000 max_abs_elem_diff=7.75e-07

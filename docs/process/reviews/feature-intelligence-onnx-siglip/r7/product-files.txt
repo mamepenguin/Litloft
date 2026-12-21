@@ -1,0 +1,7 @@
+addons/intelligence/app/encoders/build.py
+addons/intelligence/app/encoders/probes.py
+addons/intelligence/app/encoders/runner.py
+addons/intelligence/app/encoders/siglip.py
+addons/intelligence/app/encoders/store.py
+addons/intelligence/app/workers/clip.py
+addons/intelligence/search-config.yml.example

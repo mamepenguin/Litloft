@@ -19,6 +19,8 @@ Litloft appears in the iPhone share menu. What you share becomes:
 - text → a plain-text `.txt` note, named from its first line, shown exactly as written;
 - photos, movies and files → uploads in their original format.
 
+A post on X without a video becomes a web clip of its text and up to four photos. An X article cannot be clipped from its link: the clip fails, and you can paste the page's HTML into a new web clip instead.
+
 When a video cannot be imported (private, removed, or the site refuses the server for now), the sheet says **この動画は取り込めませんでした** / **This video could not be imported** and offers to save it as a web clip or link note instead.
 
 Everything goes to the drive and folder shown in the sheet, by default the last pair you saved to, in that drive's `Inbox` folder. Change either before pressing **保存**. Keep the sheet open until it finishes: uploads run while the sheet is open, and closing it early abandons the items that have not been sent. A locked drive is not offered; unlock it in Litloft first. On the first share, iOS may ask for local network access — allow it, or the sheet says **ローカルネットワークへのアクセスが許可されていません** / **Local network access is off for Litloft** and offers **設定を開く** / **Open Settings**.
