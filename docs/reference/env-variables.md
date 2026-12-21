@@ -236,7 +236,7 @@ A normal deployment needs none of these. The `/api/*` rewrite always targets `ht
 
 ### `KNOWLEDGE_USER_AGENT`
 - **Default**: a Chrome user-agent string
-- User-Agent the web clipper sends. Change it for a site that refuses the default.
+- User-Agent the web clipper sends. Change it for a site that refuses the default. Posts on X (`x.com`, `twitter.com`) are always fetched as `Twitterbot/1.0` and ignore it.
 
 ### `KNOWLEDGE_WEBHOOK_SECRET`
 - **Default**: empty

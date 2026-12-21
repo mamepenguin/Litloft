@@ -66,7 +66,7 @@ Environment variables of the `knowledge` container:
 |---|---|---|
 | `KNOWLEDGE_DATA_DIR` | `/knowledge-data` | Where the addon keeps its database, `knowledge.db`. |
 | `HOMEVAULT_INTERNAL_URL` | `http://backend:8000` | The backend's address on the Docker network. |
-| `KNOWLEDGE_USER_AGENT` | a desktop Chrome user agent | User agent for fetching web pages to clip. |
+| `KNOWLEDGE_USER_AGENT` | a desktop Chrome user agent | User agent for fetching web pages to clip. Posts on X are fetched as `Twitterbot/1.0` whatever this is. |
 | `KNOWLEDGE_WEBHOOK_SECRET` | *(empty)* | Shared secret the backend sends in the `X-Webhook-Secret` header on file events. The addon rejects a call with the wrong value (`403`). Also required by the intelligence addon to clear a summary note. |
 | `CORE_INTERNAL_SECRET` | *(empty)* | Shared secret for the addon's calls to the backend's internal API. Web clipping fails without it, and saving an Ask answer answers `502` though the note is written; see [Clips are unverified](#clips-are-unverified) and [Notes saved from Ask are unverified](#notes-saved-from-ask-are-unverified). |
 | `NOTE_SCANNER_INTERVAL_SECONDS` | `3600` | How often to check for notes edited outside Litloft. |
@@ -222,7 +222,7 @@ Litloft creates the note at once and fetches the page in the background. It keep
 - If a URL was clipped before, Litloft asks: **Open existing**, **Create new** or **Cancel**. A URL whose earlier clips all failed is clipped again without asking.
 - A clip from the **Add** menu saves into the folder the menu was opened in. When it is ready, a notice says **Clipped: {title}**, or **A web page could not be clipped**.
 - If Litloft cannot fetch a page, for example one behind a login, you can paste the page's HTML instead. Nothing is fetched then.
-- A post on X (`x.com` or `twitter.com`) is saved as the post's text and every image of the post, side by side below the text, and a reply starts at its own words. Images stay on X's servers. An X article is clipped like any other page.
+- A post on X (`x.com` or `twitter.com`) is saved as the post's text and its photos (up to four), side by side below the text, and a reply starts at its own words. Links in the text stay as `t.co` links. X shows no post to a browser without a login, so Litloft fetches the post's page as a link-preview crawler (`Twitterbot/1.0`) and asks for up to three more pages, one per further photo. Photos stay on X's servers. If X gives no readable post, or a photo page cannot be fetched, the clip fails and the retry rules apply as for any page. An X article cannot be clipped from its link: X gives its body to neither a crawler nor a browser without a login, so the clip fails and you can paste the page's HTML instead.
 
 ### Articles split across pages
 
