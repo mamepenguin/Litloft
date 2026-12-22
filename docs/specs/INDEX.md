@@ -455,3 +455,4 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-ADDON-229 | implemented | docs/specs/blip-caption-helper.md | sha256:8746b09a30da47512aad5a1f42dcfd1f0812ec72d697e33e0aba9b530b484d6b |
 | SPEC-ADDON-230 | implemented | docs/specs/ai-tag-name-overlap-and-bulk-dismiss.md | sha256:c282059c1d6056d272c1148e0a1f98a71f3750ca1ac6fabcb5ed28b3de5f6115 |
 | SPEC-ADDON-231 | implemented | docs/specs/ai-tag-name-overlap-and-bulk-dismiss.md | sha256:c282059c1d6056d272c1148e0a1f98a71f3750ca1ac6fabcb5ed28b3de5f6115 |
+| SPEC-ADDON-232 | draft | docs/specs/idle-unload-trim.md | |
