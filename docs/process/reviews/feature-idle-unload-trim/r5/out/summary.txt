@@ -1,0 +1,222 @@
+ocr drops A [66.1, 99.0, -192.6] mean -9.2 | B [595.5, 697.5, 1170.3] mean 821.1 | B-A 830.3 (line 100) | min(B) 595.5 > max(A) 99.0 => PASS | worst latency A 8.3 ms, B 89.6 ms, B-A 81.3 ms (limit 250) => ok
+clip drops A [65.5, 48.7, 5.6] mean 39.9 | B [121.6, 287.6, 361.2] mean 256.8 | B-A 216.9 (line 60) | min(B) 121.6 > max(A) 65.5 => PASS | worst latency A 15.5 ms, B 160.0 ms, B-A 144.5 ms (limit 250) => ok
+SUPPLEMENTARY (30 s medians, not the spec figure) ocr A [42.3, 9.8, 70.5] mean 40.9 | B [471.8, 860.6, 1051.4] mean 794.6 | B-A 753.7
+SUPPLEMENTARY (30 s medians, not the spec figure) clip A [-140.8, 36.8, -2.7] mean -35.6 | B [323.3, 210.7, 351.3] mean 295.1 | B-A 330.7
+{
+ "A1": {
+  "arm": "A",
+  "ocr": {
+   "pre_t": -3.6,
+   "pre_MiB": 2015.1,
+   "post_t": 5.4,
+   "post_MiB": 1949.0,
+   "drop_MiB": 66.1,
+   "n": 80,
+   "max_ms": 8.3,
+   "p50_ms": 1.2,
+   "non200": 0,
+   "med_pre_MiB": 2047.4,
+   "med_post_MiB": 2005.2,
+   "med_drop_MiB": 42.3,
+   "n_pre": 30,
+   "n_post": 30
+  },
+  "clip": {
+   "pre_t": -3.7,
+   "pre_MiB": 2061.9,
+   "post_t": 5.3,
+   "post_MiB": 1996.4,
+   "drop_MiB": 65.5,
+   "n": 80,
+   "max_ms": 2.4,
+   "p50_ms": 1.2,
+   "non200": 0,
+   "med_pre_MiB": 2036.2,
+   "med_post_MiB": 2177.0,
+   "med_drop_MiB": -140.8,
+   "n_pre": 30,
+   "n_post": 30
+  },
+  "apart": 540.0697038173676
+ },
+ "A2": {
+  "arm": "A",
+  "ocr": {
+   "pre_t": -3.2,
+   "pre_MiB": 1927.5,
+   "post_t": 5.8,
+   "post_MiB": 1828.5,
+   "drop_MiB": 99.0,
+   "n": 80,
+   "max_ms": 3.1,
+   "p50_ms": 1.2,
+   "non200": 0,
+   "med_pre_MiB": 1919.6,
+   "med_post_MiB": 1909.8,
+   "med_drop_MiB": 9.8,
+   "n_pre": 30,
+   "n_post": 30
+  },
+  "clip": {
+   "pre_t": -3.3,
+   "pre_MiB": 1952.6,
+   "post_t": 5.7,
+   "post_MiB": 1903.9,
+   "drop_MiB": 48.7,
+   "n": 80,
+   "max_ms": 15.5,
+   "p50_ms": 1.4,
+   "non200": 0,
+   "med_pre_MiB": 1994.5,
+   "med_post_MiB": 1957.6,
+   "med_drop_MiB": 36.8,
+   "n_pre": 30,
+   "n_post": 30
+  },
+  "apart": 480.0935459136963
+ },
+ "A3": {
+  "arm": "A",
+  "ocr": {
+   "pre_t": -3.1,
+   "pre_MiB": 2012.7,
+   "post_t": 5.9,
+   "post_MiB": 2205.3,
+   "drop_MiB": -192.6,
+   "n": 80,
+   "max_ms": 7.8,
+   "p50_ms": 1.3,
+   "non200": 0,
+   "med_pre_MiB": 1990.0,
+   "med_post_MiB": 1919.6,
+   "med_drop_MiB": 70.5,
+   "n_pre": 30,
+   "n_post": 30
+  },
+  "clip": {
+   "pre_t": -3.2,
+   "pre_MiB": 1962.2,
+   "post_t": 5.8,
+   "post_MiB": 1956.6,
+   "drop_MiB": 5.6,
+   "n": 80,
+   "max_ms": 2.3,
+   "p50_ms": 1.2,
+   "non200": 0,
+   "med_pre_MiB": 1981.8,
+   "med_post_MiB": 1984.6,
+   "med_drop_MiB": -2.7,
+   "n_pre": 30,
+   "n_post": 30
+  },
+  "apart": 480.0702612400055
+ },
+ "B1": {
+  "arm": "B",
+  "ocr": {
+   "pre_t": -3.9,
+   "pre_MiB": 1719.3,
+   "post_t": 5.1,
+   "post_MiB": 1123.8,
+   "drop_MiB": 595.5,
+   "n": 80,
+   "max_ms": 89.6,
+   "p50_ms": 1.1,
+   "non200": 0,
+   "med_pre_MiB": 1593.7,
+   "med_post_MiB": 1121.9,
+   "med_drop_MiB": 471.8,
+   "n_pre": 30,
+   "n_post": 30
+  },
+  "clip": {
+   "pre_t": -3.0,
+   "pre_MiB": 1021.0,
+   "post_t": 6.0,
+   "post_MiB": 899.4,
+   "drop_MiB": 121.6,
+   "n": 79,
+   "max_ms": 125.6,
+   "p50_ms": 1.5,
+   "non200": 0,
+   "med_pre_MiB": 1136.6,
+   "med_post_MiB": 813.2,
+   "med_drop_MiB": 323.3,
+   "n_pre": 30,
+   "n_post": 30
+  },
+  "apart": 480.1376872062683
+ },
+ "B2": {
+  "arm": "B",
+  "ocr": {
+   "pre_t": -4.0,
+   "pre_MiB": 1973.4,
+   "post_t": 5.0,
+   "post_MiB": 1275.9,
+   "drop_MiB": 697.5,
+   "n": 80,
+   "max_ms": 30.6,
+   "p50_ms": 1.4,
+   "non200": 0,
+   "med_pre_MiB": 2003.6,
+   "med_post_MiB": 1142.9,
+   "med_drop_MiB": 860.6,
+   "n_pre": 30,
+   "n_post": 30
+  },
+  "clip": {
+   "pre_t": -3.2,
+   "pre_MiB": 1127.1,
+   "post_t": 5.8,
+   "post_MiB": 839.5,
+   "drop_MiB": 287.6,
+   "n": 80,
+   "max_ms": 60.3,
+   "p50_ms": 1.5,
+   "non200": 0,
+   "med_pre_MiB": 1143.6,
+   "med_post_MiB": 932.9,
+   "med_drop_MiB": 210.7,
+   "n_pre": 30,
+   "n_post": 30
+  },
+  "apart": 540.1666746139526
+ },
+ "B3": {
+  "arm": "B",
+  "ocr": {
+   "pre_t": -3.6,
+   "pre_MiB": 2189.3,
+   "post_t": 5.4,
+   "post_MiB": 1019.0,
+   "drop_MiB": 1170.3,
+   "n": 80,
+   "max_ms": 84.3,
+   "p50_ms": 1.5,
+   "non200": 0,
+   "med_pre_MiB": 2142.6,
+   "med_post_MiB": 1091.2,
+   "med_drop_MiB": 1051.4,
+   "n_pre": 30,
+   "n_post": 30
+  },
+  "clip": {
+   "pre_t": -3.8,
+   "pre_MiB": 1085.0,
+   "post_t": 5.2,
+   "post_MiB": 723.8,
+   "drop_MiB": 361.2,
+   "n": 79,
+   "max_ms": 160.0,
+   "p50_ms": 2.8,
+   "non200": 0,
+   "med_pre_MiB": 1151.3,
+   "med_post_MiB": 800.0,
+   "med_drop_MiB": 351.3,
+   "n_pre": 30,
+   "n_post": 30
+  },
+  "apart": 540.217933177948
+ }
+}

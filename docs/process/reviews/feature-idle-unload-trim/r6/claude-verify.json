@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "torch-release-under-held-encoder-lock-untested",
+      "status": "confirmed",
+      "note": "Static trace. addons/intelligence/app/workers/clip.py:631-632 returns when _clip_image_encoder_lock cannot be taken, before the torch check at 647-654. Only two tests tick while that lock is held: tests/test_spec_addon_232_clip_release.py:161-172 (onnx fixture, no torch model arranged, asserts only on _onnx_image_session and the trace) and tests/test_spec_addon_222_review_findings.py:26-53 (_siglip_full_model set to None at line 38). tests/test_spec_addon_222_text_encoder.py:546-563 gates the text session, not the image lock, and tests/haas_fakes.py:436-453 runs the idle worker without taking the lock. Code that skipped only the ONNX part under a held lock and went on to the torch check would pass all of them. The code itself satisfies I9 (r1); the gap is in the tests."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "explicit-unload-with-call-in-flight-untested",
+      "status": "confirmed",
+      "note": "Static trace. A grep of the repository's Python files finds unload_full_model only in clip.py and tests/test_spec_addon_232_clip_release.py. Its direct calls there (lines 334, 354, 363, 366, 439, 475) use the torch_model fixture, which sets _siglip_image_calls to 0 at line 293. The in-flight tests (same file 210-222 and 372-384, tests/test_clip_image_idle_unload.py:60-75) go through check_idle_unload, which returns at clip.py:649-650 before reaching the guard at clip.py:615. Removing the call-count condition from line 615 would therefore fail no test I found. The guard is present and correct in the code, and the only production caller is clip.py:653."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "torch-idle-clock-not-started-on-load",
+      "status": "confirmed",
+      "note": "Static trace. clip.py:520 declares global only for _siglip_full_model and _siglip_full_loaded, so the assignment at clip.py:553 binds a function local and the module value _siglip_full_last_used (initially 0.0, line 74) is unchanged. The module value is written only at clip.py:602 and 608 in _embed_image_siglip_torch. load_image_model (clip.py:675) calls _ensure_siglip_full_loaded directly, so after it loads the torch model the clock holds the previous use or 0.0, and the next tick can release the model once monotonic time minus that value exceeds the timeout. Callers are loft_media.py:640 and loft_media.py:302. The effect is limited to the torch path and to a reload on the next embed_image; no wrong vector results. The release still matches the literal text of I9, which is written against _siglip_full_last_used."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Triggered only when the torch SigLIP full model is released on idle, which needs ONNX encoders disabled, not ready or failed (they are on by default, config.py:45); the user sees at most a log line stamped slightly later, after the collect and trim instead of before."
+    }
+  ],
+  "specification_compliance": [
+    "I1: ocr.unload_engine (ocr.py:111-118) drops _engine under _lock and calls memory.release_freed_memory() once after leaving the lock, only when an engine was loaded; the tick goes through it.",
+    "I2: check_idle_unload (clip.py:633-646) drops _onnx_image_session under the encoder lock and calls release_freed_memory() once after releasing the lock.",
+    "I3: unload_full_model (clip.py:611-620) drops the model under clip._lock and calls release_freed_memory() once after leaving it, then returns True.",
+    "I4: release_freed_memory (utils/memory.py:24-38) runs gc.collect() then malloc_trim() in separate try blocks that swallow Exception and log nothing.",
+    "I5: every no-release path in ocr.py:113-125 and clip.py:614-652 returns without calling release_freed_memory().",
+    "I6: the releases set the module references to None and do not touch _engine_failed or _clip_image_encoder_state; the next use builds the part again (ocr.py:91-108, clip.py:400-407, 530-555).",
+    "I7: one info line per released part with the documented texts (ocr.py:127, clip.py:642, clip.py:654).",
+    "I8: whisper.py:278-283, aligner.py:473-479 and haas_local.py:179-187 still collect and then trim.",
+    "I9 (r1): the tick conditions in ocr.py:123-126 and clip.py:626-652 match the revised text, including the held encoder lock skipping the torch model.",
+    "Documentation: docs/addons/intelligence.md:412 and :858 each carry the sentence about returning freed pages, and docs/specs/INDEX.md:458 lists SPEC-ADDON-232."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "A later edit that narrows the held-lock early return in clip.check_idle_unload to the ONNX part would release a stale torch model under a held encoder lock without failing a test.",
+    "A later edit that drops the call-count condition inside unload_full_model would fail no test, because the tick checks the count first.",
+    "On the torch path, a model loaded through load_image_model can be released by the next idle tick before its first use and then loaded again."
+  ],
+  "test_coverage": [
+    "I1 to I7 are covered for the OCR engine and the ONNX session in test_spec_addon_232_ocr_release.py and test_spec_addon_232_clip_release.py, with order, lock state and weak-reference checks.",
+    "I4 and I8 are covered in test_spec_addon_232_memory.py.",
+    "Not covered: a stale torch model kept while _clip_image_encoder_lock is held (I9 r1).",
+    "Not covered: unload_full_model called directly with _siglip_image_calls above 0 (I5).",
+    "Not covered: the torch idle clock after load_image_model; the ONNX counterpart is test_spec_addon_222_image_encoder.py:360-372.",
+    "The torch I6 test (test_spec_addon_232_clip_release.py:412-421) checks the backend state but does not rebuild the torch model after the release."
+  ],
+  "not_verified": [
+    "No test was run and no mutant was executed; every conclusion comes from reading the code and tests.",
+    "That the addons/intelligence working copy is exactly the submodule commit pinned by f9aaf480f was not confirmed, since git commands were not available.",
+    "The diff against origin/develop was not seen, so whether the behavior in the third finding predates this change was not established from history.",
+    "The R-5 measurements (memory drops, loop stall, reindex comparison) were not checked.",
+    "whisper.py, aligner.py and haas_local.py were read only around their collect and trim calls.",
+    "frame_ocr.py and page_ocr.py, and most of image_query.py and indexer.py, were not read.",
+    "The actual memory returned by malloc_trim on glibc was not observed."
+  ],
+  "confidence": 92
+}

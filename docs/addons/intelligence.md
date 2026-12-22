@@ -409,7 +409,7 @@ Pictures are read for the words in them: screenshots, slides, photos of signs an
 
 - A file over 50 MB or over 50 million pixels is not read; it is closed with no text.
 - Pictures are read one at a time, in about 1 to 2 seconds each.
-- The loaded engine adds about 65 MB; reading a 1600×1200 screenshot peaked at about 440 MB of resident memory in total. `memory.ocr_idle_unload` (default 300 seconds) releases it once it has been idle.
+- The loaded engine adds about 65 MB; reading a 1600×1200 screenshot peaked at about 440 MB of resident memory in total. `memory.ocr_idle_unload` (default 300 seconds) releases it once it has been idle, and the release also hands the freed pages back to the operating system.
 
 The recognised lines are joined with newlines and stored as the picture's text, then chunked as its text chunks, the same rows a document's text uses, so search, exact search and Ask find and quote them. From there the text follows a document's rules: Ask may send it to the routed LLM, and to an off-host profile only on drives whose `llm_cloud` policy allows it.
 
@@ -855,7 +855,7 @@ memory:
   clip_image_idle_unload: 600             # SigLIP vision tower; 0 = never
 ```
 
-Whisper (or the `haas_local` recognizer, when that is the provider), the OCR engine and the tag vocabulary model are unloaded after this many idle seconds, and the BLIP helper process exits after `blip_idle_unload` idle seconds (its memory goes back to the operating system whole). CLIP's text encoder and the text embedding model stay loaded because search uses them; the SigLIP vision tower used to embed a picture is released after `clip_image_idle_unload`, shared by indexing and [search by an image](#search-by-an-image).
+Whisper (or the `haas_local` recognizer, when that is the provider), the OCR engine and the tag vocabulary model are unloaded after this many idle seconds, and the BLIP helper process exits after `blip_idle_unload` idle seconds (its memory goes back to the operating system whole). CLIP's text encoder and the text embedding model stay loaded because search uses them; the SigLIP vision tower used to embed a picture is released after `clip_image_idle_unload`, shared by indexing and [search by an image](#search-by-an-image). Releasing the OCR engine or the vision tower also returns the pages it freed to the operating system, so the container's resident memory falls after an idle release.
 
 ## UI surface
 

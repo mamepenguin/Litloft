@@ -1,0 +1,3 @@
+addons/intelligence/app/utils/memory.py
+addons/intelligence/app/workers/clip.py
+addons/intelligence/app/workers/ocr.py

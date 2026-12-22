@@ -1,0 +1,2 @@
+2026-12-22T15:30:39.890537531Z 2026-12-22 15:30:39,890 [INFO] app.workers.ocr: Releasing OCR engine (idle timeout)
+2026-12-22T15:38:39.960798641Z 2026-12-22 15:38:39,960 [INFO] app.workers.clip: Releasing SigLIP vision session (idle timeout)
