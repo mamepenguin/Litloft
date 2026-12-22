@@ -1,0 +1,9 @@
+Shutting down
+2026-12-22T04:39:27.354690606Z INFO:     Waiting for application shutdown.
+2026-12-22T04:39:27.354706416Z 2026-12-22 04:39:27,354 [INFO] app.indexer: Queue paused
+2026-12-22T04:39:27.610629772Z 2026-12-22 04:39:27,610 [INFO] app.indexer: CLIP indexed: kb02-DXRyGJs
+2026-12-22T04:39:27.673687874Z 2026-12-22 04:39:27,673 [INFO] app.indexer: CLIP indexed: lW7GuUt4CGLP
+2026-12-22T04:39:30.075719768Z 2026-12-22 04:39:30,075 [INFO] app.indexer: Stopping index manager
+2026-12-22T04:39:30.075739124Z 2026-12-22 04:39:30,075 [INFO] app.main: Semantic search service stopped
+2026-12-22T04:39:30.075816923Z INFO:     Application shutdown complete.
+2026-12-22T04:39:30.075885670Z INFO:     Finished server process [1]

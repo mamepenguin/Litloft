@@ -1,0 +1,14 @@
+ Container video_share-torch-out-intelligence-1 Started 
+started s4c 13:34:00
+health at 13:34:25
+CLIP indexed lines at trigger: 8; helper pid []
+{"processing": 4, "waiting": 85, "pending": {"total": 89, "metadata": 0, "clip": 40, "whisper": 0, "text": 0, "ocr": 48, "frame_ocr": 0, "page_ocr": 1, "frame_scan": 0}, "page_ocr_processing": ["doc400.pdf"], "ocr_processing": 1, "ocr_waiting": 47, "clip_proce
+video_share-torch-out-intelligence-1
+docker stop (default grace) took 10.47 s
+VM-wide helper processes after stop: 0
+exit status: 137
+ Container video_share-torch-out-intelligence-1 Started 
+started s4c 13:34:41
+idle after 36 s
+files 49; metadata_indexed 49, clip_indexed 49, whisper_indexed 49, text_indexed 49, clip_thumbnail_indexed 49, tfidf_keywords_indexed 49, idf_terms_indexed 49, ocr_indexed 49, frame_ocr_indexed 49, page_ocr_indexed 49, frame_scan_indexed 49
+done

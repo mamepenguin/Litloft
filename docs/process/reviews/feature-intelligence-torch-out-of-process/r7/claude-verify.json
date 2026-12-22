@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "Traced statically. main.py:446-447 calls IndexManager.pause(), which clears _pause_event (indexer.py:430-434). IndexManager.stop (indexer.py:422-428) only cancels and gathers asyncio tasks and never calls resume(); the only resume() caller for this manager is the queue router (routers/queue.py:77). indexer.py:2160, 2199, 2251 and 2347 run the four jobs through asyncio.to_thread with is_paused=self.is_paused, so cancelling the task does not stop the thread. The pause loops at page_ocr.py:154-155, frame_ocr.py:268-269 and 390-393, frame_scan.py:97-100 and loft_media.py:387-388 and 737-738 have no other exit, so a thread that reaches one stays there while the process lives. In the container this is bounded by the docker stop kill; that the parked non-daemon executor thread holds up interpreter exit is inferred from CPython behavior and was not run. That the pause is new with this change is supported by the R-5 logs: out2/f1old.shutdown-container.log goes from 'Waiting for application shutdown' to 'Stopping index manager' with no 'Queue paused' line, while the f1new, f2new and f3new logs have one."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 2,
+      "impact": 3,
+      "reason": "Restarting while a page OCR, frame OCR, frame scan or .loft job is mid-file leaves it paused, so the stop can last until the container is killed and the unfinished work is redone after the restart."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "A restart that lands in the helper's startup window gets no stop message (manager.py:441-451), so the user only sees a stop that takes up to 8 seconds before the helper is killed."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Only when the model keeps failing to load, one more failure after the 5 minutes starts another pause (manager.py:674-678, reset only at 760), so captions that were already failing are skipped for another 5 minutes."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 5,
+      "impact": 1,
+      "reason": "Every helper start drops the backend's INFO lines (blip_model.py:30 and 36) because the helper configures no logging, and the log shows the manager's ready and stopped lines instead."
+    }
+  ],
+  "specification_compliance": [
+    "The pause at lifespan shutdown (main.py:446-447) also affects OCR, frame scan and .loft jobs, which are outside the BLIP helper change; no line about pausing was found in docs/specs/blip-caption-helper.md.",
+    "HelperManager.shutdown matches the state table for busy (abort, 8 s grace, kill) and starting (killed, closed), with the starting case waiting out the grace before the kill.",
+    "The declared invariants I1 to I13 and I20 to I21 were not each re-verified; this pass checked the listed finding and behaviors."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "Page OCR, frame OCR, frame scan and .loft jobs running at shutdown no longer run to completion; a job short enough to finish before the container kill now stays unfinished.",
+    "A frame decode that is parked in its pause loop leaves its ffmpeg child unread until the server process is killed."
+  ],
+  "test_coverage": [
+    "A search of the *blip* test files found no reference to pausing; whether another test covers the lifespan pause or worker threads at shutdown was not checked.",
+    "No test was run; all conclusions come from reading code and the recorded R-5 logs."
+  ],
+  "not_verified": [
+    "Nothing was executed: the parked threads and the effect on process exit were not reproduced.",
+    "The pre-change main.py and the diff against origin/develop were not read; that the pause is new rests on the R-5 logs.",
+    "The working tree and the submodule pointer were not checked against commit 8ae203aa626e055439f5031c5a35a0d2226ea9f0.",
+    "The uvicorn version and its signal handling after lifespan shutdown were not checked.",
+    "The tests and the helper's acceptance suite were not reviewed."
+  ],
+  "confidence": 90
+}

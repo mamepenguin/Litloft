@@ -1,0 +1,5 @@
+# Previous addon commit (d699d28, shutdown with IndexManager.pause()) app/ over the image's app/ (same image, same packages).
+services:
+  intelligence:
+    volumes:
+      - /private/tmp/claude-502/s/345381977866/scratchpad/r4/app-d699d28/app:/app/app:ro
