@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "ocr-tick-false-release-line-untested",
+      "status": "confirmed",
+      "note": "Reproduced by reading, as a mutant that was not executed. Dropping `or _engine is None` from addons/intelligence/app/workers/ocr.py:124 makes a stale tick with no engine log 'Releasing OCR engine (idle timeout)' at line 127, after which unload_engine() (111-118) finds nothing and does not collect or trim. The no-engine ticks in tests/test_spec_addon_232_ocr_release.py (193-206, 209-223, 282-284) assert only trace.names, _engine and _engine_failed and take no caplog, so they would still pass. The caplog tests at 167-176, 179-187 and also 294-309 (not listed by the reader) all start with an engine loaded. The only indirect callers, the haas idle_pass tests through indexer._idle_unload_worker, do not assert on the OCR line, and a search for the line text finds it in no other test. The product behavior at this commit is correct: line 124 does return when no engine is loaded. This is a test gap only."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "torch-idle-clock-not-started-on-load",
+      "status": "confirmed",
+      "note": "Reproduced by reading. addons/intelligence/app/workers/clip.py:520 declares only `global _siglip_full_model, _siglip_full_loaded`, so the assignment at 553 binds a local that nothing reads. The module value is written only at 74 (initial 0.0), 602 and 608. Scope: embed_image is not affected, because _embed_image_siglip_torch stamps the clock at 602 before it loads. Only load_image_model (675), called from loft_media.py:302 and 640, loads the torch model without stamping; the tick at 651 then compares against the previous value and can release a model that was just loaded, which the next embedding loads again. This happens only on the torch backend, and results stay correct."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "An idle release of the torch SigLIP model, which happens only when the non-default torch backend is in use (ONNX encoders are on by default), writes its log line just after the collect and trim (clip.py:619 then 654) instead of just before, so an operator sees only a slightly later timestamp."
+    }
+  ],
+  "specification_compliance": [
+    "I1: ocr.py:111-118 drops _engine under _lock, leaves the lock, then calls memory.release_freed_memory() once, only if an engine was loaded; the tick goes through the same function.",
+    "I2: clip.py:633-646 drops the ONNX session under the encoder lock, releases the lock in finally, then calls release_freed_memory() once.",
+    "I3: clip.py:611-620 drops the torch model under _lock and calls release_freed_memory() once after the lock is left, before returning True; the tick releases through this function.",
+    "I4: utils/memory.py:24-38 runs gc.collect() then malloc_trim() in separate try blocks that swallow Exception and log nothing.",
+    "I5: every path that releases nothing returns before the call (ocr.py:115-118 and 124-126; clip.py:615-616, 627-632, 645, 647-652).",
+    "I6: the releases leave _engine_failed and _clip_image_encoder_state untouched, and _get_engine and _ensure_onnx_image_session_locked build the part again on the next use.",
+    "I7: each releasing tick logs one line with the text of item 8 (ocr.py:127, clip.py:642, clip.py:654).",
+    "I8: whisper.py:282-283, aligner.py:478-479 and haas_local.py:186-187 each still run gc.collect() and then malloc_trim() once.",
+    "I9 (r1): the tick conditions at ocr.py:123-126 and clip.py:626-652 match the revised text, including the encoder lock being free for the torch model.",
+    "docs/addons/intelligence.md lines 412 and 858 each carry the sentence about returning freed pages, and docs/specs/INDEX.md:458 lists SPEC-ADDON-232 with the approval hash shown in the spec."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "gc.collect() now runs on the event loop at each OCR and image-encoder idle release; the spec accepts this and bounds it by the R-5 loop-stall limit.",
+    "On the torch backend, a model loaded by load_image_model can be released by the next tick before its first embedding, and that release now also pays for a collect and a trim."
+  ],
+  "test_coverage": [
+    "The SPEC-ADDON-232 tests cover the order of drop, lock release, collect and trim for the OCR engine, the ONNX session and the torch model, by the tick and by the explicit unloads.",
+    "No test asserts that an OCR tick with no engine loaded logs nothing (confirmed finding).",
+    "No test covers the torch idle clock after load_image_model; tests/test_spec_addon_222_image_encoder.py:360-372 covers the ONNX equivalent only.",
+    "The tests of clip ticks that release nothing also assert only on the collect and trim trace, not on log records; in the code those lines are gated by an actual release (clip.py:635-642, 653-654)."
+  ],
+  "not_verified": [
+    "No test was executed; the surviving mutant and the torch clock trace were established by reading only.",
+    "The diff against origin/develop was not available, so whether clip.py:520 and 553 predate this change, and whether the 'not changed' touch points are unchanged, was not checked.",
+    "The addons/intelligence checkout was not confirmed to match the submodule commit pinned at 957d63aca.",
+    "The R-5 measurement outputs and the pass line were not examined.",
+    "whisper.py, aligner.py and haas_local.py were seen only as search excerpts around their collect and trim calls."
+  ],
+  "confidence": 93
+}
