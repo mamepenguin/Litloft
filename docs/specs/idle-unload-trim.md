@@ -2,7 +2,7 @@
 
 SPEC-ID: SPEC-ADDON-232
 
-Approval:
+Approval: sha256:9b05df3dd5dc349ccb25ee4b19af0cf18538739e26a1ba074f6b298d0eaea6bb Yuichi Senga 2026-12-22
 
 ## Summary
 
