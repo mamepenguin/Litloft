@@ -456,5 +456,5 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-ADDON-230 | implemented | docs/specs/ai-tag-name-overlap-and-bulk-dismiss.md | sha256:c282059c1d6056d272c1148e0a1f98a71f3750ca1ac6fabcb5ed28b3de5f6115 |
 | SPEC-ADDON-231 | implemented | docs/specs/ai-tag-name-overlap-and-bulk-dismiss.md | sha256:c282059c1d6056d272c1148e0a1f98a71f3750ca1ac6fabcb5ed28b3de5f6115 |
 | SPEC-ADDON-232 | implemented | docs/specs/idle-unload-trim.md | sha256:9b05df3dd5dc349ccb25ee4b19af0cf18538739e26a1ba074f6b298d0eaea6bb |
-| SPEC-ADDON-233 | draft | docs/specs/alignment-helper.md | |
-| SPEC-ADDON-234 | draft | docs/specs/alignment-helper.md | |
+| SPEC-ADDON-233 | approved | docs/specs/alignment-helper.md | sha256:827febb02f11f6e89a8b6b7a3f9f06de71e1d44c0802e442c36c430a3e742ef7 |
+| SPEC-ADDON-234 | approved | docs/specs/alignment-helper.md | sha256:827febb02f11f6e89a8b6b7a3f9f06de71e1d44c0802e442c36c430a3e742ef7 |
