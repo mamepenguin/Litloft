@@ -1,0 +1,4 @@
+addons/intelligence/tests/spec_addon_232_doubles.py
+addons/intelligence/tests/test_spec_addon_232_clip_release.py
+addons/intelligence/tests/test_spec_addon_232_memory.py
+addons/intelligence/tests/test_spec_addon_232_ocr_release.py

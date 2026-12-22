@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "torch-release-under-held-encoder-lock-untested",
+      "origin": "reviewer",
+      "claim": "No test holds the I9 (r1) condition that the idle tick keeps a stale torch SigLIP full model while the image encoder lock is held.",
+      "impact": "The shipped code is correct today, so an operator hits nothing now. A later edit that lets the tick go on to the torch check when the encoder lock is busy would release (and collect and trim for) the torch model during a session load, against the revised I9, with every test still green.",
+      "evidence": "addons/intelligence/app/workers/clip.py:631-632 returns before the torch check at clip.py:647-654 when the lock is held. The only new test that holds the lock, tests/test_spec_addon_232_clip_release.py:161-172, loads the ONNX session only and asserts on _onnx_image_session. The older held-lock test, tests/test_spec_addon_222_review_findings.py:26-53, sets _siglip_full_model to None at line 38. A grep of the addon's tests finds no other use of _clip_image_encoder_lock with check_idle_unload.",
+      "repro": "Mutation, traced by reading and not executed: at clip.py:631, when acquire(blocking=False) fails, skip only the ONNX block and continue to `if _siglip_full_model is None` instead of returning. In the held-lock tests the torch model is None, so no release happens and both still pass; the torch tests never hold the encoder lock, so they pass too. Expected result: survived.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "invariant_ref": "I9",
+        "reason": "docs/process/review.md states that a test that lets an A through is an A; the mutation breaks the revised I9 clause for the torch model and no test fails. The product code itself conforms."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Add a test with the torch_model fixture: go_stale(), tick inside held_elsewhere(clip._clip_image_encoder_lock), assert trace.names == [] and the model is still loaded, then tick again with the lock free and assert one collect and trim."
+    },
+    {
+      "id": "explicit-unload-with-call-in-flight-untested",
+      "origin": "reviewer",
+      "claim": "No test calls unload_full_model() while _siglip_image_calls is above 0, so the in-flight guard inside it, which I5 declares for an explicit unload, is not held by any test.",
+      "impact": "Nothing is wrong today, and unload_full_model has no production caller other than the tick. If the guard were lost, an embedding that starts between the tick's unlocked check and the locked drop would have its model reference dropped: the collect and trim would free nothing for it, and the next picture would load a second copy of the torch model.",
+      "evidence": "addons/intelligence/app/workers/clip.py:615 checks _siglip_image_calls under clip._lock. Every in-flight test goes through check_idle_unload, which already returns at clip.py:649-650: tests/test_spec_addon_232_clip_release.py:210-222 and 372-384, and tests/test_clip_image_idle_unload.py:60-75. The direct unload_full_model tests (test_spec_addon_232_clip_release.py:331, 351, 362, 435, 472) all run with a call count of 0.",
+      "repro": "Mutation, traced by reading and not executed: change clip.py:615 to `if _siglip_full_model is None:`. The tick tests still return at clip.py:649, and the direct tests have no call in flight. Expected result: survived.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "invariant_ref": "I5",
+        "reason": "I5 covers 'a tick or an explicit unload' with _siglip_image_calls above 0 for the torch model; by docs/process/review.md a test gap that lets an invariant break through is an A. The product code itself conforms."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Add a case with _siglip_image_calls set to 1 that calls unload_full_model() directly and asserts a False return, trace.names == [] and the model still loaded, then sets it to 0 and asserts the release."
+    },
+    {
+      "id": "torch-idle-clock-not-started-on-load",
+      "origin": "reviewer",
+      "claim": "_ensure_siglip_full_loaded assigns _siglip_full_last_used without declaring it global, so loading the torch full model does not start its idle clock.",
+      "impact": "On the torch path (ONNX encoders off, not built yet, or failed), a loft media job loads the image model first and then looks up and downloads the video. If an idle tick falls in that gap, the just-loaded model is released because the clock still holds 0.0 or an old time, and it is loaded again for the first frame. The user sees slower indexing and a 'Releasing SigLIP full model (idle timeout)' line for a model that was not idle. With this change that early release also runs a collect and a trim.",
+      "evidence": "addons/intelligence/app/workers/clip.py:520 declares only `global _siglip_full_model, _siglip_full_loaded`; clip.py:553 then assigns _siglip_full_last_used, which binds a local. load_image_model (clip.py:675) reaches it without going through _embed_image_siglip_torch, the only code that updates the module value (clip.py:602, 608). The caller is addons/intelligence/app/workers/loft_media.py:640, followed by the lookup at 656 and the download at 708. The ONNX path sets its clock on creation (clip.py:406, 441) and has a test for it (tests/test_spec_addon_222_image_encoder.py:360-372); the torch path has none.",
+      "repro": "Traced by reading, not executed: with onnx_encoders false and _siglip_full_last_used at 0.0, call load_image_model() and then check_idle_unload(). time.monotonic() - 0.0 exceeds 600 on a host that has been up for more than ten minutes, so the model is released at once.",
+      "introduced": "pre-existing",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "The tick still follows I9 literally, since it compares against the module value of _siglip_full_last_used; the line is outside the diff and existed before this change."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Add _siglip_full_last_used to the global statement in _ensure_siglip_full_loaded, in a separate change."
+    }
+  ],
+  "specification_compliance": [
+    "Touch-point question: the answer is empty. Every changed file (utils/memory.py, workers/clip.py, workers/ocr.py, files under addons/intelligence/tests/, docs/addons/intelligence.md, docs/specs/INDEX.md, the submodule pointer) is in the declared list. A grep of the addon finds no production caller of unload_engine or unload_full_model other than the two idle ticks, so the change reaches no undeclared caller.",
+    "I1 holds by reading: ocr.py:114-118 records whether an engine was loaded and drops it under _lock, then calls release_freed_memory after the lock is left; the tick goes through unload_engine.",
+    "I2 holds by reading: clip.py:633-646 sets released_session inside the encoder lock and calls release_freed_memory after the finally block releases it.",
+    "I3 holds by reading: clip.py:614-620 drops the model under _lock and calls release_freed_memory after leaving it; the tick has already released the encoder lock by then.",
+    "I4 holds by reading: memory.py:31-38 has two separate try blocks, collect then trim, each swallowing Exception without logging.",
+    "I5 and I9 (as revised) hold by reading in the code; two of their conditions are not held by a test (see findings).",
+    "I6 holds by reading: no local keeps the dropped part, _engine_failed and _clip_image_encoder_state are not touched, and the loaders rebuild when the reference is None.",
+    "I7 holds by reading: one log call per release in each tick path, with the documented texts.",
+    "I8 holds by reading: whisper.py:278-283, aligner.py:473-479 and haas_local.py:184-187 are not in the diff and still collect and then trim.",
+    "Both documentation sentences that the touch points name (the OCR section and the memory: paragraph) are present in docs/addons/intelligence.md, and the image-query paragraph is unchanged."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "On the torch path the line 'Releasing SigLIP full model (idle timeout)' is logged after the collect and trim have finished, while the OCR and ONNX lines are logged before them.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "It is triggered by an idle release of the torch full model, which happens only when the ONNX encoder is off, not ready or failed; an operator sees a log timestamp later by the length of the collect and trim."
+    }
+  ],
+  "regression_risks": [
+    "gc.collect() now runs on the event loop at each OCR and image-encoder release, and its stall grows with the size of the server heap. The recorded R-5 summary shows a worst /health latency of 160.0 ms against 15.5 ms for the previous commit on the image-encoder release, inside the 250 ms limit, but only on the R-5 stack's heap.",
+    "malloc_trim takes the allocator's arena locks, so a thread that allocates at that moment (an indexing job, a search) can wait briefly. The spec accepts this.",
+    "Older tests that reach these releases now run a real gc.collect() and, on glibc, a real malloc_trim. That adds a little time and should not change their assertions."
+  ],
+  "test_coverage": [
+    "I1, I2 and I3 are each checked twice: with a stub that records the state when release_freed_memory runs (reference dropped, lock free from another thread), and with gc and trim spies plus a weak reference.",
+    "I4 is checked for order, count, each failure alone, both failures together, and the absence of log records at DEBUG level; the failure cases are repeated through each tick.",
+    "I5 is checked for nothing loaded, a failed engine, a timeout of 0, a part inside its idle window, an ONNX call in flight, a held encoder lock (ONNX only) and a torch call in flight (through the tick only).",
+    "Gap: the revised I9 clause for the torch model with the encoder lock held has no test (see finding).",
+    "Gap: the in-flight guard inside unload_full_model has no direct test (see finding).",
+    "I6 for the torch model checks the unreachable reference and the unchanged backend state, but no test builds the torch model again after a release; the rebuild is checked for the OCR engine and the ONNX session.",
+    "I8 has one test for each of the three existing releases."
+  ],
+  "not_verified": [
+    "No test was run and no mutation was executed; every mutation result above is traced by reading.",
+    "Whether submodule commit 9252b66d is merged on the addon's own main branch, as CLAUDE.md asks for a pointer bump.",
+    "Whether the SPEC-ADDON-232 ledger row should already read implemented: docs/process/PROJECT.md says a row becomes implemented with the pointer bump, and docs/specs/INDEX.md still says approved at this commit.",
+    "The R-5 raw data; only r5/out/summary.txt was read, and how the drops and latencies were computed was not checked.",
+    "tests/ocr_fixtures.py, tests/onnx_text_doubles or other base doubles behind the SigLIP fixtures, and the parts of tests/onnx_siglip_doubles.py outside lines 200-671.",
+    "Whether any library code calls the patched gc.collect during a trace test and adds an extra event.",
+    "addons/intelligence/app/workers/clip.py after line 900, which has no changed hunk.",
+    "The actual memory returned by malloc_trim in the running container."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/utils/memory.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/intelligence/app/workers/clip.py",
+      "read": "full",
+      "reason": "Read lines 1-900, which contain every changed hunk with its enclosing function (the import, unload_full_model, check_idle_unload) and all the loaders that share their state; the rest of the file was only searched."
+    },
+    {
+      "path": "addons/intelligence/app/workers/ocr.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/intelligence/tests/spec_addon_232_doubles.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_232_clip_release.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_232_memory.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_232_ocr_release.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    }
+  ],
+  "confidence": 88
+}
