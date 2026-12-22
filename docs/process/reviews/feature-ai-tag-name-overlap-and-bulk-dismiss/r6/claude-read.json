@@ -1,0 +1,240 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "R1",
+      "origin": "reviewer",
+      "claim": "\"Retry the N failed files\", which re-runs Approve all, can start while a card action is in flight.",
+      "impact": "After a partly failed Approve all, the user can press Dismiss on a failed card and then the retry button before the dismissal returns, so the retry can add to that file the tag the user is dismissing, and both paths can lower the tag row count for the same file.",
+      "evidence": "addons/intelligence/frontend/AiTagsPage/AiTagsPageContainer.tsx:749-754 handleRetryFailed checks `bulkLocked` but not `busyIds.size > 0`, unlike handleApproveAll (561-569) and handleDismissAll (677-685). AiTagsPagePresenter.tsx:293 renders the retry button with no `disabled`. It therefore also looks enabled, but does nothing, while Dismiss all is loading or running. The I9 card-in-flight test in aiTags.dismissAll.test.tsx clicks only the two header buttons.",
+      "repro": "Not executed. Traced: Approve all with one failed save; hold POST /suggested-tag-index/dismiss; press Dismiss on the failed card; press the retry button; runApproveAll starts and calls saveFileTags for that id.",
+      "introduced": "pre-existing",
+      "bucket_proposal": {
+        "bucket": "A",
+        "invariant_ref": "I9",
+        "reason": "I9 says Approve all cannot start while a card action is in flight, and the retry is an Approve all run. The missing guard predates this diff, while this clause of the invariant is newly declared by it."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Return from handleRetryFailed when busyIds.size > 0, disable the retry button under the same condition as the header buttons, and add that button to the I9 test."
+    },
+    {
+      "id": "R2",
+      "origin": "reviewer",
+      "claim": "When a file has any name word, the k-NN channel now removes already-applied tags before its 10-item cut, so lower-ranked k-NN tags take their places, which the other two channels and the previous code do not do.",
+      "impact": "For an image or video that already carries tags, the suggestions and LLM reference candidates can contain extra 11th-or-later k-NN tags even when no candidate is a name word, and without an LLM these can push CLIP candidates out of the merged 10.",
+      "evidence": "addons/intelligence/app/workers/auto_tags.py:486 asks for 10 + len(names), and 494-498 filters names and existing tags, then slices to 10. CLIP (453-459) and TF-IDF (522-533) cut first and drop existing tags afterwards. With no name words tag_knn returns only 10, so existing tags still consume slots as before.",
+      "repro": "not_reproduced. Traced: k-NN ranks t01..t14, the file carries t01 and t02 and has two name words that match no candidate; the previous code yields t03..t10, the new code yields t03..t12.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "No declared invariant fixes how already-applied tags count against the cut, but the result depends on whether the file name happens to have words, and no test combines existing tags, k-NN and name words."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Cut to _MAX_KNN_CANDIDATES after the name filter and before the existing-tag filter."
+    },
+    {
+      "id": "R3",
+      "origin": "reviewer",
+      "claim": "Unplanned touch point: the new file addons/intelligence/frontend/aiTagsDismissAllHarness.ts, which the review classifies as a product file, is not in the touch-point list.",
+      "impact": "No user-visible effect; it is a test fake that lives outside __tests__.",
+      "evidence": "addons/intelligence/frontend/aiTagsDismissAllHarness.ts:1-119 imports vitest and is imported by aiTags.dismissAll.test.tsx; the Touch points section names api.ts, the two AiTagsPage files and the two message files for the frontend.",
+      "repro": "Compare the Touch points list with the product file list of the diff.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "An omission in the declared list that breaks no invariant."
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "R4",
+      "origin": "reviewer",
+      "claim": "Unplanned touch points: auto_tags.py also changes _generate_candidates, _safe_clip_candidates and _safe_knn_candidates and adds _get_name_words, while the touch-point entry names only _process_file, _safe_tfidf_candidates and _filter_tags.",
+      "impact": "No direct user effect; the CLIP and k-NN paths are changed beyond what the list announces.",
+      "evidence": "addons/intelligence/app/workers/auto_tags.py:364-416, 429-459, 462-498 and 614-631. Spec section 7 mentions some of these functions, but the Touch points line does not.",
+      "repro": "Compare the diff hunks with the Touch points entry for auto_tags.py.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "The file is listed but the list of functions in it is incomplete."
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "R5",
+      "origin": "reviewer",
+      "claim": "Unplanned touch point: the diff changes the logging of the shared _load_index, which the two existing GET routes use, and the new route reads indexed_files, while the list names only the new route for this file and omits indexed_files from the tables.",
+      "impact": "A failed core read on the tag list and file list routes now logs a traceback; there is no change in their responses.",
+      "evidence": "addons/intelligence/app/routers/suggested_tag_index.py:81-85 adds exc_info=True inside _load_index, which is called at lines 140, 167 and 254; line 55 joins indexed_files.",
+      "repro": "Compare the diff hunk in _load_index with the Touch points entries for the router and the search DB tables.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "A small omission in the declared list; no invariant is broken."
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "R6",
+      "origin": "reviewer",
+      "claim": "Unplanned touch points: the new test files and the shared test database helper are not in the touch-point list.",
+      "impact": "No user-visible effect.",
+      "evidence": "addons/intelligence/tests/ai_tag_name_db.py, test_spec_addon_230_name_words.py, test_spec_addon_231_dismiss_tag.py, test_spec_addon_231_manifest.py and frontend/__tests__/aiTags.dismissAll.test.tsx are added. The only test in the list, test_spec_addon_218_ai_tag_manifest.py, is not changed by the diff; the new 231 manifest test pins the new route instead.",
+      "repro": "Compare the Touch points list with the test file list of the diff.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "An omission in the declared list only."
+      },
+      "severity": "INFO"
+    }
+  ],
+  "specification_compliance": [
+    "I1: read as met for all four producers; every channel and the final _filter_tags compare normalize_word(candidate) with the set built from core file_path and title.",
+    "I2: read as met for NFC input; runs are made only of L* and N* characters.",
+    "I3: read as met for the name-word room in CLIP, TF-IDF and k-NN, and tag_knn is unchanged; see R2 for the side effect on already-applied tags in k-NN.",
+    "I4: read as met; a failed or empty core read returns an empty set and the filter writes nothing.",
+    "I5 to I7: read as met; targets are the intersection of the named ids with the _load_index list, inside one get_search_db transaction.",
+    "I8: read as met; the request carries dismissConfirm.fileIds and the dialog shows its length.",
+    "I9: met for the header buttons, cards, tag list and pager; the retry-failed button is not guarded against an in-flight card action (R1).",
+    "I10: read as met; the manifest entry matches its siblings and the proxy matches paths with re.fullmatch, so /dismiss does not shadow /dismiss-tag."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "The \"N dismissed\" line, the Dismiss all error lines and the Approve all fetch error are not cleared by the other bulk action or by card actions, so a stale \"Nothing was changed\" line or two identical fetch-error strips with different retry actions can remain.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "After a failed or finished bulk action the user runs the other one on the same tag and sees an outdated message beside the new result."
+    },
+    {
+      "behavior": "When the retry after a lost response (or any Dismiss all press) finds the list empty, the tag index is not reloaded, so the left tag list keeps the old tag row and count.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "A lost response or a change in another tab leaves the empty state beside a tag row that still shows a count until the page is reloaded."
+    },
+    {
+      "behavior": "After a successful response and until the file list reload finishes, or indefinitely if that reload fails, the dismissed cards stay with enabled buttons and the old header count beside the \"N dismissed\" line, and Approve on such a card adds the dismissed tag.",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "It takes a failed reload right after a successful request, or a click within that very short interval."
+    },
+    {
+      "behavior": "Name runs are cut on the raw characters and combining marks (M*) end them, so a decomposed (NFD) title or a script with vowel signs yields word fragments that can drop a candidate equal to a fragment.",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "Scanned names are NFC, so it needs a hand-typed NFD title or a name in a script that uses combining marks, after which a fragment candidate is silently missing."
+    },
+    {
+      "behavior": "A tag change by browser navigation closes an open Dismiss all dialog without any message.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "Pressing Back while the dialog is open makes it disappear and nothing is dismissed."
+    }
+  ],
+  "regression_risks": [
+    "The k-NN channel now backfills slots freed by already-applied tags when the file has name words (R2).",
+    "Approve all, the card actions, the tag list and the pager now share the bulkLocked guard, so a bulk flag that is never reset would freeze the whole page; the finally blocks read here reset them.",
+    "The header layout of the selected tag changed (wrapping rows), and decisions.md records a remaining overflow below about 700 px while Approve all runs."
+  ],
+  "test_coverage": [
+    "No test presses the retry-failed button while a card action is in flight or while Dismiss all is busy (R1).",
+    "No test combines already-applied tags with name words in the k-NN channel (R2).",
+    "Removing the slice [:_MAX_KNN_CANDIDATES] would pass the I3 k-NN tests, because four name words are removed from a request of 14.",
+    "No test changes the tag while the Dismiss all list is loading, so removing the fold check at AiTagsPageContainer.tsx:694 would not be caught.",
+    "No test changes the tag while the dialog is open or after a result or error line is shown, so removing the resets at AiTagsPageContainer.tsx:241-244 appears to go unnoticed."
+  ],
+  "not_verified": [
+    "No test, build, type check or mutation was run; all behavior and mutation statements come from reading the code.",
+    "The UI for a tag with more than 10,000 files and layout at any width were not observed.",
+    "The real proxy, its timeout and body handling, and locked or policy-off drives were not exercised; only the path matching code was read.",
+    "Write-lock hold time for a 10,000-file dismissal against concurrent indexer writes was not measured.",
+    "The existing harness aiTagsHarness.ts and the older test suites were not read in full."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/name_words.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/intelligence/app/routers/suggested_tag_index.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/intelligence/app/workers/auto_tags.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/intelligence/frontend/AiTagsPage/AiTagsPageContainer.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/intelligence/frontend/AiTagsPage/AiTagsPagePresenter.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/intelligence/frontend/aiTagsDismissAllHarness.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/intelligence/frontend/api.ts",
+      "read": "full",
+      "reason": "Read the changed hunk with its neighbouring functions, lines 690-759."
+    },
+    {
+      "path": "addons/intelligence/frontend/messages/en.json",
+      "read": "full",
+      "reason": "Read the changed hunk within the aiTags block, lines 730-779."
+    },
+    {
+      "path": "addons/intelligence/frontend/messages/ja.json",
+      "read": "full",
+      "reason": "Read the changed hunk within the aiTags block, lines 730-779."
+    },
+    {
+      "path": "addons/intelligence/manifest.json",
+      "read": "full",
+      "reason": "Read the new route entry and its sibling entries, lines 710-764."
+    },
+    {
+      "path": "addons/intelligence/frontend/__tests__/aiTags.dismissAll.test.tsx",
+      "read": "full",
+      "reason": "The new file was read in full from the diff supplied in the task; only its first 30 lines were also opened from disk."
+    },
+    {
+      "path": "addons/intelligence/tests/ai_tag_name_db.py",
+      "read": "full",
+      "reason": "The new file was read in full from the diff supplied in the task; the first 60 lines were also opened from disk."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_230_name_words.py",
+      "read": "full",
+      "reason": "The new file was read in full from the diff supplied in the task, not opened from disk."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_231_dismiss_tag.py",
+      "read": "full",
+      "reason": "The new file was read in full from the diff supplied in the task, not opened from disk."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_231_manifest.py",
+      "read": "full",
+      "reason": "The new file was read in full from the diff supplied in the task, not opened from disk."
+    }
+  ],
+  "confidence": 80
+}

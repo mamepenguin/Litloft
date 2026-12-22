@@ -1,0 +1,195 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "R1",
+      "origin": "reviewer",
+      "claim": "\"Retry the N failed files\" still includes a failed file whose candidate the user has since dismissed from its card, so the retry adds the dismissed tag to that file.",
+      "impact": "After a partly failed Approve all, the user can dismiss the tag on a failed card, wait for it to finish, press the retry button for the other failures, and get the dismissed tag added to the dismissed file as a real tag; the file is also recorded as rejecting it.",
+      "evidence": "addons/intelligence/frontend/AiTagsPage/AiTagsPageContainer.tsx:530-534 handleDismiss drops the id from heldIds and the tag row but leaves result.failed unchanged; lines 749-753 build the retry ids from result.failed; runApproveAll calls approveFile(id, tag, true) at line 627, which only skips a file that already carries the tag and otherwise saves it (lines 110-128). The R1 fix of this round blocks only the in-flight case (line 750).",
+      "repro": "Not executed. Traced: Approve all over four files with one failing save; press Dismiss on the failed card and let it succeed; remove the save fault; press the retry button; saveFileTags is called for the dismissed file.",
+      "introduced": "pre-existing",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "No declared invariant covers the sequential case: I9 speaks only of a card action that is in flight. The retry list behaves this way independently of Dismiss all."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Remove a file from result.failed when a card Approve or Dismiss on it succeeds, or filter the retry ids by the held ids."
+    },
+    {
+      "id": "R2",
+      "origin": "reviewer",
+      "claim": "No test fails if the k-NN cut-order fix of this round is reverted, or if its 10-item slice is removed.",
+      "impact": "A later edit can again let already-applied tags be backfilled by 11th-or-later k-NN tags on images and videos whose names have words, changing suggestions and LLM reference candidates with a green test run.",
+      "evidence": "addons/intelligence/app/workers/auto_tags.py:494-498 is the fix; the fix commit changes no Python test. The k-NN tests in addons/intelligence/tests/test_spec_addon_230_name_words.py give the source file no applied tags, and in the I3 cases four name words are removed from a request of 14, leaving at most 10 without the slice.",
+      "repro": "Mutation traced by reading, not run: restore the previous comprehension (filter names and existing tags, then slice); the outputs differ only when the source file carries a tag ranked in the k-NN list and has name words, which no test read or searched sets up.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "The code is right as read; the gap is test coverage for a behavior no declared invariant fixes."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Add a worker test where the file carries a top-ranked k-NN tag, has a name word matching no candidate, and more than ten k-NN tags exist; assert the 11th is not suggested."
+    }
+  ],
+  "specification_compliance": [
+    "I1: read as met; CLIP, TF-IDF, k-NN and the final _filter_tags compare normalize_word(candidate) with the words built from core file_path and title (auto_tags.py:453-457, 494, 527, 562).",
+    "I2: read as met for NFC input; runs are made only of L* and N* characters (name_words.py:13-34).",
+    "I3: read as met; each channel over-fetches by len(names) and drops name words before its own cut. After this round's k-NN fix the output equals the pre-change filtering whenever no candidate is a name word.",
+    "I4: read as met; a failed or empty core read returns an empty set (auto_tags.py:614-631).",
+    "I5, I6, I7: read as met; targets are the named ids within the _load_index list, written in one get_search_db transaction that rolls back on error (suggested_tag_index.py:254-316, database.py get_search_db).",
+    "I8: read as met; the dialog shows dismissConfirm.fileIds.length and the request carries the same array.",
+    "I9: read as met for the retry-failed button after this round's fix (handler guard at AiTagsPageContainer.tsx:750 and disabled state in both ResultPanel branches); R1 above is the sequential case the invariant does not cover.",
+    "I10: read as met; the manifest entry has POST, the addon_feature auto_tags pre_check, require_drive and timeout 30."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Retrying failed Approve all files also adds the tag to a failed file whose candidate the user has since dismissed from its card.",
+      "frequency": 1,
+      "impact": 6,
+      "reason": "Dismissing one failed card and then pressing the retry button for the rest silently puts the dismissed tag on that file."
+    },
+    {
+      "behavior": "After a successful Dismiss all and until the file list reload finishes, or indefinitely if that reload fails, the dismissed cards stay with enabled buttons and the old header count, and Approve on such a card adds the dismissed tag.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "A very fast click or a failed reload right after the request leaves stale cards beside the \"N dismissed\" line."
+    },
+    {
+      "behavior": "The \"N dismissed\" line, the Dismiss all error lines and the Approve all fetch error are not cleared by the other bulk action or by card actions.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Running another action on the same tag after a failed or finished bulk action leaves an outdated or duplicated message on screen."
+    },
+    {
+      "behavior": "When a Dismiss all press finds the list empty, the tag index is not reloaded, so the left tag list keeps the old tag row and count.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "After a lost response or a change in another tab, the empty state appears beside a tag row that still shows a count until the page is reloaded."
+    },
+    {
+      "behavior": "The retry buttons in the error strips look enabled while a bulk action or card action holds the page, but pressing them does nothing.",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "It needs an error strip still shown while another action is running, and the click is then silently ignored."
+    },
+    {
+      "behavior": "Name runs are cut on the raw characters and combining marks end them, so a decomposed title or a script with vowel signs yields word fragments that can drop a candidate equal to a fragment.",
+      "frequency": 0,
+      "impact": 4,
+      "reason": "It needs a decomposed hand-typed title or a name in a script with combining marks, after which a fragment candidate is silently missing."
+    },
+    {
+      "behavior": "A tag change by browser navigation closes an open Dismiss all dialog without any message.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Using browser back or forward while the dialog is open makes it disappear and nothing is dismissed."
+    }
+  ],
+  "regression_risks": [
+    "The retry button is now disabled whenever any card action is in flight, including one on a file that is not among the failed ones; this matches I9.",
+    "The k-NN channel now cuts to ten before dropping already-applied tags; as read, this restores the earlier behavior when no candidate is a name word.",
+    "The busy guard is written separately in the container handlers and in the presenter (bulkLocked plus busyIds.size), so a new bulk control has to repeat it in both places."
+  ],
+  "test_coverage": [
+    "The k-NN cut-order fix has no test (R2).",
+    "Removing only the busyIds.size guard in handleRetryFailed would likely survive, because the disabled button already swallows the click in the new test.",
+    "The retryDisabled prop on the empty-state ResultPanel (AiTagsPagePresenter.tsx:603-607) is not exercised with a card action in flight.",
+    "The new I9 retry test ends with the failed file dismissed and the retry button still counting it, and asserts nothing about that state (R1).",
+    "No test changes the tag while the Dismiss all list is loading or while its dialog is open, so the tag check and resets for those states appear unguarded."
+  ],
+  "not_verified": [
+    "No test, build, type check or mutation was run; all behavior and mutation statements come from reading the code.",
+    "The base version on origin/develop was not read; whether a behavior predates the change is inferred from the diff.",
+    "The real proxy, its timeout and body handling, and locked or policy-off drives were not exercised.",
+    "Layout at any width and the UI for a tag with more than 10,000 files were not observed.",
+    "Write-lock hold time for a 10,000-file dismissal was not measured.",
+    "The existing frontend harness aiTagsHarness.ts and the older test suites were not read in full.",
+    "Only the r6 record and its fix commit were supplied; earlier rounds' diffs were not read."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/name_words.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/intelligence/app/routers/suggested_tag_index.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/intelligence/app/workers/auto_tags.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/intelligence/frontend/AiTagsPage/AiTagsPageContainer.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/intelligence/frontend/AiTagsPage/AiTagsPagePresenter.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/intelligence/frontend/aiTagsDismissAllHarness.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "addons/intelligence/frontend/api.ts",
+      "read": "full",
+      "reason": "Read lines 660-759, which contain the changed hunk and its neighbouring functions."
+    },
+    {
+      "path": "addons/intelligence/frontend/messages/en.json",
+      "read": "full",
+      "reason": "Read lines 728-782, which contain the changed hunk."
+    },
+    {
+      "path": "addons/intelligence/frontend/messages/ja.json",
+      "read": "full",
+      "reason": "Read lines 728-782, which contain the changed hunk."
+    },
+    {
+      "path": "addons/intelligence/manifest.json",
+      "read": "full",
+      "reason": "Read the new route entry and its sibling entries, lines 715-764."
+    },
+    {
+      "path": "addons/intelligence/frontend/__tests__/aiTags.dismissAll.test.tsx",
+      "read": "full",
+      "reason": "Read the whole new file from the diff supplied in the task, and lines 560-729 from disk."
+    },
+    {
+      "path": "addons/intelligence/tests/ai_tag_name_db.py",
+      "read": "full",
+      "reason": "Read the whole new file from the diff supplied in the task."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_230_name_words.py",
+      "read": "full",
+      "reason": "Read the whole new file from the diff supplied in the task."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_231_dismiss_tag.py",
+      "read": "full",
+      "reason": "Read the whole new file from the diff supplied in the task."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_231_manifest.py",
+      "read": "full",
+      "reason": "Read the whole new file from the diff supplied in the task."
+    }
+  ],
+  "trajectory": "Only one earlier round (r6) is in the record, so a repeated pattern across rounds cannot be judged. This round's UI fix adds one more copy of the existing busy guard (bulkLocked or busyIds non-empty) plus a prop to carry it into the result panel; it adds no new state or prediction. The k-NN fix removes a divergence from the other channels and the earlier behavior by moving the cut, with no new branch or state. This is not yet design patching, though the guard now has to be repeated per control.",
+  "confidence": 83
+}

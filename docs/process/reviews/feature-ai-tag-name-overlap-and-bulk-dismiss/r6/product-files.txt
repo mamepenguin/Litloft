@@ -1,0 +1,10 @@
+addons/intelligence/app/name_words.py
+addons/intelligence/app/routers/suggested_tag_index.py
+addons/intelligence/app/workers/auto_tags.py
+addons/intelligence/frontend/AiTagsPage/AiTagsPageContainer.tsx
+addons/intelligence/frontend/AiTagsPage/AiTagsPagePresenter.tsx
+addons/intelligence/frontend/aiTagsDismissAllHarness.ts
+addons/intelligence/frontend/api.ts
+addons/intelligence/frontend/messages/en.json
+addons/intelligence/frontend/messages/ja.json
+addons/intelligence/manifest.json

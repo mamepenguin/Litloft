@@ -1,0 +1,82 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-22T00:00:00Z"
+ },
+ "title": "AIタグ: すべて却下",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Idle.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 880,
+   "h": 460,
+   "title": "1 通常"
+  },
+  "Confirm.dc.html": {
+   "x": 960,
+   "y": 0,
+   "w": 880,
+   "h": 460,
+   "title": "2 確認"
+  },
+  "Running.dc.html": {
+   "x": 1920,
+   "y": 0,
+   "w": 880,
+   "h": 460,
+   "title": "3 実行中"
+  },
+  "Failed.dc.html": {
+   "x": 0,
+   "y": 620,
+   "w": 880,
+   "h": 460,
+   "title": "4 失敗"
+  },
+  "Done.dc.html": {
+   "x": 960,
+   "y": 620,
+   "w": 880,
+   "h": 460,
+   "title": "5 完了"
+  },
+  "Narrow.dc.html": {
+   "x": 0,
+   "y": 1240,
+   "w": 390,
+   "h": 640,
+   "title": "6 狭い幅"
+  },
+  "NarrowConfirm.dc.html": {
+   "x": 470,
+   "y": 1240,
+   "w": 390,
+   "h": 640,
+   "title": "7 狭い幅 確認"
+  }
+ },
+ "order": [
+  "Idle.dc.html",
+  "Confirm.dc.html",
+  "Running.dc.html",
+  "Failed.dc.html",
+  "Done.dc.html",
+  "Narrow.dc.html",
+  "NarrowConfirm.dc.html"
+ ],
+ "notes": {
+  "t1": {
+   "kind": "title1",
+   "x": 0,
+   "y": -240,
+   "text": "AIタグページ: すべて却下",
+   "maxW": 2680
+  }
+ },
+ "designSystems": []
+}

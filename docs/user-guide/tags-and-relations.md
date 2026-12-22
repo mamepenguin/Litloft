@@ -40,7 +40,7 @@ With the [intelligence addon](../addons/intelligence.md#auto-tags), a file's pag
 
 An administrator may need to turn the feature on, and it may only run when you press **Create AI tag candidates**.
 
-To go through candidates for many files at once, open **View AI tags** (in the section above, or in a folder's `…` menu). The page lists the drive's waiting candidates with how many files hold each one. Pick a tag to see its files, then **Approve** or **Dismiss** each, or **Approve all** for the tag. Candidates stay out of search and filters until they are approved. A file that already has ten tags is skipped with a message.
+To go through candidates for many files at once, open **View AI tags** (in the section above, or in a folder's `…` menu). The page lists the drive's waiting candidates with how many files hold each one. Pick a tag to see its files, then **Approve** or **Dismiss** each, **Approve all** for the tag, or **Dismiss all** to dismiss it on every one of those files (this cannot be undone). Candidates stay out of search and filters until they are approved. A file that already has ten tags is skipped with a message.
 
 ## File relations
 
