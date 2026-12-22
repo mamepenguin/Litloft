@@ -201,6 +201,8 @@ author_resolutions:
 - claude-read:entry 3 accept: for the moment between the answer and the list reload the dismissed cards stay enabled; a click in that interval, or after a failed reload, can re-add the tag; frequency 2, impact 3 (score 6, under the threshold).
 - claude-read:entry 4 accept: a decomposed (NFD) title or a script with combining vowel signs fragments a name run; scanned names are NFC, so it needs a hand-typed title; frequency 0.
 - claude-read:entry 5 accept: browser Back while the Dismiss all dialog is open closes it without a message and dismisses nothing; frequency 1, impact 1.
+- claude-read:r7 R1 accept: a file dismissed from its card after a failed Approve all stays in the failed list, so the retry can add the dismissed tag; it needs a dismiss of a failed card and then the retry, and the file's own Dismiss is the later, visible action (frequency 1, impact 3). The behaviour predates this change.
+- claude-read:r7 R2 accept: no test pins the k-NN cut order; the defect it would miss is a few extra, lower-ranked k-NN suggestions on files with name words (frequency 1, impact 2).
 
 ## Design differences (design-check.md)
 

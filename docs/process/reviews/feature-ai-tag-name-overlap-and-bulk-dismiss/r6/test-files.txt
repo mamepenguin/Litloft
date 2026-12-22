@@ -1,0 +1,5 @@
+addons/intelligence/frontend/__tests__/aiTags.dismissAll.test.tsx
+addons/intelligence/tests/ai_tag_name_db.py
+addons/intelligence/tests/test_spec_addon_230_name_words.py
+addons/intelligence/tests/test_spec_addon_231_dismiss_tag.py
+addons/intelligence/tests/test_spec_addon_231_manifest.py
