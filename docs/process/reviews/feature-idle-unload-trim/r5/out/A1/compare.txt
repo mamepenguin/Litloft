@@ -1,0 +1,1 @@
+{"files_before": 30, "files_after": 30, "missing_or_vec_count_mismatch": 0, "text_differs": 0, "text_empty_before": 0, "cos_n": 30, "cos_min": 1.0, "cos_mean": 1.00000003973643}

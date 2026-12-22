@@ -1,0 +1,13 @@
+[23:46:39] start B1 arm B
+[23:47:29] healthy after 39 s
+[23:48:38] indexed + idle: idle after 6 s 1797950918.8445935
+[23:48:39] capture before: files 30 ocr_indexed 30 clip_indexed 30 with_text 30 with_vec 30
+[23:48:39] ONNX image encoder line present
+[23:58:34] releases: OCR 1797951027.4, image session 1797951507.6 (480 s apart); capture-before finished 108 s before the OCR line
+[23:58:54] release/unload lines: 2
+[23:58:54]    2026-12-22T14:50:27.444076313Z 2026-12-22 14:50:27,443 [INFO] app.workers.ocr: Releasing OCR engine (idle timeout)
+[23:58:54]    2026-12-22T14:58:27.581763469Z 2026-12-22 14:58:27,581 [INFO] app.workers.clip: Releasing SigLIP vision session (idle timeout)
+[23:58:54] reindex: posted 30
+[23:59:55] capture after: files 30 ocr_indexed 30 clip_indexed 30 with_text 30 with_vec 30 (reindex took ~60 s)
+[23:59:59] DONE B1
+RUNEXIT_B1 0

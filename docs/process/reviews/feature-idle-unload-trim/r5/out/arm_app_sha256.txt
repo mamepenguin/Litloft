@@ -1,0 +1,6 @@
+815e7e89411a83f79ef02577b96d1253a51267bc6fc14ea2c906168341335be9  /private/tmp/claude-502/s/345381977866/scratchpad/armA/app/workers/ocr.py
+c5471c7ae61ea432eb2c326479cce77398f6131eb879d973a1a3a71f693f18c6  /private/tmp/claude-502/s/345381977866/scratchpad/armB/app/workers/ocr.py
+76db8602569c62ac2106b5425d70c98a9aad0311af685fd4a040115aa69cf418  /private/tmp/claude-502/s/345381977866/scratchpad/armA/app/workers/clip.py
+999ac4306c6a7c98a8d70d42f82e567945fa6798e25283fa434e698a84cd4bbb  /private/tmp/claude-502/s/345381977866/scratchpad/armB/app/workers/clip.py
+62b384b05f2550c19baf90cc2445783ca818f4106e48b6b341f64d83d3a0b5a0  /private/tmp/claude-502/s/345381977866/scratchpad/armA/app/utils/memory.py
+545030de975f57e280f91ae3d05373d97142c3d022060cd71babb4f7eb7efccd  /private/tmp/claude-502/s/345381977866/scratchpad/armB/app/utils/memory.py

@@ -1,0 +1,16 @@
+# R-5 overlay (SPEC-ADDON-232): picks the data dir, config file and app/ tree per run, restricts the addon to the
+# test-picture drive, mounts this r5/ directory read-only at /r5. No writable bind outside .r5-stack/.
+services:
+  intelligence:
+    environment:
+      - INTELLIGENCE_DATA_DIR=${R5_DATA:-/intelligence-data}
+      - SEARCH_CONFIG_PATH=${R5_CFG:-/app/search-config.yml}
+      - DRIVE_MOUNTS=テスト画像=/drives/test_images
+      - LLM_API_KEY=
+      - LLM_API_KEY_OPENROUTER=
+      - DEEPGRAM_API_KEY=
+      - ELEVENLABS_API_KEY=
+      - OPENAI_API_KEY=
+    volumes:
+      - ${R5_APP}:/app/app:ro
+      - /Users/libre/Sources/video_share-idle-trim/docs/process/reviews/feature-idle-unload-trim/r5:/r5:ro
