@@ -1,0 +1,5 @@
+helper pid 264 first seen at +32.2 s
+helper process gone at +152.0 s (119.8 s after first seen)
+log: 2026-12-22T00:52:10.243648839Z 2026-12-22 00:52:10,243 [WARNING] app.helpers.manager: BLIP helper failed to start: timed out waiting for loading line after 120s deadline
+helper pids seen: ['264', '873']
+health: 200

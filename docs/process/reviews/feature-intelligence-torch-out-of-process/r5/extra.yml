@@ -1,0 +1,12 @@
+# R-5 overlay: picks the data dir and the config file per run, mounts this r5/ directory read-only at /r5,
+# and sets dummy secrets so the helper-environment test (I3) has something to leak. No writable bind outside .r5-stack/.
+services:
+  intelligence:
+    environment:
+      - INTELLIGENCE_DATA_DIR=${R5_DATA:-/intelligence-data}
+      - SEARCH_CONFIG_PATH=${R5_CFG:-/app/search-config.yml}
+      - LLM_API_KEY_R5DUMMY=dummy-not-a-secret
+      - HF_R5_MARKER=allowlisted-by-prefix
+      - R5_NOT_ALLOWLISTED=must-not-reach-helper
+    volumes:
+      - /Users/libre/Sources/video_share-torch-out/docs/process/reviews/feature-intelligence-torch-out-of-process/r5:/r5:ro

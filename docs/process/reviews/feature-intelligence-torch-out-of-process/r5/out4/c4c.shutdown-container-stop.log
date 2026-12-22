@@ -1,0 +1,10 @@
+Shutting down
+2026-12-22T04:41:45.804744732Z 2026-12-22 04:41:45,804 [INFO] app.idf_backfill: IDF term backfill: written=49 skipped=0 failed=0 held=0 remaining=0
+2026-12-22T04:41:45.846035893Z INFO:     Waiting for application shutdown.
+2026-12-22T04:41:45.846081521Z 2026-12-22 04:41:45,846 [INFO] app.indexer: Queue paused
+2026-12-22T04:41:46.209005061Z 2026-12-22 04:41:46,208 [INFO] app.indexer: CLIP indexed: L_E0O4EtEKCn
+2026-12-22T04:41:46.222903177Z 2026-12-22 04:41:46,222 [INFO] app.indexer: CLIP indexed: CYYUcVy_NRx8
+2026-12-22T04:41:48.591801287Z 2026-12-22 04:41:48,591 [INFO] app.indexer: Stopping index manager
+2026-12-22T04:41:48.591992382Z 2026-12-22 04:41:48,591 [INFO] app.main: Semantic search service stopped
+2026-12-22T04:41:48.592094387Z INFO:     Application shutdown complete.
+2026-12-22T04:41:48.592119639Z INFO:     Finished server process [1]

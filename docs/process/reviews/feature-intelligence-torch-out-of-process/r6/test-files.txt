@@ -1,0 +1,13 @@
+addons/intelligence/tests/blip_fake_backend.py
+addons/intelligence/tests/blip_fake_helper.py
+addons/intelligence/tests/blip_helper_doubles.py
+addons/intelligence/tests/blip_server_driver.py
+addons/intelligence/tests/test_blip_idle_unload.py
+addons/intelligence/tests/test_spec_addon_228_caption.py
+addons/intelligence/tests/test_spec_addon_229_command_and_env.py
+addons/intelligence/tests/test_spec_addon_229_entry_point.py
+addons/intelligence/tests/test_spec_addon_229_failures.py
+addons/intelligence/tests/test_spec_addon_229_import_hygiene.py
+addons/intelligence/tests/test_spec_addon_229_lifecycle.py
+addons/intelligence/tests/test_spec_addon_229_protocol.py
+addons/intelligence/tests/test_spec_addon_229_shutdown.py

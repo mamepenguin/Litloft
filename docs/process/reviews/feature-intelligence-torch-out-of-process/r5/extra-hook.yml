@@ -1,0 +1,4 @@
+services:
+  intelligence:
+    environment:
+      - PYTHONPATH=/r5/hook

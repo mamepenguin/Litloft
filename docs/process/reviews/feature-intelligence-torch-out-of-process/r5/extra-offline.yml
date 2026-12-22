@@ -1,0 +1,5 @@
+# Failure test (4a): the BLIP model cannot be loaded because the hub is unreachable by policy.
+services:
+  intelligence:
+    environment:
+      - HF_HUB_OFFLINE=1

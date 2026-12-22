@@ -1,0 +1,7 @@
+2026-12-21 20:21:56,543 [INFO] app.workers.embedder: Text encoder switched to ONNX: backend=onnx build_seconds=25.284550244978163 lowest_cosine=0.999999999998906
+2026-12-21 20:21:58,232 [INFO] app.workers.clip: CLIP image encoder switched to ONNX: backend=onnx build_seconds=18.670987696037628 lowest_cosine=0.9999999999926679
+2026-12-21 20:22:02,070 [INFO] app.workers.blip: Loading BLIP model: Salesforce/blip-image-captioning-base
+2026-12-21 20:22:05,116 [INFO] app.workers.blip: BLIP model loaded successfully
+2026-12-21 20:22:55,788 [INFO] app.workers.ocr: Releasing OCR engine (idle timeout)
+2026-12-21 20:23:55,798 [INFO] app.workers.blip: Unloading BLIP model to free RAM
+2026-12-21 20:23:55,973 [INFO] app.workers.clip: Releasing SigLIP vision session (idle timeout)

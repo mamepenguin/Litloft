@@ -1,0 +1,23 @@
+ Container video_share-torch-out-intelligence-1 Started 
+started f6new 09:58:41
+idle after 34 s
+indexing idle at 10:00:00
+2026-12-22T00:59:15.921913245Z 2026-12-22 00:59:15,921 [WARNING] app.helpers.manager: BLIP helper failed to start: exited with code -6 before ready:   <no Python frame>
+2026-12-22T00:59:20.560909350Z 2026-12-22 00:59:20,560 [WARNING] app.helpers.manager: BLIP helper failed to start: exited with code -6 before ready:   <no Python frame>
+2026-12-22T00:59:24.178801725Z 2026-12-22 00:59:24,178 [WARNING] app.helpers.manager: BLIP helper failed to start: exited with code -6 before ready:   <no Python frame>
+== 4 more pictures inside the pause at 10:00:00
+made 4
+{"added":4,"missing":0,"recovered":0,"updated":1,"total":1476}
+10:00:03
+idle after 6 s
+helper pid during the pause: []
+BLIP helper lines now: 3
+model restored at 10:00:39
+third failure at 2026-12-22T00:59:24.178801725Z
+== 3 pictures after the pause at 10:04:31
+made 3
+{"added":3,"missing":0,"recovered":0,"updated":1,"total":1479}
+10:04:34
+helper after the pause: pid [3601] at 10:04:37
+idle after 21 s
+done

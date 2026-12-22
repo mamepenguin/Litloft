@@ -1,0 +1,200 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "The lifespan now pauses the whole index queue at shutdown and never resumes it, so a page OCR, frame OCR, frame scan or .loft worker thread that is running then waits in its pause loop forever.",
+      "impact": "A server restart during OCR or scanning can no longer finish that work inside the stop grace, and the leftover executor thread can keep the process from exiting until it is killed (in the container, or on Ctrl-C in a bare run).",
+      "evidence": "addons/intelligence/app/main.py:446-447 calls _index_manager.pause(). IndexManager.stop (indexer.py:422-428) only cancels asyncio tasks and never calls resume(), and cancelling does not stop a to_thread call. The loops with no exit other than unpausing are workers/page_ocr.py:154-155, workers/frame_ocr.py:268-269 and 390-393, workers/frame_scan.py:97-100, and workers/loft_media.py:387-388 and 737-738. All receive is_paused=self.is_paused (indexer.py:2161, 2200, 2254, 2348). Before this fix, shutdown did not pause and these threads ran on to completion.",
+      "repro": "not_reproduced (by reading). Steps: start page OCR on a scanned PDF with several pages, stop the server cleanly while a page is being read, then watch the process: the thread reaches the next is_paused() check and sleeps in a loop. A test would run the lifespan with a thread polling index_manager.is_paused and assert that the thread ends after shutdown.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "No declared invariant covers the exit of the server's own worker threads, but the shutdown fix for the earlier caption-loss finding changes the behaviour of workers that have nothing to do with BLIP."
+      },
+      "severity": "MEDIUM",
+      "proposed_fix": "Stop only the CLIP workers from taking new tasks (cancel them, or use a separate stop flag that the CLIP loop checks) instead of using the user-facing pause, whose thread loops wait for a resume."
+    }
+  ],
+  "specification_compliance": [
+    "The touch-point list names the lifespan stop of the BLIP manager and plans no change to other indexing workers; the added pause() reaches page OCR, frame OCR, frame scan and .loft processing (F1).",
+    "I13 now holds by reading when no manager existed at shutdown: app/workers/blip.py sets a module-level closed flag that _get_manager honours, and the lifespan always calls blip.shutdown(). The only remaining gap is the few instructions between create_task and its first scheduling.",
+    "Contract item 10 still holds: blip_shutdown is awaited before _index_manager.stop().",
+    "The earlier 'loading before the imports are done' finding is addressed by prepare() importing torch and transformers before the loading line.",
+    "index_clip is called only from _clip_worker, so pausing the queue bounds the captions lost at shutdown to the files already in flight in CLIP workers."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Shutting the server down now marks the index queue paused, so in-flight OCR, frame scan and .loft work stops making progress instead of finishing during the shutdown.",
+      "frequency": 2,
+      "impact": 4,
+      "reason": "A restart while one of those jobs runs discards its partial work, which is redone later, and can make the stop take the full grace period."
+    },
+    {
+      "behavior": "A helper that is still starting at shutdown is sent no stop message, so the shutdown waits the full 8 seconds and then kills it, even if it becomes ready or could have stopped at once.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "A restart just as the first picture of a batch is being captioned takes about 8 seconds longer."
+    },
+    {
+      "behavior": "After the 5 minute back-off expires the consecutive failure count stays at 3 or more, so one further failed start begins another back-off.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Only a persistent start failure triggers it, and pictures indexed during the back-off get no caption."
+    },
+    {
+      "behavior": "The server log no longer shows the BLIP model loading lines from the backend; it shows the manager's 'helper ready' and 'helper stopped' lines instead.",
+      "frequency": 8,
+      "impact": 1,
+      "reason": "Every helper start triggers it, and the operator sees different wording with the same information apart from the model id."
+    }
+  ],
+  "regression_risks": [
+    "A restart during OCR or frame scanning leaves a non-exiting executor thread and relies on a forced kill (F1).",
+    "A shutdown with a starting or hung-busy helper still takes about 8 seconds before the index manager is stopped, close to a 10 second container stop grace.",
+    "The lifespan now sets dependencies._index_manager to None after stopping, so a late get_index_manager() call raises RuntimeError; the backfill pause checks handle that."
+  ],
+  "test_coverage": [
+    "No test checks that threads polling index_manager.is_paused end after the lifespan shutdown, so F1 passes the suite.",
+    "The pause-ordering test (test_spec_addon_229_review_fixes.py) spies only on call order; no test shows that a CLIP worker takes no further file during the BLIP shutdown.",
+    "The busy-shutdown early stop, the load-failure exit status, the no-manager shutdown, prepare() before loading, and the exit code and last stderr line in failure logs each have a test.",
+    "No test covers a shutdown where the helper is starting and becomes ready within the grace, or the first failed start after a back-off expires."
+  ],
+  "trajectory": "Yes, the design is being patched around shutdown. The first fix round added a module-level _closed flag with reset() and shutdown(), a pause() of the index queue in the lifespan, clearing of dependencies._index_manager, and an autouse test fixture to reopen the module. The next round added two more pieces of state on the child (watched_reply_id and watched_reply) with a new branch in both the reader and the shutdown loop. Neither round removed a state or a branch. 'Closed' is now tracked by the module as well as the manager, and the borrowed pause() from the first round has its own side effect (F1). The load-failure exit in the helper and the exit-code logging changes are local fixes and do not add to this pattern.",
+  "not_verified": [
+    "No tests or commands were run; only Read, Glob and Grep were available.",
+    "F1 was not reproduced, and how CPython's default-executor join and uvicorn's signal re-raise behave at exit in the deployed container (PID 1) was not checked; the uvicorn source was not found in the tree.",
+    "The container stop grace of the real deployment.",
+    "Whether 'import transformers' in prepare() pulls in the BLIP modules or leaves that to the attribute access in load(), after the loading line (lazy loading in real transformers).",
+    "The real torch and transformers behaviour and the R-5 measurements (I1 and the second half of I2), including the R-5 record under docs/process/reviews/."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/config.py",
+      "read": "full",
+      "reason": "The changed hunk and the whole MemoryConfig class."
+    },
+    {
+      "path": "addons/intelligence/app/helpers/__init__.py",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "addons/intelligence/app/helpers/blip.py",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "addons/intelligence/app/helpers/blip_model.py",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "addons/intelligence/app/helpers/manager.py",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "addons/intelligence/app/main.py",
+      "read": "full",
+      "reason": "The whole lifespan function that encloses the changed hunks."
+    },
+    {
+      "path": "addons/intelligence/app/workers/blip.py",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "addons/intelligence/search-config.yml.example",
+      "read": "full",
+      "reason": "The changed hunk with its enclosing memory section."
+    },
+    {
+      "path": "addons/intelligence/tests/blip_fake_backend.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/blip_fake_helper.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/blip_helper_doubles.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/blip_server_driver.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/conftest.py",
+      "read": "full",
+      "reason": "The changed hunk with the whole added fixture."
+    },
+    {
+      "path": "addons/intelligence/tests/test_blip_idle_unload.py",
+      "read": "full",
+      "reason": "Whole rewritten file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_228_caption.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_229_command_and_env.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_229_entry_point.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_229_failures.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_229_import_hygiene.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_229_lifecycle.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_229_protocol.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_229_r5_round2.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_229_review_fixes.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_229_shutdown.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    }
+  ],
+  "confidence": 82
+}

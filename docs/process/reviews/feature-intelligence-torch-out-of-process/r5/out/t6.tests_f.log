@@ -1,0 +1,18 @@
+A j3Fyv0L4ruZr B qzIKMMlmqRBc T0 1797890397.388 helper now: []
+1797890816.99 reindex A status 200
+1797890818.51 helper pid 4742
+1797890874.40 SIGSTOP helper 4742 (tick at 1797890877.39)
+1797890878.41 reindex B status 200 (tick+1.02)
+1797890887.66 new helper pid 7283
+1797890887.66 old helper 4742 gone
+idle after 6 s
+2026-12-21 22:00:26,592 [WARNING] app.helpers.manager: BLIP helper stderr: Using a slow image processor as `use_fast` is unset and a slow processor was saved wi
+2026-12-21 22:00:57,482 [INFO] app.helpers.manager: BLIP helper stopped with code 0
+2026-12-21 22:07:00,423 [WARNING] app.helpers.manager: BLIP helper stderr: Using a slow image processor as `use_fast` is unset and a slow processor was saved wi
+2026-12-21 22:08:07,519 [WARNING] app.helpers.manager: BLIP helper stop timed out after 10s; killing helper
+2026-12-21 22:08:09,402 [WARNING] app.helpers.manager: BLIP helper stderr: Using a slow image processor as `use_fast` is unset and a slow processor was saved wi
+2026-12-21 22:00:34,841 
+2026-12-21 22:07:05,871 
+2026-12-21 22:08:14,877 
+captions 2 files 2
+done

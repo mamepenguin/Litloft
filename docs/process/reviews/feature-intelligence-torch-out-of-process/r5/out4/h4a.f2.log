@@ -1,0 +1,14 @@
+ Container video_share-torch-out-intelligence-1 Started 
+started h4a 13:13:39
+health at 13:14:05
+files 48, clip-indexed 10, with caption 8, clip-indexed without caption 2
+stored=8 helper pid [178] at 13:14:37
+video_share-torch-out-intelligence-1
+docker stop (default grace) started 1797912877.3426628 took 2.86 s
+VM-wide helper processes after stop: 0
+exit status: 0
+ Container video_share-torch-out-intelligence-1 Started 
+started h4a 13:14:41
+idle after 115 s
+files 48, clip-indexed 48, with caption 46, clip-indexed without caption 2
+done

@@ -1,0 +1,19 @@
+helper before the stop: [157]
++0.06 s: helper 157 S | threads1 81 | 
++0.21 s: threads1 81 | 
++0.37 s: threads1 78 | 
++0.52 s: threads1 78 | 
++0.68 s: threads1 78 | 
++0.83 s: threads1 78 | 
++0.98 s: threads1 78 | 
++1.12 s: threads1 78 | 
++1.28 s: threads1 78 | 
++1.43 s: threads1 78 | 
++1.58 s: threads1 78 | 
++1.73 s: threads1 78 | 
++1.88 s: threads1 78 | 
++2.04 s: threads1 78 | 
++2.20 s: threads1 78 | 
++2.35 s: threads1 71 | 
++2.50 s: threads1 66 | 
+docker stop finished after 2.75 s

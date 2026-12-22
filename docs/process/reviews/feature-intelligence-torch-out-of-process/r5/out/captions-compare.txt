@@ -1,0 +1,3 @@
+runB (helper) against runBold (previous code): captions 31 / 31, identical text (sha1) for the same file id 31, different 0, only in one 0
+runB2 (helper) against runBold2 (previous code): captions 31 / 31, identical text (sha1) for the same file id 31, different 0, only in one 0
+runB3 (helper) against runBold (previous code): captions 31 / 31, identical text (sha1) for the same file id 31, different 0, only in one 0

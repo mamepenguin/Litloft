@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "V1",
+      "origin": "verifier",
+      "claim": "The helper emits the `loading` line before transformers is imported, although the spec defines that line as meaning the imports are done, so the heavy imports run under the 900 s ready deadline instead of the 120 s loading deadline.",
+      "impact": "A helper that hangs while importing transformers or torch is only killed after 900 s instead of 120 s, and the CLIP worker waits that long.",
+      "evidence": "addons/intelligence/app/helpers/blip.py:90-92 imports the backend module, emits `loading`, then calls backend.load; app/helpers/blip_model.py:5 imports only logging at module level and :12 imports transformers inside load(). docs/specs/blip-caption-helper.md:110-111 says `loading` means the imports are done and the model load begins. app/helpers/manager.py:473-482 applies LOADING_TIMEOUT before the line and READY_TIMEOUT after it.",
+      "repro": "not_reproduced",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "It contradicts contract item 2 of the spec but breaks none of the declared invariants.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Import transformers and torch in the backend before `loading` is emitted."
+    }
+  ],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R1",
+      "status": "confirmed",
+      "note": "Traced statically. main.py:444-446 calls shutdown() only when blip._manager is not None and records nothing otherwise. workers/blip.py:49-56 then builds a new HelperManager in state 'absent' on the next generate_caption, and manager.py:227-241 starts a helper from that state. A to_thread worker survives the task cancellation at indexer.py:425-427, so it can make that call after shutdown began, contrary to I13. The I13 test (tests/test_spec_addon_229_shutdown.py:81-104) warms a caption first, so it does not cover this path. The window is narrow: the first caption of the process must be requested during shutdown."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R2",
+      "status": "confirmed",
+      "note": "main.py:446 closes the manager before followup_worker.stop() and the other cancellations; the CLIP workers are cancelled only at main.py:511 and nothing pauses them, so they keep collecting tasks (indexer.py:2431-2445). After close, manager.py:160-161 returns None at once. clip.py:1640-1659 commits the flags before captioning. This applies to each picture without an existing caption (clip.py:1845) that finishes in the window. The window is up to 8 s when the helper is busy or starting at close (manager.py:431-440), and shorter when it is idle."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R3",
+      "status": "confirmed",
+      "note": "main.py:446 is awaited before followup_worker.stop() (447) and before onnx_task.cancel() (499-504). With a busy or starting helper, was_idle is False (manager.py:416), no stop message is sent (432-433), and the loop at 435-440 waits until the child exits or SHUTDOWN_GRACE passes; a helper that finishes its request stays blocked on frames.get, so the full 8 s elapses. The spec only requires the manager to stop before _index_manager.stop() is awaited, so the first position is not mandated. The effect on a container stop timeout in the deployment was not verified."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 7,
+      "reason": "A restart while a batch of pictures is being indexed with BLIP on leaves several of them marked indexed with no caption, silently, until each is reindexed."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 6,
+      "impact": 2,
+      "reason": "Every helper start drops the two INFO load lines (blip_model.py:14 and :20, with no logging set up in the helper), so someone reading the server log sees no sign that BLIP loaded, while captions are unaffected."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Only after a persistent start failure that outlasts the first 5 minute back-off does one further failure restart the back-off (manager.py:645-648, reset only at 726-727), so pictures indexed in that time get no caption."
+    }
+  ],
+  "specification_compliance": [
+    "I13 is not met when no manager exists at the time shutdown begins (R1).",
+    "Contract item 2 (`loading` means the imports are done) does not match the helper entry point with the real backend (V1).",
+    "Contract item 10 ordering (manager stopped before the CLIP workers' stop is awaited) is implemented at app/main.py:442-446 and 510-511."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "A restart during picture indexing can leave more captions missing than the two files per restart that the spec accepts.",
+    "A busy or starting helper adds up to 8 s to server shutdown before any other shutdown step runs."
+  ],
+  "test_coverage": [
+    "The I13 tests warm a caption before shutdown, so the case with no manager yet (R1) is not covered in tests/test_spec_addon_229_shutdown.py.",
+    "No test in that shutdown file checks what CLIP workers do with further pictures between the manager close and their own stop (R2)."
+  ],
+  "not_verified": [
+    "Nothing was executed; all results come from reading and searching the code.",
+    "The working tree was assumed to match commit cc0db8f2e; this was not checked with git.",
+    "Test files other than the shutdown tests were not read in full.",
+    "The container stop timeout of the real deployment, relevant to the 8 s shutdown wait.",
+    "The behavior of real transformers and torch in the helper, including import time and log output."
+  ],
+  "confidence": 86
+}

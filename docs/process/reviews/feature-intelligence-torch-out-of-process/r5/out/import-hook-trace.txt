@@ -1,0 +1,40 @@
+R5-IMPORT-HOOK first import of torch
+  File "/app/app/workers/transcription/haas_local.py", line 335, in _transcribe_blocking
+    spans = _speech_spans(samples)
+  File "/app/app/workers/transcription/haas_local.py", line 242, in _speech_spans
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+  File "/usr/local/lib/python3.12/site-packages/faster_whisper/__init__.py", line 2, in <module>
+    from faster_whisper.transcribe import BatchedInferencePipeline, WhisperModel
+  File "/usr/local/lib/python3.12/site-packages/faster_whisper/transcribe.py", line 13, in <module>
+    import ctranslate2
+  File "/usr/local/lib/python3.12/site-packages/ctranslate2/__init__.py", line 55, in <module>
+    from ctranslate2 import converters, models, specs
+  File "/usr/local/lib/python3.12/site-packages/ctranslate2/converters/__init__.py", line 1, in <module>
+    from ctranslate2.converters.converter import Converter
+  File "/usr/local/lib/python3.12/site-packages/ctranslate2/converters/converter.py", line 8, in <module>
+    from ctranslate2.specs.model_spec import ACCEPTED_MODEL_TYPES, ModelSpec
+--
+    sys.stderr.write("R5-IMPORT-HOOK first import of %s\n%s\n" % (name, "".join(l for l in traceback.format_stack(limit=80) if "/app/app/" in l or "faster_whisper" in l or "ctranslate2" in l)))
+
+R5-IMPORT-HOOK first import of transformers
+  File "/app/app/workers/transcription/haas_local.py", line 335, in _transcribe_blocking
+    spans = _speech_spans(samples)
+  File "/app/app/workers/transcription/haas_local.py", line 242, in _speech_spans
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+  File "/usr/local/lib/python3.12/site-packages/faster_whisper/__init__.py", line 2, in <module>
+    from faster_whisper.transcribe import BatchedInferencePipeline, WhisperModel
+  File "/usr/local/lib/python3.12/site-packages/faster_whisper/transcribe.py", line 13, in <module>
+    import ctranslate2
+  File "/usr/local/lib/python3.12/site-packages/ctranslate2/__init__.py", line 55, in <module>
+    from ctranslate2 import converters, models, specs
+  File "/usr/local/lib/python3.12/site-packages/ctranslate2/converters/__init__.py", line 8, in <module>
+    from ctranslate2.converters.transformers import TransformersConverter
+  File "/usr/local/lib/python3.12/site-packages/ctranslate2/converters/transformers.py", line 14, in <module>
+    import transformers
+--
+    sys.stderr.write("R5-IMPORT-HOOK first import of %s\n%s\n" % (name, "".join(l for l in traceback.format_stack(limit=80) if "/app/app/" in l or "faster_whisper" in l or "ctranslate2" in l)))
+
+2026-12-21 22:10:43,622 [INFO] httpx: HTTP Request: POST http://backend:8000/api/internal/addon-events "HTTP/1.1 204 No Content"
+2026-12-21 22:10:43,622 [INFO] app.workers.whisper: transcription-event intelligence.transcription.completed {'file_id': 'ubaz4pT8qRtY', 'drive': '動画', 'provider': 'haas_local', 'segments_count': 0, 'words_count': 0, 'has_diarization': False}
+2026-12-21 22:10:43,637 [INFO] httpx: HTTP Request: POST http://backend:8000/api/internal/addon-events "HTTP/1.1 204 No Content"
+2026-12-21 22:10:43,637 [INFO] app.indexer: Whisper indexed: ubaz4pT8qRtY

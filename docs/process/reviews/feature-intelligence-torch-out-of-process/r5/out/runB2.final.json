@@ -1,0 +1,1 @@
+{"VmRSS": 2023, "RssAnon": 2007, "RssFile": 15, "VmHWM": 2611, "libtorch_maps": 0, "torch_dir_maps": 0, "onnxruntime_maps": 28, "transformers_dir_maps": 0, "cgroup": {"memory.current": 2073, "memory.peak": 5684}, "helper_procs": []}

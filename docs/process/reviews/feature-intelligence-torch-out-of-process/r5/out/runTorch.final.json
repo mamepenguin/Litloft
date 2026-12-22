@@ -1,0 +1,1 @@
+{"VmRSS": 2828, "RssAnon": 2679, "RssFile": 148, "VmHWM": 3814, "libtorch_maps": 24, "torch_dir_maps": 40, "onnxruntime_maps": 28, "transformers_dir_maps": 0, "cgroup": {"memory.current": 4326, "memory.peak": 6093}, "helper_procs": [[424, "/usr/local/bin/python3.12 -m app.helpers.blip --model Salesforce/blip-image-captioning-base --cache-"]]}

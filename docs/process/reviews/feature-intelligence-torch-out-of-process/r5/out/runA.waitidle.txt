@@ -1,0 +1,1 @@
+idle after 6 s

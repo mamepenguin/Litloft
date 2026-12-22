@@ -1,0 +1,2 @@
+g1 health: 692 samples every 0.5 s over 346 s, status codes ['200'], median 1.0 ms, p95 1 ms, max 94 ms
+g1 search: 692 samples every 0.5 s over 346 s, status codes ['200'], median 29.0 ms, p95 80 ms, max 1041 ms

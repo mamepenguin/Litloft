@@ -1,0 +1,23 @@
+ Container video_share-torch-out-intelligence-1 Started 
+started t2 06:14:27
+idle after 72 s
+== T4b: 20 pictures at 06:16:29, stored count before 22
+made 20
+{"added":20,"missing":0,"recovered":0,"updated":1,"total":1447}
+06:16:33
+stored=26 helper pid 172: kill -9 at 06:16:46
+new helper pid after kill: 59654 at 06:16:46
+idle after 73 s
+captions 19 files 20
+health 200
+== T4c: kill -9 the idle helper at 06:18:04
+idle helper pid 59654
+group 59654 members [] zombies in container []
+helper after kill (should be none): []
+made 2
+{"added":2,"missing":0,"recovered":0,"updated":1,"total":1449}
+06:18:09
+helper after the next pictures: pid 107221 at 06:18:10
+idle after 18 s
+captions 2 files 2
+done

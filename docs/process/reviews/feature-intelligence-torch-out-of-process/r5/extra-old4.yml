@@ -1,0 +1,5 @@
+# The addon commit before the helper work (ddae4de, BLIP in the server process) app/ over the image's app/ (same image, same packages).
+services:
+  intelligence:
+    volumes:
+      - /private/tmp/claude-502/s/345381977866/scratchpad/r4/app-ddae4de/app:/app/app:ro

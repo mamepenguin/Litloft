@@ -1,0 +1,210 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "R1",
+      "origin": "reviewer",
+      "claim": "If no caption has been requested yet in this process, the lifespan shutdown closes nothing, so a caption requested after shutdown began builds a new, open manager and starts a helper.",
+      "impact": "Restarting the server while the process's first picture is still in CLIP embedding (for example, just after an upload that follows a restart) starts a BLIP helper during shutdown. The caption then runs instead of returning None, and the worker thread can keep the process from exiting until the container is killed (the exit hang is inferred, not run).",
+      "evidence": "addons/intelligence/app/main.py:444-446 calls shutdown() only when blip._manager is not None, and nothing else records that shutdown began. addons/intelligence/app/workers/blip.py:49-56 (_get_manager) then constructs a fresh HelperManager in state 'absent' on the next generate_caption. CLIP worker threads run until _index_manager.stop() at main.py:511, and a to_thread call is not interrupted by task cancellation.",
+      "repro": "not_reproduced (by reading). Steps: leave blip._manager as None, enter the lifespan, begin shutdown, then call blip.generate_caption: a helper is spawned. No test would fail: test_spec_addon_229_i13_* and the other lifespan tests in test_spec_addon_229_shutdown.py all install a manager with env.start_blip() before the shutdown.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "invariant_ref": "I13",
+        "reason": "I13 says that after the lifespan began shutting down no helper is started and a caption returns None."
+      },
+      "severity": "MEDIUM",
+      "proposed_fix": "Give app/workers/blip.py a shutdown() that, under _manager_lock, sets a module-level closed flag and closes any existing manager; _get_manager and generate_caption honour the flag; the lifespan always calls it. Add a lifespan test that starts with _manager = None."
+    },
+    {
+      "id": "R2",
+      "origin": "reviewer",
+      "claim": "The manager is closed while the CLIP workers keep taking files, so every picture they finish between the close and their own stop is marked indexed with no caption.",
+      "impact": "A restart during picture indexing can permanently leave several pictures without a BLIP caption (and so with weaker auto-tags and RAG text) until each is reindexed. The count is not limited to the file in flight, because later captions return None at once.",
+      "evidence": "addons/intelligence/app/main.py:446 closes the manager first; the CLIP workers are cancelled only at main.py:511, after followup_worker.stop() and about a dozen task cancellations. With a busy helper, manager.py:431-441 waits the full 8 s, during which the aborted caller returns and its worker takes the next file (indexer.py:2431-2445). workers/clip.py:1642-1659 commits clip_thumbnail_indexed and clip_indexed before captioning, and no pass looks for missing captions.",
+      "repro": "not_reproduced. Steps: queue many pictures with BLIP on, stop the server while a caption is in flight, then count indexed pictures that have no blip_caption row.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "No declared invariant is broken (the caption returns None as I13 asks), but captions that the in-process code would have produced in this window are silently lost. This reaches the CLIP indexing state, while the touch-point list plans no change for clip.py."
+      },
+      "severity": "MEDIUM",
+      "proposed_fix": "Stop or pause the CLIP queue before closing the manager, without awaiting the worker threads, or have the caption path signal 'shutting down' so clip.py leaves the file open for another attempt. A person should decide whether the loss is accepted."
+    },
+    {
+      "id": "R3",
+      "origin": "reviewer",
+      "claim": "With a caption in flight, the new first shutdown step spends 8 seconds before any other shutdown step, including cancellation of the ONNX build task, which is a place the touch-point list does not name.",
+      "impact": "Under Docker's default 10 s stop grace (no stop_grace_period was found in the repository's compose files), about 2 s remain for the followup worker stop, the ONNX build child cleanup and the index manager stop, so a docker stop during a caption may SIGKILL the server before that cleanup runs.",
+      "evidence": "addons/intelligence/app/main.py:446 is awaited before followup_worker.stop() (447) and onnx_task.cancel() (499-504). manager.py:431-441 sends no stop to a busy helper and waits SHUTDOWN_GRACE (8 s) before killing it.",
+      "repro": "not_reproduced. Steps: docker stop while a BLIP caption is running and an ONNX build is in progress, then check for .tmp-* directories, the lock and the status attempts.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "The 8 s grace is what the spec asks, and I21 covers a clean shutdown only; the effect on the other shutdown steps is an unplanned reach."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Run the manager shutdown concurrently with the other shutdown steps (create the to_thread task first and await it before _index_manager.stop())."
+    }
+  ],
+  "specification_compliance": [
+    "Touch-point question: every file changed by the diff is in the declared list or is an implicit touch point. The unlisted reaches found are behavioural: the CLIP indexing flags during the shutdown window (R2) and the time budget of the other lifespan shutdown steps, including the ONNX build cancellation (R3).",
+    "Both BLIP call routes pass an RGB image (workers/clip.py:1618 and 1876), so the helper's refusal of non-RGB modes does not change behaviour for current callers.",
+    "app/__init__.py is empty, so starting the helper with python -m app.helpers.blip imports no server module through the package.",
+    "The only multiprocessing use found in app/ (tfidf.py) uses the spawn context; no fork without exec was found that would hold the helper's stdin open.",
+    "I13 is not met when no manager exists at the time shutdown begins (R1)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Pictures that the CLIP workers finish after the manager closes and before the workers are cancelled are all marked indexed without a caption, beyond the one or two in-flight losses the spec accepts.",
+      "frequency": 2,
+      "impact": 6,
+      "reason": "A restart during picture indexing triggers it, and the user silently gets pictures with no caption until they are reindexed."
+    },
+    {
+      "behavior": "The 'Loading BLIP model' and 'BLIP model loaded successfully' lines no longer appear in the server log, because the helper configures no logging and drops INFO records, and no helper-start line replaces them.",
+      "frequency": 8,
+      "impact": 2,
+      "reason": "Every helper start triggers it, and an operator reading the log cannot see when BLIP was loaded."
+    },
+    {
+      "behavior": "After the 5 minute back-off expires, the failure count is still 3 or more, so a single further failed start begins another 5 minute back-off.",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "It needs a helper that keeps failing to start, after which captions are skipped for another 5 minutes."
+    }
+  ],
+  "regression_risks": [
+    "Captions that used to run two at a time with workers.clip_parallel=2 are now serialized; the spec states this.",
+    "A server stop with a busy or starting helper now takes about 8 seconds longer.",
+    "A caption aborted or skipped because of shutdown is not retried."
+  ],
+  "test_coverage": [
+    "No lifespan test begins shutdown with blip._manager still None, so R1 is not caught.",
+    "No test checks which files are marked indexed when CLIP workers run during the shutdown window (R2).",
+    "No test covers a busy helper at shutdown together with the cleanup of the other lifespan tasks under a 10 second budget (R3).",
+    "No test covers the behaviour of the first failed start after the back-off expires."
+  ],
+  "not_verified": [
+    "No tests were run; only Read, Glob and Grep were available.",
+    "None of the findings was reproduced at runtime, including whether the default-executor join really holds up process exit in R1.",
+    "The real transformers and torch behaviour, and the R-5 measurements (I1 and the second half of I2), were not checked.",
+    "How the intelligence container is composed in deployment, including any stop grace set outside this repository's compose files.",
+    "The review record under docs/process/reviews/ (R-5 scripts and outputs) was not reviewed."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/config.py",
+      "read": "full",
+      "reason": "The changed hunk and the whole MemoryConfig class."
+    },
+    {
+      "path": "addons/intelligence/app/helpers/__init__.py",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "addons/intelligence/app/helpers/blip.py",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "addons/intelligence/app/helpers/blip_model.py",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "addons/intelligence/app/helpers/manager.py",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "addons/intelligence/app/main.py",
+      "read": "full",
+      "reason": "The whole lifespan function that encloses the changed hunk."
+    },
+    {
+      "path": "addons/intelligence/app/workers/blip.py",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "addons/intelligence/search-config.yml.example",
+      "read": "full",
+      "reason": "The changed hunk with its enclosing memory section lines."
+    },
+    {
+      "path": "addons/intelligence/tests/blip_fake_backend.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/blip_fake_helper.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/blip_helper_doubles.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/blip_server_driver.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_blip_idle_unload.py",
+      "read": "full",
+      "reason": "Whole rewritten file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_228_caption.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_229_command_and_env.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_229_entry_point.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_229_failures.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_229_import_hygiene.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_229_lifecycle.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_229_protocol.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_229_shutdown.py",
+      "read": "full",
+      "reason": "Whole new file, read in the supplied diff."
+    }
+  ],
+  "confidence": 80
+}
