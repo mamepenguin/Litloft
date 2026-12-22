@@ -1,3 +1,5 @@
 spec: docs/specs/ai-tag-name-overlap-and-bulk-dismiss.md
 
 ## Revisions
+I20. (user, 2026-12-22, from SPEC-ADDON-220 I11) While Approve all or Dismiss all is loading its list, showing its dialog or running, no card Approve or Dismiss, Approve all or Dismiss all can start anywhere on the page, the selected tag cannot be changed or cleared and the cards cannot be paged; neither Approve all nor Dismiss all can start while a card action is in flight; leaving the page starts no further file; and after a failure the tag's list, counts and cards are as they were and a retry is offered.
+I21. (user, 2026-12-22, from SPEC-ADDON-226 I3) A tag rejected for a file (compared trimmed and case-insensitively) is never written into that file's suggestions by the worker, whichever of k-NN, CLIP, TF-IDF or the LLM produced it, including after Regenerate; it is dropped inside each channel before that channel's cut, so a rejection leaves room for the next candidate; and apart from the k-NN votes of I6 and the drop of the file's own name words (SPEC-ADDON-230 I1, made in the same places), only the file's own rejections shape its suggestions.
