@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R1",
+      "status": "confirmed",
+      "note": "Traced by reading, not executed. handleDismiss (AiTagsPageContainer.tsx:519-550) drops the id from heldIds and the tag row count but leaves result.failed unchanged. The ResultPanel and its retry button stay rendered, including when heldCount is 0 (Presenter 599-606). handleRetryFailed (749-754) builds ids from result.failed, and runApproveAll calls approveFile(id, tag, true) (627), which skips only a file that already carries the tag and otherwise saves it (99-135). The tag is therefore added if the original failure cause no longer applies; if it still applies (for example the tag limit), the retry fails again."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R2",
+      "status": "confirmed",
+      "note": "Checked by reading; no mutant was run. Reverting the cut order differs only if the source file carries applied tags and more than 10 non-name k-NN tags exist: the 230 tests use named(), which adds no file_tags rows, and the 226 k-NN test (lines 518-551) calls _unprocessed with the default empty core_tags. Removing the slice also goes unnoticed: the three 230 I3 cases leave at most 10 non-name k-NN entries, the real-k-NN case leaves 10 of 12, the 226 case has no name words so only 10 are requested, and in the no-LLM path merged() caps at 10 anyway."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 6,
+      "reason": "After a partly failed Approve all, dismissing a failed card and then pressing the retry button adds the just-dismissed tag to that file if the failure cause has cleared."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 2,
+      "impact": 3,
+      "reason": "After a successful Dismiss all the old cards and count remain enabled until the file list reload lands, usually momentarily on a LAN, so only a very quick Approve or a failed reload re-adds a dismissed tag."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "After a failed bulk action or a finished Dismiss all, running another bulk or card action leaves the earlier message on screen, so the user sees a stale strip."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Pressing Dismiss all after the tag's files were handled elsewhere shows the empty state while the left tag list keeps the old row and count until it is reloaded."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 4,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "A leftover error strip's retry button pressed while another bulk or card action holds the page looks enabled but does nothing."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 5,
+      "frequency": 0,
+      "impact": 4,
+      "reason": "It needs a decomposed hand-typed title or a script with combining vowel signs, after which a candidate equal to a word fragment is silently not suggested."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 6,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Using browser back or forward while the Dismiss all dialog is open closes it without a message and nothing is dismissed."
+    }
+  ],
+  "specification_compliance": [
+    "R1: a retry of failed Approve all files can apply a tag the user dismissed from a card after the run; none of the declared invariants I1-I10, I20 or I21 states this case.",
+    "I9: handleRetryFailed (AiTagsPageContainer.tsx:750) checks bulkLocked and busyIds, and the result retry button is disabled under the same condition (Presenter 606, 631).",
+    "I3: by reading auto_tags.py:429-533, the CLIP, k-NN and TF-IDF channels drop name words before their 10-item cut."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "handleApproveAll does not check that the selected tag is unchanged after its list fetch, so after browser navigation during the fetch an unavailable or empty result for the old tag is written into the new tag's pane.",
+      "frequency": 0,
+      "impact": 3,
+      "reason": "It needs browser back or forward inside a momentary list fetch whose result is empty or unavailable, after which the other tag's pane briefly or persistently looks empty."
+    }
+  ],
+  "regression_risks": [
+    "The k-NN cut order and its 10-item slice in _safe_knn_candidates have no test that would fail if either regressed.",
+    "result.failed is kept independently of card dismissals, so the bulk retry set can diverge from the cards the user still sees as pending."
+  ],
+  "test_coverage": [
+    "test_spec_addon_230_name_words.py covers name-word dropping per channel and the extra fetch count, but no case gives the source file applied tags together with more than 10 k-NN tags.",
+    "The 226 k-NN case (test_spec_addon_226_rejections.py:518-551) has no applied tags and no name words, so it does not exercise the k-NN cut order."
+  ],
+  "not_verified": [
+    "No tests, mutants, build or application run were executed; every conclusion comes from reading the code.",
+    "The router suggested_tag_index.py, api.ts, mergeAndSaveTags and the 231 and frontend tests were not read in this pass.",
+    "The diff and the fix commit could not be inspected with git, so the statement that the fix commit changes no Python test was not checked.",
+    "Whether core NFC-normalizes hand-edited titles was not traced.",
+    "The checked-out addon sources are assumed to match the commit under review."
+  ],
+  "confidence": 87
+}

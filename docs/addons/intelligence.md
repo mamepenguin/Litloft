@@ -274,6 +274,8 @@ Candidates come from three sources inside the file's own drive: CLIP scores agai
 
 A dismissed candidate is remembered for that file (in `rejected_tags` in the addon's database) and is never suggested for it again, including after the candidates are created again. **Dismiss** on a file's page records every candidate the file does not already have. For other files, tags that visually similar files have dismissed count as votes against the tag: it is left out when more similar files dismissed it than carry it, and ranked lower otherwise. A tag you add to the file by hand overrides its dismissal while the file has it.
 
+A candidate that is a whole word of the file's own name is not suggested: a folder name, the file name or the title, compared after Unicode normalization and without case, as a whole component or as one run of letters and numbers (`_`, `-`, spaces and punctuation end a run). `art` is still suggested for `party.mp4`, and `子ザメ` for `おでかけ子ザメ`. The rule applies to candidates created after it; candidates already waiting are not rewritten.
+
 Modes (`features.auto_tags`):
 
 - `"false"`: off.
@@ -290,6 +292,7 @@ Modes (`features.auto_tags`):
 - Approving saves through the same path as the file page: a Markdown note gets the tag in its frontmatter, any other file gets it in its tag set. A file that already has ten tags, or whose tags cannot be saved from here, is refused with its reason and nothing is written.
 - **Approve all** asks first, runs at most four files at a time, and keeps every control disabled until it ends. It then lists what was added, what was skipped because the file already had the tag, and what failed, with **Retry the N failed files**.
 - **Dismiss** removes that tag from that file's candidates only; the file's other candidates stay.
+- **Dismiss all N** dismisses the tag on the files the confirmation counted (the first 10,000 of a longer list), in one request that either dismisses all of them or none, and records each as a dismissal. It cannot be undone, and it is disabled with the rest of the page while it, or **Approve all**, is working.
 - With `features.auto_tags` set to `"false"`, or the addon's policy off for the drive, the page says so and writes nothing.
 
 ### AI summaries

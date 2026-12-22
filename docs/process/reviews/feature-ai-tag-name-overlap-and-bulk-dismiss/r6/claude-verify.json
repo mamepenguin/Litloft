@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R1",
+      "status": "confirmed",
+      "note": "Reachable path, traced by reading: Approve all ends with failures, so ResultPanel renders beside enabled cards; the user starts a card Approve or Dismiss (busyIds is non-empty); clicking retry passes handleRetryFailed (AiTagsPageContainer.tsx:749-754), which checks bulkLocked but not busyIds.size, and reaches runApproveAll. handleApproveAll (561-569) and handleDismissAll (677-685) do check busyIds.size. The retry Button has no disabled prop (AiTagsPagePresenter.tsx:293). The I9 card-in-flight test (aiTags.dismissAll.test.tsx:654-682) clicks only the two header buttons."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R2",
+      "status": "confirmed",
+      "note": "auto_tags.py:486 requests 10 + len(names), and 494-498 drops name words and already-applied tags before slicing to 10; tag_knn.py:403 returns ranked[:top_tags]. So when the file has name words, up to len(names) lower-ranked tags can fill slots freed by applied tags. CLIP (453-459) and TF-IDF (522-533) cut first and drop applied tags afterwards. With no name words only 10 are requested, so applied tags still use up slots."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R3",
+      "status": "confirmed",
+      "note": "aiTagsDismissAllHarness.ts:10 imports vi from vitest and the file is a test fake; aiTags.dismissAll.test.tsx references it. It is listed in r6/product-files.txt:6 and is not named in the spec's Touch points section (spec lines 181-195)."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R4",
+      "status": "confirmed",
+      "note": "Spec line 183 names only _process_file, _safe_tfidf_candidates and _filter_tags, while the code at HEAD also carries name words through _generate_candidates (auto_tags.py:364-416), _safe_clip_candidates (429-459) and _safe_knn_candidates (462-498), and has _get_name_words (614-631). Section 7 (lines 138-140) mentions _generate_candidates and _safe_clip_candidates."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R5",
+      "status": "confirmed",
+      "note": "Observed: _load_index logs with exc_info=True (suggested_tag_index.py:81-85), joins indexed_files (line 55), and is called by both GET routes and the new route (140, 167, 254); Touch points lines 185 and 188 name neither _load_index nor indexed_files. Inferred, not observed: that exc_info was added by this diff (the base version could not be read). Spec item 8 and the 231 test at test_spec_addon_231_dismiss_tag.py:388-405 require the traceback."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R6",
+      "status": "confirmed",
+      "note": "r6/test-files.txt lists aiTags.dismissAll.test.tsx, ai_tag_name_db.py, test_spec_addon_230_name_words.py, test_spec_addon_231_dismiss_tag.py and test_spec_addon_231_manifest.py; none is named in Touch points. test_spec_addon_218_ai_tag_manifest.py, which line 186 names, is not in that list."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "After a failed list fetch or request (or a result line left from an earlier Dismiss all), a later bulk or card action does not clear the message, so the user sees a stale or duplicated strip."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Pressing Dismiss all after the tag's files were already handled elsewhere (another tab or a lost response) shows the empty state while the left tag list keeps the old row and count until reloaded."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 2,
+      "impact": 3,
+      "reason": "After every successful Dismiss all the old cards stay enabled until the list reload lands, which is normally momentary on a LAN, so only a very fast click or a failed reload lets Approve re-add the dismissed tag."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 0,
+      "impact": 4,
+      "reason": "Core normalizes scanned and renamed paths to NFC (scanner.py:352-357), so fragmenting needs a decomposed hand-typed title or a script with combining vowel signs, which would silently drop a candidate equal to a fragment."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 4,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Using browser back or forward while the Dismiss all dialog is open closes it silently and nothing is dismissed."
+    }
+  ],
+  "specification_compliance": [
+    "I1/I2: build_name_words (name_words.py:13-49) builds whole components and L*/N* runs, and _filter_tags applies them to the final output (auto_tags.py:562).",
+    "I3: all three channels over-fetch by len(names) and drop name words before their own cut (auto_tags.py:447-457, 486-498, 514-531).",
+    "I4: a failed or empty core read returns an empty word set (auto_tags.py:614-630).",
+    "I5-I7: the dismiss-tag route intersects the requested ids with _load_index and writes inside one get_search_db transaction that rolls back on error (suggested_tag_index.py:254-316).",
+    "I9: the retry-failed path does not check for in-flight card actions (finding R1).",
+    "I10: the manifest entry has POST, the addon_feature auto_tags pre_check, require_drive and timeout 30 (manifest.json:752-764)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "Retry of failed Approve all files can run concurrently with a card save on one of the same files (R1).",
+    "The k-NN candidate set can change for files that have name words, beyond the removal of the name words themselves (R2)."
+  ],
+  "test_coverage": [
+    "The I9 card-in-flight test covers only the two header buttons, not the retry-failed button (aiTags.dismissAll.test.tsx:654-682).",
+    "The 231 server tests assert a traced warning for an unreadable core and for failed writes (test_spec_addon_231_dismiss_tag.py:388-461); they were read by search only and not executed."
+  ],
+  "not_verified": [
+    "No test, build or application run was executed; every reproduction is by reading the code.",
+    "The base (origin/develop) version and the diff could not be read, so whether a given line was introduced by this change (for example exc_info in _load_index) is inferred.",
+    "The 230 and 231 manifest and name-word tests were not reviewed line by line.",
+    "The drive-policy and locked-drive behavior of the core proxy (I10) was not traced.",
+    "Whether titles edited in core are NFC-normalized was not traced."
+  ],
+  "confidence": 85
+}
