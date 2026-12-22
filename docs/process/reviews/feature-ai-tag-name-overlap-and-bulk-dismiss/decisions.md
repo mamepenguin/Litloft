@@ -2,7 +2,7 @@
 
 decision:
 ran_in_app: yes
-at: 5fba34c6271cca8e5e9cfbe185bef731314b6a07
+at: 41cc4706d53c57980bce02dbb52f80cb51bff8d6
 by: agent
 evidence: |
   Setup. Own clone stack (`scripts/dev/r5_stack.py clone` + `up backend frontend intelligence`) at
@@ -131,6 +131,47 @@ evidence: |
      state.
   Stack stopped and the clone removed with `r5_stack.py destroy` (own stack only).
 
+  Re-run at 41cc4706d (core) / fcfbbea (addons/intelligence): chip `min-w-0`, left group `max-w-full`, header row
+  `sm:flex-wrap`, buttons group `sm:ml-auto sm:justify-end sm:flex-wrap`. Own clone stack again (`r5_stack.py clone` +
+  `up backend frontend intelligence`, frontend image rebuilt, addon tree at fcfbbea), Playwright Chromium, drive 動画,
+  same four long tags added to the clone's search DB inside the intelligence container (Extended_Orchestral_Soundtrack 12
+  files, 24-char JP 12 files, 30-char JP 8 files; サウンドトラック 8, エンターテイメント 5, 音楽 21 are the drive's own).
+  Per case measured in the page: documentElement/body scrollWidth, getBoundingClientRect of chip / count / every child of
+  the buttons group, Range rects for button line counts, elementFromPoint at the count's left / centre / right, pairwise
+  overlap of chip, count and buttons-group children, "natural chip width + count + gap <= row width" to decide whether an
+  ellipsis was needed, right edge of the buttons group vs the row. Screenshots r5/s8-<locale>-<width>-<state>-<len>c-<tag>.png
+  (74 files). Running states used route stubs (hold 4 s, answer 500, measured at 1.2 s) plus two real runs with the
+  request delayed and then passed through (Approve all, 700 px, Extended_Orchestral_Soundtrack; Dismiss all, 880 px, 24-char JP).
+  Seen as expected (ja, idle, 1280 / 880 / 700 / 660 / 390 x サウンドトラック, エンターテイメント, Extended_Orchestral_Soundtrack,
+  24-char JP, 30-char JP, 音楽; 30 cases): document scrollWidth == viewport in all; the count is one line, inside the
+  viewport and the group, and elementFromPoint at left / centre / right returns the count in all; both header buttons are
+  one line in all; no two of chip / count / buttons overlap in any; the ellipsis appears only where the chip's natural
+  width plus count does not fit the row (880 30-char JP; 700 and 660 the three long tags; 390 the three long tags) and
+  never where it fits; where the buttons wrapped below the chip + count (sm and up) their right edge equals the row's
+  right edge (e.g. 880: 864, 700: 684, 660: 644). 880 en, six tags idle plus サウンドトラック / Extended / 30-char JP in
+  both running states: same, no overflow, count clear, buttons one line.
+  Dismiss all running ("却下中…"), ja 1280 / 880 / 700 / 660 / 390 x サウンドトラック, Extended, 30-char JP (15 cases): all
+  clean (scrollWidth == viewport, count clear, one line, right-aligned, no overlap). Approve all running, same widths and
+  tags: clean at 1280, 880 and 390 (progress group on its own row at 1280/880, stacked full width at 390: dismiss 16..374
+  y=260.9 and progress 16..374 y=233.3).
+  Regression: 音楽 (21 files) at 880 idle: chip 360..430, count 442..516, "21 件すべて却下" 588.5..722.2 and "21 件すべて承認"
+  730.2..864, same row (y=176.8), same as s1-01-idle-880.png; at 390 the buttons are full width 16..374, Approve all
+  (y=233.3) above Dismiss all (y=277.3), scrollWidth 390.
+  Still wrong (measured):
+  f. Approve all running at 700 px (all of サウンドトラック, Extended_Orchestral_Soundtrack, 30-char JP, both stubbed and
+     real): the progress group (`min-w-[340px]`) is x=360..700 and the Dismiss all button right of it ends at 700, but the
+     row's right edge is 684 (the pane is 324 px wide here: 360..684). The progress group and button extend 16 px beyond
+     the content box, flush with the viewport edge (document scrollWidth 700 == viewport, so no scrollbar; s8-ja-700-approve-*.png
+     shows the "12 件すべて却下" button and "承認中 0 / 12" touching the right edge). The buttons-group right edge is 700
+     vs 684 for the chip's row, so it is not right-aligned with the row.
+  g. Approve all running at 660 px (same three tags, stubbed): the same group is 360..700 in a pane that ends at 644:
+     document scrollWidth 700 / 660 (horizontal overflow of 40 px), the Dismiss all button is x=572..700 (right part outside the
+     660 viewport; s8-ja-660-approve-*.png). The pane is 284 px wide at 660 (the tag list takes x=0..344), narrower than the
+     340 px progress minimum.
+  Not an issue, noted: in en "Dismissing…" a whole-contents Range count gives 2 lines (the spinner svg top is 221, the text
+  222); the text node has one rect, the button is 36 px high and 135.5 px wide, one line (s8-en-880-dismiss-30c-Extended.png).
+  Stack stopped and the clone removed with `r5_stack.py destroy` (own stack only).
+
 pending: |
   Not verified: a tag with more than 10,000 files (cap text "first 10,000 of M" and the cap itself in the UI; only the 422
   on 10,001 ids and the 10,000-id request were run by curl); `auto_tags` set to "false" (400); core unreadable (503) and a
@@ -145,3 +186,17 @@ pending: |
   Re-run at 5fba34c62, not verified: a real Approve all or Dismiss all progress with the real backend at these widths
   (running states used held requests that ended in a stubbed 500); tags other than the four above and the 10-character
   real ones; widths between 700 and 880 other than 660 / 700; Safari / iOS WebView rendering (Chromium only).
+
+  Re-run at 41cc4706d, not verified: Approve all / Dismiss all running with a real, un-delayed run to completion at each width (the two real runs were delayed and measured mid-way); widths other than 1280 / 880 / 700 / 660 / 390; en at widths other than 880; tags longer than 30 characters (the app caps at 30); Safari / iOS WebView (Chromium only); 1280 measured with the default sidebar state (content pane starts at x=600), a collapsed sidebar was not measured.
+
+## Design differences (design-check.md)
+
+Decided by the human on 2026-12-22, in their own message ("推奨通りで"), as recommended in the question put to them.
+
+- D-1 accepted: the Done state reuses the page's existing empty state (grey panel, left-aligned, one explanatory line), which the page already shows after Approve all.
+- D-2 accepted: while Approve all or Dismiss all works, the cards' buttons and the tag list are disabled; the approved invariant I9 requires it, and loosening it would change the spec.
+- D-3 accepted: under the Dismiss all dialog the page is disabled for the same reason (I9).
+- D-4 accepted: the narrow back-link row is existing layout outside this change's scope (the design README draws it for placement only).
+- D-5 fixed: the Retry button of the two Dismiss all error strips no longer wraps (addon f37badd), measured at 390 and 880 px in the R-5 re-run at f6b7d60eb.
+- Found by R-5 re-runs with long tag names and fixed: the header buttons wrapping to two lines (5ad5f8c), and the count covered by the buttons plus horizontal overflow at 390 px (fcfbbea); measured after the fix in the re-run at 41cc4706d.
+- Known, not fixed: while Approve all runs, the progress group's existing 340 px minimum is wider than the pane below about 700 px, so the buttons reach the viewport edge at 700 px and the page overflows by 40 px at 660 px. The minimum predates this change.
