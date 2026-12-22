@@ -1,0 +1,5 @@
+# Addon commit ddae4de (BLIP in-process, before the helper) app/ over the image's app/.
+services:
+  intelligence:
+    volumes:
+      - /private/tmp/claude-502/s/345381977866/scratchpad/blip-r5/old-app:/app/app:ro

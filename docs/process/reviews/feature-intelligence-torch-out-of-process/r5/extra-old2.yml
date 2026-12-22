@@ -1,0 +1,5 @@
+# Previous addon commit (02ab833, the helper before the review fixes) app/ over the image's app/ (same image, same packages).
+services:
+  intelligence:
+    volumes:
+      - /private/tmp/claude-502/s/345381977866/scratchpad/r2/app-02ab833/app:/app/app:ro

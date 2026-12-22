@@ -1,0 +1,6 @@
+f6new health: 702 samples every 0.5 s over 350 s, status codes ['200'], median 1.0 ms, p95 1 ms, max 175 ms
+f6new search: 702 samples every 0.5 s over 350 s, status codes ['200'], median 30.0 ms, p95 89 ms, max 1067 ms
+regnew health: 1240 samples every 0.5 s over 619 s, status codes ['200'], median 1.0 ms, p95 3 ms, max 244 ms
+regnew search: 1240 samples every 0.5 s over 619 s, status codes ['200'], median 38.0 ms, p95 61 ms, max 1371 ms
+regddae health: 586 samples every 0.5 s over 293 s, status codes ['200'], median 1.0 ms, p95 3 ms, max 192 ms
+regddae search: 586 samples every 0.5 s over 293 s, status codes ['200'], median 38.0 ms, p95 128 ms, max 1255 ms

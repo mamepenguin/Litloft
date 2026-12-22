@@ -1,0 +1,3 @@
+2026-12-22T01:05:57.122667394Z 2026-12-22 01:05:57,120 [WARNING] app.helpers.manager: BLIP helper stderr: Using a slow image processor as `use_fast` is unset and a slow processor was saved with this model. `use_fast=True` will be the default behavior in v4.52,
+2026-12-22T01:06:00.487913684Z 2026-12-22 01:06:00,487 [INFO] app.helpers.manager: BLIP helper ready (pid 190, 5.9s from start)
+2026-12-22T01:14:50.769417375Z 2026-12-22 01:14:50,769 [INFO] app.helpers.manager: BLIP helper stopped with code 0

@@ -1,0 +1,25 @@
+ Container video_share-torch-out-intelligence-1 Started 
+started g1 11:30:09
+idle after 13 s
+indexing idle at 11:31:04
+2026-12-22T02:30:39.661255909Z 2026-12-22 02:30:39,661 [WARNING] app.helpers.manager: BLIP helper failed to start: exited with code 1 before ready: Checkout your internet connection or see how to run the library in offline mode at 'https://huggingface.co/docs/
+2026-12-22T02:30:42.281308464Z 2026-12-22 02:30:42,281 [WARNING] app.helpers.manager: BLIP helper failed to start: exited with code 1 before ready: Checkout your internet connection or see how to run the library in offline mode at 'https://huggingface.co/docs/
+2026-12-22T02:30:44.634984119Z 2026-12-22 02:30:44,634 [WARNING] app.helpers.manager: BLIP helper failed to start: exited with code 1 before ready: Checkout your internet connection or see how to run the library in offline mode at 'https://huggingface.co/docs/
+== 4 more pictures inside the pause at 11:31:04
+made 4
+{"added":4,"missing":0,"recovered":0,"updated":1,"total":1421}
+11:31:07
+idle after 6 s
+helper pid during the pause: []
+BLIP helper lines now: 3
+model restored at 11:31:43
+files 52, clip-indexed 52, with caption 0, clip-indexed without caption 52
+third failure at 2026-12-22T02:30:44.634984119Z
+== 3 pictures after the pause at 11:35:50
+made 3
+{"added":3,"missing":0,"recovered":0,"updated":1,"total":1424}
+11:35:52
+helper after the pause: pid [3410] at 11:35:54
+idle after 18 s
+files 3, clip-indexed 3, with caption 3, clip-indexed without caption 0
+done

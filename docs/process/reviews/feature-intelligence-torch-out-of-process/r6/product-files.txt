@@ -1,0 +1,8 @@
+addons/intelligence/app/config.py
+addons/intelligence/app/helpers/__init__.py
+addons/intelligence/app/helpers/blip.py
+addons/intelligence/app/helpers/blip_model.py
+addons/intelligence/app/helpers/manager.py
+addons/intelligence/app/main.py
+addons/intelligence/app/workers/blip.py
+addons/intelligence/search-config.yml.example

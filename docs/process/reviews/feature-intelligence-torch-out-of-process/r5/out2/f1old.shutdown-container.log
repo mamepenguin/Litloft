@@ -1,0 +1,10 @@
+Shutting down
+2026-12-22T00:15:32.870249255Z INFO:     Waiting for application shutdown.
+2026-12-22T00:15:33.959508403Z 2026-12-22 00:15:33,959 [INFO] app.workers.clip: CLIP image encoder switched to ONNX: backend=onnx build_seconds=26.404944110952783 lowest_cosine=0.9999999999926679
+2026-12-22T00:15:34.530556609Z 2026-12-22 00:15:34,530 [INFO] app.indexer: Metadata batch indexed: 32/32
+2026-12-22T00:15:34.843960207Z 2026-12-22 00:15:34,843 [INFO] app.indexer: Metadata batch indexed: 16/16
+2026-12-22T00:15:37.873240043Z 2026-12-22 00:15:37,873 [INFO] app.indexer: Stopping index manager
+2026-12-22T00:15:37.874230174Z 2026-12-22 00:15:37,873 [INFO] app.main: Semantic search service stopped
+2026-12-22T00:15:37.874604927Z INFO:     Application shutdown complete.
+2026-12-22T00:15:37.874897012Z INFO:     Finished server process [1]
+2026-12-22T00:15:39.304694311Z 2026-12-22 00:15:39,303 [WARNING] app.helpers.manager: BLIP helper stderr: Using a slow image processor as `use_fast` is unset and a slow processor was saved with this model. `use_fast=True` will be the default behavior in v4.52,

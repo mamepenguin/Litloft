@@ -1,0 +1,6 @@
+container started at 1797898496.99
+trigger seen at +35.45 s
+at the stop request: captions stored 0, helper process []
+docker stop request at 1797898532.59, finished after 10.40 s
+helper process seen during the stop: [(2.19, '147'), (2.48, '147'), (2.92, '147'), (3.22, '147'), (3.54, '147'), (3.89, '147'), (4.17, '147'), (4.46, '147'), (4.79, '147'), (5.13, '147'), (5.43, '147'), (5.72, '147'), (6.1, '147'), (6.38, '147'), (6.67, '147')
+VM-wide helper processes after stop: 0; exit code 137

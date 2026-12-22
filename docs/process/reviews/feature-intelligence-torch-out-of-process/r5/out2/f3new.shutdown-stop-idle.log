@@ -1,0 +1,7 @@
+Shutting down
+2026-12-22T00:21:05.435083956Z INFO:     Waiting for application shutdown.
+2026-12-22T00:21:05.435112123Z 2026-12-22 00:21:05,434 [INFO] app.indexer: Queue paused
+2026-12-22T00:21:08.805447356Z 2026-12-22 00:21:08,805 [INFO] app.indexer: Stopping index manager
+2026-12-22T00:21:08.805671732Z 2026-12-22 00:21:08,805 [INFO] app.main: Semantic search service stopped
+2026-12-22T00:21:08.805830900Z INFO:     Application shutdown complete.
+2026-12-22T00:21:08.805952775Z INFO:     Finished server process [1]

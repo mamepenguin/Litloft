@@ -1,0 +1,28 @@
+ Container video_share-torch-out-intelligence-1 Started 
+started c3new 09:37:13
+idle after 233 s
+made 2
+{"added":2,"missing":0,"recovered":0,"updated":1,"total":1464}
+09:42:08
+idle after 6 s
+cycle 1: helper before the stop [228]
+cycle 1: idle helper, docker stop took 4.16 s
+ Container video_share-torch-out-intelligence-1 Started 
+started c3new 09:42:48
+idle after 6 s
+made 2
+{"added":2,"missing":0,"recovered":0,"updated":1,"total":1466}
+09:43:30
+idle after 6 s
+cycle 2: helper before the stop [162]
+cycle 2: idle helper, docker stop took 0.74 s
+ Container video_share-torch-out-intelligence-1 Started 
+started c3new 09:43:57
+idle after 6 s
+made 2
+{"added":2,"missing":0,"recovered":0,"updated":1,"total":1468}
+09:44:39
+idle after 6 s
+cycle 3: helper before the stop [163]
+cycle 3: idle helper, docker stop took 3.35 s
+done

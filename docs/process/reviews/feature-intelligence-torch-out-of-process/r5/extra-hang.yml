@@ -1,0 +1,5 @@
+# F4 test: sitecustomize in the image's site-packages that blocks the helper's first import of torch.
+services:
+  intelligence:
+    volumes:
+      - /Users/libre/Sources/video_share-torch-out/docs/process/reviews/feature-intelligence-torch-out-of-process/r5/hook-hang/sitecustomize.py:/usr/local/lib/python3.12/site-packages/sitecustomize.py:ro

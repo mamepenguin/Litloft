@@ -1,0 +1,14 @@
+ Container video_share-torch-out-intelligence-1 Started 
+started regddae 10:16:16
+health at 10:16:44
+idle after 178 s
+idle at 10:20:03
+helper gone (or never there) at 10:20:03; hpid []
+files 48, clip-indexed 48, with caption 48, clip-indexed without caption 0
+samples 232 span_s 231.9
+PID1 last: VmRSS 4170 RssAnon 3226 RssFile 943 VmHWM 4563 libtorch 24
+PID1 max VmRSS in span 4308 any libtorch True
+cgroup current last 4446 peak last 4976 max current 4846
+max simultaneous helpers 0
+zombies seen []
+done

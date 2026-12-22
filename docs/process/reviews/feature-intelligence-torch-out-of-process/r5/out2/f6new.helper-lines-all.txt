@@ -1,0 +1,47 @@
+2026-12-22T00:59:14.691834160Z 2026-12-22 00:59:14,691 [WARNING] app.helpers.manager: BLIP helper stderr: Using a slow image processor as `use_fast` is unset and a slow processor was saved with this model. `use_fast=True` will be the default behavior in v4.52,
+2026-12-22T00:59:14.692708585Z 2026-12-22 00:59:14,692 [WARNING] app.helpers.manager: BLIP helper stderr: Traceback (most recent call last):
+2026-12-22T00:59:14.692719418Z 2026-12-22 00:59:14,692 [WARNING] app.helpers.manager: BLIP helper stderr:   File "/usr/local/lib/python3.12/site-packages/transformers/utils/hub.py", line 424, in cached_files
+2026-12-22T00:59:14.692734127Z 2026-12-22 00:59:14,692 [WARNING] app.helpers.manager: BLIP helper stderr:     hf_hub_download(
+2026-12-22T00:59:14.692742710Z 2026-12-22 00:59:14,692 [WARNING] app.helpers.manager: BLIP helper stderr:   File "/usr/local/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py", line 114, in _inner_fn
+2026-12-22T00:59:14.692758669Z 2026-12-22 00:59:14,692 [WARNING] app.helpers.manager: BLIP helper stderr:     return fn(*args, **kwargs)
+2026-12-22T00:59:14.692766377Z 2026-12-22 00:59:14,692 [WARNING] app.helpers.manager: BLIP helper stderr:            ^^^^^^^^^^^^^^^^^^^
+2026-12-22T00:59:14.692773960Z 2026-12-22 00:59:14,692 [WARNING] app.helpers.manager: BLIP helper stderr:   File "/usr/local/lib/python3.12/site-packages/huggingface_hub/file_download.py", line 1014, in hf_hub_download
+2026-12-22T00:59:14.692787044Z 2026-12-22 00:59:14,692 [WARNING] app.helpers.manager: BLIP helper stderr:     return _hf_hub_download_to_cache_dir(
+2026-12-22T00:59:14.692830002Z 2026-12-22 00:59:14,692 [WARNING] app.helpers.manager: BLIP helper stderr:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-22T00:59:15.895029012Z 2026-12-22 00:59:15,894 [WARNING] app.helpers.manager: BLIP helper stderr: Fatal Python error: _enter_buffered_busy: could not acquire lock for <_io.BufferedReader name='<stdin>'> at interpreter shutdown, possibly due to daemon t
+2026-12-22T00:59:15.895059095Z 2026-12-22 00:59:15,894 [WARNING] app.helpers.manager: BLIP helper stderr: Python runtime state: finalizing (tstate=0x0000ffffb32fd998)
+2026-12-22T00:59:15.895060762Z 2026-12-22 00:59:15,894 [WARNING] app.helpers.manager: BLIP helper stderr: Current thread 0x0000ffffb33394e0 (most recent call first):
+2026-12-22T00:59:15.895062053Z 2026-12-22 00:59:15,894 [WARNING] app.helpers.manager: BLIP helper stderr:   <no Python frame>
+2026-12-22T00:59:15.921913245Z 2026-12-22 00:59:15,921 [WARNING] app.helpers.manager: BLIP helper failed to start: exited with code -6 before ready:   <no Python frame>
+2026-12-22T00:59:19.320079006Z 2026-12-22 00:59:19,317 [WARNING] app.helpers.manager: BLIP helper stderr: Using a slow image processor as `use_fast` is unset and a slow processor was saved with this model. `use_fast=True` will be the default behavior in v4.52,
+2026-12-22T00:59:19.320099381Z 2026-12-22 00:59:19,319 [WARNING] app.helpers.manager: BLIP helper stderr: Traceback (most recent call last):
+2026-12-22T00:59:19.320101006Z 2026-12-22 00:59:19,319 [WARNING] app.helpers.manager: BLIP helper stderr:   File "/usr/local/lib/python3.12/site-packages/transformers/utils/hub.py", line 424, in cached_files
+2026-12-22T00:59:19.320102465Z 2026-12-22 00:59:19,319 [WARNING] app.helpers.manager: BLIP helper stderr:     hf_hub_download(
+2026-12-22T00:59:19.320103548Z 2026-12-22 00:59:19,319 [WARNING] app.helpers.manager: BLIP helper stderr:   File "/usr/local/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py", line 114, in _inner_fn
+2026-12-22T00:59:19.320104715Z 2026-12-22 00:59:19,319 [WARNING] app.helpers.manager: BLIP helper stderr:     return fn(*args, **kwargs)
+2026-12-22T00:59:19.320105840Z 2026-12-22 00:59:19,319 [WARNING] app.helpers.manager: BLIP helper stderr:            ^^^^^^^^^^^^^^^^^^^
+2026-12-22T00:59:19.320106881Z 2026-12-22 00:59:19,319 [WARNING] app.helpers.manager: BLIP helper stderr:   File "/usr/local/lib/python3.12/site-packages/huggingface_hub/file_download.py", line 1014, in hf_hub_download
+2026-12-22T00:59:19.320111006Z 2026-12-22 00:59:19,319 [WARNING] app.helpers.manager: BLIP helper stderr:     return _hf_hub_download_to_cache_dir(
+2026-12-22T00:59:19.320223632Z 2026-12-22 00:59:19,320 [WARNING] app.helpers.manager: BLIP helper stderr:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-22T00:59:20.550480010Z 2026-12-22 00:59:20,550 [WARNING] app.helpers.manager: BLIP helper stderr: Fatal Python error: _enter_buffered_busy: could not acquire lock for <_io.BufferedReader name='<stdin>'> at interpreter shutdown, possibly due to daemon t
+2026-12-22T00:59:20.550633428Z 2026-12-22 00:59:20,550 [WARNING] app.helpers.manager: BLIP helper stderr: Python runtime state: finalizing (tstate=0x0000ffff96fcd998)
+2026-12-22T00:59:20.550640428Z 2026-12-22 00:59:20,550 [WARNING] app.helpers.manager: BLIP helper stderr: Current thread 0x0000ffff970034e0 (most recent call first):
+2026-12-22T00:59:20.550642511Z 2026-12-22 00:59:20,550 [WARNING] app.helpers.manager: BLIP helper stderr:   <no Python frame>
+2026-12-22T00:59:20.560909350Z 2026-12-22 00:59:20,560 [WARNING] app.helpers.manager: BLIP helper failed to start: exited with code -6 before ready:   <no Python frame>
+2026-12-22T00:59:22.989254034Z 2026-12-22 00:59:22,989 [WARNING] app.helpers.manager: BLIP helper stderr: Using a slow image processor as `use_fast` is unset and a slow processor was saved with this model. `use_fast=True` will be the default behavior in v4.52,
+2026-12-22T00:59:22.990760047Z 2026-12-22 00:59:22,990 [WARNING] app.helpers.manager: BLIP helper stderr: Traceback (most recent call last):
+2026-12-22T00:59:22.990802339Z 2026-12-22 00:59:22,990 [WARNING] app.helpers.manager: BLIP helper stderr:   File "/usr/local/lib/python3.12/site-packages/transformers/utils/hub.py", line 424, in cached_files
+2026-12-22T00:59:22.990810464Z 2026-12-22 00:59:22,990 [WARNING] app.helpers.manager: BLIP helper stderr:     hf_hub_download(
+2026-12-22T00:59:22.990814048Z 2026-12-22 00:59:22,990 [WARNING] app.helpers.manager: BLIP helper stderr:   File "/usr/local/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py", line 114, in _inner_fn
+2026-12-22T00:59:22.990835215Z 2026-12-22 00:59:22,990 [WARNING] app.helpers.manager: BLIP helper stderr:     return fn(*args, **kwargs)
+2026-12-22T00:59:22.990846298Z 2026-12-22 00:59:22,990 [WARNING] app.helpers.manager: BLIP helper stderr:            ^^^^^^^^^^^^^^^^^^^
+2026-12-22T00:59:22.990848465Z 2026-12-22 00:59:22,990 [WARNING] app.helpers.manager: BLIP helper stderr:   File "/usr/local/lib/python3.12/site-packages/huggingface_hub/file_download.py", line 1014, in hf_hub_download
+2026-12-22T00:59:22.990860507Z 2026-12-22 00:59:22,990 [WARNING] app.helpers.manager: BLIP helper stderr:     return _hf_hub_download_to_cache_dir(
+2026-12-22T00:59:22.990868715Z 2026-12-22 00:59:22,990 [WARNING] app.helpers.manager: BLIP helper stderr:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-22T00:59:24.156399906Z 2026-12-22 00:59:24,156 [WARNING] app.helpers.manager: BLIP helper stderr: Fatal Python error: _enter_buffered_busy: could not acquire lock for <_io.BufferedReader name='<stdin>'> at interpreter shutdown, possibly due to daemon t
+2026-12-22T00:59:24.156437781Z 2026-12-22 00:59:24,156 [WARNING] app.helpers.manager: BLIP helper stderr: Python runtime state: finalizing (tstate=0x0000ffffa6cbd998)
+2026-12-22T00:59:24.156439740Z 2026-12-22 00:59:24,156 [WARNING] app.helpers.manager: BLIP helper stderr: Current thread 0x0000ffffa6cf74e0 (most recent call first):
+2026-12-22T00:59:24.156456490Z 2026-12-22 00:59:24,156 [WARNING] app.helpers.manager: BLIP helper stderr:   <no Python frame>
+2026-12-22T00:59:24.178801725Z 2026-12-22 00:59:24,178 [WARNING] app.helpers.manager: BLIP helper failed to start: exited with code -6 before ready:   <no Python frame>
+2026-12-22T01:04:38.453077695Z 2026-12-22 01:04:38,452 [WARNING] app.helpers.manager: BLIP helper stderr: Using a slow image processor as `use_fast` is unset and a slow processor was saved with this model. `use_fast=True` will be the default behavior in v4.52,
+2026-12-22T01:04:39.123828951Z 2026-12-22 01:04:39,123 [INFO] app.helpers.manager: BLIP helper ready (pid 3601, 2.6s from start)

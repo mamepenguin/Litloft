@@ -1,0 +1,2 @@
+2026-12-22T01:16:50.885659660Z 2026-12-22 01:16:50,885 [INFO] app.workers.blip: Loading BLIP model: Salesforce/blip-image-captioning-base
+2026-12-22T01:16:53.840116745Z 2026-12-22 01:16:53,839 [INFO] app.workers.blip: BLIP model loaded successfully

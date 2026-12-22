@@ -1,0 +1,26 @@
+== idle helper
+ Container video_share-torch-out-intelligence-1 Started 
+started f3new 09:18:49
+idle after 6 s
+made 2
+{"added":2,"missing":0,"recovered":0,"updated":1,"total":1420}
+09:20:17
+stored now 2 (before 0), helper [300] at 09:20:52
+idle after 6 s
+helper before the stop: [300]
+video_share-torch-out-intelligence-1
+idle helper: docker stop request at 1797898865.253906, took 4.3 s
+VM-wide helper processes after stop: 0
+== busy helper
+ Container video_share-torch-out-intelligence-1 Started 
+started f3new 09:21:26
+idle after 6 s
+made 20
+{"added":20,"missing":0,"recovered":0,"updated":1,"total":1440}
+09:22:32
+stored now 3 (before 0), helper [202] at 09:23:17
+helper before the stop: [202]
+video_share-torch-out-intelligence-1
+busy helper: docker stop request at 1797898998.133419, took 9.28 s
+VM-wide helper processes after stop: 0
+done

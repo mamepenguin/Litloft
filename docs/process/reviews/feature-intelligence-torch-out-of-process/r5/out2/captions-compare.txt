@@ -1,0 +1,3 @@
+regnew (bf5f089) against regddae (ddae4de, in-process): captions 48 / 48, in both 48, identical text 48, different 0
+regnew (bf5f089) against f2new after restart (bf5f089): captions 48 / 46, in both 46, identical text 46, different 0
+regnew (bf5f089) against f2old after restart (02ab833): captions 48 / 8, in both 8, identical text 8, different 0

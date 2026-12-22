@@ -1,0 +1,10 @@
+Shutting down
+2026-12-22T02:37:38.135295378Z INFO:     Waiting for application shutdown.
+2026-12-22T02:37:38.135310253Z 2026-12-22 02:37:38,135 [INFO] app.indexer: Queue paused
+2026-12-22T02:37:38.135594255Z 2026-12-22 02:37:38,135 [INFO] app.indexer: CLIP indexed: XZCsoF4HfySy
+2026-12-22T02:37:38.135710589Z 2026-12-22 02:37:38,135 [INFO] app.indexer: CLIP indexed: tdnEQldoh9TR
+2026-12-22T02:37:40.412847588Z 2026-12-22 02:37:40,412 [WARNING] app.helpers.manager: BLIP helper dropped reply for request id 9
+2026-12-22T02:37:40.511693375Z 2026-12-22 02:37:40,511 [INFO] app.indexer: Stopping index manager
+2026-12-22T02:37:40.511766168Z 2026-12-22 02:37:40,511 [INFO] app.main: Semantic search service stopped
+2026-12-22T02:37:40.511895127Z INFO:     Application shutdown complete.
+2026-12-22T02:37:40.511969252Z INFO:     Finished server process [1]
