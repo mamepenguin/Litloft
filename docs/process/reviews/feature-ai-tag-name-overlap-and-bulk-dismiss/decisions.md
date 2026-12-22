@@ -189,6 +189,19 @@ pending: |
 
   Re-run at 41cc4706d, not verified: Approve all / Dismiss all running with a real, un-delayed run to completion at each width (the two real runs were delayed and measured mid-way); widths other than 1280 / 880 / 700 / 660 / 390; en at widths other than 880; tags longer than 30 characters (the app caps at 30); Safari / iOS WebView (Chromium only); 1280 measured with the default sidebar state (content pane starts at x=600), a collapsed sidebar was not measured.
 
+author_resolutions:
+- claude-read:R1 fix: the failed-files retry is disabled and returns early while a card action is in flight (addon 5e07574); the new I9 test fails when the guard is removed.
+- claude-read:R2 fix: the k-NN channel cuts to its limit before the existing-tag filter, like CLIP and TF-IDF (addon 5e07574); the 94 backend acceptance tests and the full addon suite pass.
+- claude-read:R3 accept: the harness is a test fake that lives outside `__tests__` because the older AI tags harness does; it ships no behaviour.
+- claude-read:R4 accept: the CLIP and k-NN functions are the channels the spec's section 7 names; the touch-point line is shorter than the section, and the approved spec is not edited.
+- claude-read:R5 accept: `exc_info=True` in `_load_index` is the traceback the spec requires for an unreadable core; the two GET routes' responses are unchanged.
+- claude-read:R6 accept: the acceptance tests and their helper are the tests the spec asks for; the manifest test pins the new route instead of editing the older route-table test.
+- claude-read:entry 1 accept: a stale "nothing was changed" or result line stays until the next bulk action replaces it; frequency 1, impact 3, and the next action clears or replaces it.
+- claude-read:entry 2 accept: pressing Dismiss all when the files were already handled elsewhere shows the empty state and leaves the tag row until the next reload; frequency 1, impact 3.
+- claude-read:entry 3 accept: for the moment between the answer and the list reload the dismissed cards stay enabled; a click in that interval, or after a failed reload, can re-add the tag; frequency 2, impact 3 (score 6, under the threshold).
+- claude-read:entry 4 accept: a decomposed (NFD) title or a script with combining vowel signs fragments a name run; scanned names are NFC, so it needs a hand-typed title; frequency 0.
+- claude-read:entry 5 accept: browser Back while the Dismiss all dialog is open closes it without a message and dismisses nothing; frequency 1, impact 1.
+
 ## Design differences (design-check.md)
 
 Decided by the human on 2026-12-22, in their own message ("推奨通りで"), as recommended in the question put to them.
