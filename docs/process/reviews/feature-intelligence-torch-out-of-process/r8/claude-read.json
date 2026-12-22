@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [],
+  "specification_compliance": [
+    "The r7 F1 problem is resolved by reading: the lifespan no longer calls IndexManager.pause() (main.py:445-512), so the OCR, frame OCR, frame scan and .loft threads that poll is_paused are no longer parked by shutdown.",
+    "I13 still holds by reading: main.py:446 always calls blip.shutdown(), which sets _closed before it stops the manager (workers/blip.py:36-41), and _get_manager refuses to build a manager once closed.",
+    "No further CLIP task is taken once _closed is set: _collect_batch uses only get_nowait and never blocks, so there is no await that yields between the is_closed() check and the dequeue (indexer.py:2434-2438, 2595-2622). Captions for files already in flight return None, which the spec accepts.",
+    "Contract item 10 still holds: the blip shutdown runs in a thread and is awaited before _index_manager.stop() (main.py:510-512).",
+    "The new gate in _clip_worker (indexer.py:2435-2437) is a behaviour change outside the declared touch points, which list the indexer call as unchanged. No invariant is broken by it.",
+    "is_closed() reads the flag without _manager_lock, so the event loop does not wait on the lock that shutdown() holds while the helper exits (I9, contract item 10)."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Once shutdown closes the BLIP module, CLIP workers take no new CLIP task, including when models.blip is empty, so queued files are left for the next start.",
+      "frequency": 3,
+      "impact": 1,
+      "reason": "A restart with CLIP work still queued triggers it, and the files are queued again from their index flags after the restart with no visible difference."
+    },
+    {
+      "behavior": "A helper that is still starting at shutdown is sent no stop message, so shutdown waits the full 8 seconds and then kills it.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "A restart just as the first picture of a batch is being captioned makes the stop take up to 8 seconds longer."
+    },
+    {
+      "behavior": "After the 5 minute back-off expires the consecutive failure count stays at 3 or more, so one further failed start begins another back-off.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Only a persistent start failure triggers it, and pictures indexed during the back-off get no caption."
+    },
+    {
+      "behavior": "The server log no longer shows the backend's BLIP model loading lines and shows the manager's helper ready and stopped lines instead.",
+      "frequency": 8,
+      "impact": 1,
+      "reason": "Every helper start triggers it, and the operator sees different wording without the model id."
+    }
+  ],
+  "regression_risks": [
+    "A CLIP worker can still take one file in the short interval between main.py:446 scheduling the shutdown thread and that thread setting _closed; its caption would then be lost. This needs precise timing.",
+    "Removing the line that set dependencies._index_manager to None leaves a stopped manager referenced after the lifespan ends. The base code behaves the same way, and a new lifespan replaces it.",
+    "The CLIP worker now depends on module-level state in workers/blip.py: any caller of blip.shutdown() without a later reset() would stop all CLIP indexing. The only production caller is the lifespan shutdown."
+  ],
+  "test_coverage": [
+    "Removing the is_closed() gate, or moving it after _collect_batch, would fail test_spec_addon_229_a_closed_blip_holds_the_clip_worker_until_reset.",
+    "Restoring the pause() call in the lifespan would fail test_spec_addon_229_the_lifespan_shutdown_leaves_the_queue_unpaused through its pause spy.",
+    "The gate test calls blip.shutdown() directly on a bare IndexManager. No test shows, during a real lifespan shutdown with a hung helper, that a second queued CLIP task stays in the queue.",
+    "In the lifespan test the poller assertion 'not poller.is_alive()' cannot fail, because stop_polling is set just before it; the pause_calls, paused_seen and is_paused assertions are the ones that check the behaviour."
+  ],
+  "not_verified": [
+    "No tests or commands were run; only Read, Glob and Grep were available.",
+    "The mutation results stated under test_coverage were reasoned from the code, not executed.",
+    "The timing window between scheduling the shutdown thread and the _closed flag being set was not reproduced.",
+    "The body of the `served` lifespan fixture in tests/onnx_encoder_doubles.py was not read.",
+    "Product files outside this review's list (manager.py, the helper entry point and backend) were not re-read; their earlier full reads are relied on.",
+    "The real torch and transformers behaviour, the R-5 record and the container stop grace of the deployment were not checked."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/indexer.py",
+      "read": "full",
+      "reason": "Read the whole file in consecutive ranges from line 1 to the end."
+    },
+    {
+      "path": "addons/intelligence/app/main.py",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "addons/intelligence/app/workers/blip.py",
+      "read": "full",
+      "reason": "Whole file."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_229_review_fixes.py",
+      "read": "full",
+      "reason": "Whole file."
+    }
+  ],
+  "trajectory": "Mixed. This round removed two things the first fix round had added: the lifespan's borrowed pause() and the clearing of dependencies._index_manager, which also removes the parked-thread side effect reported in r7. It added one branch (the is_closed() check in the CLIP worker) and one accessor (is_closed()), so the module's _closed flag is now read by the indexer as well. This is the third round in a row to add something around the same shutdown window, but the new branch replaces the pause with a narrower gate on the only consumer of captions and reuses an existing state rather than adding a new one, so the added complexity is smaller than before.",
+  "confidence": 86
+}

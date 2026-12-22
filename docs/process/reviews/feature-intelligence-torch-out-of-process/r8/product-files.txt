@@ -1,0 +1,3 @@
+addons/intelligence/app/indexer.py
+addons/intelligence/app/main.py
+addons/intelligence/app/workers/blip.py
