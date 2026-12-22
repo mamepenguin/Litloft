@@ -105,9 +105,10 @@ It is the third step of the memory reduction. It changes no stored data, API, sc
    `haas_local`'s VAD) calls `ml_imports.import_faster_whisper(submodule=None)` instead of importing it. It
    returns the module (`faster_whisper`, or `faster_whisper.<submodule>`); the caller takes its
    names from the result.
-2. The loader holds the lock `import_ml_libraries` uses for the length of the import and marks the
-   calling thread "importing Whisper"; the mark is removed afterwards, also when the import
-   raises.
+2. The loader marks the calling thread "importing Whisper" (a thread-local flag); the mark is
+   removed afterwards, also when the import raises. It takes no lock, in particular not the one
+   `import_ml_libraries` holds, so a thread that goes through `import_ml_libraries` is never made
+   to wait for a `faster_whisper` import.
 3. While the mark is set, an import of `torch`, `transformers` or one of their submodules **by that
    thread**, when the top-level package (`torch` or `transformers`) is not already in `sys.modules`,
    raises `ModuleNotFoundError`, as if the package were not installed; when the top-level package is
@@ -136,7 +137,7 @@ It is the third step of the memory reduction. It changes no stored data, API, sc
 3. `load_waveform(path, languages=())` runs before the job's first window, not inside a write
    session (refine's `_snapshot` session has ended): it starts the helper if none is alive, sends
    `load` (the helper always decodes the file again and replaces any earlier entry for that
-   path), then `prepare` for each given language (at most 2). It returns a small handle (the
+   path), then `prepare` for each given language. It returns a small handle (the
    path and the length in seconds, no samples); `None` when the helper reports that the audio
    cannot be decoded or read (as today: refine then keeps every chunk of the file as it was); and it
    raises `aligner.AlignerUnavailable` when the helper cannot serve: it cannot start, is in
@@ -145,27 +146,42 @@ It is the third step of the memory reduction. It changes no stored data, API, sc
    alignment reports it later, as today.
 4. Refine calls `load_waveform` only when the file has at least one word row (a `.loft` subtitle
    file or any transcript without word rows needs no alignment and starts no helper, so refining it
-   behaves as before whatever the helper's state). It passes the languages found on the file's
-   transcript chunks. When `load_waveform` raises `AlignerUnavailable` the job ends at once, before
+   behaves as before whatever the helper's state). It passes the languages
+   `realign_words_for_chunk` will align with (the language of each chunk's existing word rows),
+   normalised, empties dropped, duplicates removed, in order of first appearance, at most 2; a chunk
+   in a further language loads its model inside `align`. When `load_waveform` raises `AlignerUnavailable` the job ends at once, before
    any LLM call, with the existing `intelligence.refine.failed` event and a message that the
    aligner is unavailable; no chunk is touched.
 5. For each window, right after its LLM call returns and before its write session opens, refine
    calls `aligner.is_loaded(handle)` (only when it has a handle). It is true only while the helper
    that did the `load` is alive in state `idle` or `busy` and still holds that path (the manager
    keeps the set of loaded paths, cleared when the helper changes, on `release` and on a failed or
-   timed-out `load`; the handle itself carries no helper identity). It is false for a helper that
-   is absent, stopping, closed or replaced; refine then calls `load_waveform` again (the same
-   languages), outside any write session. If that raises `AlignerUnavailable`, or it was the
-   third reload of this job, the job ends with `intelligence.refine.failed`; windows already
-   applied stay applied.
+   timed-out `load`; the handle carries the number of the helper that did the `load`, which counts
+   up with every start). It is false for a helper that is absent, stopping, closed or replaced,
+   and it takes the state lock only to read, never to wait for a request. The check is made only
+   for a window that has at least one refined chunk with word rows (a window whose LLM call failed
+   or whose chunks have no word rows opens no write session and aligns nothing). When it is false,
+   refine calls `load_waveform` again (the same languages), outside any write session; at most 3
+   reloads are made in one job, and a fourth need, or an `AlignerUnavailable` from a reload, ends
+   the job with `intelligence.refine.failed`; windows already applied stay applied. A reload that
+   returns `None` (the audio is now unreadable) continues the job with no handle: every later
+   window's chunks are left as they were, counted and logged like a first load that returned `None`.
+   A helper that dies between the check and the window's write session leaves that one window's
+   chunks as they were (counted as skipped and logged as "aligner gone"); the next window reloads.
 6. `align_segment(handle, ...)`, called with a write session open, sends `align` and **never starts
    a helper, never decodes a file and never waits for a helper to start**: when no helper is alive
-   or the handle's path is not loaded in this helper, it returns `None` at once; it waits at most
-   10 seconds for the manager's request lock (then returns `None`, and the skip is logged as
-   "aligner busy", apart from an alignment failure), and the request has the `align` deadline. The helper loads a model that is in its cache directory but not in memory
-   (evicted, or another language) inside `align`; downloading is `prepare`'s job, done before the
-   window. `align_span(path, ...)` is called with no session open: it may start a helper, sends
-   `prepare` for the language when this helper has not prepared it, then `align` with a span: the
+   or the handle's path is not loaded in this helper, it returns `None` at once; the calls made in one
+   write session share a **budget of 150 seconds** (waiting for the request lock plus the requests;
+   refine marks the session with `aligner.window_budget()`): a call waits for the request lock at
+   most 10 seconds and no longer than the budget left, its request's deadline is the `align`
+   deadline (120 seconds) or the budget left, whichever is shorter, and once the budget is spent
+   every further call in the session returns `None` at once; a skip for lack of the lock or the
+   budget is logged as "aligner busy" and counted like any chunk left as it was. The helper loads a model that is in its cache directory but not in memory
+   (evicted, or another language) inside `align`, within the budget; downloading is `prepare`'s
+   job, done before the window. `prepare` downloads the model if it is missing **and loads it into
+   memory** (it takes a place in the helper's two); a failed `prepare` is not recorded as prepared. `align_span(path, ...)` is called with no session open: it may start a helper, sends
+   `prepare` for the language when this helper has not prepared it, (and returns its outcome at once when it is `unsupported`, `load_failed` or `error`, without an
+   `align`), then `align` with a span: the
    helper decodes only `[start, end]` of the file, through `ffmpeg` into memory (16 kHz mono, no
    temporary file), does not cache it, and aligns the text inside it (the window is `0` to
    `end - start`).
@@ -182,10 +198,18 @@ It is the third step of the memory reduction. It changes no stored data, API, sc
 9. No request is sent, and no helper started, for: an empty language (`align_span` returns
    `("unsupported", None)`), a blank text (`align_segment` returns `None`; `align_span` returns
    `("no_result", None)`, as today) or a window with `end <= start` (`None`; `("unreachable",
-   None)`), checked in that order.
+   None)`), checked in that order, before any model is loaded. That order is a deliberate change: today the model
+   is loaded first, so a blank text answered `unsupported` for a language with no model, `load_failed`
+   (an attempt spent) when the model failed to load and `unreachable` (an attempt spent) for a window
+   with `end <= start`; all three now clear the pending mark without spending one. No existing test
+   pins the old outcomes for these inputs.
 10. `job_scope()` still counts jobs. When the count falls to 0 `release_job()` stamps the time
-    and, if the helper is idle, sends `release` (drop every model and waveform, then `gc.collect`
-    and `malloc_trim` in the helper) and returns at once; it frees nothing in the server. A
+    and then, under the state lock and only if the count is still 0 and the helper is `idle`,
+    writes `release` (drop every model and waveform, then `gc.collect` and `malloc_trim` in the
+    helper) and returns at once; it frees nothing in the server. When the helper is `busy` (a
+    request of a cancelled job still in flight) no `release` is sent and the manager's sets stay as
+    the helper holds them, so the models go with the idle stop instead. An `align` for a path the
+    helper does not hold answers `outcome: unreachable`. A
     follow-up item that never aligns still enters and leaves the scope.
 11. The indexer's idle task (every 60 seconds, on the event loop) calls
     `aligner.check_idle_unload()`. When no job holds the aligner and more than 60 seconds have
@@ -268,20 +292,21 @@ Helper contract (reuses SPEC-ADDON-229; the points that differ):
 | `no_result` | WhisperX returned nothing usable, or the helper's `error` on `align` | clears, as today |
 | `load_failed` | the model could not be loaded (helper reply, or an `error` on `prepare`); the helper died, was killed or timed out during a `prepare` or `align` | counts toward `MAX_ALIGN_ATTEMPTS` (3), retried 600 seconds later, as today |
 | `unreachable` | the audio could not be read or decoded; a window with `end <= start` | counts, as today |
-| `unavailable` (new) | the helper cannot start, is in the 5 minute back-off, or the server is shutting down | **does not touch `words_pending_attempts`**; the item is retried 600 seconds later by raising from `_realign_utterance` (the existing failure path: it logs one warning line, not a traceback, and sets the item's `last_attempt_at` and `attempts`); after `MAX_UNAVAILABLE_ATTEMPTS` (6) retries of one item, about an hour, it ends like an exhausted item (`words_pending` cleared, no word rows) so that the file does not stay `busy` for ever; a retry caused by the server's own shutdown spends none |
+| `unavailable` (new) | the helper cannot start, is in the 5 minute back-off, or the server is shutting down (checked first, so a request killed by the shutdown is `unavailable` too) | **does not touch `words_pending_attempts`**. Except at shutdown, follow-up raises a named `AlignerUnavailable` from `_realign_utterance`; `process_item` catches it where it catches other exceptions, logs one warning line and calls `_record_failure` (`attempts + 1`, `last_attempt_at`), and the item is due again after `RETRY_SECONDS` (600). An item whose `attempts` has reached 6 when it gets `unavailable` ends as the exhausted branch of `_realign_utterance` does (under the same stale-text guard: `words_pending` false and `words_pending_attempts` 0, no word row deleted or written), and is dropped. At shutdown (the aligner closed) `process_item` neither records a failure nor drops the item: nothing is spent, and the item is picked up by the next start |
 
 - **`load_waveform` and `align_segment`** map the same way: `None` for `unsupported`, `unreachable`,
   `no_result` and `load_failed` (refine leaves the chunk's text and words as they were and counts
   it in `aligner_skipped_total`, as for any failed alignment today; every chunk of a file whose
   waveform is `None` is left as it was); `load_waveform` raises `AlignerUnavailable` for
   `unavailable` and for a death, kill or timeout during its `load` or `prepare`, and refine ends the
-  job (items 4 and 5). Three helper deaths in one refine job (the third reload) end it too.
+  job (items 4 and 5). A fourth need to reload in one refine job ends it too (item 5).
 - **A helper that is killed in a request**: the group is killed and reaped on a timeout, the helper
   is discarded, and a late reply is never returned for another request.
 - **A permanently unavailable helper** (the interpreter or `whisperx` is missing): each follow-up
   item is retried every 600 seconds, at most 6 times, and a start is tried at most once per 5 minute
-  back-off; while an item exists its file answers 409 `busy` to a new correction, restore or Refine
-  (SPEC-ADDON-070 I9, I10), which is why the retries are capped. The "corrected" event
+  back-off; while an item exists Refine of that file answers 409 `busy` (`extraction.has_pending`; a new
+  correction or restore is not refused by an item and makes the old one stale), which is why the
+  retries are capped. The "corrected" event
   (`intelligence.transcript.updated`) is posted when `_realign_utterance` returns, so it is withheld
   until the item ends; each retry re-embeds the utterance and recomputes the file's keywords, as a
   retry of any failed item does today.
@@ -382,7 +407,7 @@ levels SPEC-ADDON-229 uses; the loader logs nothing.
   hundred bytes of JSON. A follow-up backlog keeps one helper (its models are dropped between items,
   as today).
 - The helper's process is alive for 60 to 120 seconds after the last job, so the container's total
-  falls after that rather than at the job's end (its models and waveforms go at the job's end).
+  falls after that rather than at the job's end (its models and waveforms go at the job's end, or at the idle stop when a request was still in flight then).
 - A refine started while the helper cannot start fails immediately instead of finishing with nothing
   applied.
 - Docs: `docs/addons/intelligence.md` says alignment runs in a helper process that exits when
@@ -391,15 +416,17 @@ levels SPEC-ADDON-229 uses; the loader logs nothing.
 ### 10. Non-functional
 
 - Memory: I1 and I4 (R-5) set the server's side; the helper's peak is reported, not limited.
-- Write lock: a refine window's alignment under the lock waits at most 10 seconds per call for the
-  request lock and has one request of at most 120 seconds, because a request that times out kills the
-  helper and the window's remaining calls return `None` at once (I12). A window of 10 chunks therefore
-  holds the lock at most 220 seconds longer than its database work, under the 300 second ceiling of
-  `database.py`. Contention is routine, not exceptional: parallel folder refine jobs and a follow-up
-  item share the one request lock, and a job's `load` (up to 300 seconds) or `prepare` (up to 900
-  seconds) can hold it while another job's window aligns. A call that waits its 10 seconds out skips
-  its chunk, which is logged as "aligner busy" and counted like any left-as-it-was chunk; that cost is
-  accepted instead of holding the write lock for a decode.
+- Write lock: the calls one window's write session makes to the aligner share a budget of 150
+  seconds (waiting plus requests, item 6); a request that times out kills the helper and the rest of
+  the session's calls return `None` at once. A window therefore holds the lock at most 150 seconds
+  longer than its own database work, so 150 seconds remain of the 300 second ceiling of
+  `database.py` for that work (a window's database work is milliseconds to seconds). Contention is
+  routine, not exceptional: parallel folder refine jobs and a follow-up item share the one request
+  lock, and a job's `load` (up to 300 seconds) or `prepare` (up to 900 seconds) can hold it while
+  another job's window aligns. A call that cannot get the lock or the budget skips its chunk, which
+  is logged as "aligner busy" and counted like any left-as-it-was chunk; that cost is accepted
+  instead of holding the write lock for longer. Other writers that queue behind several consecutive
+  windows are as they are today.
 - Loop stall: `aligner.check_idle_unload`, `acquire_job` and `release_job` return within 100
   milliseconds in every state; the helper's pipe reads and writes are in the manager's own threads.
 - Size: a request carries a path and a chunk's text; a reply carries one chunk's words or
@@ -425,7 +452,7 @@ returns each chunk's text with its punctuation changed, the same stub in both ar
 4. The worst `/health` response from inside the container, probed every 100 ms for the whole run,
    across the helper's start and a refine job, is no more than 250 ms above A's; the longest time
    the search-DB write lock is held in a window that aligns (read from the server's own timing, or
-   the log) is no more than A's plus 220 seconds, and no `WriteLockTimeout` is logged.
+   the log) is no more than A's plus 150 seconds, and no `WriteLockTimeout` is logged.
 5. The helper's process is gone 150 seconds after the last job, and while a follow-up backlog of at
    least 5 items runs, one helper serves all of them.
 6. The units (`text`, start, end) the **refine** path stores for the same audio and text are equal
@@ -493,10 +520,11 @@ fake backend; the loader's lines (I1 to I3) in a subprocess with a fake `torch`,
 `ctranslate2` on `PYTHONPATH` (the fake `ctranslate2` does `try: import torch` as the real one does),
 because the suite's `conftest.py` puts stubs for those names into `sys.modules` and a name already
 there is returned as it is; unless the line says R-5 (the real libraries are measured there).
-I1 to I3 belong to SPEC-ADDON-233; I4 to I19 to SPEC-ADDON-234.
+I1 to I3 belong to SPEC-ADDON-233; I4 to I24 to SPEC-ADDON-234.
 
 I1. (R-5 for the real libraries) After the server has imported `faster_whisper` through the loader,
-with `torch` not imported before, `torch` and `transformers` are not in `sys.modules`; after a
+with `torch` not imported before and no encoder thread importing it (ONNX encoders in use),
+`torch` and `transformers` are not in `sys.modules`; after a
 transcription of a video with sound on a server with ONNX encoders in use, `libtorch` is not mapped
 in PID 1.
 I2. The loader refuses `torch` and `transformers` (and their submodules) only to the thread that is
@@ -509,7 +537,7 @@ equal those without it; no module under `app/` other than `app/workers/ml_import
 I4. The server process never imports `whisperx`: no module under `app/` other than
 `app/helpers/align_model.py` has an `import whisperx` or `from whisperx`, whatever the nesting, and
 after `load_waveform`, `align_segment` and `align_span` in a test the server's `sys.modules` has no
-`whisperx`. The handle `load_waveform` returns has exactly the attributes path and seconds, and no
+`whisperx`. The handle `load_waveform` returns has exactly the attributes path, seconds and helper number, and no
 sequence of samples. (R-5) After a refine job and corrected utterances on a server with ONNX encoders
 in use, `libtorch` is not mapped in PID 1.
 I5. The units `align_segment` and `align_span` return for a request equal, text and times, what the
@@ -540,32 +568,40 @@ I10. `align_span` returns `("unavailable", None)` when the helper cannot start, 
 server is shutting down, `("load_failed", None)` when the helper died, was killed or timed out in a
 `prepare` or an `align`, and the outcomes of the table in item 2 otherwise; follow-up spends one of
 `MAX_ALIGN_ATTEMPTS` on exactly `load_failed` and `unreachable` and none on `unavailable`, which
-leaves `words_pending` and `words_pending_attempts` as they were and retries the item 600 seconds
-later, at most 6 times, after which the item ends as an exhausted one does and the file is no longer
-`busy`; `load_waveform` raises `AlignerUnavailable` for the same causes and for a death, kill or
+leaves `words_pending` and `words_pending_attempts` as they were (see I22 for the retry and its
+cap); `load_waveform` raises `AlignerUnavailable` for the same causes and for a death, kill or
 timeout during its `load` or `prepare`, and returns `None` for unreadable audio; a chunk or utterance never gets words from another request's reply.
 I11. The helper exits only when no `job_scope` holds the aligner and more than 60 seconds have passed
 since the end of the last request or the last job's exit (clock injected, checked at the idle task's
 tick); a helper with a request in flight or a job held is never stopped; `check_idle_unload`,
 `acquire_job` and `release_job` return within 100 milliseconds while a request is in flight, while a
 helper is starting, while it is stopping and while it hangs; the next call after an exit starts a new
-helper and succeeds; when the count falls to 0 a `release` is sent to an idle helper, after which it
-holds no model and no waveform.
+helper and succeeds; when the count falls to 0 a `release` is written, under the state lock, only if the count is still 0
+and the helper is `idle`, after which it holds no model and no waveform; a `busy` helper gets none,
+and a `release` never reaches a helper after a later job's `load` has completed.
 I12. `align_segment` called with a write session open never starts a helper and never decodes a
-file; with no live helper, or with a path not loaded in it, it returns `None`
-without a request; it waits at most 10 seconds for the request lock, and logs a skip for that reason as "aligner
-busy"; after a request of the window times out the helper is gone and the window's remaining calls
-return `None` at once, so a window of 10 chunks holds the write lock at most 220 seconds beyond its
-database work, under `_WRITE_LOCK_TIMEOUT_SECONDS`.
+file; with no live helper, or with a path not loaded in it, it returns `None` without a request; the
+calls of one write session share a budget of 150 seconds (waiting for the request lock, at most 10
+seconds a call, plus the requests, each with the deadline of 120 seconds or the budget left,
+whichever is shorter); once the budget is spent, or after a request of the session timed out and
+killed the helper, every further call in the session returns `None` at once and is logged as
+"aligner busy" or "aligner gone". A fake helper that answers every request at 119 seconds therefore
+still lets a window of 10 chunks hold the write lock at most 150 seconds beyond its own database work.
 I13. Refine's `load_waveform` runs only for a file with at least one word row, after its snapshot
-session has ended and before the first window's write session, passes the file's languages, and starts
-the helper and loads the models there; for each window, after its LLM call and before its write
-session, refine calls `is_loaded` and reloads when it is false (at most 3 reloads in a job); a refine
-job whose `load_waveform` raises `AlignerUnavailable` before the first window ends with
-`intelligence.refine.failed` and makes no LLM call; one whose reload raises it, or that needs a fourth
-reload, ends the same way and leaves chunks, words and the kept original of every window not yet
-applied untouched. Refining a file with no word rows starts no helper and behaves as before whatever
-the helper's state (SPEC-ADDON-127 I7, SPEC-ADDON-020 I6).
+session has ended and before the first window's write session, passes the languages
+`realign_words_for_chunk` will use (normalised, empties dropped, duplicates removed, at most 2), and
+starts the helper and loads the models there; a job whose `load_waveform` raises `AlignerUnavailable`
+before the first window ends with `intelligence.refine.failed` and makes no LLM call. Refining a file
+with no word rows starts no helper and behaves as before whatever the helper's state (SPEC-ADDON-127
+I7, SPEC-ADDON-020 I6).
+I20. For each window that has at least one refined chunk with word rows, after its LLM call and before
+its write session, refine calls `is_loaded`, outside any write session, and reloads when it is false;
+a window with no such chunk makes neither the check nor a reload; at most 3 reloads are made in one
+job, and a fourth need, or an `AlignerUnavailable` from a reload, ends the job with
+`intelligence.refine.failed`, leaves chunks, words and the kept original of every window not yet
+applied untouched, and leaves applied windows applied; a reload that returns `None` continues the job
+with no handle and leaves every later chunk as it was; a helper that dies between the check and the
+window's write session leaves only that window's chunks as they were, and the next window reloads.
 I14. The helper keeps at most 2 wav2vec2 models, least recently used out first; `load` always decodes
 the file again and replaces the entry for its path, so a file replaced at the same path is never
 aligned against the old samples; an `align` with a span decodes only that span, caches nothing and
@@ -591,8 +627,28 @@ real entry point over a fake backend and asserts the units reach the stored word
 I19. The manager's set of loaded paths and prepared languages is emptied when the helper changes and
 on `release`, and a path leaves it on a failed or timed-out `load`; `release` is written under the
 lock that begins a request, so it never reaches a helper after a later `load`, and `is_loaded` is true
-only for an `idle` or `busy` helper that holds the path (false for an absent, stopping or closed one
-and for a handle of an earlier helper).
+only for an `idle` or `busy` helper that holds the path and whose number equals the handle's (false for
+an absent, stopping or closed one and for a handle of an earlier helper, also when the same path was
+loaded again in a later one); `is_loaded` joins `check_idle_unload`, `acquire_job` and `release_job` in
+returning within 100 milliseconds in every state, and takes the state lock only to read.
+I21. A start that ends (a death, a kill or a timeout, never a clean stop or the shutdown) before the
+helper's first reply to a `prepare` or an `align`, whatever that reply is (`prepared`, `aligned`, an
+`outcome` or an `error` all complete it), counts as failed, whichever request it died in, including a
+`load`; after that reply a death is a failure of its request and is not counted; a clean exit or stop
+before any such reply counts neither way. BLIP's own start rule (`ready`) is unchanged, whatever the
+two managers share.
+I22. In `process_item` an `AlignerUnavailable` is handled as the table in item 2 says: one warning
+line, `attempts + 1` and `last_attempt_at`, the item due again after 600 seconds, `words_pending` and
+`words_pending_attempts` untouched; an item whose `attempts` has reached 6 ends as the exhausted
+branch of `_realign_utterance` does and is dropped, so that Refine of the file is no longer refused
+with 409 `busy`; with the aligner closed by the shutdown the item is neither recorded as failed nor
+dropped, and its `attempts` and the chunk's marks are as they were.
+I23. `align_span` answers, in this order and without a request, `unsupported` for an empty language,
+`no_result` for a blank text, `unreachable` for a window with `end <= start`; after a failed
+`prepare` it answers that `prepare`'s outcome without an `align`, and the manager does not record the
+language as prepared.
+I24. The `prepare` of a language loads its model into the helper's memory (a place in its two) after
+downloading it when it is missing; two languages that normalise to the same code prepare once.
 
 ## Revises
 
@@ -637,7 +693,7 @@ SPEC-ADDON-232 I8. `whisper.unload_model` and `haas_local._release_recognizer` (
   count is its own and a helper that dies in an item's `prepare` or `align` counts toward the
   back-off (I9), so a helper that dies on every request reaches the 5 minute back-off after three
   items and later items get `unavailable`, capped at 6 retries each.
-- **Capping a refine job's helper kills beyond 3 reloads.** The third reload ends the job (I13); a
+- **Capping a refine job's helper kills beyond 3 reloads.** A fourth need to reload ends the job (I13); a
   helper that dies in a window's `align` also counts toward the back-off, so repeated death ends in
   `AlignerUnavailable` at the next reload.
 - **`decode_span`'s defect inside the old in-process code.** It is not fixed there: the in-process
