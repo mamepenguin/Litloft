@@ -1,0 +1,43 @@
+2026-12-23 01:49:59,368 [INFO] app.indexer: Reconciliation complete: added=3, deactivated=0, purged=0, drift_repaired=0, thumbnails_synced=0, resumed=3
+2026-12-23 01:50:01,726 [INFO] app.workers.embedder: Text encoder switched to ONNX: backend=onnx build_seconds=34.000174058019184 lowest_cosine=0.999999999998906
+2026-12-23 01:50:02,324 [INFO] app.workers.clip: CLIP image encoder switched to ONNX: backend=onnx build_seconds=23.055673316004686 lowest_cosine=0.9999999999926679
+2026-12-23 01:50:05,151 [INFO] app.workers.whisper: Loading Whisper model: openai/whisper-large-v3-turbo (size: large-v3-turbo)
+2026-12-23 01:50:07,037 [INFO] app.workers.whisper: Whisper model loaded successfully
+2026-12-23 01:50:22,523 [INFO] app.workers.whisper: transcription-event intelligence.transcription.completed {'file_id': '9pD_R00sJvyw', 'drive': 'r5synth', 'provider': 'whisper_local', 'segments_count': 12, 'words_count': 159, 'has_diarization': False}
+2026-12-23 01:51:06,289 [INFO] app.workers.whisper: transcription-event intelligence.transcription.completed {'file_id': '11raY_OzrKFH', 'drive': 'r5synth', 'provider': 'whisper_local', 'segments_count': 13, 'words_count': 495, 'has_diarization': False}
+2026-12-23 01:51:53,902 [INFO] app.workers.whisper: transcription-event intelligence.transcription.completed {'file_id': '-oAui1mB8Yh-', 'drive': 'r5synth', 'provider': 'whisper_local', 'segments_count': 36, 'words_count': 688, 'has_diarization': False}
+2026-12-23 01:51:59,290 [INFO] app.workers.ocr: Releasing OCR engine (idle timeout)
+2026-12-23 01:51:59,384 [INFO] app.workers.clip: Releasing SigLIP vision session (idle timeout)
+2026-12-23 01:52:59,466 [INFO] app.workers.whisper: Unloading Whisper model to free RAM
+2026-12-23 01:56:31,620 [INFO] app.workers.refine: refine-event intelligence.refine.started {'file_id': '11raY_OzrKFH', 'drive': 'r5synth', 'chunk_count': 14, 'job_id': '3b12a40427644209bd0d3ba9487dfe9d'}
+2026-12-23 01:56:33,971 [INFO] app.workers.aligner: aligner: loading wav2vec2 model lang=en
+2026-12-23 01:56:41,686 [INFO] app.workers.aligner: aligner: releasing 1 model(s)
+2026-12-23 01:56:41,829 [INFO] app.workers.refine: refine-event intelligence.refine.completed {'file_id': '11raY_OzrKFH', 'drive': 'r5synth', 'job_id': '3b12a40427644209bd0d3ba9487dfe9d', 'refined_count': 14, 'skipped_count': 0, 'aligned_count': 14, 'aligner_skipped': 0, 'rechunked_count': 14}
+2026-12-23 01:56:43,700 [INFO] app.workers.refine: refine-event intelligence.refine.started {'file_id': '-oAui1mB8Yh-', 'drive': 'r5synth', 'chunk_count': 14, 'job_id': '7863e9a4cc0c45609cc55f1464ea23d5'}
+2026-12-23 01:56:43,949 [INFO] app.workers.aligner: aligner: loading wav2vec2 model lang=ja
+2026-12-23 01:57:01,986 [INFO] app.workers.aligner: aligner: releasing 1 model(s)
+2026-12-23 01:57:02,134 [INFO] app.workers.refine: refine-event intelligence.refine.completed {'file_id': '-oAui1mB8Yh-', 'drive': 'r5synth', 'job_id': '7863e9a4cc0c45609cc55f1464ea23d5', 'refined_count': 14, 'skipped_count': 0, 'aligned_count': 14, 'aligner_skipped': 0, 'rechunked_count': 13}
+2026-12-23 01:57:08,120 [INFO] app.workers.aligner: aligner: loading wav2vec2 model lang=en
+2026-12-23 01:57:08,536 [WARNING] app.workers.aligner: aligner: align failed lang=en (TypeError)
+2026-12-23 01:57:08,545 [INFO] app.workers.aligner: aligner: releasing 1 model(s)
+2026-12-23 01:57:08,738 [INFO] app.workers.aligner: aligner: loading wav2vec2 model lang=en
+2026-12-23 01:57:09,360 [WARNING] app.workers.aligner: aligner: align failed lang=en (TypeError)
+2026-12-23 01:57:09,368 [INFO] app.workers.aligner: aligner: releasing 1 model(s)
+2026-12-23 01:57:09,552 [INFO] app.workers.aligner: aligner: loading wav2vec2 model lang=en
+2026-12-23 01:57:09,978 [WARNING] app.workers.aligner: aligner: align failed lang=en (TypeError)
+2026-12-23 01:57:09,986 [INFO] app.workers.aligner: aligner: releasing 1 model(s)
+2026-12-23 01:57:10,179 [INFO] app.workers.aligner: aligner: loading wav2vec2 model lang=ja
+2026-12-23 01:57:12,798 [WARNING] app.workers.aligner: aligner: align failed lang=ja (TypeError)
+2026-12-23 01:57:12,807 [INFO] app.workers.aligner: aligner: releasing 1 model(s)
+2026-12-23 01:57:12,995 [INFO] app.workers.aligner: aligner: loading wav2vec2 model lang=ja
+2026-12-23 01:57:15,640 [WARNING] app.workers.aligner: aligner: align failed lang=ja (TypeError)
+2026-12-23 01:57:15,649 [INFO] app.workers.aligner: aligner: releasing 1 model(s)
+2026-12-23 01:57:15,838 [INFO] app.workers.aligner: aligner: loading wav2vec2 model lang=ja
+2026-12-23 01:57:18,223 [WARNING] app.workers.aligner: aligner: align failed lang=ja (TypeError)
+2026-12-23 01:57:18,232 [INFO] app.workers.aligner: aligner: releasing 1 model(s)
+2026-12-23 01:57:18,403 [INFO] app.workers.aligner: aligner: loading wav2vec2 model lang=en
+2026-12-23 01:57:18,903 [WARNING] app.workers.aligner: aligner: align failed lang=en (TypeError)
+2026-12-23 01:57:18,912 [INFO] app.workers.aligner: aligner: releasing 1 model(s)
+2026-12-23 01:57:19,097 [INFO] app.workers.aligner: aligner: loading wav2vec2 model lang=en
+2026-12-23 01:57:19,532 [WARNING] app.workers.aligner: aligner: align failed lang=en (TypeError)
+2026-12-23 01:57:19,541 [INFO] app.workers.aligner: aligner: releasing 1 model(s)

@@ -1,0 +1,50 @@
+== line 1: Whisper import (PID 1 RssAnon after transcription and the idle unloads), MiB
+A1 {'mean60': 748.3, 'last': 748.3, 'med30': 748.3, 'libtorch_max_run': 28, 'libtorch_window': 24, 'n': 60}
+B1 {'mean60': 696.6, 'last': 696.7, 'med30': 696.6, 'libtorch_max_run': 0, 'libtorch_window': 0, 'n': 60}
+A2 {'mean60': 752.7, 'last': 752.7, 'med30': 752.7, 'libtorch_max_run': 28, 'libtorch_window': 24, 'n': 60}
+B2 {'mean60': 703.8, 'last': 703.8, 'med30': 703.8, 'libtorch_max_run': 0, 'libtorch_window': 0, 'n': 60}
+A3 {'mean60': 748.2, 'last': 748.2, 'med30': 748.2, 'libtorch_max_run': 28, 'libtorch_window': 24, 'n': 60}
+B3 {'mean60': 650.8, 'last': 650.8, 'med30': 650.8, 'libtorch_max_run': 0, 'libtorch_window': 0, 'n': 60}
+  mean60: mean A 749.7  mean B 683.7  A-B 66.0  max(B) 703.8 < min(A) 748.2: True
+  last: mean A 749.7  mean B 683.8  A-B 66.0  max(B) 703.8 < min(A) 748.2: True
+  med30: mean A 749.7  mean B 683.7  A-B 66.0  max(B) 703.8 < min(A) 748.2: True
+  libtorch mappings in PID 1 over the whole run: A1=28, B1=0, A2=28, B2=0, A3=28, B3=0
+
+== line 2: settled RssAnon+RssFile of PID 1 after refine, corrections and the helper's exit, MiB
+A1 {'mean60': 1119.7, 'last': 1119.7, 'anon60': 1068.8, 'helper_in_window': 0, 'libtorch_run': 28}
+B1 {'mean60': 780.1, 'last': 779.9, 'anon60': 771.7, 'helper_in_window': 0, 'libtorch_run': 0}
+A2 {'mean60': 1186.3, 'last': 1186.3, 'anon60': 1178.0, 'helper_in_window': 0, 'libtorch_run': 28}
+B2 {'mean60': 833.5, 'last': 833.6, 'anon60': 824.7, 'helper_in_window': 0, 'libtorch_run': 0}
+A3 {'mean60': 1048.2, 'last': 1047.9, 'anon60': 1039.6, 'helper_in_window': 0, 'libtorch_run': 28}
+B3 {'mean60': 816.8, 'last': 817.1, 'anon60': 794.6, 'helper_in_window': 0, 'libtorch_run': 0}
+  mean60: mean A 1118.1  mean B 810.1  A-B 307.9  max(B) 833.5 < min(A) 1048.2: True
+  last: mean A 1118.0  mean B 810.2  A-B 307.8  max(B) 833.6 < min(A) 1047.9: True
+
+== line 3: peak RssAnon+RssFile of PID 1 while the two refine jobs align, MiB (supplement: the whole alignment period, and VmHWM)
+A1 {'peak_refine': 2944.8, 'peak_period': 2944.8, 'at_s': 85.6, 'refine_s': 97.3, 'helper_peak_rss': 0, 'helper_hwm': 0, 'sum_peak': 2944.8, 'vmhwm_end': 3480.1}
+B1 {'peak_refine': 787.2, 'peak_period': 801.9, 'at_s': 42.6, 'refine_s': 42.3, 'helper_peak_rss': 3414.5, 'helper_hwm': 3519.8, 'sum_peak': 4215.4, 'vmhwm_end': 3417.2}
+A2 {'peak_refine': 2831.2, 'peak_period': 2831.2, 'at_s': 23.6, 'refine_s': 32.2, 'helper_peak_rss': 0, 'helper_hwm': 0, 'sum_peak': 2831.2, 'vmhwm_end': 3433.5}
+B2 {'peak_refine': 799.6, 'peak_period': 855.8, 'at_s': 44.6, 'refine_s': 44.3, 'helper_peak_rss': 2955.7, 'helper_hwm': 3402.7, 'sum_peak': 3811.4, 'vmhwm_end': 3470.6}
+A3 {'peak_refine': 3123.2, 'peak_period': 3123.2, 'at_s': 27.6, 'refine_s': 32.2, 'helper_peak_rss': 0, 'helper_hwm': 0, 'sum_peak': 3123.2, 'vmhwm_end': 3458.9}
+B3 {'peak_refine': 777.3, 'peak_period': 825.4, 'at_s': 34.7, 'refine_s': 34.2, 'helper_peak_rss': 2841.1, 'helper_hwm': 3518.7, 'sum_peak': 3664.7, 'vmhwm_end': 3505.8}
+  peak_refine: mean A 2966.4  mean B 788.1  A-B 2178.4  max(B) 799.6 vs min(A) 2831.2
+  peak_period: mean A 2966.4  mean B 827.7  A-B 2138.7  max(B) 855.8 vs min(A) 2831.2
+
+== line 4: /health and the write lock
+A1 {'worst_period': 346.3, 'med_period': 2.0, 'n_period': 1219, 'worst_run_after_healthy': 346.3, 'n_run': 8795, 'non200': 0, 'max_hold_aligning': 48.241, 'n_aligning_holds': 4, 'max_hold_any': 48.241, 'max_wait': 46.127, 'write_lock_timeout_lines': 0}
+B1 {'worst_period': 23.5, 'med_period': 1.4, 'n_period': 674, 'worst_run_after_healthy': 248.7, 'n_run': 8004, 'non200': 0, 'max_hold_aligning': 17.01, 'n_aligning_holds': 4, 'max_hold_any': 17.01, 'max_wait': 14.012, 'write_lock_timeout_lines': 0}
+A2 {'worst_period': 173.6, 'med_period': 1.6, 'n_period': 513, 'worst_run_after_healthy': 497.1, 'n_run': 8348, 'non200': 0, 'max_hold_aligning': 14.525, 'n_aligning_holds': 4, 'max_hold_any': 14.525, 'max_wait': 13.169, 'write_lock_timeout_lines': 0}
+B2 {'worst_period': 179.5, 'med_period': 1.6, 'n_period': 654, 'worst_run_after_healthy': 275.6, 'n_run': 8053, 'non200': 0, 'max_hold_aligning': 17.708, 'n_aligning_holds': 4, 'max_hold_any': 17.708, 'max_wait': 14.866, 'write_lock_timeout_lines': 0}
+A3 {'worst_period': 131.5, 'med_period': 1.5, 'n_period': 533, 'worst_run_after_healthy': 267.9, 'n_run': 7957, 'non200': 0, 'max_hold_aligning': 14.58, 'n_aligning_holds': 4, 'max_hold_any': 14.58, 'max_wait': 13.521, 'write_lock_timeout_lines': 0}
+B3 {'worst_period': 116.0, 'med_period': 1.3, 'n_period': 574, 'worst_run_after_healthy': 198.5, 'n_run': 7835, 'non200': 0, 'max_hold_aligning': 12.564, 'n_aligning_holds': 4, 'max_hold_any': 12.564, 'max_wait': 9.274, 'write_lock_timeout_lines': 0}
+  worst_period: A [346.3, 173.6, 131.5] B [23.5, 179.5, 116.0]  mean A 217.133 mean B 106.333  B-A -110.800  worst-of-three B-A -166.800
+  worst_run_after_healthy: A [346.3, 497.1, 267.9] B [248.7, 275.6, 198.5]  mean A 370.433 mean B 240.933  B-A -129.500  worst-of-three B-A -221.500
+  max_hold_aligning: A [48.241, 14.525, 14.58] B [17.01, 17.708, 12.564]  mean A 25.782 mean B 15.761  B-A -10.021  worst-of-three B-A -30.533
+
+== line 5: the helper's process (arm B)
+B1 {'distinct_helper_pids': [2258], 'max_simultaneous': 1, 'pids_during_backlog': [2258], 'backlog_items': 8, 'backlog_s': 24.1, 'helper_last_seen_after_corr_end_s': 101.2, 'zombies_max': 0}
+   helper log lines: ['2026-12-23 04:24:34,052 [INFO] app.helpers.align_manager: alignment helper ready (pid 2258, 2.8s from start)', '2026-12-23 04:27:19,235 [INFO] app.helpers.align_manager: alignment helper stopped with exit code 0']
+B2 {'distinct_helper_pids': [2244], 'max_simultaneous': 1, 'pids_during_backlog': [2244], 'backlog_items': 8, 'backlog_s': 20.0, 'helper_last_seen_after_corr_end_s': 113.1, 'zombies_max': 0}
+   helper log lines: ['2026-12-23 04:51:46,742 [INFO] app.helpers.align_manager: alignment helper ready (pid 2244, 3.4s from start)', '2026-12-23 04:54:41,236 [INFO] app.helpers.align_manager: alignment helper stopped with exit code 0']
+B3 {'distinct_helper_pids': [2254], 'max_simultaneous': 1, 'pids_during_backlog': [2254], 'backlog_items': 8, 'backlog_s': 22.0, 'helper_last_seen_after_corr_end_s': 61.3, 'zombies_max': 0}
+   helper log lines: ['2026-12-23 05:18:33,342 [INFO] app.helpers.align_manager: alignment helper ready (pid 2254, 2.6s from start)', '2026-12-23 05:20:28,649 [INFO] app.helpers.align_manager: alignment helper stopped with exit code 0']

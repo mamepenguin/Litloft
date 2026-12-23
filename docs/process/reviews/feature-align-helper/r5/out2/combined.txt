@@ -1,0 +1,17 @@
+run                              line 1 (RssAnon, window 1)   line 2 (RssAnon+RssFile, window 2)   MiB
+out   A1  first run (B = 43f2d0f)         798.5     1017.0
+out   A2  first run (B = 43f2d0f)         810.3     1151.5
+out   A3  first run (B = 43f2d0f)         721.1     1063.3
+out   B1  first run (B = 43f2d0f)         617.5      720.8
+out   B2  first run (B = 43f2d0f)         727.6      818.2
+out   B3  first run (B = 43f2d0f)         695.7      817.0
+out2  A1  second run (B' = 973db06)       748.3     1119.7
+out2  A2  second run (B' = 973db06)       752.7     1186.3
+out2  A3  second run (B' = 973db06)       748.2     1048.2
+out2  B1  second run (B' = 973db06)       696.6      780.1
+out2  B2  second run (B' = 973db06)       703.8      833.5
+out2  B3  second run (B' = 973db06)       650.8      816.8
+line 1: arm A mean 763.2  min 721.1  max 810.3  n 6
+line 1: arm B (both B and B') mean 682.0  min 617.5  max 727.6  n 6  A minus B 81.2  max(B) 727.6 vs min(A) 721.1
+line 2: arm A mean 1097.7  min 1017.0  max 1186.3  n 6
+line 2: arm B (both B and B') mean 797.7  min 720.8  max 833.5  n 6  A minus B 299.9  max(B) 833.5 vs min(A) 1017.0

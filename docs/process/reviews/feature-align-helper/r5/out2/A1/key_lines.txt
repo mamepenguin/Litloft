@@ -1,0 +1,44 @@
+2026-12-23 04:02:35,693 [INFO] app.indexer: Reconciliation complete: added=3, deactivated=0, purged=0, drift_repaired=0, thumbnails_synced=0, resumed=3
+2026-12-23 04:02:38,031 [INFO] app.workers.embedder: Text encoder switched to ONNX: backend=onnx build_seconds=24.11189714295324 lowest_cosine=0.999999999998906
+2026-12-23 04:02:38,621 [INFO] app.workers.clip: CLIP image encoder switched to ONNX: backend=onnx build_seconds=18.124658137909137 lowest_cosine=0.9999999999926679
+2026-12-23 04:02:41,455 [INFO] app.workers.whisper: Loading Whisper model: openai/whisper-large-v3-turbo (size: large-v3-turbo)
+2026-12-23 04:02:43,288 [INFO] app.workers.whisper: Whisper model loaded successfully
+2026-12-23 04:03:19,074 [INFO] app.workers.whisper: transcription-event intelligence.transcription.completed {'file_id': '4697sB_qMJM6', 'drive': 'r5synth', 'provider': 'whisper_local', 'segments_count': 14, 'words_count': 164, 'has_diarization': False}
+2026-12-23 04:04:15,415 [INFO] app.workers.whisper: transcription-event intelligence.transcription.completed {'file_id': 'havUCLwAwsns', 'drive': 'r5synth', 'provider': 'whisper_local', 'segments_count': 45, 'words_count': 532, 'has_diarization': False}
+2026-12-23 04:04:35,604 [INFO] app.workers.ocr: Releasing OCR engine (idle timeout)
+2026-12-23 04:04:35,702 [INFO] app.workers.clip: Releasing SigLIP vision session (idle timeout)
+2026-12-23 04:05:09,418 [INFO] app.workers.whisper: transcription-event intelligence.transcription.completed {'file_id': 'afuZwMoXMAYf', 'drive': 'r5synth', 'provider': 'whisper_local', 'segments_count': 36, 'words_count': 688, 'has_diarization': False}
+2026-12-23 04:05:35,787 [INFO] app.workers.whisper: Unloading Whisper model to free RAM
+2026-12-23 04:09:47,991 [INFO] app.workers.refine: refine-event intelligence.refine.started {'file_id': 'havUCLwAwsns', 'drive': 'r5synth', 'chunk_count': 14, 'job_id': 'f806278a494343a386c7db2c87121e76'}
+2026-12-23 04:09:51,710 [INFO] app.workers.aligner: aligner: loading wav2vec2 model lang=en
+2026-12-23 04:10:22,117 [WARNING] app.workers.refine: refine: havUCLwAwsns: left 1 chunk(s) as they were because realignment failed
+2026-12-23 04:10:22,643 [INFO] app.workers.aligner: aligner: releasing 1 model(s)
+2026-12-23 04:10:23,004 [INFO] app.workers.refine: refine-event intelligence.refine.completed {'file_id': 'havUCLwAwsns', 'drive': 'r5synth', 'job_id': 'f806278a494343a386c7db2c87121e76', 'refined_count': 13, 'skipped_count': 1, 'aligned_count': 13, 'aligner_skipped': 1, 'rechunked_count': 14}
+2026-12-23 04:10:24,436 [INFO] app.workers.refine: refine-event intelligence.refine.started {'file_id': 'afuZwMoXMAYf', 'drive': 'r5synth', 'chunk_count': 14, 'job_id': '3b8afc3b2e5840eabed3f69f8895b2db'}
+2026-12-23 04:10:24,834 [INFO] app.workers.aligner: aligner: loading wav2vec2 model lang=ja
+2026-12-23 04:11:23,951 [INFO] app.workers.aligner: aligner: releasing 1 model(s)
+2026-12-23 04:11:24,193 [INFO] app.workers.refine: refine-event intelligence.refine.completed {'file_id': 'afuZwMoXMAYf', 'drive': 'r5synth', 'job_id': '3b8afc3b2e5840eabed3f69f8895b2db', 'refined_count': 14, 'skipped_count': 0, 'aligned_count': 14, 'aligner_skipped': 0, 'rechunked_count': 13}
+2026-12-23 04:11:33,782 [INFO] app.workers.aligner: aligner: loading wav2vec2 model lang=en
+2026-12-23 04:11:34,695 [WARNING] app.workers.aligner: aligner: align failed lang=en (TypeError)
+2026-12-23 04:11:34,706 [INFO] app.workers.aligner: aligner: releasing 1 model(s)
+2026-12-23 04:11:34,963 [INFO] app.workers.aligner: aligner: loading wav2vec2 model lang=en
+2026-12-23 04:11:35,635 [WARNING] app.workers.aligner: aligner: align failed lang=en (TypeError)
+2026-12-23 04:11:35,648 [INFO] app.workers.aligner: aligner: releasing 1 model(s)
+2026-12-23 04:11:35,939 [INFO] app.workers.aligner: aligner: loading wav2vec2 model lang=en
+2026-12-23 04:11:36,586 [WARNING] app.workers.aligner: aligner: align failed lang=en (TypeError)
+2026-12-23 04:11:36,598 [INFO] app.workers.aligner: aligner: releasing 1 model(s)
+2026-12-23 04:11:36,873 [INFO] app.workers.aligner: aligner: loading wav2vec2 model lang=ja
+2026-12-23 04:11:40,208 [WARNING] app.workers.aligner: aligner: align failed lang=ja (TypeError)
+2026-12-23 04:11:40,220 [INFO] app.workers.aligner: aligner: releasing 1 model(s)
+2026-12-23 04:11:40,496 [INFO] app.workers.aligner: aligner: loading wav2vec2 model lang=ja
+2026-12-23 04:11:43,202 [WARNING] app.workers.aligner: aligner: align failed lang=ja (TypeError)
+2026-12-23 04:11:43,213 [INFO] app.workers.aligner: aligner: releasing 1 model(s)
+2026-12-23 04:11:43,488 [INFO] app.workers.aligner: aligner: loading wav2vec2 model lang=ja
+2026-12-23 04:11:46,046 [WARNING] app.workers.aligner: aligner: align failed lang=ja (TypeError)
+2026-12-23 04:11:46,059 [INFO] app.workers.aligner: aligner: releasing 1 model(s)
+2026-12-23 04:11:46,344 [INFO] app.workers.aligner: aligner: loading wav2vec2 model lang=en
+2026-12-23 04:11:47,189 [WARNING] app.workers.aligner: aligner: align failed lang=en (TypeError)
+2026-12-23 04:11:47,199 [INFO] app.workers.aligner: aligner: releasing 1 model(s)
+2026-12-23 04:11:47,456 [INFO] app.workers.aligner: aligner: loading wav2vec2 model lang=en
+2026-12-23 04:11:48,089 [WARNING] app.workers.aligner: aligner: align failed lang=en (TypeError)
+2026-12-23 04:11:48,100 [INFO] app.workers.aligner: aligner: releasing 1 model(s)

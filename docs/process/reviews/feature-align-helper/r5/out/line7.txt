@@ -1,0 +1,27 @@
+refine requests: [('en1.mp4', 200), ('ja1.mp4', 200)] refine jobs ended after [('en1.mp4', 0.0), ('ja1.mp4', 0.0)]
+LLM stub chat requests before / after the two refine requests: 29 29
+  log: 2026-12-23 03:11:27,705 [INFO] app.workers.refine: refine-event intelligence.refine.started {'file_id': '11raY_OzrKFH', 'drive': 'r5synth', 'chunk_count': 14, 'job_id': '5eabee127e674563a9acc708cd052fea'}
+  log: 2026-12-23 03:11:27,875 [INFO] app.workers.refine: refine-event intelligence.refine.failed {'file_id': '11raY_OzrKFH', 'drive': 'r5synth', 'job_id': '5eabee127e674563a9acc708cd052fea', 'error': 'aligner unavailable: alignment helper unavailable during load: unavailable (start_failed)'}
+  log: 2026-12-23 03:11:29,729 [INFO] app.workers.refine: refine-event intelligence.refine.started {'file_id': '-oAui1mB8Yh-', 'drive': 'r5synth', 'chunk_count': 14, 'job_id': '30894688c3514773a65616ebb909d48c'}
+  log: 2026-12-23 03:11:29,900 [INFO] app.workers.refine: refine-event intelligence.refine.failed {'file_id': '-oAui1mB8Yh-', 'drive': 'r5synth', 'job_id': '30894688c3514773a65616ebb909d48c', 'error': 'aligner unavailable: alignment helper unavailable during load: unavailable (start_failed)'}
+helper start failures in the log: 6
+  log: 2026-12-23 03:11:27,822 [WARNING] app.helpers.align_manager: alignment helper failed to start: exited with exit code 1 before loading: ImportError: r5 variant: whisperx is not importable
+  log: 2026-12-23 03:11:29,867 [WARNING] app.helpers.align_manager: alignment helper failed to start: exited with exit code 1 before loading: ImportError: r5 variant: whisperx is not importable
+  log: 2026-12-23 03:11:35,755 [WARNING] app.helpers.align_manager: alignment helper failed to start: exited with exit code 1 before loading: ImportError: r5 variant: whisperx is not importable
+  log: 2026-12-23 03:21:36,783 [WARNING] app.helpers.align_manager: alignment helper failed to start: exited with exit code 1 before loading: ImportError: r5 variant: whisperx is not importable
+  log: 2026-12-23 03:31:37,461 [WARNING] app.helpers.align_manager: alignment helper failed to start: exited with exit code 1 before loading: ImportError: r5 variant: whisperx is not importable
+  log: 2026-12-23 03:41:38,111 [WARNING] app.helpers.align_manager: alignment helper failed to start: exited with exit code 1 before loading: ImportError: r5 variant: whisperx is not importable
+corrections: [('en1.mp4', 1, 200), ('ja1.mp4', 1, 200), ('en2.mp4', 1, 200)]
+samples of state: 62 over 1831 s
+item attempts first seen at (s after the corrections were sent):
+   ('en1.mp4', 1) {0: 0, 1: 30, 2: 631, 3: 1231, 4: 1831}
+   ('ja1.mp4', 1) {0: 0, 1: 30, 2: 631, 3: 1231, 4: 1831}
+   ('en2.mp4', 1) {0: 0, 1: 30, 2: 631, 3: 1231, 4: 1831}
+last state:
+   {'file': 'en1.mp4', 'index': 1, 'chunk': [1, 0, 1], 'item': [4, '2026-12-23 03:41:38.166388'], 'words': 0}
+   {'file': 'ja1.mp4', 'index': 1, 'chunk': [1, 0, 1], 'item': [4, '2026-12-23 03:41:38.234150'], 'words': 0}
+   {'file': 'en2.mp4', 'index': 1, 'chunk': [1, 0, 1], 'item': [4, '2026-12-23 03:41:38.280072'], 'words': 0}
+  cap_final en2.mp4 #1: corrected, words_pending True, words_pending_attempts 0, word rows in its span 0, follow-up items of the file [{'type': 'utterance', 'chunk_index': 1, 'attempts': 4}]
+  cap_final en1.mp4 #1: corrected, words_pending True, words_pending_attempts 0, word rows in its span 0, follow-up items of the file [{'type': 'utterance', 'chunk_index': 1, 'attempts': 4}]
+  cap_final ja1.mp4 #1: corrected, words_pending True, words_pending_attempts 0, word rows in its span 0, follow-up items of the file [{'type': 'utterance', 'chunk_index': 1, 'attempts': 4}]
+refine request on a file with a pending item: [('en2.mp4', 409, '{"detail":{"code":"corrected"}}')]

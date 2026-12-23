@@ -1,0 +1,5 @@
+{"t_acq": 1797990372.495, "wait": 0.0, "hold": 0.407, "thread": "offload_3", "caller": "get_search_db", "align_calls": 0, "align_s": 0.0}
+{"t_acq": 1797990459.851, "wait": 0.0, "hold": 1.785, "thread": "offload_0", "caller": "get_search_db", "align_calls": 2, "align_s": 1.771}
+{"t_acq": 1797990461.636, "wait": 1.529, "hold": 0.001, "thread": "offload_1", "caller": "get_search_db", "align_calls": 0, "align_s": 0.0}
+{"t_acq": 1797990463.539, "wait": 0.0, "hold": 5.906, "thread": "offload_1", "caller": "get_search_db", "align_calls": 2, "align_s": 5.894}
+{"t_acq": 1797990469.445, "wait": 2.45, "hold": 0.001, "thread": "offload_4", "caller": "get_search_db", "align_calls": 0, "align_s": 0.0}
