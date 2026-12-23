@@ -1,0 +1,20 @@
+{"t": 1798020145.779, "ev": "healthy", "mode": "warm"}
+{"t": 1798020210.856, "ev": "files_whisper_indexed", "ids": {"warm_ja.mp4": "sY31n1ee-zBo", "warm_en.mp4": "f3RXE41XORfo"}}
+{"t": 1798020216.932, "ev": "queue_idle", "ok": true}
+{"t": 1798020216.96, "ev": "captured_transcript"}
+{"t": 1798020246.936, "ev": "settle1_end", "started_after_idle_s": 30.0}
+{"t": 1798020246.94, "ev": "refine_request", "file": "warm_en.mp4", "file_id": "f3RXE41XORfo"}
+{"t": 1798020246.977, "ev": "refine_response", "file": "warm_en.mp4", "status": 200, "body": "{\"job_id\":\"a01e258d764740d996bfbce05500bc70\",\"chunk_count\":2}"}
+{"t": 1798020255.04, "ev": "refine_end", "file": "warm_en.mp4", "seconds": 6.1}
+{"t": 1798020255.041, "ev": "refine_request", "file": "warm_ja.mp4", "file_id": "sY31n1ee-zBo"}
+{"t": 1798020255.047, "ev": "refine_response", "file": "warm_ja.mp4", "status": 200, "body": "{\"job_id\":\"f32c6c8563a649b18ba59ab4bb25c34a\",\"chunk_count\":2}"}
+{"t": 1798020263.132, "ev": "refine_end", "file": "warm_ja.mp4", "seconds": 6.1}
+{"t": 1798020263.134, "ev": "stub_counts", "before": 0, "after": 2}
+{"t": 1798020263.163, "ev": "captured_refine"}
+{"t": 1798020263.164, "ev": "corr_request_start"}
+{"t": 1798020263.178, "ev": "corr_put", "file": "warm_en.mp4", "index": 0, "status": 200, "resp": "{\"index\":0,\"text\":\"The market opens at 8 in, the morning Farmers bring fresh vegetables, and set them on wooden tables, "}
+{"t": 1798020263.186, "ev": "corr_put", "file": "warm_ja.mp4", "index": 0, "status": 200, "resp": "{\"index\":0,\"text\":\"朝早く公園には静かな、風が吹いています犬を、連れた人がゆっくりと、歩いています池のそば、のベンチでお茶を飲み、ます\",\"start\":0.14,\"end\":10.76,\"refinedAt\":null,"}
+{"t": 1798020263.186, "ev": "corr_requests_done", "n": 2}
+{"t": 1798020275.217, "ev": "corr_end", "seconds": 12.0, "items_left": 0}
+{"t": 1798020275.254, "ev": "captured_final"}
+{"t": 1798020305.22, "ev": "settle2_end", "after_corr_end_s": 30.0}

@@ -1,0 +1,4 @@
+pair     file      T (first differing transcript chunk starts at, s)  transcript before T  refine output before T
+A1/B1    en2.mp4   39.400                                             equal                equal (3 chunks, 120 words compared)
+A1/B1    en1.mp4   168.260                                            equal                equal (13 chunks, 481 words compared)
+A1/B1    ja1.mp4   none: equal over the whole file                    equal                equal (13 chunks, 934 words compared)

@@ -1,0 +1,26 @@
+{"t": 1798021249.13, "ev": "healthy", "mode": "normal"}
+{"t": 1798021609.807, "ev": "files_whisper_indexed", "ids": {"en2.mp4": "cSdzxiJg1SJq", "en1.mp4": "7Wmd_UV6j2xc", "ja1.mp4": "Iw4pn5QfltI_"}}
+{"t": 1798021619.192, "ev": "queue_idle", "ok": true}
+{"t": 1798021619.24, "ev": "captured_transcript"}
+{"t": 1798021889.202, "ev": "settle1_end", "started_after_idle_s": 270.0}
+{"t": 1798021889.215, "ev": "refine_request", "file": "en1.mp4", "file_id": "7Wmd_UV6j2xc"}
+{"t": 1798021889.242, "ev": "refine_response", "file": "en1.mp4", "status": 200, "body": "{\"job_id\":\"5f0288ae03d54d3588f3b7f6066c9549\",\"chunk_count\":14}"}
+{"t": 1798021923.854, "ev": "refine_end", "file": "en1.mp4", "seconds": 32.6}
+{"t": 1798021923.855, "ev": "refine_request", "file": "ja1.mp4", "file_id": "Iw4pn5QfltI_"}
+{"t": 1798021923.869, "ev": "refine_response", "file": "ja1.mp4", "status": 200, "body": "{\"job_id\":\"cef5eecacfd445968511b3317d636791\",\"chunk_count\":14}"}
+{"t": 1798021984.703, "ev": "refine_end", "file": "ja1.mp4", "seconds": 58.8}
+{"t": 1798021984.705, "ev": "stub_counts", "before": 6, "after": 10}
+{"t": 1798021984.75, "ev": "captured_refine"}
+{"t": 1798021984.751, "ev": "corr_request_start"}
+{"t": 1798021984.785, "ev": "corr_put", "file": "en1.mp4", "index": 1, "status": 200, "resp": "{\"index\":1,\"text\":\"The conductor checks the doors and, waves to the driver Outside the, window the fields are green and,"}
+{"t": 1798021984.8, "ev": "corr_put", "file": "en1.mp4", "index": 3, "status": 200, "resp": "{\"index\":3,\"text\":\"On the first floor there is, a desk where visitors can borrow, headphones The second floor holds the,"}
+{"t": 1798021984.812, "ev": "corr_put", "file": "en1.mp4", "index": 5, "status": 200, "resp": "{\"index\":5,\"text\":\"A gardener trims the hedges while, two children watch the goldfish In, the afternoon a cooking class "}
+{"t": 1798021984.824, "ev": "corr_put", "file": "ja1.mp4", "index": 1, "status": 200, "resp": "{\"index\":1,\"text\":\"駅の近くのパン屋さん、では焼きたてのパンが、並び始めました店の前、を通ると温かいバター、の香りがします私はい、つも小さなロールパン、を2つ買って会社へ向、かいます\",\"start\":16.12,\"end"}
+{"t": 1798021984.837, "ev": "corr_put", "file": "ja1.mp4", "index": 3, "status": 200, "resp": "{\"index\":3,\"text\":\"20分ほどで大きな公、園のある町に着きまし、た公園の池では白い鳥、が静かに泳いでいます、ベンチに座ってお弁当、を食べている家族もい、ます\",\"start\":43.04,\"end\":56.08,\"refi"}
+{"t": 1798021984.852, "ev": "corr_put", "file": "ja1.mp4", "index": 5, "status": 200, "resp": "{\"index\":5,\"text\":\"窓際の席からは庭の木、々が見えて心が落ち着、きます午後は会議が2、つあり資料の準備に少、し時間がかかりました\",\"start\":73.09,\"end\":83.64,\"refinedAt\":null,\"c"}
+{"t": 1798021984.867, "ev": "corr_put", "file": "en2.mp4", "index": 1, "status": 200, "resp": "{\"index\":1,\"text\":\"We decided to keep the best tools and give the rest to a repair club. At noon we took a break and dra"}
+{"t": 1798021984.883, "ev": "corr_put", "file": "en2.mp4", "index": 2, "status": 200, "resp": "{\"index\":2,\"text\":\"When the paint dried we arranged the boxes by size and wrote labels. It took the whole day, but the g"}
+{"t": 1798021984.883, "ev": "corr_requests_done", "n": 8}
+{"t": 1798022023.046, "ev": "corr_end", "seconds": 38.2, "items_left": 0}
+{"t": 1798022023.08, "ev": "captured_final"}
+{"t": 1798022323.048, "ev": "settle2_end", "after_corr_end_s": 300.0}

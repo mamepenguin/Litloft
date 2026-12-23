@@ -1,0 +1,3 @@
+{"t_acq": 1798020252.431, "wait": 0.0, "hold": 1.619, "thread": "offload_5", "caller": "get_search_db", "align_calls": 2, "align_s": 1.591}
+{"t_acq": 1798020258.096, "wait": 0.0, "hold": 3.781, "thread": "offload_5", "caller": "get_search_db", "align_calls": 2, "align_s": 3.764}
+{"t_acq": 1798020261.878, "wait": 1.946, "hold": 0.002, "thread": "offload_2", "caller": "get_search_db", "align_calls": 0, "align_s": 0.0}
