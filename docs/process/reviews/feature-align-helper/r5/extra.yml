@@ -18,7 +18,7 @@ services:
       - OPENAI_API_KEY=
       - ASSEMBLYAI_API_KEY=
       - GEMINI_API_KEY=
-      - LLM_API_KEY_R5STUB=r5-stub-not-a-secret
+      - LLM_API_KEY_R5STUB=stub
       - PYTHONPATH=/r5/hook
       - R5_OUT=${R5_OUT:-/tmp}
     volumes:
