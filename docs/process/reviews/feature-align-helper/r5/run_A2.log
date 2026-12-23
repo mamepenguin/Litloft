@@ -1,0 +1,9 @@
+11:15:23 variant A2 arm A mode normal base warm2
+11:15:23 up rc 0 [' Container video_share-align-helper-intelligence-1 Started']
+11:15:23 driver started 0 s after up
+11:28:48 done after 805 s
+11:29:02 a_inproc rc 0 erWarning: Passing `gradient_checkpointing` to a config initialization is deprecated and will be removed in v5 Transformers. Using `model.gradient_checkpointing_enable()` instead, or if you are using the `Trainer` API, pass `gradient_checkpointing=True` in your `TrainingArguments`.
+  warnings.warn(
+
+11:29:02 collected /Users/libre/Sources/video_share-align-helper/docs/process/reviews/feature-align-helper/r5/out/A2
+RUNEXIT_A2 0

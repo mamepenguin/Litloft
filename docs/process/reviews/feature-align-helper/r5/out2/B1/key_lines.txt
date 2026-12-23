@@ -1,0 +1,25 @@
+2026-12-23 04:17:18,961 [INFO] app.indexer: Reconciliation complete: added=3, deactivated=0, purged=0, drift_repaired=0, thumbnails_synced=0, resumed=3
+2026-12-23 04:17:21,268 [INFO] app.workers.embedder: Text encoder switched to ONNX: backend=onnx build_seconds=24.11189714295324 lowest_cosine=0.999999999998906
+2026-12-23 04:17:21,808 [INFO] app.workers.clip: CLIP image encoder switched to ONNX: backend=onnx build_seconds=18.124658137909137 lowest_cosine=0.9999999999926679
+2026-12-23 04:17:23,904 [INFO] app.workers.whisper: Loading Whisper model: openai/whisper-large-v3-turbo (size: large-v3-turbo)
+2026-12-23 04:17:25,966 [INFO] app.workers.whisper: Whisper model loaded successfully
+2026-12-23 04:18:07,250 [INFO] app.workers.whisper: transcription-event intelligence.transcription.completed {'file_id': '4697sB_qMJM6', 'drive': 'r5synth', 'provider': 'whisper_local', 'segments_count': 14, 'words_count': 166, 'has_diarization': False}
+2026-12-23 04:19:05,001 [INFO] app.workers.whisper: transcription-event intelligence.transcription.completed {'file_id': 'havUCLwAwsns', 'drive': 'r5synth', 'provider': 'whisper_local', 'segments_count': 46, 'words_count': 499, 'has_diarization': False}
+2026-12-23 04:19:18,874 [INFO] app.workers.ocr: Releasing OCR engine (idle timeout)
+2026-12-23 04:19:18,966 [INFO] app.workers.clip: Releasing SigLIP vision session (idle timeout)
+2026-12-23 04:19:53,464 [INFO] app.workers.whisper: transcription-event intelligence.transcription.completed {'file_id': 'afuZwMoXMAYf', 'drive': 'r5synth', 'provider': 'whisper_local', 'segments_count': 36, 'words_count': 688, 'has_diarization': False}
+2026-12-23 04:20:19,056 [INFO] app.workers.whisper: Unloading Whisper model to free RAM
+2026-12-23 04:24:31,203 [INFO] app.workers.refine: refine-event intelligence.refine.started {'file_id': 'havUCLwAwsns', 'drive': 'r5synth', 'chunk_count': 14, 'job_id': '6d217dc57be84c5da18bdb8dfd3548aa'}
+2026-12-23 04:24:34,052 [INFO] app.helpers.align_manager: alignment helper ready (pid 2258, 2.8s from start)
+2026-12-23 04:24:43,643 [INFO] app.workers.refine: refine-event intelligence.refine.completed {'file_id': 'havUCLwAwsns', 'drive': 'r5synth', 'job_id': '6d217dc57be84c5da18bdb8dfd3548aa', 'refined_count': 14, 'skipped_count': 0, 'aligned_count': 14, 'aligner_skipped': 0, 'rechunked_count': 14}
+2026-12-23 04:24:45,293 [INFO] app.workers.refine: refine-event intelligence.refine.started {'file_id': 'afuZwMoXMAYf', 'drive': 'r5synth', 'chunk_count': 14, 'job_id': '3a39b537cf7745ccbe2aa6f4bb9f394f'}
+2026-12-23 04:24:46,040 [WARNING] app.helpers.align_manager: alignment helper stderr: /usr/local/lib/python3.12/site-packages/transformers/configuration_utils.py:315: UserWarning: Passing `gradient_checkpointing` to a config initialization is deprecated and will be removed in v5 Transformers. Using `model.gradient_checkpointing_enable()` instead, or if you are using the `Trainer` API, pass `gradie
+2026-12-23 04:24:46,041 [WARNING] app.helpers.align_manager: alignment helper stderr:   warnings.warn(
+2026-12-23 04:25:12,396 [INFO] app.workers.refine: refine-event intelligence.refine.completed {'file_id': 'afuZwMoXMAYf', 'drive': 'r5synth', 'job_id': '3a39b537cf7745ccbe2aa6f4bb9f394f', 'refined_count': 14, 'skipped_count': 0, 'aligned_count': 14, 'aligner_skipped': 0, 'rechunked_count': 13}
+2026-12-23 04:25:20,454 [WARNING] app.helpers.align_manager: alignment helper stderr: /usr/local/lib/python3.12/site-packages/transformers/configuration_utils.py:315: UserWarning: Passing `gradient_checkpointing` to a config initialization is deprecated and will be removed in v5 Transformers. Using `model.gradient_checkpointing_enable()` instead, or if you are using the `Trainer` API, pass `gradie
+2026-12-23 04:25:20,454 [WARNING] app.helpers.align_manager: alignment helper stderr:   warnings.warn(
+2026-12-23 04:25:25,237 [WARNING] app.helpers.align_manager: alignment helper stderr: /usr/local/lib/python3.12/site-packages/transformers/configuration_utils.py:315: UserWarning: Passing `gradient_checkpointing` to a config initialization is deprecated and will be removed in v5 Transformers. Using `model.gradient_checkpointing_enable()` instead, or if you are using the `Trainer` API, pass `gradie
+2026-12-23 04:25:25,237 [WARNING] app.helpers.align_manager: alignment helper stderr:   warnings.warn(
+2026-12-23 04:25:29,731 [WARNING] app.helpers.align_manager: alignment helper stderr: /usr/local/lib/python3.12/site-packages/transformers/configuration_utils.py:315: UserWarning: Passing `gradient_checkpointing` to a config initialization is deprecated and will be removed in v5 Transformers. Using `model.gradient_checkpointing_enable()` instead, or if you are using the `Trainer` API, pass `gradie
+2026-12-23 04:25:29,732 [WARNING] app.helpers.align_manager: alignment helper stderr:   warnings.warn(
+2026-12-23 04:27:19,235 [INFO] app.helpers.align_manager: alignment helper stopped with exit code 0

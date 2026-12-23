@@ -1,0 +1,8549 @@
+{
+"en2.mp4": {
+"file_id": "cSdzxiJg1SJq",
+"whisper_indexed": true,
+"duration": 52.467982,
+"chunks": [
+{
+"index": 0,
+"start": 0.0,
+"end": 12.92,
+"text": "Last weekend we cleaned the garage and sorted the old tools into boxes. There were screws of every size, a few rusty hammers and a broken ladder. My neighbor offered to help and brought a cart for the heavy items.",
+"language": "en",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 1,
+"start": 13.6,
+"end": 25.1,
+"text": "We decided to keep the best tools and give the rest to a repair club. At noon we took a break and drank cold tea in the shade. The afternoon was spent painting the shelves a light shade of blue.",
+"language": "en",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 2,
+"start": 25.72,
+"end": 38.9,
+"text": "When the paint dried we arranged the boxes by size and wrote labels. It took the whole day, but the garage looks bright and tidy now. Next month we plan to build a small work bench against the back wall.",
+"language": "en",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 3,
+"start": 39.4,
+"end": 51.34,
+"text": "A friend has promised to lend a saw and a measuring tape. We will start with simple drawings and buy the wood from the local shop. If the weather stays warm, the work should be finished in two weekends.",
+"language": "en",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 4,
+"start": 51.34,
+"end": 51.94,
+"text": "BCC. Thank you.",
+"language": "en",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+}
+],
+"words": [
+{
+"text": "Last",
+"language": "en",
+"start": 0.0,
+"end": 0.32
+},
+{
+"text": "weekend",
+"language": "en",
+"start": 0.32,
+"end": 0.72
+},
+{
+"text": "we",
+"language": "en",
+"start": 0.72,
+"end": 0.92
+},
+{
+"text": "cleaned",
+"language": "en",
+"start": 0.92,
+"end": 1.26
+},
+{
+"text": "the",
+"language": "en",
+"start": 1.26,
+"end": 1.42
+},
+{
+"text": "garage",
+"language": "en",
+"start": 1.42,
+"end": 1.8
+},
+{
+"text": "and",
+"language": "en",
+"start": 1.8,
+"end": 2.08
+},
+{
+"text": "sorted",
+"language": "en",
+"start": 2.08,
+"end": 2.42
+},
+{
+"text": "the",
+"language": "en",
+"start": 2.42,
+"end": 2.64
+},
+{
+"text": "old",
+"language": "en",
+"start": 2.64,
+"end": 2.88
+},
+{
+"text": "tools",
+"language": "en",
+"start": 2.88,
+"end": 3.14
+},
+{
+"text": "into",
+"language": "en",
+"start": 3.14,
+"end": 3.4
+},
+{
+"text": "boxes.",
+"language": "en",
+"start": 3.4,
+"end": 3.9
+},
+{
+"text": "There",
+"language": "en",
+"start": 4.62,
+"end": 5.14
+},
+{
+"text": "were",
+"language": "en",
+"start": 5.14,
+"end": 5.28
+},
+{
+"text": "screws",
+"language": "en",
+"start": 5.28,
+"end": 5.58
+},
+{
+"text": "of",
+"language": "en",
+"start": 5.58,
+"end": 5.8
+},
+{
+"text": "every",
+"language": "en",
+"start": 5.8,
+"end": 6.08
+},
+{
+"text": "size,",
+"language": "en",
+"start": 6.08,
+"end": 6.6
+},
+{
+"text": "a",
+"language": "en",
+"start": 6.8,
+"end": 7.02
+},
+{
+"text": "few",
+"language": "en",
+"start": 7.02,
+"end": 7.18
+},
+{
+"text": "rusty",
+"language": "en",
+"start": 7.18,
+"end": 7.54
+},
+{
+"text": "hammers",
+"language": "en",
+"start": 7.54,
+"end": 7.96
+},
+{
+"text": "and",
+"language": "en",
+"start": 7.96,
+"end": 8.12
+},
+{
+"text": "a",
+"language": "en",
+"start": 8.12,
+"end": 8.22
+},
+{
+"text": "broken",
+"language": "en",
+"start": 8.22,
+"end": 8.54
+},
+{
+"text": "ladder.",
+"language": "en",
+"start": 8.54,
+"end": 8.92
+},
+{
+"text": "My",
+"language": "en",
+"start": 9.52,
+"end": 10.04
+},
+{
+"text": "neighbor",
+"language": "en",
+"start": 10.04,
+"end": 10.3
+},
+{
+"text": "offered",
+"language": "en",
+"start": 10.3,
+"end": 10.66
+},
+{
+"text": "to",
+"language": "en",
+"start": 10.66,
+"end": 10.8
+},
+{
+"text": "help",
+"language": "en",
+"start": 10.8,
+"end": 11.06
+},
+{
+"text": "and",
+"language": "en",
+"start": 11.06,
+"end": 11.22
+},
+{
+"text": "brought",
+"language": "en",
+"start": 11.22,
+"end": 11.48
+},
+{
+"text": "a",
+"language": "en",
+"start": 11.48,
+"end": 11.72
+},
+{
+"text": "cart",
+"language": "en",
+"start": 11.72,
+"end": 11.94
+},
+{
+"text": "for",
+"language": "en",
+"start": 11.94,
+"end": 12.12
+},
+{
+"text": "the",
+"language": "en",
+"start": 12.12,
+"end": 12.26
+},
+{
+"text": "heavy",
+"language": "en",
+"start": 12.26,
+"end": 12.46
+},
+{
+"text": "items.",
+"language": "en",
+"start": 12.46,
+"end": 12.92
+},
+{
+"text": "We",
+"language": "en",
+"start": 13.6,
+"end": 14.12
+},
+{
+"text": "decided",
+"language": "en",
+"start": 14.12,
+"end": 14.54
+},
+{
+"text": "to",
+"language": "en",
+"start": 14.54,
+"end": 14.78
+},
+{
+"text": "keep",
+"language": "en",
+"start": 14.78,
+"end": 15.0
+},
+{
+"text": "the",
+"language": "en",
+"start": 15.0,
+"end": 15.16
+},
+{
+"text": "best",
+"language": "en",
+"start": 15.16,
+"end": 15.42
+},
+{
+"text": "tools",
+"language": "en",
+"start": 15.42,
+"end": 15.68
+},
+{
+"text": "and",
+"language": "en",
+"start": 15.68,
+"end": 15.92
+},
+{
+"text": "give",
+"language": "en",
+"start": 15.92,
+"end": 16.1
+},
+{
+"text": "the",
+"language": "en",
+"start": 16.1,
+"end": 16.24
+},
+{
+"text": "rest",
+"language": "en",
+"start": 16.24,
+"end": 16.48
+},
+{
+"text": "to",
+"language": "en",
+"start": 16.48,
+"end": 16.62
+},
+{
+"text": "a",
+"language": "en",
+"start": 16.62,
+"end": 16.72
+},
+{
+"text": "repair",
+"language": "en",
+"start": 16.72,
+"end": 17.02
+},
+{
+"text": "club.",
+"language": "en",
+"start": 17.02,
+"end": 17.38
+},
+{
+"text": "At",
+"language": "en",
+"start": 17.88,
+"end": 18.4
+},
+{
+"text": "noon",
+"language": "en",
+"start": 18.4,
+"end": 18.58
+},
+{
+"text": "we",
+"language": "en",
+"start": 18.58,
+"end": 18.74
+},
+{
+"text": "took",
+"language": "en",
+"start": 18.74,
+"end": 18.96
+},
+{
+"text": "a",
+"language": "en",
+"start": 18.96,
+"end": 19.12
+},
+{
+"text": "break",
+"language": "en",
+"start": 19.12,
+"end": 19.36
+},
+{
+"text": "and",
+"language": "en",
+"start": 19.36,
+"end": 19.54
+},
+{
+"text": "drank",
+"language": "en",
+"start": 19.54,
+"end": 19.84
+},
+{
+"text": "cold",
+"language": "en",
+"start": 19.84,
+"end": 20.14
+},
+{
+"text": "tea",
+"language": "en",
+"start": 20.14,
+"end": 20.38
+},
+{
+"text": "in",
+"language": "en",
+"start": 20.38,
+"end": 20.56
+},
+{
+"text": "the",
+"language": "en",
+"start": 20.56,
+"end": 20.66
+},
+{
+"text": "shade.",
+"language": "en",
+"start": 20.66,
+"end": 21.02
+},
+{
+"text": "The",
+"language": "en",
+"start": 21.58,
+"end": 22.02
+},
+{
+"text": "afternoon",
+"language": "en",
+"start": 22.02,
+"end": 22.46
+},
+{
+"text": "was",
+"language": "en",
+"start": 22.46,
+"end": 22.76
+},
+{
+"text": "spent",
+"language": "en",
+"start": 22.76,
+"end": 23.08
+},
+{
+"text": "painting",
+"language": "en",
+"start": 23.08,
+"end": 23.44
+},
+{
+"text": "the",
+"language": "en",
+"start": 23.44,
+"end": 23.68
+},
+{
+"text": "shelves",
+"language": "en",
+"start": 23.68,
+"end": 23.98
+},
+{
+"text": "a",
+"language": "en",
+"start": 23.98,
+"end": 24.18
+},
+{
+"text": "light",
+"language": "en",
+"start": 24.18,
+"end": 24.36
+},
+{
+"text": "shade",
+"language": "en",
+"start": 24.36,
+"end": 24.62
+},
+{
+"text": "of",
+"language": "en",
+"start": 24.62,
+"end": 24.8
+},
+{
+"text": "blue.",
+"language": "en",
+"start": 24.8,
+"end": 25.1
+},
+{
+"text": "When",
+"language": "en",
+"start": 25.72,
+"end": 26.24
+},
+{
+"text": "the",
+"language": "en",
+"start": 26.24,
+"end": 26.38
+},
+{
+"text": "paint",
+"language": "en",
+"start": 26.38,
+"end": 26.64
+},
+{
+"text": "dried",
+"language": "en",
+"start": 26.64,
+"end": 26.94
+},
+{
+"text": "we",
+"language": "en",
+"start": 26.94,
+"end": 27.16
+},
+{
+"text": "arranged",
+"language": "en",
+"start": 27.16,
+"end": 27.56
+},
+{
+"text": "the",
+"language": "en",
+"start": 27.56,
+"end": 27.76
+},
+{
+"text": "boxes",
+"language": "en",
+"start": 27.76,
+"end": 28.12
+},
+{
+"text": "by",
+"language": "en",
+"start": 28.12,
+"end": 28.4
+},
+{
+"text": "size",
+"language": "en",
+"start": 28.4,
+"end": 28.74
+},
+{
+"text": "and",
+"language": "en",
+"start": 28.74,
+"end": 28.9
+},
+{
+"text": "wrote",
+"language": "en",
+"start": 28.9,
+"end": 29.12
+},
+{
+"text": "labels.",
+"language": "en",
+"start": 29.12,
+"end": 29.58
+},
+{
+"text": "It",
+"language": "en",
+"start": 30.28,
+"end": 30.8
+},
+{
+"text": "took",
+"language": "en",
+"start": 30.8,
+"end": 31.04
+},
+{
+"text": "the",
+"language": "en",
+"start": 31.04,
+"end": 31.22
+},
+{
+"text": "whole",
+"language": "en",
+"start": 31.22,
+"end": 31.4
+},
+{
+"text": "day,",
+"language": "en",
+"start": 31.4,
+"end": 31.72
+},
+{
+"text": "but",
+"language": "en",
+"start": 31.98,
+"end": 32.16
+},
+{
+"text": "the",
+"language": "en",
+"start": 32.16,
+"end": 32.32
+},
+{
+"text": "garage",
+"language": "en",
+"start": 32.32,
+"end": 32.72
+},
+{
+"text": "looks",
+"language": "en",
+"start": 32.72,
+"end": 33.1
+},
+{
+"text": "bright",
+"language": "en",
+"start": 33.1,
+"end": 33.38
+},
+{
+"text": "and",
+"language": "en",
+"start": 33.38,
+"end": 33.6
+},
+{
+"text": "tidy",
+"language": "en",
+"start": 33.6,
+"end": 33.9
+},
+{
+"text": "now.",
+"language": "en",
+"start": 33.9,
+"end": 34.28
+},
+{
+"text": "Next",
+"language": "en",
+"start": 35.02,
+"end": 35.54
+},
+{
+"text": "month",
+"language": "en",
+"start": 35.54,
+"end": 35.78
+},
+{
+"text": "we",
+"language": "en",
+"start": 35.78,
+"end": 36.02
+},
+{
+"text": "plan",
+"language": "en",
+"start": 36.02,
+"end": 36.28
+},
+{
+"text": "to",
+"language": "en",
+"start": 36.28,
+"end": 36.48
+},
+{
+"text": "build",
+"language": "en",
+"start": 36.48,
+"end": 36.7
+},
+{
+"text": "a",
+"language": "en",
+"start": 36.7,
+"end": 36.86
+},
+{
+"text": "small",
+"language": "en",
+"start": 36.86,
+"end": 37.14
+},
+{
+"text": "work",
+"language": "en",
+"start": 37.14,
+"end": 37.46
+},
+{
+"text": "bench",
+"language": "en",
+"start": 37.46,
+"end": 37.74
+},
+{
+"text": "against",
+"language": "en",
+"start": 37.74,
+"end": 38.16
+},
+{
+"text": "the",
+"language": "en",
+"start": 38.16,
+"end": 38.34
+},
+{
+"text": "back",
+"language": "en",
+"start": 38.34,
+"end": 38.56
+},
+{
+"text": "wall.",
+"language": "en",
+"start": 38.56,
+"end": 38.9
+},
+{
+"text": "A",
+"language": "en",
+"start": 39.4,
+"end": 39.92
+},
+{
+"text": "friend",
+"language": "en",
+"start": 39.92,
+"end": 40.2
+},
+{
+"text": "has",
+"language": "en",
+"start": 40.2,
+"end": 40.46
+},
+{
+"text": "promised",
+"language": "en",
+"start": 40.46,
+"end": 40.84
+},
+{
+"text": "to",
+"language": "en",
+"start": 40.84,
+"end": 41.04
+},
+{
+"text": "lend",
+"language": "en",
+"start": 41.04,
+"end": 41.22
+},
+{
+"text": "a",
+"language": "en",
+"start": 41.22,
+"end": 41.4
+},
+{
+"text": "saw",
+"language": "en",
+"start": 41.4,
+"end": 41.58
+},
+{
+"text": "and",
+"language": "en",
+"start": 41.58,
+"end": 41.76
+},
+{
+"text": "a",
+"language": "en",
+"start": 41.76,
+"end": 41.86
+},
+{
+"text": "measuring",
+"language": "en",
+"start": 41.86,
+"end": 42.2
+},
+{
+"text": "tape.",
+"language": "en",
+"start": 42.2,
+"end": 42.54
+},
+{
+"text": "We",
+"language": "en",
+"start": 43.07,
+"end": 43.59
+},
+{
+"text": "will",
+"language": "en",
+"start": 43.59,
+"end": 43.75
+},
+{
+"text": "start",
+"language": "en",
+"start": 43.75,
+"end": 44.05
+},
+{
+"text": "with",
+"language": "en",
+"start": 44.05,
+"end": 44.27
+},
+{
+"text": "simple",
+"language": "en",
+"start": 44.27,
+"end": 44.63
+},
+{
+"text": "drawings",
+"language": "en",
+"start": 44.63,
+"end": 45.05
+},
+{
+"text": "and",
+"language": "en",
+"start": 45.05,
+"end": 45.29
+},
+{
+"text": "buy",
+"language": "en",
+"start": 45.29,
+"end": 45.49
+},
+{
+"text": "the",
+"language": "en",
+"start": 45.49,
+"end": 45.65
+},
+{
+"text": "wood",
+"language": "en",
+"start": 45.65,
+"end": 45.83
+},
+{
+"text": "from",
+"language": "en",
+"start": 45.83,
+"end": 46.01
+},
+{
+"text": "the",
+"language": "en",
+"start": 46.01,
+"end": 46.15
+},
+{
+"text": "local",
+"language": "en",
+"start": 46.15,
+"end": 46.43
+},
+{
+"text": "shop.",
+"language": "en",
+"start": 46.43,
+"end": 46.85
+},
+{
+"text": "If",
+"language": "en",
+"start": 47.38,
+"end": 47.9
+},
+{
+"text": "the",
+"language": "en",
+"start": 47.9,
+"end": 48.02
+},
+{
+"text": "weather",
+"language": "en",
+"start": 48.02,
+"end": 48.24
+},
+{
+"text": "stays",
+"language": "en",
+"start": 48.24,
+"end": 48.62
+},
+{
+"text": "warm,",
+"language": "en",
+"start": 48.62,
+"end": 49.04
+},
+{
+"text": "the",
+"language": "en",
+"start": 49.26,
+"end": 49.46
+},
+{
+"text": "work",
+"language": "en",
+"start": 49.46,
+"end": 49.74
+},
+{
+"text": "should",
+"language": "en",
+"start": 49.74,
+"end": 49.94
+},
+{
+"text": "be",
+"language": "en",
+"start": 49.94,
+"end": 50.1
+},
+{
+"text": "finished",
+"language": "en",
+"start": 50.1,
+"end": 50.44
+},
+{
+"text": "in",
+"language": "en",
+"start": 50.44,
+"end": 50.68
+},
+{
+"text": "two",
+"language": "en",
+"start": 50.68,
+"end": 50.82
+},
+{
+"text": "weekends.",
+"language": "en",
+"start": 50.82,
+"end": 51.34
+},
+{
+"text": "BCC.",
+"language": "en",
+"start": 51.34,
+"end": 51.82
+},
+{
+"text": "Thank",
+"language": "en",
+"start": 51.82,
+"end": 51.82
+},
+{
+"text": "you.",
+"language": "en",
+"start": 51.82,
+"end": 51.94
+}
+],
+"followups": []
+},
+"en1.mp4": {
+"file_id": "7Wmd_UV6j2xc",
+"whisper_indexed": true,
+"duration": 172.222993,
+"chunks": [
+{
+"index": 0,
+"start": 0.0,
+"end": 12.68,
+"text": "The morning train leaves the station at a quarter past seven. Most people on the platform are carrying umbrellas because the forecast mentions rain. A small bakery near the entrance opens early and sells warm bread.",
+"language": "en",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 1,
+"start": 13.22,
+"end": 24.32,
+"text": "The conductor checks the doors and waves to the driver. Outside the window the fields are green and the rivers are full. After 20 minutes the train stops at a town with an old clock tower.",
+"language": "en",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 2,
+"start": 25.0,
+"end": 36.72,
+"text": "Several students board with heavy bags full of books and notebooks. One of them opens a map and traces the route to the library. The library has three floors and a quiet garden behind the main hall.",
+"language": "en",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 3,
+"start": 37.48,
+"end": 49.86,
+"text": "On the first floor there is a desk where visitors can borrow headphones. The second floor holds the reading rooms, each with a long wooden table. A librarian pushes a card of returned books along the narrow aisle.",
+"language": "en",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 4,
+"start": 50.48,
+"end": 63.04,
+"text": "Near noon the sun comes through the high windows and warms the floor. Some visitors go to the garden to eat lunch on the stone benches. The garden has apple trees, a small pond and a path covered with fine gravel.",
+"language": "en",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 5,
+"start": 63.46,
+"end": 76.86,
+"text": "A gardener trims the hedges while two children watch the goldfish. In the afternoon a cooking class begins in the community kitchen across the street. The teacher shows how to cut vegetables evenly and keep the knife steady.",
+"language": "en",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 6,
+"start": 77.66,
+"end": 89.46,
+"text": "Students make a soup with carrots, potatoes and a handful of fresh herbs. The smell of the soup fills the room and everyone waits patiently. When the soup is ready they share it in small white bowls.",
+"language": "en",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 7,
+"start": 90.14,
+"end": 102.38,
+"text": "Later the group washes the dishes and sweeps the floor together. By 5 o 'clock the streets are crowded with people walking home. Bicycles line up along the canal and a boat passes slowly under the bridge.",
+"language": "en",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 8,
+"start": 102.76,
+"end": 115.38,
+"text": "A market near the bridge sells fruit, flowers and handmade soap. The vendors call out prices and wrap the purchases in brown paper. Children run between the stalls, holding balloons in bright colors.",
+"language": "en",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 9,
+"start": 116.1,
+"end": 128.86,
+"text": "As the evening grows darker, the lamps along the canal turn on one by one. A musician sets up a stool by the bridge and begins to play the guitar. Passersby stop to listen and some of them sit on the low wall.",
+"language": "en",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 10,
+"start": 129.34,
+"end": 141.82,
+"text": "The music is calm and the melody repeats like a gentle wave. Across the water, windows glow yellow in the apartment buildings. Someone is watering plants on a balcony and someone else is hanging laundry.",
+"language": "en",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 11,
+"start": 142.3,
+"end": 154.0,
+"text": "The last train of the night leaves at 10 minutes before midnight. Passengers climb aboard with tired faces and quiet voices. The doors close and the train slides out into the dark countryside.",
+"language": "en",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 12,
+"start": 154.7,
+"end": 167.47,
+"text": "A few stars appear above the hills when the clouds finally part. By the time the train reaches the final station, the town is asleep. The platform lights hum softly and a cat crosses the empty tracks.",
+"language": "en",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 13,
+"start": 168.26,
+"end": 172.02,
+"text": "Tomorrow the same routine will begin again with the morning train. This confession it makes a certainboom movie. It has backwards and Amen when the Mail was done...",
+"language": "en",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+}
+],
+"words": [
+{
+"text": "The",
+"language": "en",
+"start": 0.0,
+"end": 0.1
+},
+{
+"text": "morning",
+"language": "en",
+"start": 0.1,
+"end": 0.36
+},
+{
+"text": "train",
+"language": "en",
+"start": 0.36,
+"end": 0.68
+},
+{
+"text": "leaves",
+"language": "en",
+"start": 0.68,
+"end": 1.0
+},
+{
+"text": "the",
+"language": "en",
+"start": 1.0,
+"end": 1.2
+},
+{
+"text": "station",
+"language": "en",
+"start": 1.2,
+"end": 1.58
+},
+{
+"text": "at",
+"language": "en",
+"start": 1.58,
+"end": 1.8
+},
+{
+"text": "a",
+"language": "en",
+"start": 1.8,
+"end": 1.9
+},
+{
+"text": "quarter",
+"language": "en",
+"start": 1.9,
+"end": 2.18
+},
+{
+"text": "past",
+"language": "en",
+"start": 2.18,
+"end": 2.56
+},
+{
+"text": "seven.",
+"language": "en",
+"start": 2.56,
+"end": 2.88
+},
+{
+"text": "Most",
+"language": "en",
+"start": 3.5,
+"end": 4.1
+},
+{
+"text": "people",
+"language": "en",
+"start": 4.1,
+"end": 4.44
+},
+{
+"text": "on",
+"language": "en",
+"start": 4.44,
+"end": 4.66
+},
+{
+"text": "the",
+"language": "en",
+"start": 4.66,
+"end": 4.76
+},
+{
+"text": "platform",
+"language": "en",
+"start": 4.76,
+"end": 5.22
+},
+{
+"text": "are",
+"language": "en",
+"start": 5.22,
+"end": 5.48
+},
+{
+"text": "carrying",
+"language": "en",
+"start": 5.48,
+"end": 5.86
+},
+{
+"text": "umbrellas",
+"language": "en",
+"start": 5.86,
+"end": 6.46
+},
+{
+"text": "because",
+"language": "en",
+"start": 6.46,
+"end": 6.76
+},
+{
+"text": "the",
+"language": "en",
+"start": 6.76,
+"end": 7.0
+},
+{
+"text": "forecast",
+"language": "en",
+"start": 7.0,
+"end": 7.5
+},
+{
+"text": "mentions",
+"language": "en",
+"start": 7.5,
+"end": 7.92
+},
+{
+"text": "rain.",
+"language": "en",
+"start": 7.92,
+"end": 8.28
+},
+{
+"text": "A",
+"language": "en",
+"start": 8.7,
+"end": 9.28
+},
+{
+"text": "small",
+"language": "en",
+"start": 9.28,
+"end": 9.6
+},
+{
+"text": "bakery",
+"language": "en",
+"start": 9.6,
+"end": 10.04
+},
+{
+"text": "near",
+"language": "en",
+"start": 10.04,
+"end": 10.32
+},
+{
+"text": "the",
+"language": "en",
+"start": 10.32,
+"end": 10.52
+},
+{
+"text": "entrance",
+"language": "en",
+"start": 10.52,
+"end": 10.86
+},
+{
+"text": "opens",
+"language": "en",
+"start": 10.86,
+"end": 11.28
+},
+{
+"text": "early",
+"language": "en",
+"start": 11.28,
+"end": 11.6
+},
+{
+"text": "and",
+"language": "en",
+"start": 11.6,
+"end": 11.78
+},
+{
+"text": "sells",
+"language": "en",
+"start": 11.78,
+"end": 12.08
+},
+{
+"text": "warm",
+"language": "en",
+"start": 12.08,
+"end": 12.36
+},
+{
+"text": "bread.",
+"language": "en",
+"start": 12.36,
+"end": 12.68
+},
+{
+"text": "The",
+"language": "en",
+"start": 13.22,
+"end": 13.66
+},
+{
+"text": "conductor",
+"language": "en",
+"start": 13.66,
+"end": 14.08
+},
+{
+"text": "checks",
+"language": "en",
+"start": 14.08,
+"end": 14.5
+},
+{
+"text": "the",
+"language": "en",
+"start": 14.5,
+"end": 14.66
+},
+{
+"text": "doors",
+"language": "en",
+"start": 14.66,
+"end": 14.9
+},
+{
+"text": "and",
+"language": "en",
+"start": 14.9,
+"end": 15.06
+},
+{
+"text": "waves",
+"language": "en",
+"start": 15.06,
+"end": 15.34
+},
+{
+"text": "to",
+"language": "en",
+"start": 15.34,
+"end": 15.52
+},
+{
+"text": "the",
+"language": "en",
+"start": 15.52,
+"end": 15.66
+},
+{
+"text": "driver.",
+"language": "en",
+"start": 15.66,
+"end": 16.02
+},
+{
+"text": "Outside",
+"language": "en",
+"start": 16.66,
+"end": 17.26
+},
+{
+"text": "the",
+"language": "en",
+"start": 17.26,
+"end": 17.5
+},
+{
+"text": "window",
+"language": "en",
+"start": 17.5,
+"end": 17.78
+},
+{
+"text": "the",
+"language": "en",
+"start": 17.78,
+"end": 18.0
+},
+{
+"text": "fields",
+"language": "en",
+"start": 18.0,
+"end": 18.3
+},
+{
+"text": "are",
+"language": "en",
+"start": 18.3,
+"end": 18.48
+},
+{
+"text": "green",
+"language": "en",
+"start": 18.48,
+"end": 18.72
+},
+{
+"text": "and",
+"language": "en",
+"start": 18.72,
+"end": 18.9
+},
+{
+"text": "the",
+"language": "en",
+"start": 18.9,
+"end": 19.0
+},
+{
+"text": "rivers",
+"language": "en",
+"start": 19.0,
+"end": 19.26
+},
+{
+"text": "are",
+"language": "en",
+"start": 19.26,
+"end": 19.46
+},
+{
+"text": "full.",
+"language": "en",
+"start": 19.46,
+"end": 19.74
+},
+{
+"text": "After",
+"language": "en",
+"start": 20.38,
+"end": 20.96
+},
+{
+"text": "20",
+"language": "en",
+"start": 20.96,
+"end": 21.3
+},
+{
+"text": "minutes",
+"language": "en",
+"start": 21.3,
+"end": 21.62
+},
+{
+"text": "the",
+"language": "en",
+"start": 21.62,
+"end": 21.84
+},
+{
+"text": "train",
+"language": "en",
+"start": 21.84,
+"end": 22.12
+},
+{
+"text": "stops",
+"language": "en",
+"start": 22.12,
+"end": 22.54
+},
+{
+"text": "at",
+"language": "en",
+"start": 22.54,
+"end": 22.76
+},
+{
+"text": "a",
+"language": "en",
+"start": 22.76,
+"end": 22.88
+},
+{
+"text": "town",
+"language": "en",
+"start": 22.88,
+"end": 23.08
+},
+{
+"text": "with",
+"language": "en",
+"start": 23.08,
+"end": 23.3
+},
+{
+"text": "an",
+"language": "en",
+"start": 23.3,
+"end": 23.46
+},
+{
+"text": "old",
+"language": "en",
+"start": 23.46,
+"end": 23.68
+},
+{
+"text": "clock",
+"language": "en",
+"start": 23.68,
+"end": 23.96
+},
+{
+"text": "tower.",
+"language": "en",
+"start": 23.96,
+"end": 24.32
+},
+{
+"text": "Several",
+"language": "en",
+"start": 25.0,
+"end": 25.6
+},
+{
+"text": "students",
+"language": "en",
+"start": 25.6,
+"end": 26.06
+},
+{
+"text": "board",
+"language": "en",
+"start": 26.06,
+"end": 26.36
+},
+{
+"text": "with",
+"language": "en",
+"start": 26.36,
+"end": 26.56
+},
+{
+"text": "heavy",
+"language": "en",
+"start": 26.56,
+"end": 26.86
+},
+{
+"text": "bags",
+"language": "en",
+"start": 26.86,
+"end": 27.18
+},
+{
+"text": "full",
+"language": "en",
+"start": 27.18,
+"end": 27.4
+},
+{
+"text": "of",
+"language": "en",
+"start": 27.4,
+"end": 27.58
+},
+{
+"text": "books",
+"language": "en",
+"start": 27.58,
+"end": 27.78
+},
+{
+"text": "and",
+"language": "en",
+"start": 27.78,
+"end": 27.96
+},
+{
+"text": "notebooks.",
+"language": "en",
+"start": 27.96,
+"end": 28.38
+},
+{
+"text": "One",
+"language": "en",
+"start": 29.06,
+"end": 29.62
+},
+{
+"text": "of",
+"language": "en",
+"start": 29.62,
+"end": 29.78
+},
+{
+"text": "them",
+"language": "en",
+"start": 29.78,
+"end": 29.92
+},
+{
+"text": "opens",
+"language": "en",
+"start": 29.92,
+"end": 30.28
+},
+{
+"text": "a",
+"language": "en",
+"start": 30.28,
+"end": 30.42
+},
+{
+"text": "map",
+"language": "en",
+"start": 30.42,
+"end": 30.66
+},
+{
+"text": "and",
+"language": "en",
+"start": 30.66,
+"end": 30.82
+},
+{
+"text": "traces",
+"language": "en",
+"start": 30.82,
+"end": 31.18
+},
+{
+"text": "the",
+"language": "en",
+"start": 31.18,
+"end": 31.44
+},
+{
+"text": "route",
+"language": "en",
+"start": 31.44,
+"end": 31.62
+},
+{
+"text": "to",
+"language": "en",
+"start": 31.62,
+"end": 31.76
+},
+{
+"text": "the",
+"language": "en",
+"start": 31.76,
+"end": 31.88
+},
+{
+"text": "library.",
+"language": "en",
+"start": 31.88,
+"end": 32.34
+},
+{
+"text": "The",
+"language": "en",
+"start": 32.94,
+"end": 33.4
+},
+{
+"text": "library",
+"language": "en",
+"start": 33.4,
+"end": 33.8
+},
+{
+"text": "has",
+"language": "en",
+"start": 33.8,
+"end": 34.14
+},
+{
+"text": "three",
+"language": "en",
+"start": 34.14,
+"end": 34.34
+},
+{
+"text": "floors",
+"language": "en",
+"start": 34.34,
+"end": 34.68
+},
+{
+"text": "and",
+"language": "en",
+"start": 34.68,
+"end": 34.9
+},
+{
+"text": "a",
+"language": "en",
+"start": 34.9,
+"end": 35.0
+},
+{
+"text": "quiet",
+"language": "en",
+"start": 35.0,
+"end": 35.36
+},
+{
+"text": "garden",
+"language": "en",
+"start": 35.36,
+"end": 35.68
+},
+{
+"text": "behind",
+"language": "en",
+"start": 35.68,
+"end": 35.94
+},
+{
+"text": "the",
+"language": "en",
+"start": 35.94,
+"end": 36.22
+},
+{
+"text": "main",
+"language": "en",
+"start": 36.22,
+"end": 36.4
+},
+{
+"text": "hall.",
+"language": "en",
+"start": 36.4,
+"end": 36.72
+},
+{
+"text": "On",
+"language": "en",
+"start": 37.48,
+"end": 37.76
+},
+{
+"text": "the",
+"language": "en",
+"start": 37.76,
+"end": 37.86
+},
+{
+"text": "first",
+"language": "en",
+"start": 37.86,
+"end": 38.12
+},
+{
+"text": "floor",
+"language": "en",
+"start": 38.12,
+"end": 38.44
+},
+{
+"text": "there",
+"language": "en",
+"start": 38.44,
+"end": 38.64
+},
+{
+"text": "is",
+"language": "en",
+"start": 38.64,
+"end": 38.78
+},
+{
+"text": "a",
+"language": "en",
+"start": 38.78,
+"end": 38.9
+},
+{
+"text": "desk",
+"language": "en",
+"start": 38.9,
+"end": 39.16
+},
+{
+"text": "where",
+"language": "en",
+"start": 39.16,
+"end": 39.34
+},
+{
+"text": "visitors",
+"language": "en",
+"start": 39.34,
+"end": 39.74
+},
+{
+"text": "can",
+"language": "en",
+"start": 39.74,
+"end": 40.04
+},
+{
+"text": "borrow",
+"language": "en",
+"start": 40.04,
+"end": 40.36
+},
+{
+"text": "headphones.",
+"language": "en",
+"start": 40.36,
+"end": 40.94
+},
+{
+"text": "The",
+"language": "en",
+"start": 41.56,
+"end": 42.12
+},
+{
+"text": "second",
+"language": "en",
+"start": 42.12,
+"end": 42.42
+},
+{
+"text": "floor",
+"language": "en",
+"start": 42.42,
+"end": 42.76
+},
+{
+"text": "holds",
+"language": "en",
+"start": 42.76,
+"end": 43.14
+},
+{
+"text": "the",
+"language": "en",
+"start": 43.14,
+"end": 43.28
+},
+{
+"text": "reading",
+"language": "en",
+"start": 43.28,
+"end": 43.56
+},
+{
+"text": "rooms,",
+"language": "en",
+"start": 43.56,
+"end": 44.02
+},
+{
+"text": "each",
+"language": "en",
+"start": 44.18,
+"end": 44.44
+},
+{
+"text": "with",
+"language": "en",
+"start": 44.44,
+"end": 44.62
+},
+{
+"text": "a",
+"language": "en",
+"start": 44.62,
+"end": 44.74
+},
+{
+"text": "long",
+"language": "en",
+"start": 44.74,
+"end": 44.94
+},
+{
+"text": "wooden",
+"language": "en",
+"start": 44.94,
+"end": 45.18
+},
+{
+"text": "table.",
+"language": "en",
+"start": 45.18,
+"end": 45.6
+},
+{
+"text": "A",
+"language": "en",
+"start": 46.08,
+"end": 46.64
+},
+{
+"text": "librarian",
+"language": "en",
+"start": 46.64,
+"end": 47.14
+},
+{
+"text": "pushes",
+"language": "en",
+"start": 47.14,
+"end": 47.56
+},
+{
+"text": "a",
+"language": "en",
+"start": 47.56,
+"end": 47.86
+},
+{
+"text": "card",
+"language": "en",
+"start": 47.86,
+"end": 48.02
+},
+{
+"text": "of",
+"language": "en",
+"start": 48.02,
+"end": 48.2
+},
+{
+"text": "returned",
+"language": "en",
+"start": 48.2,
+"end": 48.52
+},
+{
+"text": "books",
+"language": "en",
+"start": 48.52,
+"end": 48.82
+},
+{
+"text": "along",
+"language": "en",
+"start": 48.82,
+"end": 49.06
+},
+{
+"text": "the",
+"language": "en",
+"start": 49.06,
+"end": 49.26
+},
+{
+"text": "narrow",
+"language": "en",
+"start": 49.26,
+"end": 49.52
+},
+{
+"text": "aisle.",
+"language": "en",
+"start": 49.52,
+"end": 49.86
+},
+{
+"text": "Near",
+"language": "en",
+"start": 50.48,
+"end": 50.98
+},
+{
+"text": "noon",
+"language": "en",
+"start": 50.98,
+"end": 51.18
+},
+{
+"text": "the",
+"language": "en",
+"start": 51.18,
+"end": 51.34
+},
+{
+"text": "sun",
+"language": "en",
+"start": 51.34,
+"end": 51.54
+},
+{
+"text": "comes",
+"language": "en",
+"start": 51.54,
+"end": 51.86
+},
+{
+"text": "through",
+"language": "en",
+"start": 51.86,
+"end": 52.04
+},
+{
+"text": "the",
+"language": "en",
+"start": 52.04,
+"end": 52.2
+},
+{
+"text": "high",
+"language": "en",
+"start": 52.2,
+"end": 52.4
+},
+{
+"text": "windows",
+"language": "en",
+"start": 52.4,
+"end": 52.76
+},
+{
+"text": "and",
+"language": "en",
+"start": 52.76,
+"end": 53.0
+},
+{
+"text": "warms",
+"language": "en",
+"start": 53.0,
+"end": 53.34
+},
+{
+"text": "the",
+"language": "en",
+"start": 53.34,
+"end": 53.48
+},
+{
+"text": "floor.",
+"language": "en",
+"start": 53.48,
+"end": 53.8
+},
+{
+"text": "Some",
+"language": "en",
+"start": 53.8,
+"end": 54.92
+},
+{
+"text": "visitors",
+"language": "en",
+"start": 54.92,
+"end": 55.32
+},
+{
+"text": "go",
+"language": "en",
+"start": 55.32,
+"end": 55.6
+},
+{
+"text": "to",
+"language": "en",
+"start": 55.6,
+"end": 55.76
+},
+{
+"text": "the",
+"language": "en",
+"start": 55.76,
+"end": 55.9
+},
+{
+"text": "garden",
+"language": "en",
+"start": 55.9,
+"end": 56.18
+},
+{
+"text": "to",
+"language": "en",
+"start": 56.18,
+"end": 56.38
+},
+{
+"text": "eat",
+"language": "en",
+"start": 56.38,
+"end": 56.58
+},
+{
+"text": "lunch",
+"language": "en",
+"start": 56.58,
+"end": 56.84
+},
+{
+"text": "on",
+"language": "en",
+"start": 56.84,
+"end": 57.04
+},
+{
+"text": "the",
+"language": "en",
+"start": 57.04,
+"end": 57.16
+},
+{
+"text": "stone",
+"language": "en",
+"start": 57.16,
+"end": 57.44
+},
+{
+"text": "benches.",
+"language": "en",
+"start": 57.44,
+"end": 57.98
+},
+{
+"text": "The",
+"language": "en",
+"start": 58.68,
+"end": 58.98
+},
+{
+"text": "garden",
+"language": "en",
+"start": 58.98,
+"end": 59.28
+},
+{
+"text": "has",
+"language": "en",
+"start": 59.28,
+"end": 59.52
+},
+{
+"text": "apple",
+"language": "en",
+"start": 59.52,
+"end": 59.82
+},
+{
+"text": "trees,",
+"language": "en",
+"start": 59.82,
+"end": 60.28
+},
+{
+"text": "a",
+"language": "en",
+"start": 60.44,
+"end": 60.66
+},
+{
+"text": "small",
+"language": "en",
+"start": 60.66,
+"end": 60.96
+},
+{
+"text": "pond",
+"language": "en",
+"start": 60.96,
+"end": 61.26
+},
+{
+"text": "and",
+"language": "en",
+"start": 61.26,
+"end": 61.42
+},
+{
+"text": "a",
+"language": "en",
+"start": 61.42,
+"end": 61.56
+},
+{
+"text": "path",
+"language": "en",
+"start": 61.56,
+"end": 61.8
+},
+{
+"text": "covered",
+"language": "en",
+"start": 61.8,
+"end": 62.16
+},
+{
+"text": "with",
+"language": "en",
+"start": 62.16,
+"end": 62.36
+},
+{
+"text": "fine",
+"language": "en",
+"start": 62.36,
+"end": 62.66
+},
+{
+"text": "gravel.",
+"language": "en",
+"start": 62.66,
+"end": 63.04
+},
+{
+"text": "A",
+"language": "en",
+"start": 63.46,
+"end": 64.06
+},
+{
+"text": "gardener",
+"language": "en",
+"start": 64.06,
+"end": 64.52
+},
+{
+"text": "trims",
+"language": "en",
+"start": 64.52,
+"end": 64.86
+},
+{
+"text": "the",
+"language": "en",
+"start": 64.86,
+"end": 64.98
+},
+{
+"text": "hedges",
+"language": "en",
+"start": 64.98,
+"end": 65.34
+},
+{
+"text": "while",
+"language": "en",
+"start": 65.34,
+"end": 65.58
+},
+{
+"text": "two",
+"language": "en",
+"start": 65.58,
+"end": 65.82
+},
+{
+"text": "children",
+"language": "en",
+"start": 65.82,
+"end": 66.24
+},
+{
+"text": "watch",
+"language": "en",
+"start": 66.24,
+"end": 66.6
+},
+{
+"text": "the",
+"language": "en",
+"start": 66.6,
+"end": 66.76
+},
+{
+"text": "goldfish.",
+"language": "en",
+"start": 66.76,
+"end": 67.34
+},
+{
+"text": "In",
+"language": "en",
+"start": 68.06,
+"end": 68.36
+},
+{
+"text": "the",
+"language": "en",
+"start": 68.36,
+"end": 68.48
+},
+{
+"text": "afternoon",
+"language": "en",
+"start": 68.48,
+"end": 68.94
+},
+{
+"text": "a",
+"language": "en",
+"start": 68.94,
+"end": 69.14
+},
+{
+"text": "cooking",
+"language": "en",
+"start": 69.14,
+"end": 69.42
+},
+{
+"text": "class",
+"language": "en",
+"start": 69.42,
+"end": 69.8
+},
+{
+"text": "begins",
+"language": "en",
+"start": 69.8,
+"end": 70.16
+},
+{
+"text": "in",
+"language": "en",
+"start": 70.16,
+"end": 70.36
+},
+{
+"text": "the",
+"language": "en",
+"start": 70.36,
+"end": 70.46
+},
+{
+"text": "community",
+"language": "en",
+"start": 70.46,
+"end": 70.94
+},
+{
+"text": "kitchen",
+"language": "en",
+"start": 70.94,
+"end": 71.32
+},
+{
+"text": "across",
+"language": "en",
+"start": 71.32,
+"end": 71.72
+},
+{
+"text": "the",
+"language": "en",
+"start": 71.72,
+"end": 72.0
+},
+{
+"text": "street.",
+"language": "en",
+"start": 72.0,
+"end": 72.36
+},
+{
+"text": "The",
+"language": "en",
+"start": 72.36,
+"end": 73.38
+},
+{
+"text": "teacher",
+"language": "en",
+"start": 73.38,
+"end": 73.7
+},
+{
+"text": "shows",
+"language": "en",
+"start": 73.7,
+"end": 74.1
+},
+{
+"text": "how",
+"language": "en",
+"start": 74.1,
+"end": 74.3
+},
+{
+"text": "to",
+"language": "en",
+"start": 74.3,
+"end": 74.46
+},
+{
+"text": "cut",
+"language": "en",
+"start": 74.46,
+"end": 74.68
+},
+{
+"text": "vegetables",
+"language": "en",
+"start": 74.68,
+"end": 75.18
+},
+{
+"text": "evenly",
+"language": "en",
+"start": 75.18,
+"end": 75.64
+},
+{
+"text": "and",
+"language": "en",
+"start": 75.64,
+"end": 75.86
+},
+{
+"text": "keep",
+"language": "en",
+"start": 75.86,
+"end": 76.1
+},
+{
+"text": "the",
+"language": "en",
+"start": 76.1,
+"end": 76.26
+},
+{
+"text": "knife",
+"language": "en",
+"start": 76.26,
+"end": 76.5
+},
+{
+"text": "steady.",
+"language": "en",
+"start": 76.5,
+"end": 76.86
+},
+{
+"text": "Students",
+"language": "en",
+"start": 77.66,
+"end": 78.18
+},
+{
+"text": "make",
+"language": "en",
+"start": 78.18,
+"end": 78.54
+},
+{
+"text": "a",
+"language": "en",
+"start": 78.54,
+"end": 78.68
+},
+{
+"text": "soup",
+"language": "en",
+"start": 78.68,
+"end": 78.9
+},
+{
+"text": "with",
+"language": "en",
+"start": 78.9,
+"end": 79.12
+},
+{
+"text": "carrots,",
+"language": "en",
+"start": 79.12,
+"end": 79.66
+},
+{
+"text": "potatoes",
+"language": "en",
+"start": 79.88,
+"end": 80.4
+},
+{
+"text": "and",
+"language": "en",
+"start": 80.4,
+"end": 80.64
+},
+{
+"text": "a",
+"language": "en",
+"start": 80.64,
+"end": 80.76
+},
+{
+"text": "handful",
+"language": "en",
+"start": 80.76,
+"end": 81.1
+},
+{
+"text": "of",
+"language": "en",
+"start": 81.1,
+"end": 81.34
+},
+{
+"text": "fresh",
+"language": "en",
+"start": 81.34,
+"end": 81.6
+},
+{
+"text": "herbs.",
+"language": "en",
+"start": 81.6,
+"end": 81.94
+},
+{
+"text": "The",
+"language": "en",
+"start": 82.56,
+"end": 83.0
+},
+{
+"text": "smell",
+"language": "en",
+"start": 83.0,
+"end": 83.24
+},
+{
+"text": "of",
+"language": "en",
+"start": 83.24,
+"end": 83.4
+},
+{
+"text": "the",
+"language": "en",
+"start": 83.4,
+"end": 83.52
+},
+{
+"text": "soup",
+"language": "en",
+"start": 83.52,
+"end": 83.78
+},
+{
+"text": "fills",
+"language": "en",
+"start": 83.78,
+"end": 84.06
+},
+{
+"text": "the",
+"language": "en",
+"start": 84.06,
+"end": 84.24
+},
+{
+"text": "room",
+"language": "en",
+"start": 84.24,
+"end": 84.44
+},
+{
+"text": "and",
+"language": "en",
+"start": 84.44,
+"end": 84.62
+},
+{
+"text": "everyone",
+"language": "en",
+"start": 84.62,
+"end": 84.96
+},
+{
+"text": "waits",
+"language": "en",
+"start": 84.96,
+"end": 85.34
+},
+{
+"text": "patiently.",
+"language": "en",
+"start": 85.34,
+"end": 85.9
+},
+{
+"text": "When",
+"language": "en",
+"start": 86.5,
+"end": 87.02
+},
+{
+"text": "the",
+"language": "en",
+"start": 87.02,
+"end": 87.14
+},
+{
+"text": "soup",
+"language": "en",
+"start": 87.14,
+"end": 87.4
+},
+{
+"text": "is",
+"language": "en",
+"start": 87.4,
+"end": 87.56
+},
+{
+"text": "ready",
+"language": "en",
+"start": 87.56,
+"end": 87.82
+},
+{
+"text": "they",
+"language": "en",
+"start": 87.82,
+"end": 88.02
+},
+{
+"text": "share",
+"language": "en",
+"start": 88.02,
+"end": 88.26
+},
+{
+"text": "it",
+"language": "en",
+"start": 88.26,
+"end": 88.38
+},
+{
+"text": "in",
+"language": "en",
+"start": 88.38,
+"end": 88.52
+},
+{
+"text": "small",
+"language": "en",
+"start": 88.52,
+"end": 88.84
+},
+{
+"text": "white",
+"language": "en",
+"start": 88.84,
+"end": 89.14
+},
+{
+"text": "bowls.",
+"language": "en",
+"start": 89.14,
+"end": 89.46
+},
+{
+"text": "Later",
+"language": "en",
+"start": 90.14,
+"end": 90.66
+},
+{
+"text": "the",
+"language": "en",
+"start": 90.66,
+"end": 90.84
+},
+{
+"text": "group",
+"language": "en",
+"start": 90.84,
+"end": 91.06
+},
+{
+"text": "washes",
+"language": "en",
+"start": 91.06,
+"end": 91.38
+},
+{
+"text": "the",
+"language": "en",
+"start": 91.38,
+"end": 91.64
+},
+{
+"text": "dishes",
+"language": "en",
+"start": 91.64,
+"end": 91.92
+},
+{
+"text": "and",
+"language": "en",
+"start": 91.92,
+"end": 92.16
+},
+{
+"text": "sweeps",
+"language": "en",
+"start": 92.16,
+"end": 92.54
+},
+{
+"text": "the",
+"language": "en",
+"start": 92.54,
+"end": 92.7
+},
+{
+"text": "floor",
+"language": "en",
+"start": 92.7,
+"end": 92.96
+},
+{
+"text": "together.",
+"language": "en",
+"start": 92.96,
+"end": 93.4
+},
+{
+"text": "By",
+"language": "en",
+"start": 93.4,
+"end": 94.48
+},
+{
+"text": "5",
+"language": "en",
+"start": 94.48,
+"end": 94.78
+},
+{
+"text": "o",
+"language": "en",
+"start": 94.78,
+"end": 94.92
+},
+{
+"text": "'clock",
+"language": "en",
+"start": 94.92,
+"end": 95.18
+},
+{
+"text": "the",
+"language": "en",
+"start": 95.18,
+"end": 95.38
+},
+{
+"text": "streets",
+"language": "en",
+"start": 95.38,
+"end": 95.68
+},
+{
+"text": "are",
+"language": "en",
+"start": 95.68,
+"end": 95.86
+},
+{
+"text": "crowded",
+"language": "en",
+"start": 95.86,
+"end": 96.22
+},
+{
+"text": "with",
+"language": "en",
+"start": 96.22,
+"end": 96.46
+},
+{
+"text": "people",
+"language": "en",
+"start": 96.46,
+"end": 96.86
+},
+{
+"text": "walking",
+"language": "en",
+"start": 96.86,
+"end": 97.22
+},
+{
+"text": "home.",
+"language": "en",
+"start": 97.22,
+"end": 97.64
+},
+{
+"text": "Bicycles",
+"language": "en",
+"start": 98.48,
+"end": 99.08
+},
+{
+"text": "line",
+"language": "en",
+"start": 99.08,
+"end": 99.32
+},
+{
+"text": "up",
+"language": "en",
+"start": 99.32,
+"end": 99.52
+},
+{
+"text": "along",
+"language": "en",
+"start": 99.52,
+"end": 99.78
+},
+{
+"text": "the",
+"language": "en",
+"start": 99.78,
+"end": 99.94
+},
+{
+"text": "canal",
+"language": "en",
+"start": 99.94,
+"end": 100.24
+},
+{
+"text": "and",
+"language": "en",
+"start": 100.24,
+"end": 100.46
+},
+{
+"text": "a",
+"language": "en",
+"start": 100.46,
+"end": 100.6
+},
+{
+"text": "boat",
+"language": "en",
+"start": 100.6,
+"end": 100.76
+},
+{
+"text": "passes",
+"language": "en",
+"start": 100.76,
+"end": 101.16
+},
+{
+"text": "slowly",
+"language": "en",
+"start": 101.16,
+"end": 101.54
+},
+{
+"text": "under",
+"language": "en",
+"start": 101.54,
+"end": 101.82
+},
+{
+"text": "the",
+"language": "en",
+"start": 101.82,
+"end": 102.02
+},
+{
+"text": "bridge.",
+"language": "en",
+"start": 102.02,
+"end": 102.38
+},
+{
+"text": "A",
+"language": "en",
+"start": 102.76,
+"end": 103.36
+},
+{
+"text": "market",
+"language": "en",
+"start": 103.36,
+"end": 103.68
+},
+{
+"text": "near",
+"language": "en",
+"start": 103.68,
+"end": 103.92
+},
+{
+"text": "the",
+"language": "en",
+"start": 103.92,
+"end": 104.1
+},
+{
+"text": "bridge",
+"language": "en",
+"start": 104.1,
+"end": 104.34
+},
+{
+"text": "sells",
+"language": "en",
+"start": 104.34,
+"end": 104.66
+},
+{
+"text": "fruit,",
+"language": "en",
+"start": 104.66,
+"end": 105.08
+},
+{
+"text": "flowers",
+"language": "en",
+"start": 105.3,
+"end": 105.72
+},
+{
+"text": "and",
+"language": "en",
+"start": 105.72,
+"end": 105.92
+},
+{
+"text": "handmade",
+"language": "en",
+"start": 105.92,
+"end": 106.34
+},
+{
+"text": "soap.",
+"language": "en",
+"start": 106.34,
+"end": 106.74
+},
+{
+"text": "The",
+"language": "en",
+"start": 107.28,
+"end": 107.74
+},
+{
+"text": "vendors",
+"language": "en",
+"start": 107.74,
+"end": 108.04
+},
+{
+"text": "call",
+"language": "en",
+"start": 108.04,
+"end": 108.36
+},
+{
+"text": "out",
+"language": "en",
+"start": 108.36,
+"end": 108.58
+},
+{
+"text": "prices",
+"language": "en",
+"start": 108.58,
+"end": 108.96
+},
+{
+"text": "and",
+"language": "en",
+"start": 108.96,
+"end": 109.22
+},
+{
+"text": "wrap",
+"language": "en",
+"start": 109.22,
+"end": 109.44
+},
+{
+"text": "the",
+"language": "en",
+"start": 109.44,
+"end": 109.6
+},
+{
+"text": "purchases",
+"language": "en",
+"start": 109.6,
+"end": 110.06
+},
+{
+"text": "in",
+"language": "en",
+"start": 110.06,
+"end": 110.32
+},
+{
+"text": "brown",
+"language": "en",
+"start": 110.32,
+"end": 110.56
+},
+{
+"text": "paper.",
+"language": "en",
+"start": 110.56,
+"end": 111.02
+},
+{
+"text": "Children",
+"language": "en",
+"start": 111.62,
+"end": 112.22
+},
+{
+"text": "run",
+"language": "en",
+"start": 112.22,
+"end": 112.52
+},
+{
+"text": "between",
+"language": "en",
+"start": 112.52,
+"end": 112.82
+},
+{
+"text": "the",
+"language": "en",
+"start": 112.82,
+"end": 113.1
+},
+{
+"text": "stalls,",
+"language": "en",
+"start": 113.1,
+"end": 113.46
+},
+{
+"text": "holding",
+"language": "en",
+"start": 113.68,
+"end": 114.14
+},
+{
+"text": "balloons",
+"language": "en",
+"start": 114.14,
+"end": 114.52
+},
+{
+"text": "in",
+"language": "en",
+"start": 114.52,
+"end": 114.72
+},
+{
+"text": "bright",
+"language": "en",
+"start": 114.72,
+"end": 114.98
+},
+{
+"text": "colors.",
+"language": "en",
+"start": 114.98,
+"end": 115.38
+},
+{
+"text": "As",
+"language": "en",
+"start": 116.1,
+"end": 116.54
+},
+{
+"text": "the",
+"language": "en",
+"start": 116.54,
+"end": 116.68
+},
+{
+"text": "evening",
+"language": "en",
+"start": 116.68,
+"end": 117.0
+},
+{
+"text": "grows",
+"language": "en",
+"start": 117.0,
+"end": 117.34
+},
+{
+"text": "darker,",
+"language": "en",
+"start": 117.34,
+"end": 117.74
+},
+{
+"text": "the",
+"language": "en",
+"start": 118.0,
+"end": 118.18
+},
+{
+"text": "lamps",
+"language": "en",
+"start": 118.18,
+"end": 118.46
+},
+{
+"text": "along",
+"language": "en",
+"start": 118.46,
+"end": 118.7
+},
+{
+"text": "the",
+"language": "en",
+"start": 118.7,
+"end": 118.88
+},
+{
+"text": "canal",
+"language": "en",
+"start": 118.88,
+"end": 119.24
+},
+{
+"text": "turn",
+"language": "en",
+"start": 119.24,
+"end": 119.52
+},
+{
+"text": "on",
+"language": "en",
+"start": 119.52,
+"end": 119.7
+},
+{
+"text": "one",
+"language": "en",
+"start": 119.7,
+"end": 119.92
+},
+{
+"text": "by",
+"language": "en",
+"start": 119.92,
+"end": 120.08
+},
+{
+"text": "one.",
+"language": "en",
+"start": 120.08,
+"end": 120.42
+},
+{
+"text": "A",
+"language": "en",
+"start": 120.42,
+"end": 121.4
+},
+{
+"text": "musician",
+"language": "en",
+"start": 121.4,
+"end": 121.84
+},
+{
+"text": "sets",
+"language": "en",
+"start": 121.84,
+"end": 122.2
+},
+{
+"text": "up",
+"language": "en",
+"start": 122.2,
+"end": 122.42
+},
+{
+"text": "a",
+"language": "en",
+"start": 122.42,
+"end": 122.52
+},
+{
+"text": "stool",
+"language": "en",
+"start": 122.52,
+"end": 122.74
+},
+{
+"text": "by",
+"language": "en",
+"start": 122.74,
+"end": 122.94
+},
+{
+"text": "the",
+"language": "en",
+"start": 122.94,
+"end": 123.1
+},
+{
+"text": "bridge",
+"language": "en",
+"start": 123.1,
+"end": 123.34
+},
+{
+"text": "and",
+"language": "en",
+"start": 123.34,
+"end": 123.48
+},
+{
+"text": "begins",
+"language": "en",
+"start": 123.48,
+"end": 123.82
+},
+{
+"text": "to",
+"language": "en",
+"start": 123.82,
+"end": 124.0
+},
+{
+"text": "play",
+"language": "en",
+"start": 124.0,
+"end": 124.22
+},
+{
+"text": "the",
+"language": "en",
+"start": 124.22,
+"end": 124.4
+},
+{
+"text": "guitar.",
+"language": "en",
+"start": 124.4,
+"end": 124.78
+},
+{
+"text": "Passersby",
+"language": "en",
+"start": 125.78,
+"end": 126.34
+},
+{
+"text": "stop",
+"language": "en",
+"start": 126.34,
+"end": 126.66
+},
+{
+"text": "to",
+"language": "en",
+"start": 126.66,
+"end": 126.9
+},
+{
+"text": "listen",
+"language": "en",
+"start": 126.9,
+"end": 127.18
+},
+{
+"text": "and",
+"language": "en",
+"start": 127.18,
+"end": 127.38
+},
+{
+"text": "some",
+"language": "en",
+"start": 127.38,
+"end": 127.58
+},
+{
+"text": "of",
+"language": "en",
+"start": 127.58,
+"end": 127.72
+},
+{
+"text": "them",
+"language": "en",
+"start": 127.72,
+"end": 127.86
+},
+{
+"text": "sit",
+"language": "en",
+"start": 127.86,
+"end": 128.1
+},
+{
+"text": "on",
+"language": "en",
+"start": 128.1,
+"end": 128.24
+},
+{
+"text": "the",
+"language": "en",
+"start": 128.24,
+"end": 128.36
+},
+{
+"text": "low",
+"language": "en",
+"start": 128.36,
+"end": 128.54
+},
+{
+"text": "wall.",
+"language": "en",
+"start": 128.54,
+"end": 128.86
+},
+{
+"text": "The",
+"language": "en",
+"start": 129.34,
+"end": 129.84
+},
+{
+"text": "music",
+"language": "en",
+"start": 129.84,
+"end": 130.12
+},
+{
+"text": "is",
+"language": "en",
+"start": 130.12,
+"end": 130.36
+},
+{
+"text": "calm",
+"language": "en",
+"start": 130.36,
+"end": 130.62
+},
+{
+"text": "and",
+"language": "en",
+"start": 130.62,
+"end": 130.76
+},
+{
+"text": "the",
+"language": "en",
+"start": 130.76,
+"end": 130.86
+},
+{
+"text": "melody",
+"language": "en",
+"start": 130.86,
+"end": 131.18
+},
+{
+"text": "repeats",
+"language": "en",
+"start": 131.18,
+"end": 131.62
+},
+{
+"text": "like",
+"language": "en",
+"start": 131.62,
+"end": 131.88
+},
+{
+"text": "a",
+"language": "en",
+"start": 131.88,
+"end": 132.0
+},
+{
+"text": "gentle",
+"language": "en",
+"start": 132.0,
+"end": 132.32
+},
+{
+"text": "wave.",
+"language": "en",
+"start": 132.32,
+"end": 132.76
+},
+{
+"text": "Across",
+"language": "en",
+"start": 133.38,
+"end": 133.94
+},
+{
+"text": "the",
+"language": "en",
+"start": 133.94,
+"end": 134.16
+},
+{
+"text": "water,",
+"language": "en",
+"start": 134.16,
+"end": 134.5
+},
+{
+"text": "windows",
+"language": "en",
+"start": 134.7,
+"end": 135.12
+},
+{
+"text": "glow",
+"language": "en",
+"start": 135.12,
+"end": 135.46
+},
+{
+"text": "yellow",
+"language": "en",
+"start": 135.46,
+"end": 135.76
+},
+{
+"text": "in",
+"language": "en",
+"start": 135.76,
+"end": 135.98
+},
+{
+"text": "the",
+"language": "en",
+"start": 135.98,
+"end": 136.08
+},
+{
+"text": "apartment",
+"language": "en",
+"start": 136.08,
+"end": 136.52
+},
+{
+"text": "buildings.",
+"language": "en",
+"start": 136.52,
+"end": 137.08
+},
+{
+"text": "Someone",
+"language": "en",
+"start": 137.8,
+"end": 138.36
+},
+{
+"text": "is",
+"language": "en",
+"start": 138.36,
+"end": 138.58
+},
+{
+"text": "watering",
+"language": "en",
+"start": 138.58,
+"end": 138.9
+},
+{
+"text": "plants",
+"language": "en",
+"start": 138.9,
+"end": 139.3
+},
+{
+"text": "on",
+"language": "en",
+"start": 139.3,
+"end": 139.52
+},
+{
+"text": "a",
+"language": "en",
+"start": 139.52,
+"end": 139.64
+},
+{
+"text": "balcony",
+"language": "en",
+"start": 139.64,
+"end": 140.08
+},
+{
+"text": "and",
+"language": "en",
+"start": 140.08,
+"end": 140.28
+},
+{
+"text": "someone",
+"language": "en",
+"start": 140.28,
+"end": 140.62
+},
+{
+"text": "else",
+"language": "en",
+"start": 140.62,
+"end": 140.9
+},
+{
+"text": "is",
+"language": "en",
+"start": 140.9,
+"end": 141.08
+},
+{
+"text": "hanging",
+"language": "en",
+"start": 141.08,
+"end": 141.38
+},
+{
+"text": "laundry.",
+"language": "en",
+"start": 141.38,
+"end": 141.82
+},
+{
+"text": "The",
+"language": "en",
+"start": 142.3,
+"end": 142.86
+},
+{
+"text": "last",
+"language": "en",
+"start": 142.86,
+"end": 143.12
+},
+{
+"text": "train",
+"language": "en",
+"start": 143.12,
+"end": 143.38
+},
+{
+"text": "of",
+"language": "en",
+"start": 143.38,
+"end": 143.56
+},
+{
+"text": "the",
+"language": "en",
+"start": 143.56,
+"end": 143.66
+},
+{
+"text": "night",
+"language": "en",
+"start": 143.66,
+"end": 143.88
+},
+{
+"text": "leaves",
+"language": "en",
+"start": 143.88,
+"end": 144.2
+},
+{
+"text": "at",
+"language": "en",
+"start": 144.2,
+"end": 144.36
+},
+{
+"text": "10",
+"language": "en",
+"start": 144.36,
+"end": 144.56
+},
+{
+"text": "minutes",
+"language": "en",
+"start": 144.56,
+"end": 144.88
+},
+{
+"text": "before",
+"language": "en",
+"start": 144.88,
+"end": 145.26
+},
+{
+"text": "midnight.",
+"language": "en",
+"start": 145.26,
+"end": 145.72
+},
+{
+"text": "Passengers",
+"language": "en",
+"start": 146.66,
+"end": 147.22
+},
+{
+"text": "climb",
+"language": "en",
+"start": 147.22,
+"end": 147.6
+},
+{
+"text": "aboard",
+"language": "en",
+"start": 147.6,
+"end": 147.9
+},
+{
+"text": "with",
+"language": "en",
+"start": 147.9,
+"end": 148.14
+},
+{
+"text": "tired",
+"language": "en",
+"start": 148.14,
+"end": 148.46
+},
+{
+"text": "faces",
+"language": "en",
+"start": 148.46,
+"end": 148.88
+},
+{
+"text": "and",
+"language": "en",
+"start": 148.88,
+"end": 149.12
+},
+{
+"text": "quiet",
+"language": "en",
+"start": 149.12,
+"end": 149.46
+},
+{
+"text": "voices.",
+"language": "en",
+"start": 149.46,
+"end": 149.92
+},
+{
+"text": "The",
+"language": "en",
+"start": 150.52,
+"end": 151.04
+},
+{
+"text": "doors",
+"language": "en",
+"start": 151.04,
+"end": 151.28
+},
+{
+"text": "close",
+"language": "en",
+"start": 151.28,
+"end": 151.62
+},
+{
+"text": "and",
+"language": "en",
+"start": 151.62,
+"end": 151.82
+},
+{
+"text": "the",
+"language": "en",
+"start": 151.82,
+"end": 151.92
+},
+{
+"text": "train",
+"language": "en",
+"start": 151.92,
+"end": 152.2
+},
+{
+"text": "slides",
+"language": "en",
+"start": 152.2,
+"end": 152.62
+},
+{
+"text": "out",
+"language": "en",
+"start": 152.62,
+"end": 152.86
+},
+{
+"text": "into",
+"language": "en",
+"start": 152.86,
+"end": 153.04
+},
+{
+"text": "the",
+"language": "en",
+"start": 153.04,
+"end": 153.22
+},
+{
+"text": "dark",
+"language": "en",
+"start": 153.22,
+"end": 153.46
+},
+{
+"text": "countryside.",
+"language": "en",
+"start": 153.46,
+"end": 154.0
+},
+{
+"text": "A",
+"language": "en",
+"start": 154.7,
+"end": 155.22
+},
+{
+"text": "few",
+"language": "en",
+"start": 155.22,
+"end": 155.44
+},
+{
+"text": "stars",
+"language": "en",
+"start": 155.44,
+"end": 155.76
+},
+{
+"text": "appear",
+"language": "en",
+"start": 155.76,
+"end": 156.1
+},
+{
+"text": "above",
+"language": "en",
+"start": 156.1,
+"end": 156.34
+},
+{
+"text": "the",
+"language": "en",
+"start": 156.34,
+"end": 156.52
+},
+{
+"text": "hills",
+"language": "en",
+"start": 156.52,
+"end": 156.72
+},
+{
+"text": "when",
+"language": "en",
+"start": 156.72,
+"end": 156.94
+},
+{
+"text": "the",
+"language": "en",
+"start": 156.94,
+"end": 157.06
+},
+{
+"text": "clouds",
+"language": "en",
+"start": 157.06,
+"end": 157.38
+},
+{
+"text": "finally",
+"language": "en",
+"start": 157.38,
+"end": 157.88
+},
+{
+"text": "part.",
+"language": "en",
+"start": 157.88,
+"end": 158.24
+},
+{
+"text": "By",
+"language": "en",
+"start": 158.78,
+"end": 159.3
+},
+{
+"text": "the",
+"language": "en",
+"start": 159.3,
+"end": 159.48
+},
+{
+"text": "time",
+"language": "en",
+"start": 159.48,
+"end": 159.68
+},
+{
+"text": "the",
+"language": "en",
+"start": 159.68,
+"end": 159.86
+},
+{
+"text": "train",
+"language": "en",
+"start": 159.86,
+"end": 160.1
+},
+{
+"text": "reaches",
+"language": "en",
+"start": 160.1,
+"end": 160.5
+},
+{
+"text": "the",
+"language": "en",
+"start": 160.5,
+"end": 160.74
+},
+{
+"text": "final",
+"language": "en",
+"start": 160.74,
+"end": 161.06
+},
+{
+"text": "station,",
+"language": "en",
+"start": 161.06,
+"end": 161.56
+},
+{
+"text": "the",
+"language": "en",
+"start": 161.86,
+"end": 162.06
+},
+{
+"text": "town",
+"language": "en",
+"start": 162.06,
+"end": 162.28
+},
+{
+"text": "is",
+"language": "en",
+"start": 162.28,
+"end": 162.46
+},
+{
+"text": "asleep.",
+"language": "en",
+"start": 162.46,
+"end": 162.86
+},
+{
+"text": "The",
+"language": "en",
+"start": 163.37,
+"end": 163.89
+},
+{
+"text": "platform",
+"language": "en",
+"start": 163.89,
+"end": 164.33
+},
+{
+"text": "lights",
+"language": "en",
+"start": 164.33,
+"end": 164.81
+},
+{
+"text": "hum",
+"language": "en",
+"start": 164.81,
+"end": 164.99
+},
+{
+"text": "softly",
+"language": "en",
+"start": 164.99,
+"end": 165.45
+},
+{
+"text": "and",
+"language": "en",
+"start": 165.45,
+"end": 165.65
+},
+{
+"text": "a",
+"language": "en",
+"start": 165.65,
+"end": 165.79
+},
+{
+"text": "cat",
+"language": "en",
+"start": 165.79,
+"end": 165.97
+},
+{
+"text": "crosses",
+"language": "en",
+"start": 165.97,
+"end": 166.37
+},
+{
+"text": "the",
+"language": "en",
+"start": 166.37,
+"end": 166.61
+},
+{
+"text": "empty",
+"language": "en",
+"start": 166.61,
+"end": 166.95
+},
+{
+"text": "tracks.",
+"language": "en",
+"start": 166.95,
+"end": 167.47
+},
+{
+"text": "Tomorrow",
+"language": "en",
+"start": 168.26,
+"end": 168.78
+},
+{
+"text": "the",
+"language": "en",
+"start": 168.78,
+"end": 169.0
+},
+{
+"text": "same",
+"language": "en",
+"start": 169.0,
+"end": 169.26
+},
+{
+"text": "routine",
+"language": "en",
+"start": 169.26,
+"end": 169.66
+},
+{
+"text": "will",
+"language": "en",
+"start": 169.66,
+"end": 169.9
+},
+{
+"text": "begin",
+"language": "en",
+"start": 169.9,
+"end": 170.18
+},
+{
+"text": "again",
+"language": "en",
+"start": 170.18,
+"end": 170.42
+},
+{
+"text": "with",
+"language": "en",
+"start": 170.42,
+"end": 170.68
+},
+{
+"text": "the",
+"language": "en",
+"start": 170.68,
+"end": 170.82
+},
+{
+"text": "morning",
+"language": "en",
+"start": 170.82,
+"end": 171.06
+},
+{
+"text": "train.",
+"language": "en",
+"start": 171.06,
+"end": 171.46
+},
+{
+"text": "This",
+"language": "en",
+"start": 171.46,
+"end": 171.46
+},
+{
+"text": "confession",
+"language": "en",
+"start": 171.46,
+"end": 171.46
+},
+{
+"text": "it",
+"language": "en",
+"start": 171.46,
+"end": 171.46
+},
+{
+"text": "makes",
+"language": "en",
+"start": 171.46,
+"end": 171.46
+},
+{
+"text": "a",
+"language": "en",
+"start": 171.46,
+"end": 171.46
+},
+{
+"text": "certainboom",
+"language": "en",
+"start": 171.46,
+"end": 171.56
+},
+{
+"text": "movie.",
+"language": "en",
+"start": 171.56,
+"end": 171.64
+},
+{
+"text": "It",
+"language": "en",
+"start": 171.84,
+"end": 172.02
+},
+{
+"text": "has",
+"language": "en",
+"start": 172.02,
+"end": 172.02
+},
+{
+"text": "backwards",
+"language": "en",
+"start": 172.02,
+"end": 172.02
+},
+{
+"text": "and",
+"language": "en",
+"start": 172.02,
+"end": 172.02
+},
+{
+"text": "Amen",
+"language": "en",
+"start": 172.02,
+"end": 172.02
+},
+{
+"text": "when",
+"language": "en",
+"start": 172.02,
+"end": 172.02
+},
+{
+"text": "the",
+"language": "en",
+"start": 172.02,
+"end": 172.02
+},
+{
+"text": "Mail",
+"language": "en",
+"start": 172.02,
+"end": 172.02
+},
+{
+"text": "was",
+"language": "en",
+"start": 172.02,
+"end": 172.02
+},
+{
+"text": "done...",
+"language": "en",
+"start": 172.02,
+"end": 172.02
+}
+],
+"followups": []
+},
+"ja1.mp4": {
+"file_id": "Iw4pn5QfltI_",
+"whisper_indexed": true,
+"duration": 188.464989,
+"chunks": [
+{
+"index": 0,
+"start": 0.0,
+"end": 15.1,
+"text": "朝の駅は、通勤する人たちでにぎわっています。改札の前では、駅員さんが小さな声で案内をしています。今日の天気は晴れですが、午後からは少し雲が増えるそうです。",
+"language": "ja",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 1,
+"start": 15.86,
+"end": 31.22,
+"text": "駅の近くのパン屋さんでは、焼きたてのパンが並び始めました。店の前を通ると、温かいバターの香りがします。私はいつも、小さなロールパンを2つ買って、会社へ向かいます。",
+"language": "ja",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 2,
+"start": 31.84,
+"end": 42.16,
+"text": "電車は、帝国通りに到着し、人々はゆっくりと乗り込みます。窓の外には、川や田んぼや、遠くの山が見えます。",
+"language": "ja",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 3,
+"start": 42.96,
+"end": 56.09,
+"text": "20分ほどで、大きな公園のある町に着きました。公園の池では、白い鳥が静かに泳いでいます。ベンチに座って、お弁当を食べている家族もいます。",
+"language": "ja",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 4,
+"start": 56.9,
+"end": 72.09,
+"text": "子供たちは、芝生の上でボールを追いかけて遊んでいます。昼休みには、近くの図書館で本を借りることにしています。図書館の2階には、静かに読書ができる広い部屋があります。",
+"language": "ja",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 5,
+"start": 73.03,
+"end": 83.65,
+"text": "窓際の席からは、庭の木々が見えて、心が落ち着きます。午後は、会議が2つあり、資料の準備に少し時間がかかりました。",
+"language": "ja",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 6,
+"start": 84.38,
+"end": 100.29,
+"text": "会議の後で、同僚と来週の予定について話し合いました。夕方になると、空がだんだんオレンジ色に変わっていきます。帰り道に、商店街の八百屋さんで、野菜と果物を買いました。",
+"language": "ja",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 7,
+"start": 100.91,
+"end": 114.13,
+"text": "店のおじさんは、おまけにリンゴを1つ入れてくれました。家に帰って買ってきた野菜でスープを作ります。人参とジャガイモを小さく切って、鍋でゆっくり煮ます。",
+"language": "ja",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 8,
+"start": 114.93,
+"end": 129.41,
+"text": "部屋の中に、優しい匂いが広がっていきます。夕食の後は、ゆっくりお茶を飲みながら、音楽を聴きます。週末には、友達と一緒に近くの山へ散歩に行く予定です。",
+"language": "ja",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 9,
+"start": 129.99,
+"end": 140.43,
+"text": "山道は少し急ですが、頂上からの景色はとても綺麗です。お弁当と水筒を持って、朝早くに出かけるつもりです。",
+"language": "ja",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 10,
+"start": 141.29,
+"end": 156.57,
+"text": "帰りには、温泉によって疲れを休めたいと思っています。来月は、家族で海へ旅行に行く計画を立てています。海辺の街では、新鮮な魚料理を食べるのが楽しみです。",
+"language": "ja",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 11,
+"start": 157.17,
+"end": 167.27,
+"text": "宿の窓からは、夕日が海に沈むところが見えるそうです。旅行の準備として、小さなカバンに着替えと地図を入れました。",
+"language": "ja",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 12,
+"start": 168.04,
+"end": 178.06,
+"text": "天気が良ければ、砂浜を歩いて貝殻を拾いたいと思います。夜になると、街の明かりが水面にゆらゆらと映ります。",
+"language": "ja",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 13,
+"start": 178.83,
+"end": 187.37,
+"text": "こうして、1日が静かに終わっていきます。明日もまた、同じ駅から新しい1日が始まります。",
+"language": "ja",
+"refined": false,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+}
+],
+"words": [
+{
+"text": "朝",
+"language": "ja",
+"start": 0.0,
+"end": 0.18
+},
+{
+"text": "の",
+"language": "ja",
+"start": 0.18,
+"end": 0.36
+},
+{
+"text": "駅",
+"language": "ja",
+"start": 0.36,
+"end": 0.62
+},
+{
+"text": "は、",
+"language": "ja",
+"start": 0.62,
+"end": 0.84
+},
+{
+"text": "通",
+"language": "ja",
+"start": 1.14,
+"end": 1.28
+},
+{
+"text": "勤",
+"language": "ja",
+"start": 1.28,
+"end": 1.6
+},
+{
+"text": "する",
+"language": "ja",
+"start": 1.6,
+"end": 1.9
+},
+{
+"text": "人",
+"language": "ja",
+"start": 1.9,
+"end": 2.14
+},
+{
+"text": "た",
+"language": "ja",
+"start": 2.14,
+"end": 2.34
+},
+{
+"text": "ち",
+"language": "ja",
+"start": 2.34,
+"end": 2.48
+},
+{
+"text": "で",
+"language": "ja",
+"start": 2.48,
+"end": 2.62
+},
+{
+"text": "に",
+"language": "ja",
+"start": 2.62,
+"end": 2.76
+},
+{
+"text": "ぎ",
+"language": "ja",
+"start": 2.76,
+"end": 2.88
+},
+{
+"text": "わ",
+"language": "ja",
+"start": 2.88,
+"end": 3.02
+},
+{
+"text": "って",
+"language": "ja",
+"start": 3.02,
+"end": 3.26
+},
+{
+"text": "います。",
+"language": "ja",
+"start": 3.26,
+"end": 3.62
+},
+{
+"text": "改",
+"language": "ja",
+"start": 4.53,
+"end": 4.79
+},
+{
+"text": "札",
+"language": "ja",
+"start": 4.79,
+"end": 5.07
+},
+{
+"text": "の",
+"language": "ja",
+"start": 5.07,
+"end": 5.31
+},
+{
+"text": "前",
+"language": "ja",
+"start": 5.31,
+"end": 5.53
+},
+{
+"text": "では、",
+"language": "ja",
+"start": 5.53,
+"end": 5.83
+},
+{
+"text": "駅",
+"language": "ja",
+"start": 6.03,
+"end": 6.33
+},
+{
+"text": "員",
+"language": "ja",
+"start": 6.33,
+"end": 6.49
+},
+{
+"text": "さん",
+"language": "ja",
+"start": 6.49,
+"end": 6.79
+},
+{
+"text": "が",
+"language": "ja",
+"start": 6.79,
+"end": 7.03
+},
+{
+"text": "小",
+"language": "ja",
+"start": 7.03,
+"end": 7.35
+},
+{
+"text": "さ",
+"language": "ja",
+"start": 7.35,
+"end": 7.61
+},
+{
+"text": "な",
+"language": "ja",
+"start": 7.61,
+"end": 7.77
+},
+{
+"text": "声",
+"language": "ja",
+"start": 7.77,
+"end": 7.99
+},
+{
+"text": "で",
+"language": "ja",
+"start": 7.99,
+"end": 8.19
+},
+{
+"text": "案",
+"language": "ja",
+"start": 8.19,
+"end": 8.47
+},
+{
+"text": "内",
+"language": "ja",
+"start": 8.47,
+"end": 8.73
+},
+{
+"text": "を",
+"language": "ja",
+"start": 8.73,
+"end": 8.93
+},
+{
+"text": "して",
+"language": "ja",
+"start": 8.93,
+"end": 9.15
+},
+{
+"text": "います。",
+"language": "ja",
+"start": 9.15,
+"end": 9.49
+},
+{
+"text": "今日",
+"language": "ja",
+"start": 10.48,
+"end": 10.72
+},
+{
+"text": "の",
+"language": "ja",
+"start": 10.72,
+"end": 10.94
+},
+{
+"text": "天",
+"language": "ja",
+"start": 10.94,
+"end": 11.12
+},
+{
+"text": "気",
+"language": "ja",
+"start": 11.12,
+"end": 11.36
+},
+{
+"text": "は",
+"language": "ja",
+"start": 11.36,
+"end": 11.52
+},
+{
+"text": "晴",
+"language": "ja",
+"start": 11.52,
+"end": 11.72
+},
+{
+"text": "れ",
+"language": "ja",
+"start": 11.72,
+"end": 11.8
+},
+{
+"text": "です",
+"language": "ja",
+"start": 11.8,
+"end": 12.06
+},
+{
+"text": "が、",
+"language": "ja",
+"start": 12.06,
+"end": 12.28
+},
+{
+"text": "午",
+"language": "ja",
+"start": 12.54,
+"end": 12.66
+},
+{
+"text": "後",
+"language": "ja",
+"start": 12.66,
+"end": 12.8
+},
+{
+"text": "から",
+"language": "ja",
+"start": 12.8,
+"end": 13.04
+},
+{
+"text": "は",
+"language": "ja",
+"start": 13.04,
+"end": 13.26
+},
+{
+"text": "少",
+"language": "ja",
+"start": 13.26,
+"end": 13.58
+},
+{
+"text": "し",
+"language": "ja",
+"start": 13.58,
+"end": 13.78
+},
+{
+"text": "雲",
+"language": "ja",
+"start": 13.78,
+"end": 14.0
+},
+{
+"text": "が",
+"language": "ja",
+"start": 14.0,
+"end": 14.18
+},
+{
+"text": "増",
+"language": "ja",
+"start": 14.18,
+"end": 14.36
+},
+{
+"text": "える",
+"language": "ja",
+"start": 14.36,
+"end": 14.52
+},
+{
+"text": "そう",
+"language": "ja",
+"start": 14.52,
+"end": 14.8
+},
+{
+"text": "です。",
+"language": "ja",
+"start": 14.8,
+"end": 15.1
+},
+{
+"text": "駅",
+"language": "ja",
+"start": 15.86,
+"end": 16.18
+},
+{
+"text": "の",
+"language": "ja",
+"start": 16.18,
+"end": 16.34
+},
+{
+"text": "近",
+"language": "ja",
+"start": 16.34,
+"end": 16.56
+},
+{
+"text": "く",
+"language": "ja",
+"start": 16.56,
+"end": 16.76
+},
+{
+"text": "の",
+"language": "ja",
+"start": 16.76,
+"end": 16.92
+},
+{
+"text": "パ",
+"language": "ja",
+"start": 16.92,
+"end": 17.12
+},
+{
+"text": "ン",
+"language": "ja",
+"start": 17.12,
+"end": 17.2
+},
+{
+"text": "屋",
+"language": "ja",
+"start": 17.2,
+"end": 17.38
+},
+{
+"text": "さん",
+"language": "ja",
+"start": 17.38,
+"end": 17.62
+},
+{
+"text": "では、",
+"language": "ja",
+"start": 17.62,
+"end": 17.92
+},
+{
+"text": "焼",
+"language": "ja",
+"start": 18.16,
+"end": 18.44
+},
+{
+"text": "きた",
+"language": "ja",
+"start": 18.44,
+"end": 18.56
+},
+{
+"text": "て",
+"language": "ja",
+"start": 18.56,
+"end": 18.7
+},
+{
+"text": "の",
+"language": "ja",
+"start": 18.7,
+"end": 18.86
+},
+{
+"text": "パ",
+"language": "ja",
+"start": 18.86,
+"end": 19.06
+},
+{
+"text": "ン",
+"language": "ja",
+"start": 19.06,
+"end": 19.18
+},
+{
+"text": "が",
+"language": "ja",
+"start": 19.18,
+"end": 19.34
+},
+{
+"text": "並",
+"language": "ja",
+"start": 19.34,
+"end": 19.58
+},
+{
+"text": "び",
+"language": "ja",
+"start": 19.58,
+"end": 19.74
+},
+{
+"text": "始",
+"language": "ja",
+"start": 19.74,
+"end": 19.98
+},
+{
+"text": "め",
+"language": "ja",
+"start": 19.98,
+"end": 20.18
+},
+{
+"text": "ました。",
+"language": "ja",
+"start": 20.18,
+"end": 20.52
+},
+{
+"text": "店",
+"language": "ja",
+"start": 21.24,
+"end": 21.54
+},
+{
+"text": "の",
+"language": "ja",
+"start": 21.54,
+"end": 21.8
+},
+{
+"text": "前",
+"language": "ja",
+"start": 21.8,
+"end": 22.02
+},
+{
+"text": "を",
+"language": "ja",
+"start": 22.02,
+"end": 22.24
+},
+{
+"text": "通",
+"language": "ja",
+"start": 22.24,
+"end": 22.42
+},
+{
+"text": "る",
+"language": "ja",
+"start": 22.42,
+"end": 22.58
+},
+{
+"text": "と、",
+"language": "ja",
+"start": 22.58,
+"end": 22.78
+},
+{
+"text": "温",
+"language": "ja",
+"start": 23.02,
+"end": 23.3
+},
+{
+"text": "か",
+"language": "ja",
+"start": 23.3,
+"end": 23.5
+},
+{
+"text": "い",
+"language": "ja",
+"start": 23.5,
+"end": 23.68
+},
+{
+"text": "バ",
+"language": "ja",
+"start": 23.68,
+"end": 23.82
+},
+{
+"text": "ター",
+"language": "ja",
+"start": 23.82,
+"end": 23.96
+},
+{
+"text": "の",
+"language": "ja",
+"start": 23.96,
+"end": 24.2
+},
+{
+"text": "香",
+"language": "ja",
+"start": 24.2,
+"end": 24.42
+},
+{
+"text": "り",
+"language": "ja",
+"start": 24.42,
+"end": 24.54
+},
+{
+"text": "が",
+"language": "ja",
+"start": 24.54,
+"end": 24.7
+},
+{
+"text": "します。",
+"language": "ja",
+"start": 24.7,
+"end": 25.0
+},
+{
+"text": "私",
+"language": "ja",
+"start": 25.9,
+"end": 26.34
+},
+{
+"text": "はい",
+"language": "ja",
+"start": 26.34,
+"end": 26.74
+},
+{
+"text": "つ",
+"language": "ja",
+"start": 26.74,
+"end": 26.96
+},
+{
+"text": "も、",
+"language": "ja",
+"start": 26.96,
+"end": 27.14
+},
+{
+"text": "小",
+"language": "ja",
+"start": 27.46,
+"end": 27.56
+},
+{
+"text": "さ",
+"language": "ja",
+"start": 27.56,
+"end": 27.8
+},
+{
+"text": "な",
+"language": "ja",
+"start": 27.8,
+"end": 27.96
+},
+{
+"text": "ロ",
+"language": "ja",
+"start": 27.96,
+"end": 28.1
+},
+{
+"text": "ール",
+"language": "ja",
+"start": 28.1,
+"end": 28.28
+},
+{
+"text": "パ",
+"language": "ja",
+"start": 28.28,
+"end": 28.48
+},
+{
+"text": "ン",
+"language": "ja",
+"start": 28.48,
+"end": 28.58
+},
+{
+"text": "を",
+"language": "ja",
+"start": 28.58,
+"end": 28.74
+},
+{
+"text": "2",
+"language": "ja",
+"start": 28.74,
+"end": 29.02
+},
+{
+"text": "つ",
+"language": "ja",
+"start": 29.02,
+"end": 29.24
+},
+{
+"text": "買",
+"language": "ja",
+"start": 29.24,
+"end": 29.4
+},
+{
+"text": "って、",
+"language": "ja",
+"start": 29.4,
+"end": 29.7
+},
+{
+"text": "会",
+"language": "ja",
+"start": 29.86,
+"end": 30.16
+},
+{
+"text": "社",
+"language": "ja",
+"start": 30.16,
+"end": 30.36
+},
+{
+"text": "へ",
+"language": "ja",
+"start": 30.36,
+"end": 30.56
+},
+{
+"text": "向",
+"language": "ja",
+"start": 30.56,
+"end": 30.72
+},
+{
+"text": "か",
+"language": "ja",
+"start": 30.72,
+"end": 30.86
+},
+{
+"text": "います。",
+"language": "ja",
+"start": 30.86,
+"end": 31.22
+},
+{
+"text": "電",
+"language": "ja",
+"start": 31.84,
+"end": 32.24
+},
+{
+"text": "車",
+"language": "ja",
+"start": 32.24,
+"end": 32.48
+},
+{
+"text": "は、",
+"language": "ja",
+"start": 32.48,
+"end": 32.76
+},
+{
+"text": "帝",
+"language": "ja",
+"start": 32.88,
+"end": 33.08
+},
+{
+"text": "国",
+"language": "ja",
+"start": 33.08,
+"end": 33.34
+},
+{
+"text": "通",
+"language": "ja",
+"start": 33.34,
+"end": 33.56
+},
+{
+"text": "り",
+"language": "ja",
+"start": 33.56,
+"end": 33.72
+},
+{
+"text": "に",
+"language": "ja",
+"start": 33.72,
+"end": 33.88
+},
+{
+"text": "到",
+"language": "ja",
+"start": 33.88,
+"end": 34.1
+},
+{
+"text": "着",
+"language": "ja",
+"start": 34.1,
+"end": 34.36
+},
+{
+"text": "し、",
+"language": "ja",
+"start": 34.36,
+"end": 34.64
+},
+{
+"text": "人",
+"language": "ja",
+"start": 34.86,
+"end": 35.08
+},
+{
+"text": "々",
+"language": "ja",
+"start": 35.08,
+"end": 35.26
+},
+{
+"text": "は",
+"language": "ja",
+"start": 35.26,
+"end": 35.54
+},
+{
+"text": "ゆ",
+"language": "ja",
+"start": 35.54,
+"end": 35.78
+},
+{
+"text": "っ",
+"language": "ja",
+"start": 35.78,
+"end": 35.96
+},
+{
+"text": "く",
+"language": "ja",
+"start": 35.96,
+"end": 36.02
+},
+{
+"text": "り",
+"language": "ja",
+"start": 36.02,
+"end": 36.16
+},
+{
+"text": "と",
+"language": "ja",
+"start": 36.16,
+"end": 36.32
+},
+{
+"text": "乗",
+"language": "ja",
+"start": 36.32,
+"end": 36.48
+},
+{
+"text": "り",
+"language": "ja",
+"start": 36.48,
+"end": 36.58
+},
+{
+"text": "込",
+"language": "ja",
+"start": 36.58,
+"end": 36.78
+},
+{
+"text": "み",
+"language": "ja",
+"start": 36.78,
+"end": 36.9
+},
+{
+"text": "ます。",
+"language": "ja",
+"start": 36.9,
+"end": 37.18
+},
+{
+"text": "窓",
+"language": "ja",
+"start": 37.98,
+"end": 38.26
+},
+{
+"text": "の",
+"language": "ja",
+"start": 38.26,
+"end": 38.4
+},
+{
+"text": "外",
+"language": "ja",
+"start": 38.4,
+"end": 38.66
+},
+{
+"text": "には、",
+"language": "ja",
+"start": 38.66,
+"end": 39.0
+},
+{
+"text": "川",
+"language": "ja",
+"start": 39.34,
+"end": 39.52
+},
+{
+"text": "や",
+"language": "ja",
+"start": 39.52,
+"end": 39.76
+},
+{
+"text": "田",
+"language": "ja",
+"start": 39.76,
+"end": 39.92
+},
+{
+"text": "ん",
+"language": "ja",
+"start": 39.92,
+"end": 40.08
+},
+{
+"text": "ぼ",
+"language": "ja",
+"start": 40.08,
+"end": 40.18
+},
+{
+"text": "や、",
+"language": "ja",
+"start": 40.18,
+"end": 40.36
+},
+{
+"text": "遠",
+"language": "ja",
+"start": 40.62,
+"end": 40.84
+},
+{
+"text": "く",
+"language": "ja",
+"start": 40.84,
+"end": 41.02
+},
+{
+"text": "の",
+"language": "ja",
+"start": 41.02,
+"end": 41.16
+},
+{
+"text": "山",
+"language": "ja",
+"start": 41.16,
+"end": 41.38
+},
+{
+"text": "が",
+"language": "ja",
+"start": 41.38,
+"end": 41.6
+},
+{
+"text": "見",
+"language": "ja",
+"start": 41.6,
+"end": 41.76
+},
+{
+"text": "え",
+"language": "ja",
+"start": 41.76,
+"end": 41.9
+},
+{
+"text": "ます。",
+"language": "ja",
+"start": 41.9,
+"end": 42.16
+},
+{
+"text": "20",
+"language": "ja",
+"start": 42.96,
+"end": 43.24
+},
+{
+"text": "分",
+"language": "ja",
+"start": 43.24,
+"end": 43.58
+},
+{
+"text": "ほど",
+"language": "ja",
+"start": 43.58,
+"end": 43.86
+},
+{
+"text": "で、",
+"language": "ja",
+"start": 43.86,
+"end": 44.08
+},
+{
+"text": "大",
+"language": "ja",
+"start": 44.26,
+"end": 44.48
+},
+{
+"text": "き",
+"language": "ja",
+"start": 44.48,
+"end": 44.66
+},
+{
+"text": "な",
+"language": "ja",
+"start": 44.66,
+"end": 44.8
+},
+{
+"text": "公",
+"language": "ja",
+"start": 44.8,
+"end": 45.0
+},
+{
+"text": "園",
+"language": "ja",
+"start": 45.0,
+"end": 45.24
+},
+{
+"text": "の",
+"language": "ja",
+"start": 45.24,
+"end": 45.4
+},
+{
+"text": "ある",
+"language": "ja",
+"start": 45.4,
+"end": 45.64
+},
+{
+"text": "町",
+"language": "ja",
+"start": 45.64,
+"end": 45.92
+},
+{
+"text": "に",
+"language": "ja",
+"start": 45.92,
+"end": 46.12
+},
+{
+"text": "着",
+"language": "ja",
+"start": 46.12,
+"end": 46.26
+},
+{
+"text": "き",
+"language": "ja",
+"start": 46.26,
+"end": 46.42
+},
+{
+"text": "ました。",
+"language": "ja",
+"start": 46.42,
+"end": 46.74
+},
+{
+"text": "公",
+"language": "ja",
+"start": 47.43,
+"end": 47.83
+},
+{
+"text": "園",
+"language": "ja",
+"start": 47.83,
+"end": 48.05
+},
+{
+"text": "の",
+"language": "ja",
+"start": 48.05,
+"end": 48.23
+},
+{
+"text": "池",
+"language": "ja",
+"start": 48.23,
+"end": 48.49
+},
+{
+"text": "では、",
+"language": "ja",
+"start": 48.49,
+"end": 48.77
+},
+{
+"text": "白",
+"language": "ja",
+"start": 49.07,
+"end": 49.25
+},
+{
+"text": "い",
+"language": "ja",
+"start": 49.25,
+"end": 49.43
+},
+{
+"text": "鳥",
+"language": "ja",
+"start": 49.43,
+"end": 49.63
+},
+{
+"text": "が",
+"language": "ja",
+"start": 49.63,
+"end": 49.85
+},
+{
+"text": "静",
+"language": "ja",
+"start": 49.85,
+"end": 50.23
+},
+{
+"text": "か",
+"language": "ja",
+"start": 50.23,
+"end": 50.43
+},
+{
+"text": "に",
+"language": "ja",
+"start": 50.43,
+"end": 50.57
+},
+{
+"text": "泳",
+"language": "ja",
+"start": 50.57,
+"end": 50.79
+},
+{
+"text": "い",
+"language": "ja",
+"start": 50.79,
+"end": 50.95
+},
+{
+"text": "で",
+"language": "ja",
+"start": 50.95,
+"end": 51.09
+},
+{
+"text": "います。",
+"language": "ja",
+"start": 51.09,
+"end": 51.41
+},
+{
+"text": "ベ",
+"language": "ja",
+"start": 52.05,
+"end": 52.49
+},
+{
+"text": "ンチ",
+"language": "ja",
+"start": 52.49,
+"end": 52.75
+},
+{
+"text": "に",
+"language": "ja",
+"start": 52.75,
+"end": 52.91
+},
+{
+"text": "座",
+"language": "ja",
+"start": 52.91,
+"end": 53.17
+},
+{
+"text": "って、",
+"language": "ja",
+"start": 53.17,
+"end": 53.49
+},
+{
+"text": "お",
+"language": "ja",
+"start": 53.77,
+"end": 53.85
+},
+{
+"text": "弁",
+"language": "ja",
+"start": 53.85,
+"end": 54.07
+},
+{
+"text": "当",
+"language": "ja",
+"start": 54.07,
+"end": 54.27
+},
+{
+"text": "を",
+"language": "ja",
+"start": 54.27,
+"end": 54.47
+},
+{
+"text": "食べ",
+"language": "ja",
+"start": 54.47,
+"end": 54.69
+},
+{
+"text": "て",
+"language": "ja",
+"start": 54.69,
+"end": 54.91
+},
+{
+"text": "いる",
+"language": "ja",
+"start": 54.91,
+"end": 55.11
+},
+{
+"text": "家",
+"language": "ja",
+"start": 55.11,
+"end": 55.35
+},
+{
+"text": "族",
+"language": "ja",
+"start": 55.35,
+"end": 55.57
+},
+{
+"text": "も",
+"language": "ja",
+"start": 55.57,
+"end": 55.73
+},
+{
+"text": "います。",
+"language": "ja",
+"start": 55.73,
+"end": 56.09
+},
+{
+"text": "子",
+"language": "ja",
+"start": 56.9,
+"end": 57.24
+},
+{
+"text": "供",
+"language": "ja",
+"start": 57.24,
+"end": 57.46
+},
+{
+"text": "た",
+"language": "ja",
+"start": 57.46,
+"end": 57.64
+},
+{
+"text": "ちは、",
+"language": "ja",
+"start": 57.64,
+"end": 57.96
+},
+{
+"text": "芝",
+"language": "ja",
+"start": 58.18,
+"end": 58.36
+},
+{
+"text": "生",
+"language": "ja",
+"start": 58.36,
+"end": 58.5
+},
+{
+"text": "の",
+"language": "ja",
+"start": 58.5,
+"end": 58.68
+},
+{
+"text": "上",
+"language": "ja",
+"start": 58.68,
+"end": 58.88
+},
+{
+"text": "で",
+"language": "ja",
+"start": 58.88,
+"end": 59.06
+},
+{
+"text": "ボ",
+"language": "ja",
+"start": 59.06,
+"end": 59.32
+},
+{
+"text": "ール",
+"language": "ja",
+"start": 59.32,
+"end": 59.5
+},
+{
+"text": "を",
+"language": "ja",
+"start": 59.5,
+"end": 59.64
+},
+{
+"text": "追",
+"language": "ja",
+"start": 59.64,
+"end": 59.78
+},
+{
+"text": "い",
+"language": "ja",
+"start": 59.78,
+"end": 59.9
+},
+{
+"text": "か",
+"language": "ja",
+"start": 59.9,
+"end": 59.98
+},
+{
+"text": "けて",
+"language": "ja",
+"start": 59.98,
+"end": 60.28
+},
+{
+"text": "遊",
+"language": "ja",
+"start": 60.28,
+"end": 60.56
+},
+{
+"text": "んで",
+"language": "ja",
+"start": 60.56,
+"end": 60.9
+},
+{
+"text": "います。",
+"language": "ja",
+"start": 60.9,
+"end": 61.26
+},
+{
+"text": "昼",
+"language": "ja",
+"start": 62.13,
+"end": 62.39
+},
+{
+"text": "休",
+"language": "ja",
+"start": 62.39,
+"end": 62.71
+},
+{
+"text": "み",
+"language": "ja",
+"start": 62.71,
+"end": 62.87
+},
+{
+"text": "には、",
+"language": "ja",
+"start": 62.87,
+"end": 63.15
+},
+{
+"text": "近",
+"language": "ja",
+"start": 63.47,
+"end": 63.67
+},
+{
+"text": "く",
+"language": "ja",
+"start": 63.67,
+"end": 63.87
+},
+{
+"text": "の",
+"language": "ja",
+"start": 63.87,
+"end": 64.03
+},
+{
+"text": "図",
+"language": "ja",
+"start": 64.03,
+"end": 64.23
+},
+{
+"text": "書",
+"language": "ja",
+"start": 64.23,
+"end": 64.35
+},
+{
+"text": "館",
+"language": "ja",
+"start": 64.35,
+"end": 64.59
+},
+{
+"text": "で",
+"language": "ja",
+"start": 64.59,
+"end": 64.79
+},
+{
+"text": "本",
+"language": "ja",
+"start": 64.79,
+"end": 65.13
+},
+{
+"text": "を",
+"language": "ja",
+"start": 65.13,
+"end": 65.31
+},
+{
+"text": "借",
+"language": "ja",
+"start": 65.31,
+"end": 65.49
+},
+{
+"text": "り",
+"language": "ja",
+"start": 65.49,
+"end": 65.55
+},
+{
+"text": "る",
+"language": "ja",
+"start": 65.55,
+"end": 65.69
+},
+{
+"text": "こと",
+"language": "ja",
+"start": 65.69,
+"end": 65.91
+},
+{
+"text": "に",
+"language": "ja",
+"start": 65.91,
+"end": 66.13
+},
+{
+"text": "して",
+"language": "ja",
+"start": 66.13,
+"end": 66.33
+},
+{
+"text": "います。",
+"language": "ja",
+"start": 66.33,
+"end": 66.69
+},
+{
+"text": "図",
+"language": "ja",
+"start": 67.41,
+"end": 67.85
+},
+{
+"text": "書",
+"language": "ja",
+"start": 67.85,
+"end": 67.97
+},
+{
+"text": "館",
+"language": "ja",
+"start": 67.97,
+"end": 68.19
+},
+{
+"text": "の",
+"language": "ja",
+"start": 68.19,
+"end": 68.37
+},
+{
+"text": "2",
+"language": "ja",
+"start": 68.37,
+"end": 68.53
+},
+{
+"text": "階",
+"language": "ja",
+"start": 68.53,
+"end": 68.77
+},
+{
+"text": "には、",
+"language": "ja",
+"start": 68.77,
+"end": 69.07
+},
+{
+"text": "静",
+"language": "ja",
+"start": 69.39,
+"end": 69.65
+},
+{
+"text": "か",
+"language": "ja",
+"start": 69.65,
+"end": 69.81
+},
+{
+"text": "に",
+"language": "ja",
+"start": 69.81,
+"end": 69.95
+},
+{
+"text": "読",
+"language": "ja",
+"start": 69.95,
+"end": 70.15
+},
+{
+"text": "書",
+"language": "ja",
+"start": 70.15,
+"end": 70.35
+},
+{
+"text": "が",
+"language": "ja",
+"start": 70.35,
+"end": 70.51
+},
+{
+"text": "でき",
+"language": "ja",
+"start": 70.51,
+"end": 70.75
+},
+{
+"text": "る",
+"language": "ja",
+"start": 70.75,
+"end": 70.91
+},
+{
+"text": "広",
+"language": "ja",
+"start": 70.91,
+"end": 71.19
+},
+{
+"text": "い",
+"language": "ja",
+"start": 71.19,
+"end": 71.31
+},
+{
+"text": "部",
+"language": "ja",
+"start": 71.31,
+"end": 71.45
+},
+{
+"text": "屋",
+"language": "ja",
+"start": 71.45,
+"end": 71.59
+},
+{
+"text": "が",
+"language": "ja",
+"start": 71.59,
+"end": 71.73
+},
+{
+"text": "あります。",
+"language": "ja",
+"start": 71.73,
+"end": 72.09
+},
+{
+"text": "窓",
+"language": "ja",
+"start": 73.03,
+"end": 73.31
+},
+{
+"text": "際",
+"language": "ja",
+"start": 73.31,
+"end": 73.51
+},
+{
+"text": "の",
+"language": "ja",
+"start": 73.51,
+"end": 73.77
+},
+{
+"text": "席",
+"language": "ja",
+"start": 73.77,
+"end": 74.01
+},
+{
+"text": "から",
+"language": "ja",
+"start": 74.01,
+"end": 74.29
+},
+{
+"text": "は、",
+"language": "ja",
+"start": 74.29,
+"end": 74.53
+},
+{
+"text": "庭",
+"language": "ja",
+"start": 74.71,
+"end": 74.89
+},
+{
+"text": "の",
+"language": "ja",
+"start": 74.89,
+"end": 75.17
+},
+{
+"text": "木",
+"language": "ja",
+"start": 75.17,
+"end": 75.29
+},
+{
+"text": "々",
+"language": "ja",
+"start": 75.29,
+"end": 75.43
+},
+{
+"text": "が",
+"language": "ja",
+"start": 75.43,
+"end": 75.59
+},
+{
+"text": "見",
+"language": "ja",
+"start": 75.59,
+"end": 75.73
+},
+{
+"text": "えて、",
+"language": "ja",
+"start": 75.73,
+"end": 76.01
+},
+{
+"text": "心",
+"language": "ja",
+"start": 76.39,
+"end": 76.61
+},
+{
+"text": "が",
+"language": "ja",
+"start": 76.61,
+"end": 76.91
+},
+{
+"text": "落",
+"language": "ja",
+"start": 76.91,
+"end": 77.05
+},
+{
+"text": "ち",
+"language": "ja",
+"start": 77.05,
+"end": 77.17
+},
+{
+"text": "着",
+"language": "ja",
+"start": 77.17,
+"end": 77.33
+},
+{
+"text": "きます。",
+"language": "ja",
+"start": 77.33,
+"end": 77.69
+},
+{
+"text": "午",
+"language": "ja",
+"start": 78.33,
+"end": 78.75
+},
+{
+"text": "後",
+"language": "ja",
+"start": 78.75,
+"end": 78.87
+},
+{
+"text": "は、",
+"language": "ja",
+"start": 78.87,
+"end": 79.09
+},
+{
+"text": "会",
+"language": "ja",
+"start": 79.29,
+"end": 79.43
+},
+{
+"text": "議",
+"language": "ja",
+"start": 79.43,
+"end": 79.59
+},
+{
+"text": "が",
+"language": "ja",
+"start": 79.59,
+"end": 79.73
+},
+{
+"text": "2",
+"language": "ja",
+"start": 79.73,
+"end": 79.91
+},
+{
+"text": "つ",
+"language": "ja",
+"start": 79.91,
+"end": 80.11
+},
+{
+"text": "あり、",
+"language": "ja",
+"start": 80.11,
+"end": 80.39
+},
+{
+"text": "資",
+"language": "ja",
+"start": 80.69,
+"end": 80.81
+},
+{
+"text": "料",
+"language": "ja",
+"start": 80.81,
+"end": 80.95
+},
+{
+"text": "の",
+"language": "ja",
+"start": 80.95,
+"end": 81.17
+},
+{
+"text": "準備",
+"language": "ja",
+"start": 81.17,
+"end": 81.51
+},
+{
+"text": "に",
+"language": "ja",
+"start": 81.51,
+"end": 81.75
+},
+{
+"text": "少",
+"language": "ja",
+"start": 81.75,
+"end": 82.05
+},
+{
+"text": "し",
+"language": "ja",
+"start": 82.05,
+"end": 82.27
+},
+{
+"text": "時間",
+"language": "ja",
+"start": 82.27,
+"end": 82.65
+},
+{
+"text": "が",
+"language": "ja",
+"start": 82.65,
+"end": 82.91
+},
+{
+"text": "か",
+"language": "ja",
+"start": 82.91,
+"end": 83.07
+},
+{
+"text": "か",
+"language": "ja",
+"start": 83.07,
+"end": 83.21
+},
+{
+"text": "りました。",
+"language": "ja",
+"start": 83.21,
+"end": 83.65
+},
+{
+"text": "会",
+"language": "ja",
+"start": 84.38,
+"end": 84.8
+},
+{
+"text": "議",
+"language": "ja",
+"start": 84.8,
+"end": 84.96
+},
+{
+"text": "の",
+"language": "ja",
+"start": 84.96,
+"end": 85.1
+},
+{
+"text": "後",
+"language": "ja",
+"start": 85.1,
+"end": 85.32
+},
+{
+"text": "で、",
+"language": "ja",
+"start": 85.32,
+"end": 85.56
+},
+{
+"text": "同",
+"language": "ja",
+"start": 85.8,
+"end": 85.96
+},
+{
+"text": "僚",
+"language": "ja",
+"start": 85.96,
+"end": 86.2
+},
+{
+"text": "と",
+"language": "ja",
+"start": 86.2,
+"end": 86.44
+},
+{
+"text": "来",
+"language": "ja",
+"start": 86.44,
+"end": 86.76
+},
+{
+"text": "週",
+"language": "ja",
+"start": 86.76,
+"end": 87.02
+},
+{
+"text": "の",
+"language": "ja",
+"start": 87.02,
+"end": 87.22
+},
+{
+"text": "予",
+"language": "ja",
+"start": 87.22,
+"end": 87.42
+},
+{
+"text": "定",
+"language": "ja",
+"start": 87.42,
+"end": 87.58
+},
+{
+"text": "に",
+"language": "ja",
+"start": 87.58,
+"end": 87.78
+},
+{
+"text": "つ",
+"language": "ja",
+"start": 87.78,
+"end": 87.96
+},
+{
+"text": "いて",
+"language": "ja",
+"start": 87.96,
+"end": 88.18
+},
+{
+"text": "話",
+"language": "ja",
+"start": 88.18,
+"end": 88.46
+},
+{
+"text": "し",
+"language": "ja",
+"start": 88.46,
+"end": 88.68
+},
+{
+"text": "合",
+"language": "ja",
+"start": 88.68,
+"end": 88.8
+},
+{
+"text": "いました。",
+"language": "ja",
+"start": 88.8,
+"end": 89.18
+},
+{
+"text": "夕",
+"language": "ja",
+"start": 89.9,
+"end": 90.26
+},
+{
+"text": "方",
+"language": "ja",
+"start": 90.26,
+"end": 90.52
+},
+{
+"text": "にな",
+"language": "ja",
+"start": 90.52,
+"end": 90.82
+},
+{
+"text": "る",
+"language": "ja",
+"start": 90.82,
+"end": 90.98
+},
+{
+"text": "と、",
+"language": "ja",
+"start": 90.98,
+"end": 91.18
+},
+{
+"text": "空",
+"language": "ja",
+"start": 91.48,
+"end": 91.62
+},
+{
+"text": "が",
+"language": "ja",
+"start": 91.62,
+"end": 91.88
+},
+{
+"text": "だ",
+"language": "ja",
+"start": 91.88,
+"end": 92.14
+},
+{
+"text": "んだ",
+"language": "ja",
+"start": 92.14,
+"end": 92.34
+},
+{
+"text": "ん",
+"language": "ja",
+"start": 92.34,
+"end": 92.46
+},
+{
+"text": "オ",
+"language": "ja",
+"start": 92.46,
+"end": 92.64
+},
+{
+"text": "レ",
+"language": "ja",
+"start": 92.64,
+"end": 92.74
+},
+{
+"text": "ン",
+"language": "ja",
+"start": 92.74,
+"end": 92.84
+},
+{
+"text": "ジ",
+"language": "ja",
+"start": 92.84,
+"end": 92.96
+},
+{
+"text": "色",
+"language": "ja",
+"start": 92.96,
+"end": 93.18
+},
+{
+"text": "に",
+"language": "ja",
+"start": 93.18,
+"end": 93.38
+},
+{
+"text": "変",
+"language": "ja",
+"start": 93.38,
+"end": 93.58
+},
+{
+"text": "わ",
+"language": "ja",
+"start": 93.58,
+"end": 93.68
+},
+{
+"text": "って",
+"language": "ja",
+"start": 93.68,
+"end": 93.94
+},
+{
+"text": "いきます。",
+"language": "ja",
+"start": 93.94,
+"end": 94.34
+},
+{
+"text": "帰",
+"language": "ja",
+"start": 95.37,
+"end": 95.67
+},
+{
+"text": "り",
+"language": "ja",
+"start": 95.67,
+"end": 95.81
+},
+{
+"text": "道",
+"language": "ja",
+"start": 95.81,
+"end": 96.05
+},
+{
+"text": "に、",
+"language": "ja",
+"start": 96.05,
+"end": 96.31
+},
+{
+"text": "商",
+"language": "ja",
+"start": 96.59,
+"end": 96.75
+},
+{
+"text": "店",
+"language": "ja",
+"start": 96.75,
+"end": 97.03
+},
+{
+"text": "街",
+"language": "ja",
+"start": 97.03,
+"end": 97.29
+},
+{
+"text": "の",
+"language": "ja",
+"start": 97.29,
+"end": 97.49
+},
+{
+"text": "八",
+"language": "ja",
+"start": 97.49,
+"end": 97.65
+},
+{
+"text": "百",
+"language": "ja",
+"start": 97.65,
+"end": 97.75
+},
+{
+"text": "屋",
+"language": "ja",
+"start": 97.75,
+"end": 97.93
+},
+{
+"text": "さん",
+"language": "ja",
+"start": 97.93,
+"end": 98.17
+},
+{
+"text": "で、",
+"language": "ja",
+"start": 98.17,
+"end": 98.37
+},
+{
+"text": "野",
+"language": "ja",
+"start": 98.49,
+"end": 98.65
+},
+{
+"text": "菜",
+"language": "ja",
+"start": 98.65,
+"end": 98.83
+},
+{
+"text": "と",
+"language": "ja",
+"start": 98.83,
+"end": 99.03
+},
+{
+"text": "果",
+"language": "ja",
+"start": 99.03,
+"end": 99.19
+},
+{
+"text": "物",
+"language": "ja",
+"start": 99.19,
+"end": 99.51
+},
+{
+"text": "を",
+"language": "ja",
+"start": 99.51,
+"end": 99.69
+},
+{
+"text": "買",
+"language": "ja",
+"start": 99.69,
+"end": 99.87
+},
+{
+"text": "いました。",
+"language": "ja",
+"start": 99.87,
+"end": 100.29
+},
+{
+"text": "店",
+"language": "ja",
+"start": 100.91,
+"end": 101.31
+},
+{
+"text": "の",
+"language": "ja",
+"start": 101.31,
+"end": 101.57
+},
+{
+"text": "お",
+"language": "ja",
+"start": 101.57,
+"end": 101.71
+},
+{
+"text": "じ",
+"language": "ja",
+"start": 101.71,
+"end": 101.81
+},
+{
+"text": "さん",
+"language": "ja",
+"start": 101.81,
+"end": 102.07
+},
+{
+"text": "は、",
+"language": "ja",
+"start": 102.07,
+"end": 102.31
+},
+{
+"text": "お",
+"language": "ja",
+"start": 102.59,
+"end": 102.63
+},
+{
+"text": "ま",
+"language": "ja",
+"start": 102.63,
+"end": 102.75
+},
+{
+"text": "け",
+"language": "ja",
+"start": 102.75,
+"end": 102.89
+},
+{
+"text": "に",
+"language": "ja",
+"start": 102.89,
+"end": 103.05
+},
+{
+"text": "リ",
+"language": "ja",
+"start": 103.05,
+"end": 103.19
+},
+{
+"text": "ン",
+"language": "ja",
+"start": 103.19,
+"end": 103.29
+},
+{
+"text": "ゴ",
+"language": "ja",
+"start": 103.29,
+"end": 103.43
+},
+{
+"text": "を",
+"language": "ja",
+"start": 103.43,
+"end": 103.59
+},
+{
+"text": "1",
+"language": "ja",
+"start": 103.59,
+"end": 103.85
+},
+{
+"text": "つ",
+"language": "ja",
+"start": 103.85,
+"end": 104.05
+},
+{
+"text": "入",
+"language": "ja",
+"start": 104.05,
+"end": 104.21
+},
+{
+"text": "れて",
+"language": "ja",
+"start": 104.21,
+"end": 104.41
+},
+{
+"text": "く",
+"language": "ja",
+"start": 104.41,
+"end": 104.57
+},
+{
+"text": "れ",
+"language": "ja",
+"start": 104.57,
+"end": 104.69
+},
+{
+"text": "ました。",
+"language": "ja",
+"start": 104.69,
+"end": 105.03
+},
+{
+"text": "家",
+"language": "ja",
+"start": 105.69,
+"end": 106.05
+},
+{
+"text": "に",
+"language": "ja",
+"start": 106.05,
+"end": 106.23
+},
+{
+"text": "帰",
+"language": "ja",
+"start": 106.23,
+"end": 106.49
+},
+{
+"text": "って",
+"language": "ja",
+"start": 106.49,
+"end": 106.75
+},
+{
+"text": "買",
+"language": "ja",
+"start": 106.75,
+"end": 106.95
+},
+{
+"text": "って",
+"language": "ja",
+"start": 106.95,
+"end": 107.21
+},
+{
+"text": "きた",
+"language": "ja",
+"start": 107.21,
+"end": 107.45
+},
+{
+"text": "野",
+"language": "ja",
+"start": 107.45,
+"end": 107.65
+},
+{
+"text": "菜",
+"language": "ja",
+"start": 107.65,
+"end": 107.87
+},
+{
+"text": "で",
+"language": "ja",
+"start": 107.87,
+"end": 108.05
+},
+{
+"text": "ス",
+"language": "ja",
+"start": 108.05,
+"end": 108.25
+},
+{
+"text": "ープ",
+"language": "ja",
+"start": 108.25,
+"end": 108.49
+},
+{
+"text": "を",
+"language": "ja",
+"start": 108.49,
+"end": 108.63
+},
+{
+"text": "作",
+"language": "ja",
+"start": 108.63,
+"end": 108.87
+},
+{
+"text": "ります。",
+"language": "ja",
+"start": 108.87,
+"end": 109.27
+},
+{
+"text": "人",
+"language": "ja",
+"start": 110.13,
+"end": 110.33
+},
+{
+"text": "参",
+"language": "ja",
+"start": 110.33,
+"end": 110.65
+},
+{
+"text": "と",
+"language": "ja",
+"start": 110.65,
+"end": 110.87
+},
+{
+"text": "ジャ",
+"language": "ja",
+"start": 110.87,
+"end": 111.03
+},
+{
+"text": "ガ",
+"language": "ja",
+"start": 111.03,
+"end": 111.17
+},
+{
+"text": "イ",
+"language": "ja",
+"start": 111.17,
+"end": 111.27
+},
+{
+"text": "モ",
+"language": "ja",
+"start": 111.27,
+"end": 111.39
+},
+{
+"text": "を",
+"language": "ja",
+"start": 111.39,
+"end": 111.59
+},
+{
+"text": "小",
+"language": "ja",
+"start": 111.59,
+"end": 111.73
+},
+{
+"text": "さ",
+"language": "ja",
+"start": 111.73,
+"end": 112.01
+},
+{
+"text": "く",
+"language": "ja",
+"start": 112.01,
+"end": 112.17
+},
+{
+"text": "切",
+"language": "ja",
+"start": 112.17,
+"end": 112.33
+},
+{
+"text": "って、",
+"language": "ja",
+"start": 112.33,
+"end": 112.59
+},
+{
+"text": "鍋",
+"language": "ja",
+"start": 112.75,
+"end": 113.03
+},
+{
+"text": "で",
+"language": "ja",
+"start": 113.03,
+"end": 113.19
+},
+{
+"text": "ゆ",
+"language": "ja",
+"start": 113.19,
+"end": 113.37
+},
+{
+"text": "っ",
+"language": "ja",
+"start": 113.37,
+"end": 113.55
+},
+{
+"text": "く",
+"language": "ja",
+"start": 113.55,
+"end": 113.61
+},
+{
+"text": "り",
+"language": "ja",
+"start": 113.61,
+"end": 113.73
+},
+{
+"text": "煮",
+"language": "ja",
+"start": 113.73,
+"end": 113.85
+},
+{
+"text": "ます。",
+"language": "ja",
+"start": 113.85,
+"end": 114.13
+},
+{
+"text": "部",
+"language": "ja",
+"start": 114.93,
+"end": 115.15
+},
+{
+"text": "屋",
+"language": "ja",
+"start": 115.15,
+"end": 115.29
+},
+{
+"text": "の",
+"language": "ja",
+"start": 115.29,
+"end": 115.45
+},
+{
+"text": "中",
+"language": "ja",
+"start": 115.45,
+"end": 115.69
+},
+{
+"text": "に、",
+"language": "ja",
+"start": 115.69,
+"end": 115.97
+},
+{
+"text": "優",
+"language": "ja",
+"start": 116.11,
+"end": 116.41
+},
+{
+"text": "しい",
+"language": "ja",
+"start": 116.41,
+"end": 116.65
+},
+{
+"text": "匂",
+"language": "ja",
+"start": 116.65,
+"end": 116.89
+},
+{
+"text": "い",
+"language": "ja",
+"start": 116.89,
+"end": 116.99
+},
+{
+"text": "が",
+"language": "ja",
+"start": 116.99,
+"end": 117.13
+},
+{
+"text": "広",
+"language": "ja",
+"start": 117.13,
+"end": 117.41
+},
+{
+"text": "が",
+"language": "ja",
+"start": 117.41,
+"end": 117.55
+},
+{
+"text": "って",
+"language": "ja",
+"start": 117.55,
+"end": 117.81
+},
+{
+"text": "いきます。",
+"language": "ja",
+"start": 117.81,
+"end": 118.21
+},
+{
+"text": "夕",
+"language": "ja",
+"start": 119.19,
+"end": 119.47
+},
+{
+"text": "食",
+"language": "ja",
+"start": 119.47,
+"end": 119.71
+},
+{
+"text": "の",
+"language": "ja",
+"start": 119.71,
+"end": 119.89
+},
+{
+"text": "後",
+"language": "ja",
+"start": 119.89,
+"end": 120.09
+},
+{
+"text": "は、",
+"language": "ja",
+"start": 120.09,
+"end": 120.35
+},
+{
+"text": "ゆ",
+"language": "ja",
+"start": 120.55,
+"end": 120.67
+},
+{
+"text": "っ",
+"language": "ja",
+"start": 120.67,
+"end": 120.85
+},
+{
+"text": "く",
+"language": "ja",
+"start": 120.85,
+"end": 120.91
+},
+{
+"text": "り",
+"language": "ja",
+"start": 120.91,
+"end": 121.03
+},
+{
+"text": "お",
+"language": "ja",
+"start": 121.03,
+"end": 121.19
+},
+{
+"text": "茶",
+"language": "ja",
+"start": 121.19,
+"end": 121.31
+},
+{
+"text": "を",
+"language": "ja",
+"start": 121.31,
+"end": 121.45
+},
+{
+"text": "飲",
+"language": "ja",
+"start": 121.45,
+"end": 121.61
+},
+{
+"text": "み",
+"language": "ja",
+"start": 121.61,
+"end": 121.73
+},
+{
+"text": "な",
+"language": "ja",
+"start": 121.73,
+"end": 121.91
+},
+{
+"text": "が",
+"language": "ja",
+"start": 121.91,
+"end": 122.01
+},
+{
+"text": "ら、",
+"language": "ja",
+"start": 122.01,
+"end": 122.15
+},
+{
+"text": "音",
+"language": "ja",
+"start": 122.23,
+"end": 122.49
+},
+{
+"text": "楽",
+"language": "ja",
+"start": 122.49,
+"end": 122.69
+},
+{
+"text": "を",
+"language": "ja",
+"start": 122.69,
+"end": 122.89
+},
+{
+"text": "聴",
+"language": "ja",
+"start": 122.89,
+"end": 123.05
+},
+{
+"text": "きます。",
+"language": "ja",
+"start": 123.05,
+"end": 123.39
+},
+{
+"text": "週",
+"language": "ja",
+"start": 124.25,
+"end": 124.51
+},
+{
+"text": "末",
+"language": "ja",
+"start": 124.51,
+"end": 124.89
+},
+{
+"text": "には、",
+"language": "ja",
+"start": 124.89,
+"end": 125.17
+},
+{
+"text": "友",
+"language": "ja",
+"start": 125.51,
+"end": 125.69
+},
+{
+"text": "達",
+"language": "ja",
+"start": 125.69,
+"end": 126.01
+},
+{
+"text": "と",
+"language": "ja",
+"start": 126.01,
+"end": 126.19
+},
+{
+"text": "一",
+"language": "ja",
+"start": 126.19,
+"end": 126.49
+},
+{
+"text": "緒",
+"language": "ja",
+"start": 126.49,
+"end": 126.67
+},
+{
+"text": "に",
+"language": "ja",
+"start": 126.67,
+"end": 126.83
+},
+{
+"text": "近",
+"language": "ja",
+"start": 126.83,
+"end": 127.03
+},
+{
+"text": "く",
+"language": "ja",
+"start": 127.03,
+"end": 127.25
+},
+{
+"text": "の",
+"language": "ja",
+"start": 127.25,
+"end": 127.39
+},
+{
+"text": "山",
+"language": "ja",
+"start": 127.39,
+"end": 127.61
+},
+{
+"text": "へ",
+"language": "ja",
+"start": 127.61,
+"end": 127.89
+},
+{
+"text": "散",
+"language": "ja",
+"start": 127.89,
+"end": 128.13
+},
+{
+"text": "歩",
+"language": "ja",
+"start": 128.13,
+"end": 128.27
+},
+{
+"text": "に",
+"language": "ja",
+"start": 128.27,
+"end": 128.43
+},
+{
+"text": "行",
+"language": "ja",
+"start": 128.43,
+"end": 128.61
+},
+{
+"text": "く",
+"language": "ja",
+"start": 128.61,
+"end": 128.73
+},
+{
+"text": "予",
+"language": "ja",
+"start": 128.73,
+"end": 128.95
+},
+{
+"text": "定",
+"language": "ja",
+"start": 128.95,
+"end": 129.09
+},
+{
+"text": "です。",
+"language": "ja",
+"start": 129.09,
+"end": 129.41
+},
+{
+"text": "山",
+"language": "ja",
+"start": 129.99,
+"end": 130.43
+},
+{
+"text": "道",
+"language": "ja",
+"start": 130.43,
+"end": 130.75
+},
+{
+"text": "は",
+"language": "ja",
+"start": 130.75,
+"end": 131.01
+},
+{
+"text": "少",
+"language": "ja",
+"start": 131.01,
+"end": 131.35
+},
+{
+"text": "し",
+"language": "ja",
+"start": 131.35,
+"end": 131.53
+},
+{
+"text": "急",
+"language": "ja",
+"start": 131.53,
+"end": 131.71
+},
+{
+"text": "です",
+"language": "ja",
+"start": 131.71,
+"end": 132.05
+},
+{
+"text": "が、",
+"language": "ja",
+"start": 132.05,
+"end": 132.35
+},
+{
+"text": "頂",
+"language": "ja",
+"start": 132.63,
+"end": 132.83
+},
+{
+"text": "上",
+"language": "ja",
+"start": 132.83,
+"end": 133.05
+},
+{
+"text": "から",
+"language": "ja",
+"start": 133.05,
+"end": 133.35
+},
+{
+"text": "の",
+"language": "ja",
+"start": 133.35,
+"end": 133.55
+},
+{
+"text": "景",
+"language": "ja",
+"start": 133.55,
+"end": 133.73
+},
+{
+"text": "色",
+"language": "ja",
+"start": 133.73,
+"end": 133.91
+},
+{
+"text": "は",
+"language": "ja",
+"start": 133.91,
+"end": 134.11
+},
+{
+"text": "と",
+"language": "ja",
+"start": 134.11,
+"end": 134.31
+},
+{
+"text": "て",
+"language": "ja",
+"start": 134.31,
+"end": 134.43
+},
+{
+"text": "も",
+"language": "ja",
+"start": 134.43,
+"end": 134.59
+},
+{
+"text": "綺",
+"language": "ja",
+"start": 134.59,
+"end": 134.81
+},
+{
+"text": "麗",
+"language": "ja",
+"start": 134.81,
+"end": 134.97
+},
+{
+"text": "です。",
+"language": "ja",
+"start": 134.97,
+"end": 135.25
+},
+{
+"text": "お",
+"language": "ja",
+"start": 135.87,
+"end": 136.21
+},
+{
+"text": "弁",
+"language": "ja",
+"start": 136.21,
+"end": 136.41
+},
+{
+"text": "当",
+"language": "ja",
+"start": 136.41,
+"end": 136.63
+},
+{
+"text": "と",
+"language": "ja",
+"start": 136.63,
+"end": 136.95
+},
+{
+"text": "水",
+"language": "ja",
+"start": 136.95,
+"end": 137.25
+},
+{
+"text": "筒",
+"language": "ja",
+"start": 137.25,
+"end": 137.49
+},
+{
+"text": "を",
+"language": "ja",
+"start": 137.49,
+"end": 137.69
+},
+{
+"text": "持",
+"language": "ja",
+"start": 137.69,
+"end": 137.81
+},
+{
+"text": "って、",
+"language": "ja",
+"start": 137.81,
+"end": 138.11
+},
+{
+"text": "朝",
+"language": "ja",
+"start": 138.37,
+"end": 138.51
+},
+{
+"text": "早",
+"language": "ja",
+"start": 138.51,
+"end": 138.79
+},
+{
+"text": "く",
+"language": "ja",
+"start": 138.79,
+"end": 138.95
+},
+{
+"text": "に",
+"language": "ja",
+"start": 138.95,
+"end": 139.13
+},
+{
+"text": "出",
+"language": "ja",
+"start": 139.13,
+"end": 139.29
+},
+{
+"text": "か",
+"language": "ja",
+"start": 139.29,
+"end": 139.43
+},
+{
+"text": "ける",
+"language": "ja",
+"start": 139.43,
+"end": 139.71
+},
+{
+"text": "つ",
+"language": "ja",
+"start": 139.71,
+"end": 139.91
+},
+{
+"text": "も",
+"language": "ja",
+"start": 139.91,
+"end": 140.03
+},
+{
+"text": "り",
+"language": "ja",
+"start": 140.03,
+"end": 140.15
+},
+{
+"text": "です。",
+"language": "ja",
+"start": 140.15,
+"end": 140.43
+},
+{
+"text": "帰",
+"language": "ja",
+"start": 141.29,
+"end": 141.59
+},
+{
+"text": "り",
+"language": "ja",
+"start": 141.59,
+"end": 141.71
+},
+{
+"text": "には、",
+"language": "ja",
+"start": 141.71,
+"end": 141.99
+},
+{
+"text": "温",
+"language": "ja",
+"start": 142.25,
+"end": 142.43
+},
+{
+"text": "泉",
+"language": "ja",
+"start": 142.43,
+"end": 142.71
+},
+{
+"text": "に",
+"language": "ja",
+"start": 142.71,
+"end": 142.93
+},
+{
+"text": "よ",
+"language": "ja",
+"start": 142.93,
+"end": 143.03
+},
+{
+"text": "って",
+"language": "ja",
+"start": 143.03,
+"end": 143.31
+},
+{
+"text": "疲",
+"language": "ja",
+"start": 143.31,
+"end": 143.83
+},
+{
+"text": "れ",
+"language": "ja",
+"start": 143.83,
+"end": 143.97
+},
+{
+"text": "を",
+"language": "ja",
+"start": 143.97,
+"end": 144.09
+},
+{
+"text": "休",
+"language": "ja",
+"start": 144.09,
+"end": 144.37
+},
+{
+"text": "め",
+"language": "ja",
+"start": 144.37,
+"end": 144.57
+},
+{
+"text": "たい",
+"language": "ja",
+"start": 144.57,
+"end": 144.77
+},
+{
+"text": "と思",
+"language": "ja",
+"start": 144.77,
+"end": 145.19
+},
+{
+"text": "って",
+"language": "ja",
+"start": 145.19,
+"end": 145.51
+},
+{
+"text": "います。",
+"language": "ja",
+"start": 145.51,
+"end": 145.83
+},
+{
+"text": "来",
+"language": "ja",
+"start": 146.71,
+"end": 146.93
+},
+{
+"text": "月",
+"language": "ja",
+"start": 146.93,
+"end": 147.23
+},
+{
+"text": "は、",
+"language": "ja",
+"start": 147.23,
+"end": 147.47
+},
+{
+"text": "家",
+"language": "ja",
+"start": 147.71,
+"end": 147.93
+},
+{
+"text": "族",
+"language": "ja",
+"start": 147.93,
+"end": 148.11
+},
+{
+"text": "で",
+"language": "ja",
+"start": 148.11,
+"end": 148.31
+},
+{
+"text": "海",
+"language": "ja",
+"start": 148.31,
+"end": 148.59
+},
+{
+"text": "へ",
+"language": "ja",
+"start": 148.59,
+"end": 148.77
+},
+{
+"text": "旅",
+"language": "ja",
+"start": 148.77,
+"end": 148.93
+},
+{
+"text": "行",
+"language": "ja",
+"start": 148.93,
+"end": 149.17
+},
+{
+"text": "に",
+"language": "ja",
+"start": 149.17,
+"end": 149.35
+},
+{
+"text": "行",
+"language": "ja",
+"start": 149.35,
+"end": 149.49
+},
+{
+"text": "く",
+"language": "ja",
+"start": 149.49,
+"end": 149.61
+},
+{
+"text": "計",
+"language": "ja",
+"start": 149.61,
+"end": 149.79
+},
+{
+"text": "画",
+"language": "ja",
+"start": 149.79,
+"end": 150.09
+},
+{
+"text": "を",
+"language": "ja",
+"start": 150.09,
+"end": 150.27
+},
+{
+"text": "立",
+"language": "ja",
+"start": 150.27,
+"end": 150.43
+},
+{
+"text": "て",
+"language": "ja",
+"start": 150.43,
+"end": 150.59
+},
+{
+"text": "て",
+"language": "ja",
+"start": 150.59,
+"end": 150.75
+},
+{
+"text": "います。",
+"language": "ja",
+"start": 150.75,
+"end": 151.09
+},
+{
+"text": "海",
+"language": "ja",
+"start": 151.91,
+"end": 152.19
+},
+{
+"text": "辺",
+"language": "ja",
+"start": 152.19,
+"end": 152.35
+},
+{
+"text": "の",
+"language": "ja",
+"start": 152.35,
+"end": 152.55
+},
+{
+"text": "街",
+"language": "ja",
+"start": 152.55,
+"end": 152.77
+},
+{
+"text": "では、",
+"language": "ja",
+"start": 152.77,
+"end": 153.11
+},
+{
+"text": "新",
+"language": "ja",
+"start": 153.45,
+"end": 153.63
+},
+{
+"text": "鮮",
+"language": "ja",
+"start": 153.63,
+"end": 153.95
+},
+{
+"text": "な",
+"language": "ja",
+"start": 153.95,
+"end": 154.13
+},
+{
+"text": "魚",
+"language": "ja",
+"start": 154.13,
+"end": 154.49
+},
+{
+"text": "料",
+"language": "ja",
+"start": 154.49,
+"end": 154.77
+},
+{
+"text": "理",
+"language": "ja",
+"start": 154.77,
+"end": 154.93
+},
+{
+"text": "を",
+"language": "ja",
+"start": 154.93,
+"end": 155.07
+},
+{
+"text": "食べ",
+"language": "ja",
+"start": 155.07,
+"end": 155.29
+},
+{
+"text": "る",
+"language": "ja",
+"start": 155.29,
+"end": 155.47
+},
+{
+"text": "の",
+"language": "ja",
+"start": 155.47,
+"end": 155.59
+},
+{
+"text": "が",
+"language": "ja",
+"start": 155.59,
+"end": 155.73
+},
+{
+"text": "楽",
+"language": "ja",
+"start": 155.73,
+"end": 155.99
+},
+{
+"text": "し",
+"language": "ja",
+"start": 155.99,
+"end": 156.19
+},
+{
+"text": "み",
+"language": "ja",
+"start": 156.19,
+"end": 156.31
+},
+{
+"text": "です。",
+"language": "ja",
+"start": 156.31,
+"end": 156.57
+},
+{
+"text": "宿",
+"language": "ja",
+"start": 157.17,
+"end": 157.61
+},
+{
+"text": "の",
+"language": "ja",
+"start": 157.61,
+"end": 157.81
+},
+{
+"text": "窓",
+"language": "ja",
+"start": 157.81,
+"end": 158.07
+},
+{
+"text": "から",
+"language": "ja",
+"start": 158.07,
+"end": 158.35
+},
+{
+"text": "は、",
+"language": "ja",
+"start": 158.35,
+"end": 158.65
+},
+{
+"text": "夕",
+"language": "ja",
+"start": 158.81,
+"end": 158.97
+},
+{
+"text": "日",
+"language": "ja",
+"start": 158.97,
+"end": 159.15
+},
+{
+"text": "が",
+"language": "ja",
+"start": 159.15,
+"end": 159.33
+},
+{
+"text": "海",
+"language": "ja",
+"start": 159.33,
+"end": 159.57
+},
+{
+"text": "に",
+"language": "ja",
+"start": 159.57,
+"end": 159.79
+},
+{
+"text": "沈",
+"language": "ja",
+"start": 159.79,
+"end": 160.07
+},
+{
+"text": "む",
+"language": "ja",
+"start": 160.07,
+"end": 160.25
+},
+{
+"text": "ところ",
+"language": "ja",
+"start": 160.25,
+"end": 160.55
+},
+{
+"text": "が",
+"language": "ja",
+"start": 160.55,
+"end": 160.85
+},
+{
+"text": "見",
+"language": "ja",
+"start": 160.85,
+"end": 160.99
+},
+{
+"text": "える",
+"language": "ja",
+"start": 160.99,
+"end": 161.25
+},
+{
+"text": "そう",
+"language": "ja",
+"start": 161.25,
+"end": 161.51
+},
+{
+"text": "です。",
+"language": "ja",
+"start": 161.51,
+"end": 161.83
+},
+{
+"text": "旅",
+"language": "ja",
+"start": 162.51,
+"end": 162.87
+},
+{
+"text": "行",
+"language": "ja",
+"start": 162.87,
+"end": 163.05
+},
+{
+"text": "の",
+"language": "ja",
+"start": 163.05,
+"end": 163.25
+},
+{
+"text": "準備",
+"language": "ja",
+"start": 163.25,
+"end": 163.59
+},
+{
+"text": "と",
+"language": "ja",
+"start": 163.59,
+"end": 163.81
+},
+{
+"text": "して、",
+"language": "ja",
+"start": 163.81,
+"end": 164.07
+},
+{
+"text": "小",
+"language": "ja",
+"start": 164.33,
+"end": 164.53
+},
+{
+"text": "さ",
+"language": "ja",
+"start": 164.53,
+"end": 164.77
+},
+{
+"text": "な",
+"language": "ja",
+"start": 164.77,
+"end": 164.99
+},
+{
+"text": "カ",
+"language": "ja",
+"start": 164.99,
+"end": 165.11
+},
+{
+"text": "バ",
+"language": "ja",
+"start": 165.11,
+"end": 165.23
+},
+{
+"text": "ン",
+"language": "ja",
+"start": 165.23,
+"end": 165.33
+},
+{
+"text": "に",
+"language": "ja",
+"start": 165.33,
+"end": 165.55
+},
+{
+"text": "着",
+"language": "ja",
+"start": 165.55,
+"end": 165.87
+},
+{
+"text": "替",
+"language": "ja",
+"start": 165.87,
+"end": 166.01
+},
+{
+"text": "え",
+"language": "ja",
+"start": 166.01,
+"end": 166.11
+},
+{
+"text": "と",
+"language": "ja",
+"start": 166.11,
+"end": 166.31
+},
+{
+"text": "地",
+"language": "ja",
+"start": 166.31,
+"end": 166.45
+},
+{
+"text": "図",
+"language": "ja",
+"start": 166.45,
+"end": 166.57
+},
+{
+"text": "を",
+"language": "ja",
+"start": 166.57,
+"end": 166.71
+},
+{
+"text": "入",
+"language": "ja",
+"start": 166.71,
+"end": 166.85
+},
+{
+"text": "れ",
+"language": "ja",
+"start": 166.85,
+"end": 166.93
+},
+{
+"text": "ました。",
+"language": "ja",
+"start": 166.93,
+"end": 167.27
+},
+{
+"text": "天",
+"language": "ja",
+"start": 168.04,
+"end": 168.38
+},
+{
+"text": "気",
+"language": "ja",
+"start": 168.38,
+"end": 168.6
+},
+{
+"text": "が",
+"language": "ja",
+"start": 168.6,
+"end": 168.8
+},
+{
+"text": "良",
+"language": "ja",
+"start": 168.8,
+"end": 168.9
+},
+{
+"text": "けれ",
+"language": "ja",
+"start": 168.9,
+"end": 169.12
+},
+{
+"text": "ば、",
+"language": "ja",
+"start": 169.12,
+"end": 169.38
+},
+{
+"text": "砂",
+"language": "ja",
+"start": 169.62,
+"end": 169.86
+},
+{
+"text": "浜",
+"language": "ja",
+"start": 169.86,
+"end": 170.1
+},
+{
+"text": "を",
+"language": "ja",
+"start": 170.1,
+"end": 170.28
+},
+{
+"text": "歩",
+"language": "ja",
+"start": 170.28,
+"end": 170.5
+},
+{
+"text": "いて",
+"language": "ja",
+"start": 170.5,
+"end": 170.82
+},
+{
+"text": "貝",
+"language": "ja",
+"start": 170.82,
+"end": 171.22
+},
+{
+"text": "殻",
+"language": "ja",
+"start": 171.22,
+"end": 171.46
+},
+{
+"text": "を",
+"language": "ja",
+"start": 171.46,
+"end": 171.66
+},
+{
+"text": "拾",
+"language": "ja",
+"start": 171.66,
+"end": 171.9
+},
+{
+"text": "いた",
+"language": "ja",
+"start": 171.9,
+"end": 172.18
+},
+{
+"text": "い",
+"language": "ja",
+"start": 172.18,
+"end": 172.3
+},
+{
+"text": "と思います。",
+"language": "ja",
+"start": 172.3,
+"end": 172.92
+},
+{
+"text": "夜",
+"language": "ja",
+"start": 173.7,
+"end": 174.12
+},
+{
+"text": "にな",
+"language": "ja",
+"start": 174.12,
+"end": 174.44
+},
+{
+"text": "る",
+"language": "ja",
+"start": 174.44,
+"end": 174.58
+},
+{
+"text": "と、",
+"language": "ja",
+"start": 174.58,
+"end": 174.8
+},
+{
+"text": "街",
+"language": "ja",
+"start": 175.04,
+"end": 175.18
+},
+{
+"text": "の",
+"language": "ja",
+"start": 175.18,
+"end": 175.42
+},
+{
+"text": "明",
+"language": "ja",
+"start": 175.42,
+"end": 175.58
+},
+{
+"text": "か",
+"language": "ja",
+"start": 175.58,
+"end": 175.7
+},
+{
+"text": "り",
+"language": "ja",
+"start": 175.7,
+"end": 175.8
+},
+{
+"text": "が",
+"language": "ja",
+"start": 175.8,
+"end": 175.98
+},
+{
+"text": "水",
+"language": "ja",
+"start": 175.98,
+"end": 176.3
+},
+{
+"text": "面",
+"language": "ja",
+"start": 176.3,
+"end": 176.54
+},
+{
+"text": "に",
+"language": "ja",
+"start": 176.54,
+"end": 176.72
+},
+{
+"text": "ゆ",
+"language": "ja",
+"start": 176.72,
+"end": 176.86
+},
+{
+"text": "ら",
+"language": "ja",
+"start": 176.86,
+"end": 176.98
+},
+{
+"text": "ゆ",
+"language": "ja",
+"start": 176.98,
+"end": 177.14
+},
+{
+"text": "ら",
+"language": "ja",
+"start": 177.14,
+"end": 177.3
+},
+{
+"text": "と",
+"language": "ja",
+"start": 177.3,
+"end": 177.44
+},
+{
+"text": "映",
+"language": "ja",
+"start": 177.44,
+"end": 177.7
+},
+{
+"text": "ります。",
+"language": "ja",
+"start": 177.7,
+"end": 178.06
+},
+{
+"text": "こう",
+"language": "ja",
+"start": 178.83,
+"end": 179.25
+},
+{
+"text": "して、",
+"language": "ja",
+"start": 179.25,
+"end": 179.55
+},
+{
+"text": "1",
+"language": "ja",
+"start": 179.85,
+"end": 180.01
+},
+{
+"text": "日",
+"language": "ja",
+"start": 180.01,
+"end": 180.27
+},
+{
+"text": "が",
+"language": "ja",
+"start": 180.27,
+"end": 180.57
+},
+{
+"text": "静",
+"language": "ja",
+"start": 180.57,
+"end": 180.95
+},
+{
+"text": "か",
+"language": "ja",
+"start": 180.95,
+"end": 181.11
+},
+{
+"text": "に",
+"language": "ja",
+"start": 181.11,
+"end": 181.25
+},
+{
+"text": "終",
+"language": "ja",
+"start": 181.25,
+"end": 181.41
+},
+{
+"text": "わ",
+"language": "ja",
+"start": 181.41,
+"end": 181.59
+},
+{
+"text": "って",
+"language": "ja",
+"start": 181.59,
+"end": 181.79
+},
+{
+"text": "いきます。",
+"language": "ja",
+"start": 181.79,
+"end": 182.19
+},
+{
+"text": "明",
+"language": "ja",
+"start": 182.81,
+"end": 183.33
+},
+{
+"text": "日",
+"language": "ja",
+"start": 183.33,
+"end": 183.45
+},
+{
+"text": "も",
+"language": "ja",
+"start": 183.45,
+"end": 183.67
+},
+{
+"text": "また、",
+"language": "ja",
+"start": 183.67,
+"end": 183.99
+},
+{
+"text": "同",
+"language": "ja",
+"start": 184.25,
+"end": 184.39
+},
+{
+"text": "じ",
+"language": "ja",
+"start": 184.39,
+"end": 184.59
+},
+{
+"text": "駅",
+"language": "ja",
+"start": 184.59,
+"end": 184.85
+},
+{
+"text": "から",
+"language": "ja",
+"start": 184.85,
+"end": 185.11
+},
+{
+"text": "新",
+"language": "ja",
+"start": 185.11,
+"end": 185.47
+},
+{
+"text": "しい",
+"language": "ja",
+"start": 185.47,
+"end": 185.81
+},
+{
+"text": "1",
+"language": "ja",
+"start": 185.81,
+"end": 186.09
+},
+{
+"text": "日",
+"language": "ja",
+"start": 186.09,
+"end": 186.35
+},
+{
+"text": "が",
+"language": "ja",
+"start": 186.35,
+"end": 186.57
+},
+{
+"text": "始",
+"language": "ja",
+"start": 186.57,
+"end": 186.81
+},
+{
+"text": "ま",
+"language": "ja",
+"start": 186.81,
+"end": 187.01
+},
+{
+"text": "ります。",
+"language": "ja",
+"start": 187.01,
+"end": 187.37
+}
+],
+"followups": []
+}
+}

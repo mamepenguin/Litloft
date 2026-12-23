@@ -1,0 +1,9 @@
+arm A: git archive of addons/intelligence app/ at 84b41a8f3c56f1c376dc1108a71e6c229df2c9f8
+e7da730a626f66ba46d765b887067ea55b6a55094f7951fc3cb353dedde6d702  whole app tree (sha256 of the sorted per-file sha256 list)
+6b7b1eadc498ab407e9d678a071bbd10b9f52e1ddd86095ebf50edeaee9b5cf6  workers/aligner.py
+arm B: git archive of addons/intelligence app/ at 75fe2ec7505c458333510694981f7a70158b4e2e
+02742b44d47ae485411a5e6a0e2a345c89bf60eca4611853daf8845d90d335a6  whole app tree (sha256 of the sorted per-file sha256 list)
+bb6fca567fb8869d588b7355874eb40fdf92af2a0396b32cdd86fb9d1b0048fa  workers/aligner.py
+c8873641096a32de9074c708f6aa5558d9e7e807ada3074811fb8f2b8d694c48  helpers/align_manager.py
+86ac029ed88d361cb0cefc7c89a754162cb930f66b807216bacf4861ecfb8825  helpers/align_model.py
+32aff9effae793f557d0837e5d7f4f63de7a82ebc2a6dc942aaf610d40ba1722  helpers/align.py

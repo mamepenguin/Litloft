@@ -1,0 +1,8 @@
+{"t_acq": 1798021896.875, "wait": 0.0, "hold": 21.931, "thread": "offload_3", "caller": "get_search_db", "align_calls": 10, "align_s": 21.849}
+{"t_acq": 1798021918.807, "wait": 18.634, "hold": 0.001, "thread": "offload_0", "caller": "get_search_db", "align_calls": 0, "align_s": 0.0}
+{"t_acq": 1798021918.958, "wait": 0.0, "hold": 3.908, "thread": "offload_2", "caller": "get_search_db", "align_calls": 4, "align_s": 3.882}
+{"t_acq": 1798021926.846, "wait": 0.0, "hold": 44.451, "thread": "offload_4", "caller": "get_search_db", "align_calls": 10, "align_s": 44.274}
+{"t_acq": 1798021971.298, "wait": 42.487, "hold": 0.001, "thread": "offload_2", "caller": "get_search_db", "align_calls": 0, "align_s": 0.0}
+{"t_acq": 1798021971.431, "wait": 0.0, "hold": 11.68, "thread": "offload_0", "caller": "get_search_db", "align_calls": 4, "align_s": 11.651}
+{"t_acq": 1798021983.111, "wait": 5.741, "hold": 0.001, "thread": "offload_3", "caller": "get_search_db", "align_calls": 0, "align_s": 0.0}
+{"t_acq": 1798021983.112, "wait": 1.809, "hold": 0.001, "thread": "offload_1", "caller": "get_search_db", "align_calls": 0, "align_s": 0.0}

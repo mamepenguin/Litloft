@@ -1,0 +1,53 @@
+Diagnosis: where the last word of en1.mp4 utterance #5 is lost in arm B (addons/intelligence 43f2d0f). Read-only; synthetic media regenerated
+with the same recipe (macOS `say` Samantha / Kyoko / Daniel + ffmpeg, container duration equal to the stored one). Run in a fresh interpreter
+(not PID 1) in a throw-away container `r5diag-align` (image of the owner's current intelligence build, whisperx 3.3.1, B's app/ tree bind-mounted
+read-only, no keys, no drive mounts, models copied from the owner's model directory). Not a clone stack: the stack was destroyed after the R-5 run
+and the diagnosis needs only the interpreter, the two wav2vec2 models and the media.
+Validation of the regenerated audio: case (b) gives 37 units for #5, as the 37 stored word rows of run B1.
+
+RESULT
+  The word is NOT lost in whisperx and NOT in the helper: in (a), (b) and (d) whisperx returns "steady" and the helper's reply
+  (app.helpers.align._reduce_segments of the segments) still holds 38 words. It is dropped in the server's post-processing,
+  app/workers/aligner.py _build_units, by the window clamp `if ts < chunk_start or te > chunk_end: continue`.
+  align_span passes chunk_end = float(end) - float(start) = 76.86 - 64.021 = 12.838999999999999 (floating-point subtraction), while whisperx
+  rounds the last word's end to 12.839 (>12.838999999999999) -> te > chunk_end by 1e-15 -> the unit is dropped.
+  In (a) chunk_end is the absolute 76.86 and the word's end 76.86 is equal, so it stays.
+  Sample counts (b): len(samples) = 205425; int(76.86*16000)-int(64.021*16000) = 205424; int((end-start)*16000) = 205423.
+  Cases that keep the word in the final units after the server's post-processing: (a) only. (b) and (d) lose it (37 units), (d) because
+  the extra 0.5 s of audio does not change the chunk end the clamp compares against.
+  Other 7 corrected utterances: no difference in word count or text (a vs b), max start/end difference 20 ms; only en1 #5 differs.
+  (Not measured: whether the other 7 last words end before the window end; their units matched, so none was dropped.)
+
+RAW OUTPUT
+== en1.mp4 utterance #5 64.021 76.86
+text: A gardener trims the hedges while, two children watch the goldfish In, the afternoon a cooking class begins, in the community kitchen across the, street The teacher shows how to, cut vegetables evenly and keep the, knife steady
+whole-file load_audio len: 2755930 -> 172.245625 s
+  [a whole-file, chunk absolute] samples=2755930 chunk=(64.021, 76.86) raw_words=38 helper_reply_words=38 units_after_server_post=38
+      raw last3 (word,start,end) = [('the,', np.float64(76.219), np.float64(76.299)), ('knife', np.float64(76.339), np.float64(76.58)), ('steady', np.float64(76.62), np.float64(76.86))]
+      units last3 (absolute s)   = [('the,', 76.219, 76.299), ('knife', 76.339, 76.58), ('steady', 76.62, 76.86)]
+  [b span via decode_span, chunk 0..end-start] samples=205425 chunk=(0.0, 12.838999999999999) raw_words=38 helper_reply_words=38 units_after_server_post=37
+      raw last3 (word,start,end) = [('the,', np.float64(12.198), np.float64(12.278)), ('knife', np.float64(12.318), np.float64(12.559)), ('steady', np.float64(12.599), np.float64(12.839))]
+      units last3 (absolute s)   = [('keep', 75.939, 76.159), ('the,', 76.219, 76.299), ('knife', 76.339, 76.58)]
+  [c] len(samples of b) = 205425; int(end*16000)-int(start*16000) = 205424; int((end-start)*16000) = 205423; (end-start)*16000 = 205423.99999999997
+  [d span + 0.5 s extra audio, chunk end unchanged] samples=213425 chunk=(0.0, 12.838999999999999) raw_words=38 helper_reply_words=38 units_after_server_post=37
+      raw last3 (word,start,end) = [('the,', np.float64(12.198), np.float64(12.278)), ('knife', np.float64(12.318), np.float64(12.559)), ('steady', np.float64(12.599), np.float64(12.839))]
+      units last3 (absolute s)   = [('keep', 75.939, 76.159), ('the,', 76.219, 76.299), ('knife', 76.339, 76.58)]
+  stored B rows for #5 (cap_final words in span): 37
+  raw tokens of (b) with the final word, un-reduced: [{'word': 'keep', 'start': np.float64(11.918), 'end': np.float64(12.138), 'score': np.float64(0.997)}, {'word': 'the,', 'start': np.float64(12.198), 'end': np.float64(12.278), 'score': np.float64(0.836)}, {'word': 'knife', 'start': np.float64(12.318), 'end': np.float64(12.559), 'score': np.float64(0.969)}, {'word': 'steady', 'start': np.float64(12.599), 'end': np.float64(12.839), 'score': np.float64(0.612)}]
+   b raw tail: and 11.797 11.878 vs chunk_end 12.838999999999999 
+   b raw tail: keep 11.918 12.138 vs chunk_end 12.838999999999999 
+   b raw tail: the, 12.198 12.278 vs chunk_end 12.838999999999999 
+   b raw tail: knife 12.318 12.559 vs chunk_end 12.838999999999999 
+   b raw tail: steady 12.599 12.839 vs chunk_end 12.838999999999999 -> dropped by `te > chunk_end`
+
+== all 8 corrected utterances: (a) whole-file vs (b) span, after the server's post-processing
+en1.mp4 #1 en 13.581-24.32: a_units=36 b_units=36 texts_equal=True max|dt|=20.0 ms; b_samples=171825 int-diff=171824 int-dur=171824
+en1.mp4 #3 en 37.681-49.86: a_units=38 b_units=38 texts_equal=True max|dt|=0.0 ms; b_samples=194865 int-diff=194864 int-dur=194864
+en1.mp4 #5 en 64.021-76.86: a_units=38 b_units=37 texts_equal=False max|dt|=None ms; b_samples=205425 int-diff=205424 int-dur=205423
+   a tail: ['the,', 'knife', 'steady']  b tail: ['keep', 'the,', 'knife']
+   b raw tail: [('the,', np.float64(12.198), np.float64(12.278)), ('knife', np.float64(12.318), np.float64(12.559)), ('steady', np.float64(12.599), np.float64(12.839))] chunk_end 12.838999999999999
+ja1.mp4 #1 ja 16.12-31.2: a_units=81 b_units=81 texts_equal=True max|dt|=0.0 ms; b_samples=241280 int-diff=241280 int-dur=241279
+ja1.mp4 #3 ja 43.04-56.1: a_units=68 b_units=68 texts_equal=True max|dt|=0.0 ms; b_samples=208960 int-diff=208960 int-dur=208960
+ja1.mp4 #5 ja 73.09-83.64: a_units=54 b_units=54 texts_equal=True max|dt|=20.0 ms; b_samples=168801 int-diff=168800 int-dur=168799
+en2.mp4 #1 en 13.6-25.16: a_units=40 b_units=40 texts_equal=True max|dt|=0.0 ms; b_samples=184960 int-diff=184960 int-dur=184960
+en2.mp4 #2 en 25.76-38.98: a_units=40 b_units=40 texts_equal=True max|dt|=0.0 ms; b_samples=211520 int-diff=211520 int-dur=211519

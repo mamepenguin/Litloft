@@ -1,0 +1,35 @@
+# R-5 overlay (SPEC-ADDON-233/234): per run it picks the data dir, the config file and the app/ tree, restricts the
+# addon to the synthetic drive, blanks every API key, mounts this r5/ directory read-only at /r5 and adds the LLM stub.
+# Every writable bind is under .r5-stack/.
+services:
+  backend:
+    volumes:
+      - /Users/libre/Sources/video_share-align-helper/.r5-stack/synth:/app/drives/r5synth
+  intelligence:
+    environment:
+      - INTELLIGENCE_DATA_DIR=${R5_DATA:-/intelligence-data}
+      - SEARCH_CONFIG_PATH=${R5_CFG:-/app/search-config.yml}
+      - DRIVE_MOUNTS=r5synth=/drives/r5synth
+      - LLM_API_KEY=
+      - LLM_API_KEY_CLAUDE=
+      - LLM_API_KEY_OPENROUTER=
+      - DEEPGRAM_API_KEY=
+      - ELEVENLABS_API_KEY=
+      - OPENAI_API_KEY=
+      - ASSEMBLYAI_API_KEY=
+      - GEMINI_API_KEY=
+      - LLM_API_KEY_R5STUB=stub
+      - PYTHONPATH=/r5/hook
+      - R5_OUT=${R5_OUT:-/tmp}
+    volumes:
+      - ${R5_APP}:/app/app:ro
+      - /Users/libre/Sources/video_share-align-helper/docs/process/reviews/feature-align-helper/r5:/r5:ro
+      - /Users/libre/Sources/video_share-align-helper/.r5-stack/synth:/drives/r5synth:ro
+  r5stub:
+    image: video_share-align-helper-intelligence
+    command: ["python", "/r5/stub_llm.py", "9100", "/stublog/stub.jsonl"]
+    volumes:
+      - /Users/libre/Sources/video_share-align-helper/docs/process/reviews/feature-align-helper/r5:/r5:ro
+      - /Users/libre/Sources/video_share-align-helper/.r5-stack/stublog:/stublog
+    environment:
+      - PYTHONUNBUFFERED=1

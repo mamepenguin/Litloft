@@ -1,0 +1,31 @@
+2026-12-23 10:20:49,185 [INFO] app.indexer: Reconciliation complete: added=3, deactivated=0, purged=0, drift_repaired=0, thumbnails_synced=0, resumed=3
+2026-12-23 10:20:51,754 [INFO] app.workers.embedder: Text encoder switched to ONNX: backend=onnx build_seconds=46.09093635098543 lowest_cosine=0.999999999998906
+2026-12-23 10:20:52,749 [INFO] app.workers.clip: CLIP image encoder switched to ONNX: backend=onnx build_seconds=28.765050993999466 lowest_cosine=0.9999999999926679
+2026-12-23 10:20:54,186 [INFO] app.workers.whisper: Loading Whisper model: openai/whisper-large-v3-turbo (size: large-v3-turbo)
+2026-12-23 10:21:00,245 [INFO] app.workers.whisper: Whisper model loaded successfully
+2026-12-23 10:22:48,992 [INFO] app.workers.whisper: Unloading Whisper model to free RAM
+2026-12-23 10:22:49,141 [INFO] app.workers.ocr: Releasing OCR engine (idle timeout)
+2026-12-23 10:22:49,276 [INFO] app.workers.clip: Releasing SigLIP vision session (idle timeout)
+2026-12-23 10:22:57,728 [INFO] app.workers.whisper: transcription-event intelligence.transcription.completed {'file_id': 'cSdzxiJg1SJq', 'drive': 'r5synth', 'provider': 'whisper_local', 'segments_count': 14, 'words_count': 162, 'has_diarization': False}
+2026-12-23 10:22:57,750 [INFO] app.workers.whisper: Loading Whisper model: openai/whisper-large-v3-turbo (size: large-v3-turbo)
+2026-12-23 10:23:00,221 [INFO] app.workers.whisper: Whisper model loaded successfully
+2026-12-23 10:24:49,408 [INFO] app.workers.whisper: Unloading Whisper model to free RAM
+2026-12-23 10:25:17,344 [INFO] app.workers.whisper: transcription-event intelligence.transcription.completed {'file_id': '7Wmd_UV6j2xc', 'drive': 'r5synth', 'provider': 'whisper_local', 'segments_count': 42, 'words_count': 509, 'has_diarization': False}
+2026-12-23 10:25:17,368 [INFO] app.workers.whisper: Loading Whisper model: openai/whisper-large-v3-turbo (size: large-v3-turbo)
+2026-12-23 10:25:19,998 [INFO] app.workers.whisper: Whisper model loaded successfully
+2026-12-23 10:26:49,606 [INFO] app.workers.whisper: Unloading Whisper model to free RAM
+2026-12-23 10:26:50,083 [INFO] app.workers.whisper: transcription-event intelligence.transcription.completed {'file_id': 'Iw4pn5QfltI_', 'drive': 'r5synth', 'provider': 'whisper_local', 'segments_count': 36, 'words_count': 688, 'has_diarization': False}
+2026-12-23 10:31:29,246 [INFO] app.workers.refine: refine-event intelligence.refine.started {'file_id': '7Wmd_UV6j2xc', 'drive': 'r5synth', 'chunk_count': 14, 'job_id': '5f0288ae03d54d3588f3b7f6066c9549'}
+2026-12-23 10:31:34,217 [INFO] app.helpers.align_manager: alignment helper ready (pid 2418, 5.0s from start)
+2026-12-23 10:32:03,108 [INFO] app.workers.refine: refine-event intelligence.refine.completed {'file_id': '7Wmd_UV6j2xc', 'drive': 'r5synth', 'job_id': '5f0288ae03d54d3588f3b7f6066c9549', 'refined_count': 14, 'skipped_count': 0, 'aligned_count': 14, 'aligner_skipped': 0, 'rechunked_count': 14}
+2026-12-23 10:32:03,875 [INFO] app.workers.refine: refine-event intelligence.refine.started {'file_id': 'Iw4pn5QfltI_', 'drive': 'r5synth', 'chunk_count': 14, 'job_id': 'cef5eecacfd445968511b3317d636791'}
+2026-12-23 10:32:04,571 [WARNING] app.helpers.align_manager: alignment helper stderr: /usr/local/lib/python3.12/site-packages/transformers/configuration_utils.py:315: UserWarning: Passing `gradient_checkpointing` to a config initialization is deprecated and will be removed in v5 Transformers. Using `model.gradient_checkpointing_enable()` instead, or if you are using the `Trainer` API, pass `gradie
+2026-12-23 10:32:04,572 [WARNING] app.helpers.align_manager: alignment helper stderr:   warnings.warn(
+2026-12-23 10:33:03,370 [INFO] app.workers.refine: refine-event intelligence.refine.completed {'file_id': 'Iw4pn5QfltI_', 'drive': 'r5synth', 'job_id': 'cef5eecacfd445968511b3317d636791', 'refined_count': 14, 'skipped_count': 0, 'aligned_count': 14, 'aligner_skipped': 0, 'rechunked_count': 13}
+2026-12-23 10:33:19,787 [WARNING] app.helpers.align_manager: alignment helper stderr: /usr/local/lib/python3.12/site-packages/transformers/configuration_utils.py:315: UserWarning: Passing `gradient_checkpointing` to a config initialization is deprecated and will be removed in v5 Transformers. Using `model.gradient_checkpointing_enable()` instead, or if you are using the `Trainer` API, pass `gradie
+2026-12-23 10:33:19,787 [WARNING] app.helpers.align_manager: alignment helper stderr:   warnings.warn(
+2026-12-23 10:33:25,859 [WARNING] app.helpers.align_manager: alignment helper stderr: /usr/local/lib/python3.12/site-packages/transformers/configuration_utils.py:315: UserWarning: Passing `gradient_checkpointing` to a config initialization is deprecated and will be removed in v5 Transformers. Using `model.gradient_checkpointing_enable()` instead, or if you are using the `Trainer` API, pass `gradie
+2026-12-23 10:33:25,860 [WARNING] app.helpers.align_manager: alignment helper stderr:   warnings.warn(
+2026-12-23 10:33:32,073 [WARNING] app.helpers.align_manager: alignment helper stderr: /usr/local/lib/python3.12/site-packages/transformers/configuration_utils.py:315: UserWarning: Passing `gradient_checkpointing` to a config initialization is deprecated and will be removed in v5 Transformers. Using `model.gradient_checkpointing_enable()` instead, or if you are using the `Trainer` API, pass `gradie
+2026-12-23 10:33:32,074 [WARNING] app.helpers.align_manager: alignment helper stderr:   warnings.warn(
+2026-12-23 10:34:50,113 [INFO] app.helpers.align_manager: alignment helper stopped with exit code 0

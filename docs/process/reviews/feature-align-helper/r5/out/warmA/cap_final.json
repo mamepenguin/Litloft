@@ -1,0 +1,258 @@
+{
+"warm_ja.mp4": {
+"file_id": "fy7oED-Kae2v",
+"whisper_indexed": true,
+"duration": 16.092018,
+"chunks": [
+{
+"index": 0,
+"start": 0.14,
+"end": 10.76,
+"text": "朝早く公園には静かな、風が吹いています犬を、連れた人がゆっくりと、歩いています池のそば、のベンチでお茶を飲み、ます",
+"language": "ja",
+"refined": true,
+"corrected": true,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 1,
+"start": 11.62,
+"end": 15.09,
+"text": "空はよく晴れていてと、ても気持ちがいい日で、す。",
+"language": "ja",
+"refined": true,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+}
+],
+"words": [
+{
+"text": "空",
+"language": "ja",
+"start": 11.62,
+"end": 11.902
+},
+{
+"text": "は",
+"language": "ja",
+"start": 11.902,
+"end": 12.163
+},
+{
+"text": "よ",
+"language": "ja",
+"start": 12.163,
+"end": 12.344
+},
+{
+"text": "く",
+"language": "ja",
+"start": 12.344,
+"end": 12.425
+},
+{
+"text": "晴",
+"language": "ja",
+"start": 12.425,
+"end": 12.566
+},
+{
+"text": "れ",
+"language": "ja",
+"start": 12.566,
+"end": 12.727
+},
+{
+"text": "て",
+"language": "ja",
+"start": 12.727,
+"end": 12.867
+},
+{
+"text": "い",
+"language": "ja",
+"start": 12.867,
+"end": 13.008
+},
+{
+"text": "て",
+"language": "ja",
+"start": 13.008,
+"end": 13.431
+},
+{
+"text": "と",
+"language": "ja",
+"start": 13.431,
+"end": 13.612
+},
+{
+"text": "、",
+"language": "ja",
+"start": 13.612,
+"end": 13.612
+},
+{
+"text": "て",
+"language": "ja",
+"start": 13.612,
+"end": 13.752
+},
+{
+"text": "も",
+"language": "ja",
+"start": 13.752,
+"end": 13.953
+},
+{
+"text": "気",
+"language": "ja",
+"start": 13.953,
+"end": 14.094
+},
+{
+"text": "持",
+"language": "ja",
+"start": 14.094,
+"end": 14.275
+},
+{
+"text": "ち",
+"language": "ja",
+"start": 14.275,
+"end": 14.416
+},
+{
+"text": "が",
+"language": "ja",
+"start": 14.416,
+"end": 14.577
+},
+{
+"text": "い",
+"language": "ja",
+"start": 14.577,
+"end": 14.678
+},
+{
+"text": "い",
+"language": "ja",
+"start": 14.678,
+"end": 14.778
+},
+{
+"text": "日",
+"language": "ja",
+"start": 14.778,
+"end": 14.939
+},
+{
+"text": "で",
+"language": "ja",
+"start": 14.939,
+"end": 15.04
+},
+{
+"text": "、",
+"language": "ja",
+"start": 15.04,
+"end": 15.04
+},
+{
+"text": "す",
+"language": "ja",
+"start": 15.04,
+"end": 15.06
+},
+{
+"text": "。",
+"language": "ja",
+"start": 15.09,
+"end": 15.09
+}
+],
+"followups": []
+},
+"warm_en.mp4": {
+"file_id": "y7vhgF7DXSUe",
+"whisper_indexed": true,
+"duration": 15.4,
+"chunks": [
+{
+"index": 0,
+"start": 0.0,
+"end": 11.48,
+"text": "The market opens at 8 in, the morning Farmers bring fresh vegetables, and set them on wooden tables, Visitors walk slowly and choose the, best apples By noon most of, the stalls are empty",
+"language": "en",
+"refined": true,
+"corrected": true,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 1,
+"start": 12.343,
+"end": 14.48,
+"text": "The farmers pack their boxes and, drive home.",
+"language": "en",
+"refined": true,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+}
+],
+"words": [
+{
+"text": "The",
+"language": "en",
+"start": 12.343,
+"end": 12.444
+},
+{
+"text": "farmers",
+"language": "en",
+"start": 12.504,
+"end": 12.907
+},
+{
+"text": "pack",
+"language": "en",
+"start": 12.968,
+"end": 13.21
+},
+{
+"text": "their",
+"language": "en",
+"start": 13.23,
+"end": 13.391
+},
+{
+"text": "boxes",
+"language": "en",
+"start": 13.432,
+"end": 13.815
+},
+{
+"text": "and,",
+"language": "en",
+"start": 13.895,
+"end": 13.976
+},
+{
+"text": "drive",
+"language": "en",
+"start": 14.016,
+"end": 14.278
+},
+{
+"text": "home.",
+"language": "en",
+"start": 14.319,
+"end": 14.48
+}
+],
+"followups": []
+}
+}

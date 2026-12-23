@@ -1,0 +1,804 @@
+{
+"warm_ja.mp4": {
+"file_id": "27emqPfO19gf",
+"whisper_indexed": true,
+"duration": 16.092018,
+"chunks": [
+{
+"index": 0,
+"start": 0.14,
+"end": 10.76,
+"text": "朝早く公園には静かな、風が吹いています犬を、連れた人がゆっくりと、歩いています池のそば、のベンチでお茶を飲み、ます",
+"language": "ja",
+"refined": true,
+"corrected": true,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 1,
+"start": 11.62,
+"end": 15.09,
+"text": "空はよく晴れていてと、ても気持ちがいい日で、す。",
+"language": "ja",
+"refined": true,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+}
+],
+"words": [
+{
+"text": "朝",
+"language": "ja",
+"start": 0.16,
+"end": 0.28
+},
+{
+"text": "早",
+"language": "ja",
+"start": 0.28,
+"end": 0.621
+},
+{
+"text": "く",
+"language": "ja",
+"start": 0.621,
+"end": 1.042
+},
+{
+"text": "公",
+"language": "ja",
+"start": 1.042,
+"end": 1.242
+},
+{
+"text": "園",
+"language": "ja",
+"start": 1.242,
+"end": 1.483
+},
+{
+"text": "に",
+"language": "ja",
+"start": 1.483,
+"end": 1.6429999999999998
+},
+{
+"text": "は",
+"language": "ja",
+"start": 1.6429999999999998,
+"end": 1.923
+},
+{
+"text": "静",
+"language": "ja",
+"start": 1.923,
+"end": 2.2640000000000002
+},
+{
+"text": "か",
+"language": "ja",
+"start": 2.2640000000000002,
+"end": 2.404
+},
+{
+"text": "な",
+"language": "ja",
+"start": 2.404,
+"end": 2.565
+},
+{
+"text": "、",
+"language": "ja",
+"start": 2.565,
+"end": 2.565
+},
+{
+"text": "風",
+"language": "ja",
+"start": 2.565,
+"end": 2.845
+},
+{
+"text": "が",
+"language": "ja",
+"start": 2.845,
+"end": 3.0050000000000003
+},
+{
+"text": "吹",
+"language": "ja",
+"start": 3.0050000000000003,
+"end": 3.1060000000000003
+},
+{
+"text": "い",
+"language": "ja",
+"start": 3.1060000000000003,
+"end": 3.226
+},
+{
+"text": "て",
+"language": "ja",
+"start": 3.226,
+"end": 3.366
+},
+{
+"text": "い",
+"language": "ja",
+"start": 3.366,
+"end": 3.486
+},
+{
+"text": "ま",
+"language": "ja",
+"start": 3.486,
+"end": 3.6270000000000002
+},
+{
+"text": "す",
+"language": "ja",
+"start": 3.6270000000000002,
+"end": 4.588
+},
+{
+"text": "犬",
+"language": "ja",
+"start": 4.588,
+"end": 4.729
+},
+{
+"text": "を",
+"language": "ja",
+"start": 4.729,
+"end": 4.909
+},
+{
+"text": "、",
+"language": "ja",
+"start": 4.909,
+"end": 4.909
+},
+{
+"text": "連",
+"language": "ja",
+"start": 4.909,
+"end": 5.029
+},
+{
+"text": "れ",
+"language": "ja",
+"start": 5.029,
+"end": 5.21
+},
+{
+"text": "た",
+"language": "ja",
+"start": 5.21,
+"end": 5.35
+},
+{
+"text": "人",
+"language": "ja",
+"start": 5.35,
+"end": 5.569999999999999
+},
+{
+"text": "が",
+"language": "ja",
+"start": 5.569999999999999,
+"end": 5.891
+},
+{
+"text": "ゆ",
+"language": "ja",
+"start": 5.891,
+"end": 6.151
+},
+{
+"text": "っ",
+"language": "ja",
+"start": 6.151,
+"end": 6.191
+},
+{
+"text": "く",
+"language": "ja",
+"start": 6.191,
+"end": 6.311999999999999
+},
+{
+"text": "り",
+"language": "ja",
+"start": 6.311999999999999,
+"end": 6.4719999999999995
+},
+{
+"text": "と",
+"language": "ja",
+"start": 6.4719999999999995,
+"end": 6.691999999999999
+},
+{
+"text": "、",
+"language": "ja",
+"start": 6.691999999999999,
+"end": 6.691999999999999
+},
+{
+"text": "歩",
+"language": "ja",
+"start": 6.691999999999999,
+"end": 6.832999999999999
+},
+{
+"text": "い",
+"language": "ja",
+"start": 6.832999999999999,
+"end": 6.973
+},
+{
+"text": "て",
+"language": "ja",
+"start": 6.973,
+"end": 7.1129999999999995
+},
+{
+"text": "い",
+"language": "ja",
+"start": 7.1129999999999995,
+"end": 7.233
+},
+{
+"text": "ま",
+"language": "ja",
+"start": 7.233,
+"end": 7.374
+},
+{
+"text": "す",
+"language": "ja",
+"start": 7.374,
+"end": 8.355
+},
+{
+"text": "池",
+"language": "ja",
+"start": 8.355,
+"end": 8.496
+},
+{
+"text": "の",
+"language": "ja",
+"start": 8.496,
+"end": 8.676
+},
+{
+"text": "そ",
+"language": "ja",
+"start": 8.676,
+"end": 8.816
+},
+{
+"text": "ば",
+"language": "ja",
+"start": 8.816,
+"end": 8.957
+},
+{
+"text": "、",
+"language": "ja",
+"start": 8.957,
+"end": 8.957
+},
+{
+"text": "の",
+"language": "ja",
+"start": 8.957,
+"end": 9.117
+},
+{
+"text": "ベ",
+"language": "ja",
+"start": 9.117,
+"end": 9.277000000000001
+},
+{
+"text": "ン",
+"language": "ja",
+"start": 9.277000000000001,
+"end": 9.397
+},
+{
+"text": "チ",
+"language": "ja",
+"start": 9.397,
+"end": 9.558
+},
+{
+"text": "で",
+"language": "ja",
+"start": 9.558,
+"end": 9.858
+},
+{
+"text": "お",
+"language": "ja",
+"start": 9.858,
+"end": 9.999
+},
+{
+"text": "茶",
+"language": "ja",
+"start": 9.999,
+"end": 10.159
+},
+{
+"text": "を",
+"language": "ja",
+"start": 10.159,
+"end": 10.279
+},
+{
+"text": "飲",
+"language": "ja",
+"start": 10.279,
+"end": 10.439
+},
+{
+"text": "み",
+"language": "ja",
+"start": 10.439,
+"end": 10.58
+},
+{
+"text": "、",
+"language": "ja",
+"start": 10.58,
+"end": 10.58
+},
+{
+"text": "ま",
+"language": "ja",
+"start": 10.58,
+"end": 10.72
+},
+{
+"text": "す",
+"language": "ja",
+"start": 10.72,
+"end": 10.74
+},
+{
+"text": "空",
+"language": "ja",
+"start": 11.62,
+"end": 11.902
+},
+{
+"text": "は",
+"language": "ja",
+"start": 11.902,
+"end": 12.163
+},
+{
+"text": "よ",
+"language": "ja",
+"start": 12.163,
+"end": 12.344
+},
+{
+"text": "く",
+"language": "ja",
+"start": 12.344,
+"end": 12.425
+},
+{
+"text": "晴",
+"language": "ja",
+"start": 12.425,
+"end": 12.566
+},
+{
+"text": "れ",
+"language": "ja",
+"start": 12.566,
+"end": 12.727
+},
+{
+"text": "て",
+"language": "ja",
+"start": 12.727,
+"end": 12.867
+},
+{
+"text": "い",
+"language": "ja",
+"start": 12.867,
+"end": 13.008
+},
+{
+"text": "て",
+"language": "ja",
+"start": 13.008,
+"end": 13.431
+},
+{
+"text": "と",
+"language": "ja",
+"start": 13.431,
+"end": 13.612
+},
+{
+"text": "、",
+"language": "ja",
+"start": 13.612,
+"end": 13.612
+},
+{
+"text": "て",
+"language": "ja",
+"start": 13.612,
+"end": 13.752
+},
+{
+"text": "も",
+"language": "ja",
+"start": 13.752,
+"end": 13.953
+},
+{
+"text": "気",
+"language": "ja",
+"start": 13.953,
+"end": 14.094
+},
+{
+"text": "持",
+"language": "ja",
+"start": 14.094,
+"end": 14.275
+},
+{
+"text": "ち",
+"language": "ja",
+"start": 14.275,
+"end": 14.416
+},
+{
+"text": "が",
+"language": "ja",
+"start": 14.416,
+"end": 14.577
+},
+{
+"text": "い",
+"language": "ja",
+"start": 14.577,
+"end": 14.678
+},
+{
+"text": "い",
+"language": "ja",
+"start": 14.678,
+"end": 14.778
+},
+{
+"text": "日",
+"language": "ja",
+"start": 14.778,
+"end": 14.939
+},
+{
+"text": "で",
+"language": "ja",
+"start": 14.939,
+"end": 15.04
+},
+{
+"text": "、",
+"language": "ja",
+"start": 15.04,
+"end": 15.04
+},
+{
+"text": "す",
+"language": "ja",
+"start": 15.04,
+"end": 15.06
+},
+{
+"text": "。",
+"language": "ja",
+"start": 15.09,
+"end": 15.09
+}
+],
+"followups": []
+},
+"warm_en.mp4": {
+"file_id": "0OdfDCqb8xzv",
+"whisper_indexed": true,
+"duration": 15.4,
+"chunks": [
+{
+"index": 0,
+"start": 0.0,
+"end": 11.48,
+"text": "The market opens at 8 in, the morning Farmers bring fresh vegetables, and set them on wooden tables, Visitors walk slowly and choose the, best apples By noon most of, the stalls are empty",
+"language": "en",
+"refined": true,
+"corrected": true,
+"words_pending": false,
+"words_pending_attempts": 0
+},
+{
+"index": 1,
+"start": 12.343,
+"end": 14.48,
+"text": "The farmers pack their boxes and, drive home.",
+"language": "en",
+"refined": true,
+"corrected": false,
+"words_pending": false,
+"words_pending_attempts": 0
+}
+],
+"words": [
+{
+"text": "The",
+"language": "en",
+"start": 0.0,
+"end": 0.1
+},
+{
+"text": "market",
+"language": "en",
+"start": 0.14,
+"end": 0.481
+},
+{
+"text": "opens",
+"language": "en",
+"start": 0.581,
+"end": 0.862
+},
+{
+"text": "at",
+"language": "en",
+"start": 0.922,
+"end": 0.982
+},
+{
+"text": "8",
+"language": "en",
+"start": 1.092,
+"end": 1.092
+},
+{
+"text": "in,",
+"language": "en",
+"start": 1.202,
+"end": 1.282
+},
+{
+"text": "the",
+"language": "en",
+"start": 1.302,
+"end": 1.382
+},
+{
+"text": "morning",
+"language": "en",
+"start": 1.422,
+"end": 1.743
+},
+{
+"text": "Farmers",
+"language": "en",
+"start": 2.585,
+"end": 3.005
+},
+{
+"text": "bring",
+"language": "en",
+"start": 3.065,
+"end": 3.286
+},
+{
+"text": "fresh",
+"language": "en",
+"start": 3.346,
+"end": 3.606
+},
+{
+"text": "vegetables,",
+"language": "en",
+"start": 3.666,
+"end": 4.227
+},
+{
+"text": "and",
+"language": "en",
+"start": 4.287,
+"end": 4.388
+},
+{
+"text": "set",
+"language": "en",
+"start": 4.428,
+"end": 4.628
+},
+{
+"text": "them",
+"language": "en",
+"start": 4.668,
+"end": 4.788
+},
+{
+"text": "on",
+"language": "en",
+"start": 4.868,
+"end": 4.949
+},
+{
+"text": "wooden",
+"language": "en",
+"start": 4.969,
+"end": 5.269
+},
+{
+"text": "tables,",
+"language": "en",
+"start": 5.309,
+"end": 5.75
+},
+{
+"text": "Visitors",
+"language": "en",
+"start": 6.612,
+"end": 7.032
+},
+{
+"text": "walk",
+"language": "en",
+"start": 7.072,
+"end": 7.273
+},
+{
+"text": "slowly",
+"language": "en",
+"start": 7.313,
+"end": 7.673
+},
+{
+"text": "and",
+"language": "en",
+"start": 7.713,
+"end": 7.794
+},
+{
+"text": "choose",
+"language": "en",
+"start": 7.834,
+"end": 8.094
+},
+{
+"text": "the,",
+"language": "en",
+"start": 8.134,
+"end": 8.214
+},
+{
+"text": "best",
+"language": "en",
+"start": 8.254,
+"end": 8.495
+},
+{
+"text": "apples",
+"language": "en",
+"start": 8.595,
+"end": 8.916
+},
+{
+"text": "By",
+"language": "en",
+"start": 9.737,
+"end": 9.897
+},
+{
+"text": "noon",
+"language": "en",
+"start": 9.937,
+"end": 10.138
+},
+{
+"text": "most",
+"language": "en",
+"start": 10.178,
+"end": 10.418
+},
+{
+"text": "of,",
+"language": "en",
+"start": 10.458,
+"end": 10.518
+},
+{
+"text": "the",
+"language": "en",
+"start": 10.558,
+"end": 10.679
+},
+{
+"text": "stalls",
+"language": "en",
+"start": 10.699,
+"end": 11.019
+},
+{
+"text": "are",
+"language": "en",
+"start": 11.079,
+"end": 11.179
+},
+{
+"text": "empty",
+"language": "en",
+"start": 11.24,
+"end": 11.48
+},
+{
+"text": "The",
+"language": "en",
+"start": 12.343,
+"end": 12.444
+},
+{
+"text": "farmers",
+"language": "en",
+"start": 12.504,
+"end": 12.907
+},
+{
+"text": "pack",
+"language": "en",
+"start": 12.968,
+"end": 13.21
+},
+{
+"text": "their",
+"language": "en",
+"start": 13.23,
+"end": 13.391
+},
+{
+"text": "boxes",
+"language": "en",
+"start": 13.432,
+"end": 13.815
+},
+{
+"text": "and,",
+"language": "en",
+"start": 13.895,
+"end": 13.976
+},
+{
+"text": "drive",
+"language": "en",
+"start": 14.016,
+"end": 14.278
+},
+{
+"text": "home.",
+"language": "en",
+"start": 14.319,
+"end": 14.48
+}
+],
+"followups": []
+}
+}

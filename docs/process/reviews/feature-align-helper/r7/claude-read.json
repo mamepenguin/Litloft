@@ -1,0 +1,336 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "align_span still drops the last word of some utterances whose span length is exactly half a millisecond off the grid, because the 0.0005 s tolerance is compared exactly in floating point and the limit can come out one unit in the last place below the end the helper rounds to.",
+      "impact": "A corrected utterance is stored as aligned without its last word, silently, so its word timings stop short of the end. It is rare: it needs an utterance bound that lies exactly half a millisecond off the grid, a last word that reaches the window edge, and a helper that rounds that edge up.",
+      "evidence": "addons/intelligence/app/workers/aligner.py:563 rounds the window to six decimals, aligner.py:583 passes window_length + 0.0005 as chunk_end, and aligner.py:392 drops the token on an exact te > chunk_end. The helper uses its own unrounded span_end - span_start (addons/intelligence/app/helpers/align.py:211-218). For the span (8.1725, 13.0), in units of 2^-50: double(4.8275) = 5435281800282767, the limit 4.8275 + 0.0005 rounds to 5435844750236188, and double(4.828) = 5435844750236189, one unit above the limit. The helper computes 13.0 - 8.1725 = 5435281800282768 units, just above 4.8275, which rounds to 4.828. Off-grid bounds come from interpolated midpoints (aligner.py:384-387) that Refine turns into chunk bounds (addons/intelligence/app/workers/refine.py:290-291). By the same arithmetic about a quarter to a third of half-millisecond windows in [1,2), [4,8) and [16,32) seconds have a limit one unit short, and none in [2,4) and [8,16). The new test misses the class: 3.1875 is exactly representable, 9.1756 is 0.4 ms off, 2.7595 lies in [2,4), and the guard at addons/intelligence/tests/test_spec_addon_234_span_window_end.py:73 rejects such a window because round(4.8275, 3) is 4.827.",
+      "repro": "Not reproduced by execution (no command could be run); derived by exact hand arithmetic. To reproduce: in the off-grid test use the span (8.1725, 13.0) with the last word ending at round(13.0 - 8.1725, 3) = 4.828. The limit is 4.827999999999999, so 'world' is dropped, while align_segment on the whole file with chunk_end 13.0 keeps a word ending at 13.0. The premise that the helper returns the upper millisecond for a word at the window edge is the one the fix's own test uses at line 76.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "reason": "I5 says that for the same audio, text and language the units equal arm A's to the millisecond; whole-file alignment of the same chunk keeps the word that align_span drops. This is the remainder of r6 finding R2.",
+        "invariant_ref": "I5"
+      },
+      "severity": "LOW",
+      "proposed_fix": "Compare millisecond-rounded values, or give the drop comparison a margin clearly above half a millisecond (for example 0.0005 + 1e-6), and add the span (8.1725, 13.0) to the off-grid test with the last word end taken as round(end - start, 3), without the guard at line 73."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "The span-end tolerance is passed as the window edge itself, so align_span also interpolates a trailing untimed token against an edge 0.5 ms past the real one and moves its time 0.25 ms late.",
+      "impact": "Trailing punctuation of a corrected utterance is stored a quarter of a millisecond later than whole-file alignment would store it, off the millisecond grid. Nobody can see it in subtitles.",
+      "evidence": "addons/intelligence/app/workers/aligner.py:583 passes window_length + _SPAN_END_TOLERANCE_SECONDS as chunk_end, and _build_units uses chunk_end both as the interpolation anchor (aligner.py:385-387) and as the drop limit (aligner.py:392). No align_span test in the two fix test files has a trailing token without times.",
+      "repro": "Not reproduced by execution. By reading: window 4.0, last timed word ending at 3.0, then an untimed '.' gives (3.0 + 4.0005) / 2 = 3.50025 instead of 3.5. With window 9.1748 the value is 6.08765 instead of 6.0874, which rounds to 6.088 instead of 6.087.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "I5 compares times to the millisecond and the shift is at most 0.25 ms, so I read it as within the invariant. A stricter reading (interpolation uses 'the window edge', or both values are rounded before comparing) would make it a breach of I5.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Keep window_length as the interpolation edge and apply the tolerance only in the drop comparison."
+    },
+    {
+      "id": "F3",
+      "origin": "reviewer",
+      "claim": "The helper still answers 'unsupported' for every ValueError raised while loading an alignment model, so a download failure that WhisperX reports as a ValueError is taken for a language without a model (r6 finding R3, not changed by this commit).",
+      "impact": "If the first alignment of a language happens while Hugging Face is unreachable, the follow-up would clear the utterance's pending word timings at once instead of retrying, and the words stay missing until the utterance is corrected again.",
+      "evidence": "addons/intelligence/app/helpers/align.py:183-188 and 195-201 map ValueError to 'unsupported' and other exceptions to 'load_failed'; addons/intelligence/app/helpers/align_model.py:91-95 passes the exceptions of whisperx.load_align_model through; addons/intelligence/app/workers/followup.py:402-404 clears the pending state for 'unsupported'. That whisperx 3.3.1 wraps a failed from_pretrained call in a ValueError is from memory; its source was not available to check.",
+      "repro": "not_reproduced",
+      "introduced": "pre-existing",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "Whether a real download failure arrives as a ValueError depends on the library, which I could not read; the mapping of ValueError to 'unsupported' was there before this commit.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Decide 'unsupported' from whether WhisperX has a default alignment model for the language, and answer 'load_failed' for any exception of the load itself."
+    }
+  ],
+  "specification_compliance": [
+    "I12: met by reading. The budget deadline is passed as an absolute time and the time left is computed again after the request lock is obtained (align_manager.py:380-385), so a call's lock wait and its request share the 150 seconds. Killing and reaping a timed-out helper can add a few seconds after the deadline.",
+    "I12, the new early return: when no budget is left, _begin_request_locked returns 'busy' before it changes the state, the pending request or the request id (align_manager.py:381-391). request() returns it from inside its try/finally, so the request lock is released and the active count goes down (align_manager.py:274-291). Both branches of _prepare_request pass the deadline on.",
+    "I5: met for spans on the millisecond grid and for most spans off it; not met for the half-millisecond spans of F1. F2 describes a sub-millisecond side effect.",
+    "I15: the mapping reads as declared for exceptions other than ValueError; for ValueError it depends on the library question in F3.",
+    "I2, I3, I4, I17, I20, I22 and I23 read as declared, and this commit does not touch the code behind them.",
+    "Of the r6 findings, R1 is fixed, R2 is fixed except for F1, and R3 and R4 are not addressed by this commit."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "A caller waiting for the request lock gets 'unavailable' (failed_start) when another caller's start of the helper failed meanwhile, so a second refine job running in parallel fails without trying a start of its own.",
+      "frequency": 1,
+      "impact": 4,
+      "reason": "It needs two alignment jobs at once and a helper that fails to start; the owner sees a failed job and can run it again."
+    },
+    {
+      "behavior": "A corrected utterance whose span lies past the readable audio may decode to no samples and end as 'no_result', which clears the pending word timings at once, rather than as 'unreachable', which is retried.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "It needs an utterance time past the end of the audio; a retry would not help either, so only the recorded reason differs. ffmpeg's behavior there was not executed."
+    },
+    {
+      "behavior": "A follow-up item dropped after its sixth 'unavailable' answer posts no intelligence.transcript.updated event.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "It needs a helper that stays unavailable through every retry; the text is already saved and only the word timings stay missing."
+    }
+  ],
+  "regression_risks": [
+    "A request can now be sent with only a fraction of a second of budget left. It will almost surely time out, and the timeout kills a healthy helper, so another job sharing it has to load its file and models again. I12 specifies this deadline ('the budget left'), so it is not a finding, but lock waits make it more likely than before.",
+    "The 'busy' log line in align_segment says the request lock wait timed out also when the reason is a spent budget (aligner.py:499-501), which can mislead someone reading the log.",
+    "align_segment (whole file) still drops a last word when the chunk end itself is off the grid and the helper rounds it up. Arm A behaves the same, so this is pre-existing and consistent with I5.",
+    "align_manager.py repeats much of the process lifecycle of manager.py, so a later fix to one can miss the other."
+  ],
+  "test_coverage": [
+    "test_spec_addon_234_budget_contention.py: by reading, the first test fails if min(timeout, remaining) is removed, and the second fails if the remaining <= 0 return is removed, because it asserts that no align request is sent.",
+    "test_spec_addon_234_span_window_end.py: by reading, the off-grid cases fail if the tolerance is removed, but the guard at line 73 and the chosen spans exclude the half-millisecond windows of F1.",
+    "The upper bound of the tolerance is pinned only by a word ending 10 ms past the window, so a tolerance of 9 ms would pass; the clamp to the span end keeps the stored time inside the span.",
+    "No align_span test in the fix test files has a trailing token without times (F2).",
+    "No test covers a model download failure that arrives as a ValueError (F3)."
+  ],
+  "not_verified": [
+    "Nothing was executed: no test, no mutation and no reproduction. The floating-point results in F1 and F2 are exact hand arithmetic, not program output.",
+    "The source of whisperx 3.3.1 was not found in the worktree, so how it rounds word times and whether it wraps a failed download in a ValueError (F3) were not checked. That the last word can end at the rounded window edge is taken from the r5 diagnostic output.",
+    "ffmpeg's behavior for a span past the end of the audio was not checked.",
+    "The R-5 measurements were not derived again. They were made at 1fa4167cd, before this commit.",
+    "The addon checkout was not compared with the pinned commit by hash; its content matches the diff in the brief.",
+    "Five changed test files were read only as the hunks in the diff (see coverage), and the new test files other than the two fix tests were read only as shown in the diff.",
+    "How often half-millisecond spans occur in the owner's own library was not measured."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/helpers/align.py",
+      "read": "full",
+      "reason": "Whole file read."
+    },
+    {
+      "path": "addons/intelligence/app/helpers/align_manager.py",
+      "read": "full",
+      "reason": "Whole file read."
+    },
+    {
+      "path": "addons/intelligence/app/helpers/align_model.py",
+      "read": "full",
+      "reason": "Whole file read."
+    },
+    {
+      "path": "addons/intelligence/app/indexer.py",
+      "read": "full",
+      "reason": "Every changed hunk read with its enclosing function, including the whole _idle_unload_worker."
+    },
+    {
+      "path": "addons/intelligence/app/main.py",
+      "read": "full",
+      "reason": "Every changed hunk read with its enclosing function: lines 1-560, including the whole lifespan."
+    },
+    {
+      "path": "addons/intelligence/app/workers/aligner.py",
+      "read": "full",
+      "reason": "Whole file read."
+    },
+    {
+      "path": "addons/intelligence/app/workers/followup.py",
+      "read": "full",
+      "reason": "Whole file read."
+    },
+    {
+      "path": "addons/intelligence/app/workers/ml_imports.py",
+      "read": "full",
+      "reason": "Whole file read."
+    },
+    {
+      "path": "addons/intelligence/app/workers/refine.py",
+      "read": "full",
+      "reason": "Whole file read."
+    },
+    {
+      "path": "addons/intelligence/app/workers/transcription/haas_local.py",
+      "read": "full",
+      "reason": "The changed hunk read with its whole enclosing function _speech_spans (lines 200-329)."
+    },
+    {
+      "path": "addons/intelligence/app/workers/whisper.py",
+      "read": "full",
+      "reason": "Both changed hunks read with their enclosing functions _ensure_loaded and _speech_seconds (lines 180-779)."
+    },
+    {
+      "path": "addons/intelligence/tests/align_fake_backend.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/align_fake_helper.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/align_helper_doubles.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/align_server_driver.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/conftest.py",
+      "read": "full",
+      "reason": "Whole file read."
+    },
+    {
+      "path": "addons/intelligence/tests/fixtures/fake_ml_libs/ctranslate2/__init__.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/fixtures/fake_ml_libs/ctranslate2/converters.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/fixtures/fake_ml_libs/ctranslate2/model_spec.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/fixtures/fake_ml_libs/faster_whisper/__init__.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/fixtures/fake_ml_libs/faster_whisper/probe.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/fixtures/fake_ml_libs/faster_whisper/vad.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/fixtures/fake_ml_libs/sentence_transformers/__init__.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/fixtures/fake_ml_libs/torch/__init__.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/fixtures/fake_ml_libs/torch/nn/__init__.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/fixtures/fake_ml_libs/torchvision/__init__.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/fixtures/fake_ml_libs/transformers/__init__.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/fixtures/fake_ml_libs/transformers/models/__init__.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/refine_align_rig.py",
+      "read": "full",
+      "reason": "Whole file read."
+    },
+    {
+      "path": "addons/intelligence/tests/test_refine_aligner.py",
+      "read": "full",
+      "reason": "Whole file read."
+    },
+    {
+      "path": "addons/intelligence/tests/test_refine_aligner_sentences.py",
+      "read": "full",
+      "reason": "Whole file read."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_068_protection_redo.py",
+      "read": "partial",
+      "reason": "Every changed hunk read in the diff, without all of the enclosing functions."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_070_068_invariants.py",
+      "read": "partial",
+      "reason": "Every changed hunk read in the diff, without all of the enclosing functions."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_127_language_codes.py",
+      "read": "partial",
+      "reason": "Every changed hunk read in the diff, without all of the enclosing functions."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_229_import_hygiene.py",
+      "read": "partial",
+      "reason": "Every changed hunk read in the diff, without all of the enclosing functions."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_232_memory.py",
+      "read": "partial",
+      "reason": "Every changed hunk read in the diff, without all of the enclosing functions."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_233_whisper_loader.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_234_aligner.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_234_budget_contention.py",
+      "read": "full",
+      "reason": "Whole file read."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_234_entry_point.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_234_idle_and_release.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_234_import_hygiene.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_234_lifecycle.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_234_refine_followup.py",
+      "read": "full",
+      "reason": "New file; whole content read in the diff."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_234_span_window_end.py",
+      "read": "full",
+      "reason": "Whole file read."
+    }
+  ],
+  "trajectory": "Yes for one place: the end-of-window comparison in align_span has been patched with a numeric correction in two consecutive rounds. The first (addon commit 973db06, after R-5) rounded the window length to six decimals, and this one adds a 0.0005 s tolerance, which still leaves a floating-point gap (F1) and moves the interpolation edge (F2). That comparison is being patched rather than settled; comparing millisecond-rounded values would replace both corrections. The budget fix is different: it adds one parameter and one early return in the manager for the first time, no earlier round added the like there, and it makes the budget_left term of the timeout that align_segment computes redundant (the 120 second cap is still needed). Neither fix adds a state, and no round removed a branch or a state.",
+  "confidence": 82
+}

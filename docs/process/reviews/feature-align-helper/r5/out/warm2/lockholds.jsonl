@@ -1,0 +1,4 @@
+{"t_acq": 1797990187.847, "wait": 0.0, "hold": 0.423, "thread": "offload_2", "caller": "get_search_db", "align_calls": 0, "align_s": 0.0}
+{"t_acq": 1797990255.82, "wait": 0.0, "hold": 0.932, "thread": "offload_2", "caller": "get_search_db", "align_calls": 2, "align_s": 0.921}
+{"t_acq": 1797990261.397, "wait": 0.0, "hold": 1.951, "thread": "offload_3", "caller": "get_search_db", "align_calls": 2, "align_s": 1.94}
+{"t_acq": 1797990263.348, "wait": 1.243, "hold": 0.001, "thread": "offload_2", "caller": "get_search_db", "align_calls": 0, "align_s": 0.0}

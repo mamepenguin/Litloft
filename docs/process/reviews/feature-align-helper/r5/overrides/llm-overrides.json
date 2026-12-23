@@ -1,0 +1,21 @@
+{
+  "schema_version": 2,
+  "updated_at": "2026-12-23T00:00:00+00:00",
+  "profiles": {
+    "r5stub": {
+      "provider": "openai_compatible",
+      "base_url": "http://r5stub:9100/v1",
+      "model": "r5-stub",
+      "vision_model": "",
+      "offhost": false,
+      "agentic": false,
+      "api_key_env": "LLM_API_KEY_R5STUB"
+    }
+  },
+  "routing": {
+    "default": "r5stub",
+    "local_fallback": "r5stub",
+    "features": {}
+  },
+  "output_language": "ja"
+}

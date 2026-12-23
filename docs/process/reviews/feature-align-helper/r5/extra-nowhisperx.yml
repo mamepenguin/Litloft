@@ -1,0 +1,6 @@
+# Variant for pass line 7: `import whisperx` raises in every process of the container. The server of arm B never
+# imports it; only the alignment helper does, so the helper cannot start. No product file is edited.
+services:
+  intelligence:
+    volumes:
+      - /Users/libre/Sources/video_share-align-helper/docs/process/reviews/feature-align-helper/r5/whisperx_broken.py:/usr/local/lib/python3.12/site-packages/whisperx/__init__.py:ro

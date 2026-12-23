@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "Reproduced by tracing the code, not by execution. aligner.py:392 now drops a unit only when it starts more than 0.0006 s before the chunk or ends more than 0.0006 s after it, and aligner.py:394-395 clamps what is kept; align_segment reaches this at aligner.py:494-499. End side: chunk 10.0 to 12.0075 with a last word ending at 12.008 is kept, since 12.008 is below 12.0081, and is clamped to 12.0075. Start side: a word starting at 2.0 in a chunk starting at 2.0004 is kept and clamped. The strict comparison without slack, read at line 313 of the main checkout's aligner.py, drops both words. So for such a chunk the refine path returns one unit more than arm A, which the R-5 sentence of I5 and pass line 6 do not allow as worded. The Revisions section of invariants.md is empty, and decisions.md:5 places the latest R-5 run at 1fa4167cd, before this change. The new tests (test_spec_addon_234_span_window_end.py:156-201) pin the new result on purpose, so this is a gap between the wording and an intended behavior, not a lost or wrong word. Chunks with both bounds on the millisecond grid are not affected, because a millisecond-rounded time outside such a bound is at least 1 ms outside."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "needs_human",
+      "note": "The addon half is confirmed by reading: helpers/align.py:183-185 and 196-198 answer unsupported for any ValueError from get_model, and 186-188 and 199-201 answer load_failed for any other exception; helpers/align_model.py:91-95 passes the exception of whisperx.load_align_model through unchanged; followup.py:402-404 clears the pending mark for unsupported without a retry. Whether this is a defect in use depends on the library: does whisperx 3.3.1 report a failed download as a ValueError? No copy of its source was found in the paths searched, and no command could be run. My recollection is that load_align_model wraps every failure of the Hugging Face from_pretrained calls in a ValueError, but that is memory, not evidence. To settle it, read the except clause around from_pretrained in whisperx/alignment.py inside the addon image, or send a prepare for ja to app.helpers.align with an empty model cache and no network and read the outcome. If the wrap is there, a failed download is answered unsupported, against section 5 of the spec (a failed download is load_failed) and I15. The suite does not cover it: the fake backend raises ValueError only for a language with no model (tests/align_fake_backend.py:94-95). An older in-process aligner in the main checkout has the same mapping (its aligner.py:149-153), which fits the finding not being new in this commit."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Triggered when a chunk bound lies off the millisecond grid, which an earlier Refine can create, and a word reaches that edge on a later Refine or correction; the user sees the word kept with its time moved by less than a millisecond, which cannot be noticed."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 4,
+      "reason": "Triggered when a helper start fails, or the helper dies before its first prepare or align reply, while another job already waits for the request lock (align_manager.py:246 and 258-259); the user sees that other file's Refine end with a failure and has to start it again, with no chunk changed."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 0,
+      "impact": 2,
+      "reason": "Triggered only by correcting an utterance whose whole span starts after the readable audio ends, which ordinary transcripts do not contain; the user sees subtitles from the corrected text over its span, the same result the retries would reach."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Triggered when the helper stays unavailable through every retry of a correction, about an hour (followup.py:222-225 drops the item without the event at followup.py:300-307); a transcript panel left open keeps its Refine button disabled (TranscriptSection.tsx:1112) until it is reloaded."
+    }
+  ],
+  "specification_compliance": [
+    "I5: the unit rules in _build_units (midpoint interpolation, drop outside the window, clamp, characters for CJK languages) are in place, but the drop rule now has a 0.6 ms slack on both paths, so the R-5 sentence of I5 is not literally met on the refine path for chunks off the millisecond grid (F1).",
+    "I5: the slack is used only in the drop comparison, so a trailing untimed token is still interpolated against the real window edge (aligner.py:384-387 and 392).",
+    "I15: the outcome mapping matches the text for a language with no model, a non-ValueError load failure, a span-decode failure and an alignment exception; a load failure raised as ValueError is answered unsupported, which is the open question of F2.",
+    "I23: align_span answers unsupported, no_result and unreachable in the declared order before any request (aligner.py:529-534) and returns a failed prepare's outcome without an align (aligner.py:547-563)."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "The slack applies to every caller of _build_units, so refine now stores edge words it used to drop for chunks off the millisecond grid; the stored times are clamped into the chunk, so the later delete and lookup by chunk span still cover them.",
+    "The recorded R-5 comparison was made before this change, so the refine-path equality with arm A has not been measured on the reviewed commit."
+  ],
+  "test_coverage": [
+    "test_spec_addon_234_span_window_end.py covers off-grid spans for align_span, an off-grid chunk end and an off-grid chunk start for align_segment, the unchanged midpoint of a trailing untimed token, and a 10 ms overflow that is still dropped on both paths.",
+    "test_refine_aligner.py:116-155 still pins that align_segment drops words that leak well outside the window.",
+    "No test covers a model download failure that reaches the helper as a ValueError (F2)."
+  ],
+  "not_verified": [
+    "Nothing was executed: no test, script, helper process or git command was run; the results come from reading the code and from hand arithmetic.",
+    "The source of whisperx 3.3.1 was not found in the paths searched, so its exception types and its rounding of word times were not read; this leaves F2 open.",
+    "The addon checkout is at 75fe2ec7 according to its branch ref and log, but that commit dc4f84468 pins exactly this addon commit was not checked by hash.",
+    "The strict comparison used as arm A for F1 was read in the main checkout, whose addon is at a1e4083a, not at the arm A commit 84b41a8f; the recorded R-5 diagnosis describes the same strict comparison for the version before the fixes.",
+    "What ffmpeg returns for a span past the end of a file, and what whisperx.align does with no samples, were not checked.",
+    "The triage records of rounds r6 and r7 were read while looking for evidence, including their scores for some of the same unspecified behaviors and their notes on the ValueError mapping, so this check is not fully independent of earlier rounds.",
+    "The R-5 measurements were read as recorded and not recomputed.",
+    "Invariants not listed under specification_compliance were not checked one by one, and the lifespan code, the indexer change and the Whisper loader were not examined."
+  ],
+  "confidence": 86
+}

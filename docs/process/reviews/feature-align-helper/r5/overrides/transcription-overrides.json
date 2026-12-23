@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-23T00:00:00+00:00",
+  "provider": "whisper_local",
+  "language_hint": "",
+  "hotwords": []
+}

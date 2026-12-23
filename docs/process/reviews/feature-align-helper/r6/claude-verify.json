@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R1",
+      "status": "confirmed",
+      "note": "Confirmed by tracing the code; nothing was executed. addons/intelligence/app/workers/aligner.py:461-467 derives lock_wait = min(10, budget_left) and timeout = min(120, budget_left) from one clock reading. addons/intelligence/app/helpers/align_manager.py:241 then waits for the request lock (282-295, up to lock_timeout), and _begin_request_locked (357-363) sets _request_deadline = now + timeout with the clock read after that wait, without subtracting it. With 31 s left, a wait just under 10 s and a helper that does not answer, the call ends about 41 s after it began, about 10 s past the budget. The overrun happens at most once per session, because the next call finds budget_left <= 0 (aligner.py:448-451), so the bound is about 160 s instead of 150 s. The existing test of the bound (tests/test_spec_addon_234_aligner.py:851-886) has no other caller holding the request lock and allows 150 + 5, so it does not cover this."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R2",
+      "status": "confirmed",
+      "note": "Server half traced and deterministic: aligner.py:559 keeps six decimals of end - start, and _build_units skips a unit when te > chunk_end (aligner.py:389), so a window such as 12.3455 with a helper end of 12.346 loses the last unit. Off-grid bounds are reachable as cited: aligner.py:381-384 yields unrounded midpoints, refine.py:285-291 stores them, and whisper.py:685, 690, 727 and 733 copy word times into the rebuilt chunk bounds; transcription/splitter.py:426-442 also adds an unrounded offset to word times. Helper half inferred from a recorded measurement, not from library source: docs/process/reviews/feature-align-helper/r5/out/diag_last_word.txt:28-29 shows whisperx 3.3.1 returning 12.839 for a window of 12.838999999999999, which shows both the millisecond rounding and a last word ending at the window edge. All four cases of tests/test_spec_addon_234_span_window_end.py:22-30 use bounds on the millisecond grid, so none covers this. No run with an off-grid span was made."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R3",
+      "status": "needs_human",
+      "note": "The addon half is confirmed: helpers/align.py:183-185 and 196-198 answer unsupported for any ValueError from get_model and load_failed for any other exception; helpers/align_model.py:91-95 passes the exception of whisperx.load_align_model through unchanged; followup.py:402-404 clears the pending mark for unsupported without a retry. The library half could not be checked: no copy of whisperx 3.3.1 was found in the paths searched, and commands cannot be run. Question to settle by reading whisperx/alignment.py in the addon image: does load_align_model catch every exception of the Hugging Face from_pretrained calls and re-raise it as ValueError? If it does, a failed download for a Hugging Face language such as Japanese is answered unsupported, while spec section 5 says a failed download is load_failed and I15 says a model-load exception answers load_failed. The mapping itself is older than this change: the in-process aligner in a sibling worktree (video_share-idle-trim/addons/intelligence/app/workers/aligner.py:149-158) has the same except ValueError branch; that file was not confirmed to be the base commit."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "R4",
+      "status": "confirmed",
+      "note": "addons/intelligence/tests/conftest.py:158-165 holds the autouse fixture _reopen_aligner_module, which calls aligner.reset() before and after each test, and conftest.py is in the change's list of test files (docs/process/reviews/feature-align-helper/r6/test-files.txt:5). The Touch points section of docs/specs/alignment-helper.md (475-514) does not name it; the spec mentions conftest.py only at line 521, about the sys.modules stubs. The product files in r6/product-files.txt all match touch points, with align_manager.py as the manager module."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 4,
+      "reason": "Triggered when a helper dies, is killed or fails to start in one caller's load or first prepare while another caller already waits for the request lock (align_manager.py:237 and 249-250), so it needs a helper failure to coincide with parallel work such as a folder refine; the user sees the other file's refine end with a failure event and has to start it again, with no chunk changed."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Triggered by correcting an utterance whose span starts after the readable audio ends, for example a wrong timestamp at the tail of a transcript; the alignment ends once instead of being retried, and the user sees the same result either way, subtitles from the corrected text over its span."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Triggered when the helper stays unavailable for all the retries of a correction, about an hour (followup.py:219-225 drops the item without the event posted at followup.py:300-307); an open transcript panel is not refreshed (TranscriptSection.tsx:424-432) until it is reloaded, while no word row has changed and Refine is accepted again."
+    }
+  ],
+  "specification_compliance": [
+    "I12: the 150 second bound of one write session can be exceeded by up to about 10 seconds when a call waits for the request lock with less than 130 seconds of budget left (R1).",
+    "I5: the span path can drop the last unit when the window length is not a whole number of milliseconds (R2).",
+    "I15 and spec section 5: whether a failed model download is answered load_failed depends on the exception type WhisperX raises, which was not checked (R3).",
+    "I4 and I3 by text search of app/: whisperx is imported only in app/helpers/align_model.py:73, and faster_whisper is reached only through ml_imports.import_faster_whisper (whisper.py:212 and 343, haas_local.py:244).",
+    "I17 by reading: main.py:77-78 resets both modules at the start of the lifespan, and main.py:447-449 starts both stops before awaiting the follow-up worker's stop.",
+    "I22 by reading: followup.py:219-232 returns without recording when the aligner is closed, drops the item once attempts has reached 6, and otherwise logs one warning and records the failure.",
+    "I23 by reading: aligner.py:523-528 answers unsupported, no_result and unreachable in that order before any request, and 541-557 returns a failed prepare's outcome without an align."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "With parallel refine jobs or a follow-up beside a refine, a window can hold the search database write lock for about 160 seconds plus the time to kill and reap the helper, instead of 150 seconds.",
+    "A corrected utterance whose bounds come from interpolated punctuation or from an offset transcript part can lose its last word in the word rows, and with it in the subtitles built from them.",
+    "If WhisperX raises ValueError for a failed download, a network failure during the first Japanese alignment ends the utterance's word timings without a retry."
+  ],
+  "test_coverage": [
+    "tests/test_spec_addon_234_aligner.py:851-886 checks the window budget without lock contention inside the window and allows 5 seconds over, so R1 is not covered.",
+    "tests/test_spec_addon_234_aligner.py:789-816 checks the 10 second lock wait only for a call that gives up, not for a call that gets the lock late and then sends its request.",
+    "tests/test_spec_addon_234_span_window_end.py:22-30 uses only bounds with at most three decimals, so R2 is not covered.",
+    "tests/align_fake_backend.py:94-100 raises ValueError only for an unsupported language and RuntimeError for a failed load, so a ValueError from a failed download is not covered.",
+    "tests/test_spec_addon_234_refine_followup.py:675-700 checks the drop after six attempts but does not check whether the transcript.updated event is posted."
+  ],
+  "not_verified": [
+    "No test, script or helper process was run; every confirmation is from reading the code and the recorded R-5 output.",
+    "The source of whisperx 3.3.1 was not found, so its exception types and its rounding were not read.",
+    "The exit status and output of ffmpeg for a span past the end of the file were not observed.",
+    "The commit was not checked out or diffed; the working tree was read, relying on the session's git status, which showed only the untracked r6 directory, and the submodule checkout was not compared with the pinned commit by hash.",
+    "The base version of aligner.py was not read from origin/develop; a sibling worktree's copy was used to judge what existed before.",
+    "The R-5 measurements (memory, latency, unit equality) were not recomputed.",
+    "Invariants not listed under specification_compliance were not checked one by one."
+  ],
+  "confidence": 86
+}

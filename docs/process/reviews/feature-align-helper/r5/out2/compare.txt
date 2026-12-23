@@ -1,0 +1,62 @@
+== transcription (before refine): every run against A1
+  B1 vs A1: DIFFERENT [('en2.mp4', 'chunks', 5, 5), ('en2.mp4', 'words', 164, 166, 'text-or-count differs'), ('en1.mp4', 'chunks', 14, 14), ('en1.mp4', 'words', 532, 499, 'text-or-count differs')]
+  A2 vs A1: DIFFERENT [('en2.mp4', 'chunks', 5, 5), ('en2.mp4', 'words', 164, 178, 'text-or-count differs'), ('en1.mp4', 'chunks', 14, 14), ('en1.mp4', 'words', 532, 500, 'text-or-count differs')]
+  B2 vs A1: DIFFERENT [('en2.mp4', 'chunks', 5, 5), ('en2.mp4', 'words', 164, 165, 'text-or-count differs'), ('en1.mp4', 'chunks', 14, 14), ('en1.mp4', 'words', 532, 504, 'text-or-count differs')]
+  A3 vs A1: DIFFERENT [('en2.mp4', 'chunks', 5, 5), ('en2.mp4', 'words', 164, 167, 'text-or-count differs'), ('en1.mp4', 'chunks', 14, 14), ('en1.mp4', 'words', 532, 507, 'text-or-count differs')]
+  B3 vs A1: DIFFERENT [('en2.mp4', 'chunks', 5, 5), ('en2.mp4', 'words', 164, 165, 'text-or-count differs'), ('en1.mp4', 'chunks', 14, 14), ('en1.mp4', 'words', 532, 542, 'text-or-count differs')]
+  en2.mp4: 5 chunks, 164 word rows, language ['en'], word language ['en']
+  en1.mp4: 14 chunks, 532 word rows, language ['en'], word language ['en']
+  ja1.mp4: 14 chunks, 688 word rows, language ['ja'], word language ['ja']
+
+== refine path (after the two refine jobs): B_i against A_i, and every run against A1
+  B1 vs A1: DIFFERENT [('en2.mp4', 'chunks', 5, 5), ('en2.mp4', 'words', 164, 166, 'text-or-count differs'), ('en1.mp4', 'chunks', 14, 14), ('en1.mp4', 'words', 532, 499, 'text-or-count differs')]
+  B2 vs A2: DIFFERENT [('en2.mp4', 'chunks', 5, 5), ('en2.mp4', 'words', 178, 165, 'text-or-count differs'), ('en1.mp4', 'chunks', 14, 14), ('en1.mp4', 'words', 500, 504, 'text-or-count differs')]
+  B3 vs A3: DIFFERENT [('en2.mp4', 'chunks', 5, 5), ('en2.mp4', 'words', 167, 165, 'text-or-count differs'), ('en1.mp4', 'chunks', 14, 14), ('en1.mp4', 'words', 507, 542, 'text-or-count differs')]
+  B1 vs A1: DIFFERENT [('en2.mp4', 'chunks', 5, 5), ('en2.mp4', 'words', 164, 166, 'text-or-count differs'), ('en1.mp4', 'chunks', 14, 14), ('en1.mp4', 'words', 532, 499, 'text-or-count differs')]
+  A2 vs A1: DIFFERENT [('en2.mp4', 'chunks', 5, 5), ('en2.mp4', 'words', 164, 178, 'text-or-count differs'), ('en1.mp4', 'chunks', 14, 14), ('en1.mp4', 'words', 532, 500, 'text-or-count differs')]
+  B2 vs A1: DIFFERENT [('en2.mp4', 'chunks', 5, 5), ('en2.mp4', 'words', 164, 165, 'text-or-count differs'), ('en1.mp4', 'chunks', 14, 14), ('en1.mp4', 'words', 532, 504, 'text-or-count differs')]
+  A3 vs A1: DIFFERENT [('en2.mp4', 'chunks', 5, 5), ('en2.mp4', 'words', 164, 167, 'text-or-count differs'), ('en1.mp4', 'chunks', 14, 14), ('en1.mp4', 'words', 532, 507, 'text-or-count differs')]
+  B3 vs A1: DIFFERENT [('en2.mp4', 'chunks', 5, 5), ('en2.mp4', 'words', 164, 165, 'text-or-count differs'), ('en1.mp4', 'chunks', 14, 14), ('en1.mp4', 'words', 532, 542, 'text-or-count differs')]
+  en2.mp4: 5 chunks after refine (0 refined), 164 word rows
+  en1.mp4: 14 chunks after refine (13 refined), 532 word rows
+  ja1.mp4: 13 chunks after refine (13 refined), 934 word rows
+
+== follow-up path: B's stored word rows of each corrected utterance against arm A's in-process align_segment on the whole-file waveform
+ pair A1/B1
+   en2.mp4 #1 [en]: same corrected text/span in both arms True; B rows 40 A in-process units 40 A stored rows after its follow-up 0; texts equal True; max |dt| 0.0 ms -> OK
+   en2.mp4 #2 [en]: same corrected text/span in both arms True; B rows 40 A in-process units 40 A stored rows after its follow-up 0; texts equal True; max |dt| 0.0 ms -> OK
+   en1.mp4 #1 [en]: same corrected text/span in both arms True; B rows 36 A in-process units 36 A stored rows after its follow-up 0; texts equal True; max |dt| 20.0 ms -> OK
+   en1.mp4 #3 [en]: same corrected text/span in both arms True; B rows 38 A in-process units 38 A stored rows after its follow-up 0; texts equal True; max |dt| 1.0 ms -> OK
+   en1.mp4 #5 [en]: same corrected text/span in both arms True; B rows 38 A in-process units 38 A stored rows after its follow-up 0; texts equal True; max |dt| 20.0 ms -> OK
+   ja1.mp4 #1 [ja]: same corrected text/span in both arms True; B rows 81 A in-process units 81 A stored rows after its follow-up 0; texts equal True; max |dt| 0.0 ms -> OK
+   ja1.mp4 #3 [ja]: same corrected text/span in both arms True; B rows 68 A in-process units 68 A stored rows after its follow-up 0; texts equal True; max |dt| 0.0 ms -> OK
+   ja1.mp4 #5 [ja]: same corrected text/span in both arms True; B rows 54 A in-process units 54 A stored rows after its follow-up 0; texts equal True; max |dt| 20.0 ms -> OK
+   8/8 corrected utterances satisfy the line (rows present, texts equal, each start and end within 100 ms)
+ pair A2/B2
+   en2.mp4 #1 [en]: same corrected text/span in both arms True; B rows 40 A in-process units 40 A stored rows after its follow-up 0; texts equal True; max |dt| 0.0 ms -> OK
+   en2.mp4 #2 [en]: same corrected text/span in both arms True; B rows 40 A in-process units 40 A stored rows after its follow-up 0; texts equal True; max |dt| 0.0 ms -> OK
+   en1.mp4 #1 [en]: same corrected text/span in both arms True; B rows 36 A in-process units 36 A stored rows after its follow-up 0; texts equal True; max |dt| 20.0 ms -> OK
+   en1.mp4 #3 [en]: same corrected text/span in both arms True; B rows 38 A in-process units 38 A stored rows after its follow-up 0; texts equal True; max |dt| 1.0 ms -> OK
+   en1.mp4 #5 [en]: same corrected text/span in both arms True; B rows 38 A in-process units 38 A stored rows after its follow-up 0; texts equal True; max |dt| 20.0 ms -> OK
+   ja1.mp4 #1 [ja]: same corrected text/span in both arms True; B rows 81 A in-process units 81 A stored rows after its follow-up 0; texts equal True; max |dt| 0.0 ms -> OK
+   ja1.mp4 #3 [ja]: same corrected text/span in both arms True; B rows 68 A in-process units 68 A stored rows after its follow-up 0; texts equal True; max |dt| 0.0 ms -> OK
+   ja1.mp4 #5 [ja]: same corrected text/span in both arms True; B rows 54 A in-process units 54 A stored rows after its follow-up 0; texts equal True; max |dt| 20.0 ms -> OK
+   8/8 corrected utterances satisfy the line (rows present, texts equal, each start and end within 100 ms)
+ pair A3/B3
+   en2.mp4 #1 [en]: same corrected text/span in both arms True; B rows 40 A in-process units 40 A stored rows after its follow-up 0; texts equal True; max |dt| 0.0 ms -> OK
+   en2.mp4 #2 [en]: same corrected text/span in both arms True; B rows 40 A in-process units 40 A stored rows after its follow-up 0; texts equal True; max |dt| 0.0 ms -> OK
+   en1.mp4 #1 [en]: same corrected text/span in both arms True; B rows 36 A in-process units 36 A stored rows after its follow-up 0; texts equal True; max |dt| 20.0 ms -> OK
+   en1.mp4 #3 [en]: same corrected text/span in both arms True; B rows 38 A in-process units 38 A stored rows after its follow-up 0; texts equal True; max |dt| 1.0 ms -> OK
+   en1.mp4 #5 [en]: same corrected text/span in both arms True; B rows 38 A in-process units 38 A stored rows after its follow-up 0; texts equal True; max |dt| 20.0 ms -> OK
+   ja1.mp4 #1 [ja]: same corrected text/span in both arms True; B rows 81 A in-process units 81 A stored rows after its follow-up 0; texts equal True; max |dt| 0.0 ms -> OK
+   ja1.mp4 #3 [ja]: same corrected text/span in both arms True; B rows 68 A in-process units 68 A stored rows after its follow-up 0; texts equal True; max |dt| 0.0 ms -> OK
+   ja1.mp4 #5 [ja]: same corrected text/span in both arms True; B rows 54 A in-process units 54 A stored rows after its follow-up 0; texts equal True; max |dt| 20.0 ms -> OK
+   8/8 corrected utterances satisfy the line (rows present, texts equal, each start and end within 100 ms)
+
+== end state of the corrections (cap_final)
+  A1: corrected 8, with word rows 0, still pending 0, follow-up items left 0, attempts counters [0, 0, 0, 0, 0, 0, 0, 0]
+  B1: corrected 8, with word rows 8, still pending 0, follow-up items left 0, attempts counters [0, 0, 0, 0, 0, 0, 0, 0]
+  A2: corrected 8, with word rows 0, still pending 0, follow-up items left 0, attempts counters [0, 0, 0, 0, 0, 0, 0, 0]
+  B2: corrected 8, with word rows 8, still pending 0, follow-up items left 0, attempts counters [0, 0, 0, 0, 0, 0, 0, 0]
+  A3: corrected 8, with word rows 0, still pending 0, follow-up items left 0, attempts counters [0, 0, 0, 0, 0, 0, 0, 0]
+  B3: corrected 8, with word rows 8, still pending 0, follow-up items left 0, attempts counters [0, 0, 0, 0, 0, 0, 0, 0]

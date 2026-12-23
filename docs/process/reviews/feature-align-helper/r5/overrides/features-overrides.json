@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-23T00:00:00+00:00",
+  "indexing": true,
+  "search": true,
+  "rag": false,
+  "auto_tags": "false",
+  "summaries": "false",
+  "detailed_summaries": "false",
+  "transcript_refine": "manual",
+  "vision_describe": "false",
+  "retrieval_keywords": "false",
+  "chapter_suggestions": "false",
+  "video_visual_index": "false"
+}

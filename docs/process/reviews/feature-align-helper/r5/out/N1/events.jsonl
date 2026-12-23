@@ -1,0 +1,16 @@
+{"t": 1797995326.415, "ev": "healthy", "mode": "nohelper"}
+{"t": 1797995451.53, "ev": "files_whisper_indexed", "ids": {"en2.mp4": "9pD_R00sJvyw", "en1.mp4": "11raY_OzrKFH", "ja1.mp4": "-oAui1mB8Yh-"}}
+{"t": 1797995457.634, "ev": "queue_idle"}
+{"t": 1797995487.672, "ev": "refine_request", "file": "en1.mp4"}
+{"t": 1797995487.698, "ev": "refine_response", "file": "en1.mp4", "status": 200, "body": "{\"job_id\":\"5eabee127e674563a9acc708cd052fea\",\"chunk_count\":14}"}
+{"t": 1797995489.716, "ev": "refine_end", "file": "en1.mp4", "seconds": 0.0}
+{"t": 1797995489.717, "ev": "refine_request", "file": "ja1.mp4"}
+{"t": 1797995489.721, "ev": "refine_response", "file": "ja1.mp4", "status": 200, "body": "{\"job_id\":\"30894688c3514773a65616ebb909d48c\",\"chunk_count\":14}"}
+{"t": 1797995491.74, "ev": "refine_end", "file": "ja1.mp4", "seconds": 0.0}
+{"t": 1797995491.741, "ev": "stub_counts", "before": 29, "after": 29}
+{"t": 1797995491.77, "ev": "corr_start"}
+{"t": 1797995491.787, "ev": "corr_put", "file": "en1.mp4", "index": 1, "status": 200}
+{"t": 1797995491.799, "ev": "corr_put", "file": "ja1.mp4", "index": 1, "status": 200}
+{"t": 1797995491.807, "ev": "corr_put", "file": "en2.mp4", "index": 1, "status": 200}
+{"t": 1797997322.958, "ev": "retries_done", "seconds": 1831.2}
+{"t": 1797997323.016, "ev": "refine_with_pending_item", "file": "en2.mp4", "status": 409, "body": "{\"detail\":{\"code\":\"corrected\"}}"}
