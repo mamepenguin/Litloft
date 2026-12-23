@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "On the Refine path, align_segment now returns a word that lies up to 0.6 ms outside a chunk whose bounds are off the millisecond grid, while arm A drops that word, so the wording of I5 (R-5 sentence) and of pass line 6 is no longer literally met for such chunks and no revision is recorded.",
+      "impact": "The transcript is not harmed: a word that used to be lost silently is now kept and clamped to the chunk. The cost is in the record: a later arm A/B comparison on a file with off-grid chunks would show an extra word in arm B, and a reader who takes I5 literally could revert the fix and lose edge words again.",
+      "evidence": "addons/intelligence/app/workers/aligner.py:392-395 applies the slack and the clamp to every caller of _build_units; aligner.py:494-499 is the align_segment caller. addons/intelligence/tests/test_spec_addon_234_span_window_end.py:156-177 pins the new result for chunk 10.0-12.0075. docs/process/reviews/feature-align-helper/invariants.md has an empty Revisions section. The recorded R-5 run is at 1fa4167cd (docs/process/reviews/feature-align-helper/decisions.md:5), before this change.",
+      "repro": "By reading, not executed: chunk 10.0-12.0075, last word reported by the helper as 11.5-12.008. The former comparison te > chunk_end drops it; the current one keeps it and sets its end to 12.0075.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "I5 is touched literally (equality with arm A to the millisecond, tokens outside the window dropped), but the observable result is the more complete one, the deviation is at most 0.6 ms at a chunk edge, and nothing passes a check silently or gives a wrong transcript in normal use. It is a gap in the recorded invariant, not a defect of the product.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "Record a revision of I5 that states the edge rule (a word within the rounding slack of a window edge is kept and clamped); leave the code as it is."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "The helper answers unsupported for every ValueError raised while an alignment model is loaded, so a failed model download that the library reports as a ValueError is taken for a language that has no model.",
+      "impact": "For a corrected utterance the unsupported outcome clears the pending mark at once, so its word times are not realigned later, although a load_failed outcome would have been retried.",
+      "evidence": "addons/intelligence/app/helpers/align.py:183-187 and 196-200 map ValueError to unsupported and every other exception to load_failed; addons/intelligence/app/helpers/align_model.py:91-95 passes the library's exception through; addons/intelligence/app/workers/followup.py:402-404 clears the pending mark for unsupported. This repeats R3 of r6 and F3 of r7; the reviewed commit does not touch these files.",
+      "repro": "not_reproduced",
+      "introduced": "pre-existing",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "It predates the reviewed commit, is outside the narrowed product list, and depends on which exception type the pinned WhisperX raises for a failed download, which I could not check against its source.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Decide unsupported from whether WhisperX has a default model for the language, and answer load_failed for any exception raised by the load itself."
+    }
+  ],
+  "specification_compliance": [
+    "I5, span path: by reading, the one-ulp gap of r7 F1 is closed. The helper's rounded end is at most the window plus 0.0005 s, plus up to 0.0000005 s from the six-decimal rounding at aligner.py:565, which is below the 0.0006 s slack.",
+    "I5, interpolation: r7 F2 is closed. align_span passes the true window length as chunk_end again (aligner.py:582-587), so a trailing untimed token is placed at the midpoint of its neighbour and the real window edge.",
+    "I5, chunk path: r7 V1 is closed. align_segment keeps a last word whose rounded end passes an off-grid chunk end, and a first word whose rounded start precedes an off-grid chunk start; both are clamped to the chunk.",
+    "I5, wording: the sentence that units equal arm A's to the millisecond, and pass line 6, are not literally met on the Refine path for chunks with off-grid bounds; see F1. Tokens outside the window by more than 0.6 ms are still dropped.",
+    "I10, I12, I15, I16, I19 and I23: the parts that live in aligner.py read as declared, and this commit does not change them.",
+    "R3 of r6 / F3 of r7 (ValueError answered as unsupported) is not addressed by this commit; it is repeated as F2.",
+    "R4 of r6 (conftest.py missing from the touch points) is unchanged by this commit and is not raised again."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "A word up to 0.6 ms outside either edge of the window is kept and clamped to the edge, on both the correction path and the Refine path, where the declared rule says tokens outside the window are dropped.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "It needs a word at the very edge of a window whose bounds are off the millisecond grid, and the result is the more complete transcript with a sub-millisecond time change."
+    },
+    {
+      "behavior": "A caller waiting for the request lock receives unavailable when another caller's helper start failed in the meantime.",
+      "frequency": 1,
+      "impact": 4,
+      "reason": "It needs two concurrent callers and a failed start; the correction is retried later, so the effect is a delay."
+    },
+    {
+      "behavior": "A span that lies past the end of the readable audio may end as no_result instead of unreachable.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Spans come from the transcript of the same file, so this needs a file that was shortened afterwards; no word times are invented in either case."
+    },
+    {
+      "behavior": "A correction that is given up after its sixth unavailable answer posts no transcript-updated event, so an open panel can show the old state until it is reloaded.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "It needs the helper to be unavailable six times in a row; a reload shows the stored state."
+    }
+  ],
+  "regression_risks": [
+    "The slack at aligner.py:30 is only correct while the library rounds word times to milliseconds. A version that rounds more coarsely would drop edge words silently again, and no test would show it because the tests script the helper's replies.",
+    "The six-decimal rounding at aligner.py:565 appears redundant now that the 0.0006 s slack covers float noise. It is a leftover of an earlier correction at the same comparison, and a later reader may take it for a needed part of the rule.",
+    "The comment at aligner.py:28-29 gives half a millisecond as the overshoot while the constant is 0.0006. Tightening the constant to 0.0005 on that basis would bring r7 F1 back; the test row (8.1725, 13.0) is the known guard.",
+    "Pre-existing and outside the lists: refine.py:275-283 deletes words with start >= chunk_start and end <= chunk_end, so a zero-length punctuation unit of the previous chunk that sits exactly on a shared chunk bound is deleted when the next chunk is realigned, while followup.py and routers/files.py protect it. After this change an overshooting last word followed by untimed punctuation lands exactly on that bound; before, both were dropped, so the result is not worse than before.",
+    "aligner.py:501-503 logs a lock wait timeout for every busy result, including the case where the window budget was already spent, which can mislead a reader of the log."
+  ],
+  "test_coverage": [
+    "All statements here come from reading the tests, not from running them.",
+    "Restoring the slack to 0.0005 should be caught by the row (8.1725, 13.0) at test_spec_addon_234_span_window_end.py:106, according to the arithmetic recorded in r7. I did not verify whether the other six rows would also catch it.",
+    "The upper bound of the slack is pinned only at 10 ms (test_spec_addon_234_span_window_end.py:226-266). A slack of several milliseconds would survive, and an overflow of 1 ms is not pinned as dropped.",
+    "Removing the end clamp should be caught at lines 176-177 and removing the start clamp or the start slack at lines 199-200, both through align_segment. In align_span the final clamp at aligner.py:590-601 would hide a missing clamp in _build_units.",
+    "The parametrized test at lines 115-143 checks the kept words, their start times and the bounds, but not the expected end times; the older test at lines 70-100 does check end times for three spans.",
+    "Removing the rounding at aligner.py:565 would survive, because the slack makes it redundant.",
+    "test_an_unsupported_language_does_not_estimate_times (test_spec_addon_070_068_invariants.py:379-398) now stubs align_segment to return None, so it no longer exercises an unsupported language and repeats the none case at lines 352-377 apart from language_override. The real unsupported path is covered by the outcome test in test_spec_addon_234_aligner.py, so no behavior is left without a test.",
+    "The release_job case at test_spec_addon_232_memory.py:87-96 runs without an installed manager and so takes the early return; the case with a helper is in the idle and release tests of SPEC-ADDON-234.",
+    "The full reads of test_spec_addon_068_protection_redo.py, test_spec_addon_127_language_codes.py and test_spec_addon_229_import_hygiene.py showed adaptations to the new load_waveform handle and the exemption of align_model.py (line 60 of the hygiene test), and no weakened assertion that I noticed.",
+    "No test I read covers a ValueError caused by a failed model download (F2)."
+  ],
+  "not_verified": [
+    "Nothing was executed: no test, no mutation and no reproduction. The conclusions about float comparisons are by arithmetic and reading.",
+    "The WhisperX 3.3.1 source was not found on this machine, so its millisecond rounding and the exception types of its model loader were not checked. The library half of F2 rests on this.",
+    "R-5 was not measured again for this commit. The recorded run is at 1fa4167cd, before the slack was applied to the Refine path.",
+    "The submodule checkout was not compared with the pinned commit by hash; its content matches the diff given in the brief.",
+    "Files outside the narrowed lists (refine.py, followup.py, whisper.py, routers/files.py, helpers/align.py, helpers/align_model.py) were read only in part, as context.",
+    "How ffmpeg behaves for a span past the end of the audio was not checked.",
+    "How often chunk bounds fall off the millisecond grid in real use was not measured."
+  ],
+  "coverage": [
+    {
+      "path": "addons/intelligence/app/workers/aligner.py",
+      "read": "full",
+      "reason": "Whole file read."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_068_protection_redo.py",
+      "read": "full",
+      "reason": "Whole file read."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_070_068_invariants.py",
+      "read": "full",
+      "reason": "Whole file read."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_127_language_codes.py",
+      "read": "full",
+      "reason": "Whole file read."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_229_import_hygiene.py",
+      "read": "full",
+      "reason": "Whole file read."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_232_memory.py",
+      "read": "full",
+      "reason": "Whole file read."
+    },
+    {
+      "path": "addons/intelligence/tests/test_spec_addon_234_span_window_end.py",
+      "read": "full",
+      "reason": "Whole file read."
+    }
+  ],
+  "confidence": 85,
+  "trajectory": "Yes, the same place has been corrected three times in a row: the comparison of a word time with the window edge. First the window length was rounded to six decimals, then 0.0005 s was added to chunk_end on the span path, and now there is a 0.0006 s slack in the comparison plus a clamp. In r6 and r7 that place was being patched. This round removed one thing: the tolerance folded into chunk_end, which had moved the interpolation edge. It also added: the slack now covers a second edge (the start) and a second path (align_segment), with two clamp lines. It adds no state and no prediction. The result is one rule in one function instead of a special case in one caller, so this round mostly consolidates, and by reading I found no remaining numeric gap at this comparison. It did not remove the oldest correction: the six-decimal rounding at aligner.py:565 stays although the slack appears to make it redundant. The budget and lock code was not touched in this round."
+}

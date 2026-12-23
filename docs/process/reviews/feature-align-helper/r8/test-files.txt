@@ -1,0 +1,6 @@
+addons/intelligence/tests/test_spec_addon_068_protection_redo.py
+addons/intelligence/tests/test_spec_addon_070_068_invariants.py
+addons/intelligence/tests/test_spec_addon_127_language_codes.py
+addons/intelligence/tests/test_spec_addon_229_import_hygiene.py
+addons/intelligence/tests/test_spec_addon_232_memory.py
+addons/intelligence/tests/test_spec_addon_234_span_window_end.py

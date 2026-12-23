@@ -1,0 +1,11 @@
+addons/intelligence/app/helpers/align.py
+addons/intelligence/app/helpers/align_manager.py
+addons/intelligence/app/helpers/align_model.py
+addons/intelligence/app/indexer.py
+addons/intelligence/app/main.py
+addons/intelligence/app/workers/aligner.py
+addons/intelligence/app/workers/followup.py
+addons/intelligence/app/workers/ml_imports.py
+addons/intelligence/app/workers/refine.py
+addons/intelligence/app/workers/transcription/haas_local.py
+addons/intelligence/app/workers/whisper.py

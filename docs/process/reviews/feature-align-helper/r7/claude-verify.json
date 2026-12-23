@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "V1",
+      "origin": "verifier",
+      "claim": "align_segment, the refine path, compares the helper's millisecond-rounded end time with the unrounded chunk end and no tolerance, so a chunk whose end lies between two milliseconds can lose its last word when the file is refined again.",
+      "impact": "The chunk's old words are deleted and replaced by units without the last one, and rechunk_from_words then rebuilds the transcript text from the word rows, so the last word or character disappears from the transcript with no log line. It needs a chunk end off the millisecond grid, a last timed token that reaches the chunk end, and a rounding that goes up, so it is rare. The kept original can still be restored.",
+      "evidence": "addons/intelligence/app/workers/aligner.py:492-497 passes float(chunk_end) unchanged and aligner.py:392 drops the unit on te > chunk_end; the tolerance of aligner.py:30 is used only by align_span (aligner.py:583). Off-grid ends arise from the unrounded midpoint at aligner.py:384-387, stored at addons/intelligence/app/workers/refine.py:285-291 and copied into chunk bounds at addons/intelligence/app/workers/whisper.py:690 and 724-739. addons/intelligence/app/workers/refine.py:275-283 deletes the old words in the span and refine.py:389-397 with whisper.py:725 rebuild the text from the words. In the recorded R-5 data a chunk bound does come from such a midpoint (r5/out2/B1/cap_refine.json: the Japanese chunk end 145.455 is the time of the untimed mark at that position), although that one happens to fall on the grid.",
+      "repro": "By hand arithmetic, not executed. Chunk 10.0 to 12.0075, last word ending at the chunk end. In units of 2^-49 the double of 12.0075 is 6759621565706404 while the exact value is 6759621565706403.84, so rounding to three decimals gives 12.008, whose double is 6759903040683114, larger than chunk_end, and the unit is skipped. A test would call align_segment(handle, 10.0, 12.0075, ...) with a fake reply whose last word ends at 12.008.",
+      "introduced": "pre-existing",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "I5 asks the refine units to equal those of the previous code, and the clamp is the earlier post-processing kept on purpose (spec item 8), so no declared invariant is broken; the result still silently loses a word.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Apply the same half-millisecond allowance to the drop test of align_segment, clamp the stored end to chunk_end, and add an off-grid chunk end to the tests."
+    }
+  ],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "Reproduced by hand arithmetic; nothing was executed. In units of 2^-50: 4.8275 is 5435281800282767.36, so its double is ...282767 (aligner.py:563). Adding 562949953421.312 for 0.0005 gives ...236188.312, so the limit is 5435844750236188 (aligner.py:583). 4.828 is ...236188.672, so its double is 5435844750236189, one unit above, and te > chunk_end at aligner.py:392 is true. On the helper side 8.1725 is stored as 4600708494335672 units of 2^-49, so 13.0 - 8.1725 is 5435281800282768 units of 2^-50, above the tie, and rounds to 4.828 (align.py:211-218). The interval statement also follows: the fractional part of 0.0005 in the local unit is 0.248 for [1,2), 0.312 for [4,8) and 0.328 for [16,32), where the limit can be one unit short, and 0.624 and 0.656 for [2,4) and [8,16), where it cannot. That share is of limits one unit short; a word is lost only if the helper's own subtraction also rounds up and the last word reaches the window end. The guard at test_spec_addon_234_span_window_end.py:73 would reject this span as stated. That real WhisperX returns the rounded window end for a last word rests on r5/out/diag_last_word.txt (12.839 for the window 12.839), not on its source. No half-millisecond chunk bound was found in the R-5 files; half-millisecond word rows were (cap_final.json, 21.2145 and 171.5685)."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "aligner.py:583 passes window_length + 0.0005 as chunk_end, and _build_units takes anchor_hi = chunk_end for a token with no later timed neighbour (aligner.py:385-387), so the midpoint moves by 0.00025 s. The final clamp (aligner.py:591-596) hides this only when the midpoint passes the end of the span. The untimed-token tests that exist use align_segment (test_spec_addon_234_aligner.py:651 and 675-679) or the helper alone (test_spec_addon_234_entry_point.py:238). test_spec_addon_234_span_window_end.py has no untimed token."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F3",
+      "status": "needs_human",
+      "note": "The addon half is confirmed: align.py:183-185 and 196-198 answer unsupported for any ValueError from get_model and load_failed for any other exception, align_model.py:91-95 passes the exception of whisperx.load_align_model through, and followup.py:402-404 clears the pending mark for unsupported without a retry. The library half decides the claim and could not be checked: no copy of whisperx 3.3.1 was found in the paths searched. My recollection agrees with the reader's, that the Hugging Face branch re-raises every from_pretrained failure as ValueError, but that is memory, not evidence. To settle it, read load_align_model in whisperx/alignment.py inside the addon image, or send a prepare for ja to app.helpers.align with an empty cache and no network. If the wrap is there, a failed download is answered unsupported, against spec section 5 (a failed download is load_failed) and I15. English may differ, because its default model comes through torchaudio."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 4,
+      "reason": "Triggered when a helper fails to start, or dies before its first prepare or align reply, while another refine job already waits for the request lock (align_manager.py:246 and 258-259); the user sees that other file's refine end with a failure event and has to start it again, with no chunk changed."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 0,
+      "impact": 2,
+      "reason": "Triggered only by correcting an utterance whose whole span starts after the readable audio ends, which ordinary transcripts do not contain; the user sees subtitles from the corrected text over its span, the same result the retries would reach."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Triggered when the helper stays unavailable for about an hour after a correction (followup.py:222-225 drops the item without the event of followup.py:300-307); a transcript panel left open keeps its Refine button disabled (TranscriptSection.tsx:424-432 and 1112) until the page is reloaded."
+    }
+  ],
+  "specification_compliance": [
+    "I5 is not fully met by align_span: a last word can still be dropped for some half-millisecond windows (F1), and a trailing untimed token is interpolated against an edge 0.5 ms past the real one (F2).",
+    "I12: the absolute budget deadline is passed to the manager and the request timeout is recomputed after the lock wait (aligner.py:484, align_manager.py:380-385), so the wait counts against the 150 seconds.",
+    "I23: align_span checks an empty language, then a blank text, then an empty window, before it touches the manager (aligner.py:527-532), and returns a failed prepare's outcome without an align (aligner.py:545-561).",
+    "I22: process_item leaves the item alone when the aligner is closed, ends it at six attempts and otherwise records one failure (followup.py:219-232).",
+    "I15 is met for exceptions other than ValueError; whether a failed Hugging Face download reaches the helper as ValueError is open (F3)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "A fix of F1 that only enlarges the tolerance would move the interpolated time of trailing untimed tokens further (F2), because one value serves as both the interpolation edge and the drop limit.",
+    "Corrected utterances now store times shifted by the span start without rounding, so word rows carry float noise and quarter-millisecond values that later become chunk bounds through rechunk_from_words."
+  ],
+  "test_coverage": [
+    "test_spec_addon_234_span_window_end.py covers windows with float noise and three off-grid windows, but no window whose limit comes out one unit short; its guard on line 73 excludes them.",
+    "No align_span test has a trailing token without times; the untimed-token cases run through align_segment only.",
+    "No test makes the model load raise ValueError for a cause other than an unsupported language.",
+    "No align_segment test uses a chunk end off the millisecond grid.",
+    "test_spec_addon_234_budget_contention.py covers the lock wait inside the window budget; it was searched, not read in full."
+  ],
+  "not_verified": [
+    "No test, script or helper process was run; every confirmation is from reading the code and from hand arithmetic.",
+    "The checkout was read as it stands; that the working tree and the submodule equal commit 8660f5e was not checked, and no diff against origin/develop was read.",
+    "The source of whisperx 3.3.1 was not available, so its exception types and its rounding expression were not read.",
+    "What ffmpeg returns for a span past the end of a file, and what whisperx.align does with no samples, were not checked.",
+    "How often half-millisecond chunk bounds occur in real transcripts was not measured.",
+    "That V1 is pre-existing rests on the spec's statement that the post-processing is unchanged and on a sibling checkout with the same clamp, which was not confirmed to be the base commit.",
+    "While looking for evidence on F3 I read the r6 triage record, which holds an earlier round's reasoning on related findings and on the same three unspecified behaviors; my reading of the code for F1, F2 and V1 came before that.",
+    "The manager's concurrency paths, the Whisper loader and the lifespan code were not examined for new defects beyond what the findings needed."
+  ],
+  "confidence": 84
+}
