@@ -60,71 +60,76 @@ function json(value: unknown, status = 200): Response {
   });
 }
 
-const fallThrough = window.fetch.bind(window);
-window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
-  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-  const path = url.split("?")[0];
-  const method = (init?.method ?? "GET").toUpperCase();
-  if (!path.startsWith(`/api/drives/${DRIVE}/`) && !path.startsWith("/api/files/")) {
-    return fallThrough(input, init);
-  }
-  if (path.includes("/api/addons/status")) {
-    return Promise.resolve(json({ addons: {}, slots: {} }));
-  }
-  if (path === `/api/drives/${DRIVE}/collections/${COLLECTION_ID}` && method === "GET") {
-    return Promise.resolve(
-      json({
-        id: COLLECTION_ID,
-        name: "Collection",
-        description: null,
-        drive: DRIVE,
-        on_home: false,
-        items,
-        created_at: "2026-01-01T00:00:00Z",
-        updated_at: "2026-01-01T00:00:00Z",
-      }),
-    );
-  }
-  if (path === `/api/drives/${DRIVE}/collections` && method === "GET") {
-    return Promise.resolve(
-      json([
-        {
+let fetchInstalled = false;
+function installFetch() {
+  if (fetchInstalled) return;
+  fetchInstalled = true;
+  const fallThrough = window.fetch.bind(window);
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const path = url.split("?")[0];
+    const method = (init?.method ?? "GET").toUpperCase();
+    if (!path.startsWith(`/api/drives/${DRIVE}/`) && !path.startsWith("/api/files/")) {
+      return fallThrough(input, init);
+    }
+    if (path.includes("/api/addons/status")) {
+      return Promise.resolve(json({ addons: {}, slots: {} }));
+    }
+    if (path === `/api/drives/${DRIVE}/collections/${COLLECTION_ID}` && method === "GET") {
+      return Promise.resolve(
+        json({
           id: COLLECTION_ID,
           name: "Collection",
           description: null,
           drive: DRIVE,
-          item_count: items.length,
-          first_file_id: items[0]?.file.id ?? null,
+          on_home: false,
+          items,
           created_at: "2026-01-01T00:00:00Z",
           updated_at: "2026-01-01T00:00:00Z",
-        },
-      ]),
-    );
-  }
-  if (path === `/api/drives/${DRIVE}/collections/${COLLECTION_ID}/items/remove` && method === "POST") {
-    const body = JSON.parse(String(init?.body ?? "{}")) as { file_ids?: string[] };
-    const ids = new Set(body.file_ids ?? []);
-    items = items.filter((entry) => !ids.has(entry.file.id));
-    return Promise.resolve(
-      json({
-        id: COLLECTION_ID,
-        name: "Collection",
-        description: null,
-        drive: DRIVE,
-        on_home: false,
-        items,
-        created_at: "2026-01-01T00:00:00Z",
-        updated_at: "2026-01-01T00:00:00Z",
-      }),
-    );
-  }
-  if (path.startsWith(`/api/files/`) && method === "GET") {
-    const id = path.split("/")[3];
-    const found = FILES.find((entry) => entry.id === id);
-    return Promise.resolve(found ? json(found) : json({ detail: "Not found" }, 404));
-  }
-  return Promise.resolve(json([]));
-};
+        }),
+      );
+    }
+    if (path === `/api/drives/${DRIVE}/collections` && method === "GET") {
+      return Promise.resolve(
+        json([
+          {
+            id: COLLECTION_ID,
+            name: "Collection",
+            description: null,
+            drive: DRIVE,
+            item_count: items.length,
+            first_file_id: items[0]?.file.id ?? null,
+            created_at: "2026-01-01T00:00:00Z",
+            updated_at: "2026-01-01T00:00:00Z",
+          },
+        ]),
+      );
+    }
+    if (path === `/api/drives/${DRIVE}/collections/${COLLECTION_ID}/items/remove` && method === "POST") {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { file_ids?: string[] };
+      const ids = new Set(body.file_ids ?? []);
+      items = items.filter((entry) => !ids.has(entry.file.id));
+      return Promise.resolve(
+        json({
+          id: COLLECTION_ID,
+          name: "Collection",
+          description: null,
+          drive: DRIVE,
+          on_home: false,
+          items,
+          created_at: "2026-01-01T00:00:00Z",
+          updated_at: "2026-01-01T00:00:00Z",
+        }),
+      );
+    }
+    if (path.startsWith(`/api/files/`) && method === "GET") {
+      const id = path.split("/")[3];
+      const found = FILES.find((entry) => entry.id === id);
+      return Promise.resolve(found ? json(found) : json({ detail: "Not found" }, 404));
+    }
+    return Promise.resolve(json([]));
+  };
+}
 
 function Providers({ locale, children }: { locale: "en" | "ja"; children: ReactNode }): ReactElement {
   return (
@@ -148,6 +153,7 @@ function Providers({ locale, children }: { locale: "en" | "ja"; children: ReactN
 }
 
 function CollectionRemovePage({ locale }: { locale: "en" | "ja" }): ReactElement {
+  installFetch();
   return (
     <Providers locale={locale}>
       <div className="min-h-screen bg-bg-primary">

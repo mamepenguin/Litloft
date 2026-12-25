@@ -338,7 +338,8 @@ class TestCollectionRemoveItems:
 
         assert res.status_code == 200, res.text
         assert [i["file"]["id"] for i in res.json()["items"]] == [f2.id]
-        assert [i["file"]["id"] for i in self._add(c, other_cid, [])["items"]] == [f1.id]
+        other = c.get(f"/api/drives/{TEST_DRIVE}/collections/{other_cid}").json()
+        assert [i["file"]["id"] for i in other["items"]] == [f1.id]
         db.expire_all()
         assert db.query(File).filter(File.id == f1.id).one().filename == "a.pdf"
         assert f1_path.read_bytes() == b"still here"
@@ -465,7 +466,7 @@ class TestCollectionRemoveItems:
         monkeypatch.setattr(
             ws,
             "broadcast_from_thread",
-            lambda *args: broadcasts.append(args),
+            lambda event, data, drive=None: broadcasts.append((event, data, drive)),
         )
 
         res = self._remove(c, cid, body["file_ids"])
@@ -564,7 +565,7 @@ class TestCollectionRemoveItems:
         monkeypatch.setattr(
             ws,
             "broadcast_from_thread",
-            lambda *args: broadcasts.append(args),
+            lambda event, data, drive=None: broadcasts.append((event, data, drive)),
         )
 
         res = self._remove(c, cid, [f1.id])
@@ -573,8 +574,7 @@ class TestCollectionRemoveItems:
         data = res.json()
         assert data["on_home"] is True
         assert [i["file"]["id"] for i in data["items"]] == [f2.id]
-        assert len(broadcasts) == 1
-        assert broadcasts[0][:2] == ("drive.collections_changed", {"drive": TEST_DRIVE})
+        assert broadcasts == [("drive.collections_changed", {"drive": TEST_DRIVE}, TEST_DRIVE)]
 
 
 class TestCollectionCascadeDelete:

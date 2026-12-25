@@ -798,6 +798,61 @@ describe("SPEC-CORE-220 bulk removal", () => {
     expect(selectionBar()).toBeNull();
   });
 
+  it("SPEC-CORE-220 when the re-read after a failure shows only some of the files left, the dialog counts and retries those", async () => {
+    await loadPage();
+    await enterSelectionMode();
+    select("File a1");
+    select("File b2");
+    await waitFor(() => expect(screen.getByText("2 selected")).toBeInTheDocument());
+    const dialog = await openRemoveDialog();
+    let attempts = 0;
+    server.on("POST", REMOVE, () => {
+      attempts += 1;
+      if (attempts > 1) return undefined;
+      server.removeItem("c1", "a1");
+      return json({ detail: "boom" }, 500);
+    });
+
+    confirmRemove(dialog);
+
+    await waitFor(() => expect(screen.getByText("1 selected")).toBeInTheDocument());
+    expect(screen.getByText(ERROR_REMOVE)).toBeInTheDocument();
+    expect(screen.getByText(expectedRemoveMessage(1))).toBeInTheDocument();
+
+    confirmRemove(removeDialog()!);
+    await waitFor(() => expect(server.callsTo("POST", REMOVE)).toHaveLength(2));
+    expect(server.callsTo("POST", REMOVE)[1].body).toEqual({ file_ids: ["b2"] });
+  });
+
+  it("SPEC-CORE-220 I6 a re-read during a bulk removal that then fails leaves the files shown and selected", async () => {
+    await loadPage();
+    await enterSelectionMode();
+    select("File a1");
+    select("File b2");
+    await waitFor(() => expect(screen.getByText("2 selected")).toBeInTheDocument());
+    const dialog = await openRemoveDialog();
+    const pending = deferred<Response>();
+    server.on("POST", REMOVE, () => pending.promise);
+    confirmRemove(dialog);
+    await waitFor(() => expect(server.callsTo("POST", REMOVE)).toHaveLength(1));
+
+    const reads = server.callsTo("GET", DETAIL).length;
+    act(() => emitCollectionChanged({ drive: "main", collectionId: "c1" }));
+    await waitFor(() => expect(server.callsTo("GET", DETAIL).length).toBe(reads + 1));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    server.on("GET", DETAIL, () => json({ detail: "boom" }, 500));
+    await act(async () => {
+      pending.resolve(json({ detail: "boom" }, 500));
+    });
+    await waitFor(() => expect(screen.getByText(ERROR_REMOVE)).toBeInTheDocument());
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    expect(within(content()).getByText("File a1")).toBeInTheDocument();
+    expect(within(content()).getByText("File b2")).toBeInTheDocument();
+  });
+
   it("SPEC-CORE-220 a bulk removal with no answer within REQUEST_TIMEOUT_MS fails the same way and can retry", async () => {
     await loadPage();
     await enterSelectionMode();
@@ -960,7 +1015,7 @@ describe("SPEC-CORE-220 I8 and the exits from selection mode", () => {
     select("File a1");
     await waitFor(() => expect(screen.getByText("1 selected")).toBeInTheDocument());
 
-    fireEvent.click(within(pane()).getByRole("button", { name: "File b2" }));
+    fireEvent.click(within(pane()).getByRole("button", { name: /File b2$/ }));
     await waitFor(() => expect(nav.state.params.get("file")).toBe("b2"));
 
     act(() => nav.router.replace("/drive/main/collections/c1"));
