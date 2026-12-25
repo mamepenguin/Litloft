@@ -62,8 +62,13 @@ touches the frontend.
    dirty, the changed files under that addon's `frontend/` are added, as
    `frontend/src/addons/<name>/…`.
 2. With no changed path under `frontend/` and none from an addon's `frontend/`, the gate
-   prints `frontend-gate: skipped, no change …` and exits 0, as today.
-3. Otherwise it links the addons and merges the translations, as today, and chooses:
+   prints `frontend-gate: skipped, no change …` and exits 0, as today. This comes before
+   every trigger of step 4, so a change to `setup-addons.sh` alone is skipped. The
+   exception is an unresolved merge base or an unavailable addon commit, which runs the
+   whole suite.
+3. Otherwise it links the addons and merges the translations, as today, and chooses test
+   files. A test file is one vitest collects under `frontend/vitest.config.ts`; a
+   Playwright spec is not one. It chooses:
    - every changed test file that still exists;
    - every test file that imports a changed file, directly or through other modules, as
      vitest's module graph shows from the test file; a change under `messages-core/` or an
@@ -97,6 +102,8 @@ touches the frontend.
   compares the `COPY` sources of `backend/Dockerfile.test` with the list and fails.
 - **The merge base cannot be resolved, or an addon's old commit is not available
   locally.** The gate runs the whole suite.
+- **The module graph cannot be built, in whole or in part** (a syntax error, an import that
+  does not resolve). The gate runs the whole suite.
 - **A test is affected in a way step 3 does not see.** Known cases: a change to a message
   or module that only `src/test/setup.ts` imports (it runs before every test); a test whose
   helper reads the file for it; an addon slot loaded through a templated `import()`. The
@@ -133,7 +140,8 @@ the same 16 names; `test scope` is not added, because its failure runs the tests
   run it.
 - `process/gates.conf` is unchanged: the skip line matches `^frontend-gate: skipped`, and
   a narrowed run always holds the disk-reading tests, so vitest prints a passed count.
-- The addon repositories' CI does not use either script.
+- The addon repositories' CI runs core's vitest suite, so it runs the new
+  `gateTestSelection.test.ts` too. It uses neither the gate nor `test-scope.sh`.
 
 ### 8. Error behavior
 
@@ -143,8 +151,9 @@ job's log lists the changed paths and the two values.
 ### 9. User-visible behavior
 
 None for a Litloft user. The developer sees `backend (pytest in the test image)` as
-skipped on most pull requests, green addon backend jobs with skipped steps, and a local
-gate that names what it ran.
+skipped on most pull requests and green addon backend jobs with skipped steps. The local
+gate's line naming what it ran shows when `frontend.sh` is run directly or the gate fails;
+on a passing push, `precheck.sh` prints only `PASS frontend`, as today.
 
 ### 10. Non-functional
 
@@ -159,20 +168,27 @@ gate that names what it ran.
 - `.github/workflows/ci.yml`: the new `scope` job; `needs` and `if` on `backend` and
   `addon-backends` (risk zone CRITICAL).
 - `.github/scripts/test-scope.sh` (new; risk zone CRITICAL).
-- `scripts/process-gates/frontend.sh` (risk zone CRITICAL).
+- `scripts/process-gates/frontend.sh` (protected; risk zone CRITICAL).
+- `scripts/process-gates/select-tests.mjs` (new; protected; risk zone CRITICAL): given the
+  changed paths, returns the test files to run, or the reason to run everything.
 - `tests/test_ci_test_scope.py` (new): the script, the workflow wiring, the Dockerfile
   comparison.
 - `tests/test_frontend_gate.py` (new): the gate's choice, with vitest, tsc and eslint
   replaced by stubs.
-- A vitest test under `frontend/src/` (new) that checks the choice of files with the real
-  vitest: a leaf module, an addon file, a message, a stylesheet and a test file.
-- `docs/developer-guide/testing.md`: the `### Core jobs` table and `## Before you push`,
+- `frontend/src/__tests__/gateTestSelection.test.ts` (new): calls `select-tests.mjs` on
+  fixed lists of changed paths (a leaf module, an addon file, a message, a stylesheet, a
+  test file) with the real module graph. It starts neither the gate nor a test run, and
+  needs no git history.
+- `docs/developer-guide/testing.md`: the introduction, `### Core jobs`,
+  `### Branch protection` (every job except `test scope`) and `## Before you push`,
   `FRONTEND_GATE_FULL=1` included.
 - `docs/process/PROJECT.md`: `## How to run the gates`.
 - Read, not changed: `process/gates.conf`, `process/process.conf`,
   `backend/Dockerfile.test`, `frontend/vitest.config.ts`, `setup-addons.sh`.
 
-No protected path is edited.
+Protected paths edited: `scripts/process-gates/frontend.sh` and the new
+`scripts/process-gates/select-tests.mjs` (`process/protected-paths.conf`,
+`scripts/process-gates/**`). No other protected path is edited.
 
 ## Invariants
 
@@ -182,10 +198,11 @@ I3. A push to `develop` or `main` runs every job and every step.
 I4. No path that `backend/Dockerfile.test` copies is in the `backend` unreachable list.
 I5. Every required check name on `develop` reports a result on every pull request, skipped tests included.
 I6. The frontend jobs, `mcp-server`, `bootstrap` and `production images` run in full on every pull request.
-I7. The local gate runs every changed vitest file, every vitest file whose module graph holds a changed file, addon files included, and every vitest file whose own text names one of the disk-reading functions of item 1.
+I7. The local gate runs every changed vitest file, every vitest file whose module graph holds a changed file, addon files included, a change under `messages-core/` or an addon's `messages/` counting as a change to the generated `src/messages/*.json`, and every vitest file whose own text names one of the disk-reading functions of item 1.
 I8. A vitest file the gate chose and vitest did not run fails the gate.
-I9. When the gate cannot determine what changed, it runs the whole suite.
+I9. When the gate cannot determine what changed or which tests it affects, it runs the whole suite.
 I10. A failing vitest, `tsc` or eslint run fails the gate.
+I11. When step 2 does not skip the gate, it runs the whole suite if `FRONTEND_GATE_FULL=1`, if a path listed in item 1 step 4 changed, or if a file other than a test was deleted or renamed under `frontend/` or an addon's `frontend/`.
 
 ## Revises
 
