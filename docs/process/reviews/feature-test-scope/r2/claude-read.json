@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "CRITICAL",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "The selector still ignores an unresolved import written as a bare specifier, such as a package that is not installed, and returns a narrowed list.",
+      "impact": "With stale node_modules or a misspelled package name, the gate prints a narrowed run instead of `running everything`. Little is lost: a missing package leads to no module of this repository, so no path to a changed file disappears, and `tsc --noEmit` normally reports the same import.",
+      "evidence": "scripts/process-gates/select-tests.mjs:97-105 throws only when the missing dependency starts with `.`, `@/`, or `/` without `/@`; any other missing dependency returns silently. The r1 review showed that Vite's SSR import analysis keeps an unresolved specifier as written. The rows at frontend/src/__tests__/gateTestSelection.test.ts:199-203 cover a syntax error, `./missing` and `@/missing`, not a bare name.",
+      "repro": "not_reproduced (read only). Expected steps: add a row whose broken.ts is `import \"missing-package\";`; selectTests is predicted to return `files` instead of `everything`.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "The spec's failure case says an import that does not resolve runs the whole suite, but I9 is not broken in effect: the affected tests can still be determined, because a missing package holds no repository module.",
+        "invariant_ref": null
+      },
+      "severity": "INFO",
+      "proposed_fix": "None needed. If strictness is wanted, treat a missing dependency that is neither a Node builtin nor a virtual id as unresolved."
+    }
+  ],
+  "specification_compliance": [
+    "Fix of r1 claude-read:F1 / claude-deep:F4 holds by reading: frontend.sh:14 clears git's repository-local variables after changing to the root and before any addon command. The new test fails without that line, because the addon commit would be looked up in the core repository.",
+    "Fix of r1 claude-read:F2 / claude-deep:F2 holds: frontend.sh:63-68 compares the addon paths at the merge base with the current .gitmodules and runs everything when one is gone, including when .gitmodules itself was deleted.",
+    "Fix of r1 claude-read:F3 / claude-deep:F1 holds for the `@/` alias: select-tests.mjs:100. Bare specifiers remain, see F1.",
+    "Fix of r1 claude-read:F4 holds: the command form is tested with a deleted non-test module, and the healthy command case rules out a pass caused by a general failure.",
+    "Fix of r1 claude-read:F5 / claude-deep:F3 holds: the failing-tool test now covers both the narrowed and the whole-suite branch for vitest, tsc and lint.",
+    "Fix of r1 claude-deep:F5: testing.md now names `node` as a requirement of the gate's tests.",
+    "I1 to I6: ci.yml and test-scope.sh are untouched by the fixes and match the spec by reading.",
+    "I7: no frontend module was found that imports a file outside frontend/ statically; the parity tests that use backend fixtures read them from disk and are always chosen.",
+    "I8, I10 and I11 hold by reading. I9 holds except for the literal wording of the failure case in F1."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Removing or moving an addon in .gitmodules runs the whole suite even when that addon had no frontend/ directory.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "Triggered by removing a backend-only addon, which is very rare; the developer only waits longer."
+    },
+    {
+      "behavior": "Vitest treats the chosen paths as substring filters, so a test file that was not chosen can also run.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Triggered when one test path is contained in another; the developer sees a slightly longer run."
+    },
+    {
+      "behavior": "When the selector returns an empty list, the gate runs the whole suite.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "It needs a tree with no disk-reading test, which this repository is not; it would only cost time."
+    }
+  ],
+  "regression_risks": [
+    "A static `@/` import that never resolves in a normal checkout would now make every gate run a full one. The literal `@/addons/` imports found in core point at pinned addons, and the real-repository narrowing test would fail if such an import existed.",
+    "Clearing git's local variables also drops configuration passed with `git -c` on the push command; the gate's read-only commands do not depend on it.",
+    "gateTestSelection.test.ts gained two small-tree cases, which add a little time to the vitest jobs in core and in the addon repositories."
+  ],
+  "test_coverage": [
+    "Each code fix has a test that is predicted to fail when the fix is reverted: GIT_DIR exported, a removed addon and an unresolved alias import.",
+    "The two r1 test gaps, `D` in the command form and a vitest failure in the whole-suite branch, are closed.",
+    "The GIT_DIR test uses the plain .git directory of the throwaway repository, not a real linked worktree; it exercises the same lookup failure.",
+    "Not covered: a bare unresolved import (F1), one removed addon among several, and an addon added since the merge base."
+  ],
+  "not_verified": [
+    "No command was run: no test, gate, selector or mutation was executed, and every predicted test result comes from reading.",
+    "The real pre-push hook was not observed in this linked worktree.",
+    "This worktree has no frontend/node_modules, so the Vite and vite-node behavior behind F1 and the alias fix is taken from the r1 record.",
+    "How GitHub reports the skipped backend job and the addon backend checks to branch protection; decisions.md records this as pending.",
+    "Whether the module graph build fits the 300 s timeout on CI runners and in the addon repositories' CI.",
+    "The required checks actually configured on develop."
+  ],
+  "coverage": [
+    {
+      "path": ".github/scripts/test-scope.sh",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "scripts/process-gates/frontend.sh",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "scripts/process-gates/select-tests.mjs",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/__tests__/gateTestSelection.test.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "tests/test_ci_test_scope.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "tests/test_frontend_gate.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    }
+  ],
+  "trajectory": "This is the first fix round, so no earlier fix round exists to repeat. Commit 70697cb90 adds two branches: a check for addons removed since the merge base, and an `@/` prefix in the selector's list of unresolved imports. It also removes a source of wrong state by clearing git's inherited variables, without a branch. The rest is tests and one sentence of documentation; d1003dbd5 only records the review. The added branches answer separate findings and do not build on each other, so the design is not being patched so far. The one place to watch is the prefix list for unresolved imports, which grows by enumeration: another prefix added there in a later round would be the repeating pattern.",
+  "confidence": 85
+}
