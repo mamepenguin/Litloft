@@ -244,6 +244,10 @@ def _body_reordered(res, ctx):
     assert [i["file"]["id"] for i in res.json()["items"]] == [ctx["f2"], ctx["f1"]], res.text
 
 
+def _body_bulk_removed(res, ctx):
+    assert [i["file"]["id"] for i in res.json()["items"]] == [ctx["f2"]], res.text
+
+
 def _body_pin(res, ctx):
     assert res.json() == {"path": "Movies/Action", "on_home": False}, res.text
 
@@ -297,6 +301,14 @@ CASES: dict[str, Case] = {
         lambda ctx: _item_files(ctx["cid"]),
         _body_reordered,
     ),
+    "remove_collection_items_spec_core_220": Case(
+        COLLECTIONS,
+        200,
+        _arrange_collection_with_two_items,
+        lambda c, ctx: c.post(f"{BASE}/collections/{ctx['cid']}/items/remove", json={"file_ids": [ctx["f1"]]}),
+        lambda ctx: _item_files(ctx["cid"]),
+        _body_bulk_removed,
+    ),
     "pin_folder": Case(
         PINS,
         201,
@@ -330,6 +342,7 @@ COMMITTED_STATE = {
     "add_collection_items": lambda ctx: [ctx["file_id"]],
     "remove_collection_item": lambda ctx: [],
     "reorder_collection_items": lambda ctx: [ctx["f2"], ctx["f1"]],
+    "remove_collection_items_spec_core_220": lambda ctx: [ctx["f2"]],
     "pin_folder": lambda ctx: ["Movies/Action"],
     "unpin_folder": lambda ctx: [],
     "internal_file_tags": lambda ctx: ["cooking", "japanese"],
