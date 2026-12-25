@@ -254,6 +254,12 @@ function answer(call: WireCall): Response {
     ];
     return json(collectionBody());
   }
+  if (path === "/api/drives/main/collections/c1/items/remove" && call.method === "POST") {
+    if (server.failWrites) return json({ detail: "boom" }, 500);
+    const ids = new Set((call.body as { file_ids: string[] }).file_ids);
+    server.items = server.items.filter((it) => !ids.has((it.file as FileItem).id));
+    return json(collectionBody());
+  }
   const removal = path.match(/^\/api\/drives\/main\/collections\/c1\/items\/(\d+)$/);
   if (removal && call.method === "DELETE") {
     if (server.failWrites) return json({ detail: "boom" }, 500);

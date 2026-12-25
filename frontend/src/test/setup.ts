@@ -115,6 +115,13 @@ vi.mock("next-intl", () => {
       const path = namespace === undefined ? key : `${namespace}.${key}`;
       const raw = lookup(messages, path);
       let text = typeof raw === "string" ? raw : path;
+      text = text.replace(
+        /\{(\w+), plural, one \{([^}]*)\} other \{([^}]*)\}\}/g,
+        (_match, name: string, one: string, other: string) => {
+          const count = Number(values?.[name] ?? 0);
+          return (count === 1 ? one : other).replace(/#/g, String(count));
+        },
+      );
       if (values) {
         text = Object.entries(values).reduce(
           (str, [k, v]) => str.replace(`{${k}}`, String(v)),

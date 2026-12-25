@@ -22,6 +22,7 @@ export function FileList({
   onDragStart,
   onDragEnd,
   showOrdinals,
+  onRemoveFromCollection,
 }: {
   files: FileItemWithMatch[];
   onFavoriteToggle?: (file: FileItem) => void;
@@ -37,6 +38,7 @@ export function FileList({
   onDragStart?: (e: React.DragEvent, fileId: string) => void;
   onDragEnd?: () => void;
   showOrdinals?: boolean;
+  onRemoveFromCollection?: (file: FileItem) => void;
 }) {
   const [menuPos, setMenuPos] = useState<{ open: boolean; x: number; y: number }>({
     open: false, x: 0, y: 0,
@@ -100,6 +102,7 @@ export function FileList({
         target={target}
         onClose={closeMenu}
         onUpdate={onRefresh}
+        onRemoveFromCollection={onRemoveFromCollection}
       />
     </>
   );

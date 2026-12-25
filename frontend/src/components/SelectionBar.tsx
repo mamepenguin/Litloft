@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import {
   Check,
   ClipboardCopy,
+  ListMinus,
   ListMusic,
   MoreHorizontal,
   Move,
@@ -26,7 +27,7 @@ import {
   batchTag,
   type RequestOptions,
 } from "@/lib/api";
-import { runChunked, type BatchAnswer } from "@/lib/batchChunks";
+import { CHUNK_SIZE, runChunked, type BatchAnswer } from "@/lib/batchChunks";
 import { useImeKeyGuard } from "@/lib/ime";
 import {
   setSelectionBarHeight,
@@ -63,6 +64,11 @@ export interface BulkAction {
   keepOnBar?: boolean;
 }
 
+export interface CollectionBarActions {
+  onRemove: (ids: string[]) => void;
+  leftOutIds: ReadonlySet<string>;
+}
+
 interface SelectionBarProps {
   count: number;
   selectedIds: Set<string>;
@@ -81,6 +87,7 @@ interface SelectionBarProps {
   onSelectOnly?: (ids: string[]) => void;
   /** The ids a batch run processed; the parent drops their rows. */
   onProcessed?: (ids: string[]) => void;
+  collection?: CollectionBarActions;
 }
 
 /** The server accepts at most 100 ids per batch. */
@@ -119,10 +126,12 @@ export function SelectionBar({
   onComplete,
   onSelectOnly,
   onProcessed,
+  collection,
 }: SelectionBarProps) {
   const t = useTranslations("selection");
   const tf = useTranslations("file");
   const tc = useTranslations("common");
+  const tCollection = useTranslations("collection");
   const tcb = useTranslations("clipboard");
   const tt = useTranslations("trash");
   const ti = useTranslations("inbox");
@@ -183,6 +192,18 @@ export function SelectionBar({
 
   const ids = Array.from(selectedIds);
   const allSelected = count >= totalCount;
+  const collectionMode = collection !== undefined;
+  const isLeftOut = (id: string) => collection?.leftOutIds.has(id) === true;
+  const leftOutCount = collectionMode ? ids.filter(isLeftOut).length : 0;
+  const eligibleIds = collectionMode ? ids.filter((id) => !isLeftOut(id)) : ids;
+  const actionDisabled = (action: BulkAction) =>
+    collectionMode && action.id !== "remove" && eligibleIds.length === 0;
+
+  function showLeftOut() {
+    if (leftOutCount > 0) {
+      toast.info(tCollection("leftOut", { count: leftOutCount }));
+    }
+  }
 
   async function handleBatchRestore() {
     try {
@@ -205,16 +226,16 @@ export function SelectionBar({
     await runBatch(
       (chunk, options) => batchDelete(chunk, options),
       () => setDeleteOpen(false),
+      eligibleIds,
     );
   }
 
   type BatchRequest = (chunk: string[], options: RequestOptions) => Promise<BatchAnswer>;
 
-  async function runBatch(send: BatchRequest, close: () => void) {
+  async function runBatch(send: BatchRequest, close: () => void, runIds: string[] = ids) {
     // A second confirm while one run is in flight must not send its chunks.
     if (runningRef.current) return;
     runningRef.current = true;
-    const runIds = ids;
     const retryRun = retryArmed;
     const controller = new AbortController();
     abortRef.current = controller;
@@ -239,6 +260,7 @@ export function SelectionBar({
 
     const processedSet = new Set(result.processed);
     const kept = runIds.filter((id) => !processedSet.has(id));
+    showLeftOut();
     if (result.stopped || result.failed.length > 0) {
       onSelectOnly?.(kept);
       onProcessed?.(result.processed);
@@ -270,6 +292,35 @@ export function SelectionBar({
   }
 
   async function handleBatchMove(path: string) {
+    if (collectionMode) {
+      const failed: string[] = [];
+      const batches = inBatches(eligibleIds, CHUNK_SIZE);
+      for (let i = 0; i < batches.length; i++) {
+        const batch = batches[i];
+        try {
+          const answer = await batchMove(batch, path);
+          const errored = new Set(
+            (answer.errors ?? []).map((entry) => entry.id),
+          );
+          for (const id of batch) {
+            if (errored.has(id)) failed.push(id);
+          }
+        } catch {
+          for (let j = i; j < batches.length; j++) failed.push(...batches[j]);
+          break;
+        }
+      }
+      setMoveOpen(false);
+      showLeftOut();
+      if (failed.length > 0) {
+        toast.error(tCollection("notMoved", { count: failed.length }));
+        onSelectOnly?.(failed);
+      } else {
+        onClear();
+      }
+      onComplete();
+      return;
+    }
     try {
       const errors = [];
       const carried: string[] = [];
@@ -311,7 +362,12 @@ export function SelectionBar({
     if (tags.length === 0) return;
     try {
       const errors: { id: string; error: string }[] = [];
-      if (isInboxView) {
+      if (collectionMode) {
+        for (const batch of inBatches(eligibleIds, CHUNK_SIZE)) {
+          const answer = await batchTag(batch, tags);
+          errors.push(...answer.errors);
+        }
+      } else if (isInboxView) {
         for (const batch of inBatches(ids, INBOX_BATCH_SIZE)) {
           const answer = await batchTag(batch, tags);
           errors.push(...answer.errors);
@@ -320,6 +376,7 @@ export function SelectionBar({
         const answer = await batchTag(ids, tags);
         errors.push(...answer.errors);
       }
+      showLeftOut();
       if (errors.length > 0 && onSelectOnly) {
         toast.error(t("tagSkipped", { count: errors.length }));
         onSelectOnly(errors.map((entry) => entry.id));
@@ -333,6 +390,7 @@ export function SelectionBar({
       onClear();
       onComplete();
     } catch {
+      if (collectionMode) showLeftOut();
       // keep input open
     }
   }
@@ -361,7 +419,49 @@ export function SelectionBar({
     onComplete();
   }
 
-  const actions: BulkAction[] = isTrashView
+  const actions: BulkAction[] = collectionMode
+    ? [
+        {
+          id: "remove",
+          icon: ListMinus,
+          label: tCollection("removeItem"),
+          displayLabel: tCollection("remove"),
+          onClick: () => collection.onRemove(ids),
+          keepOnBar: true,
+        },
+        {
+          id: "tag",
+          icon: Tag,
+          label: t("tagging"),
+          displayLabel: t("tag"),
+          onClick: () => setTagging(true),
+          keepOnBar: true,
+        },
+        {
+          id: "collection",
+          icon: ListMusic,
+          label: tf("addToCollection"),
+          displayLabel: t("collection"),
+          onClick: () => setCollectionPickerOpen(true),
+          startsGroup: true,
+        },
+        {
+          id: "move",
+          icon: Move,
+          label: tc("move"),
+          onClick: () => setMoveOpen(true),
+          keepOnBar: true,
+        },
+        {
+          id: "trash",
+          icon: Trash2,
+          label: tt("moveToTrash"),
+          onClick: () => setDeleteOpen(true),
+          danger: true,
+          startsGroup: true,
+        },
+      ]
+    : isTrashView
     ? [
         {
           id: "restore",
@@ -492,6 +592,7 @@ export function SelectionBar({
               icon={action.icon}
               label={action.label}
               danger={action.danger}
+              disabled={running || actionDisabled(action)}
               onClick={() => {
                 closeMore();
                 action.onClick();
@@ -520,7 +621,9 @@ export function SelectionBar({
   }
 
   const deleteRun = runLabels(
-    tt("batchConfirmMoveToTrash", { count }),
+    tt("batchConfirmMoveToTrash", {
+      count: collectionMode ? eligibleIds.length : count,
+    }),
     tt("moveToTrash"),
   );
   const purgeRun = runLabels(tt("batchPurgeMessage", { count }), tt("purge"));
@@ -570,72 +673,56 @@ export function SelectionBar({
             </div>
 
             <div className="flex items-center gap-1 px-2 py-2">
-              {actions.map((action, index) => {
-                if (action.id === "tag" && tagging) {
-                  return (
-                    <div
-                      key={action.id}
-                      className="flex items-center gap-1.5 rounded-2xl bg-bg-elevated px-2 py-1"
-                    >
-                      <Tag size={14} className="shrink-0 text-text-muted" />
-                      <input
-                        type="text"
-                        autoFocus
-                        value={tagInput}
-                        disabled={running}
-                        onChange={(e) => setTagInput(e.target.value)}
-                        onCompositionEnd={ime.onCompositionEnd}
-                        onKeyDown={(e) => {
-                          if (ime.isImeKeystroke(e)) return;
-                          if (e.key === "Enter") handleBatchTag();
-                          if (e.key === "Escape") setTagging(false);
-                        }}
-                        placeholder="tag1, tag2..."
-                        className="w-24 bg-transparent text-sm text-text-primary placeholder:text-text-muted/60 outline-none disabled:cursor-not-allowed disabled:text-warm-silver sm:w-36"
+              {collectionMode && tagging ? (
+                <TagField
+                  tagInput={tagInput}
+                  running={running}
+                  disabled={eligibleIds.length === 0}
+                  ime={ime}
+                  onChange={setTagInput}
+                  onSubmit={handleBatchTag}
+                  onCancel={() => setTagging(false)}
+                />
+              ) : (
+                <>
+                  {actions.map((action, index) => {
+                    if (action.id === "tag" && tagging) {
+                      return (
+                        <TagField
+                          key={action.id}
+                          tagInput={tagInput}
+                          running={running}
+                          disabled={false}
+                          ime={ime}
+                          onChange={setTagInput}
+                          onSubmit={handleBatchTag}
+                          onCancel={() => setTagging(false)}
+                        />
+                      );
+                    }
+                    return (
+                      <ActionButton
+                        key={action.id}
+                        action={action}
+                        keepDividerNarrow={groupSurvivesNarrow(actions, index)}
+                        disabled={running || actionDisabled(action)}
                       />
-                      {/* Not an accent fill. This bar floats over a folder,
-                          whose Add button already holds the screen's one. */}
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={handleBatchTag}
-                        disabled={running}
-                      >
-                        {tc("apply")}
-                      </Button>
-                      <Button
-                        iconOnly
-                        variant="ghost"
-                        aria-label={tc("cancel")}
-                        onClick={() => setTagging(false)}
-                        disabled={running}
-                      >
-                        <X size={14} />
-                      </Button>
-                    </div>
-                  );
-                }
-                return (
-                  <ActionButton
-                    key={action.id}
-                    action={action}
-                    keepDividerNarrow={groupSurvivesNarrow(actions, index)}
-                    disabled={running}
-                  />
-                );
-              })}
+                    );
+                  })}
 
-              {inOverflow.length > 0 && (
-                <button
-                  ref={moreRef}
-                  onClick={() => setMoreOpen((o) => !o)}
-                  aria-haspopup="menu"
-                  aria-expanded={moreOpen}
-                  aria-label={t("moreActions")}
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary sm:hidden"
-                >
-                  <MoreHorizontal size={16} />
-                </button>
+                  {inOverflow.length > 0 && (
+                    <button
+                      ref={moreRef}
+                      onClick={() => setMoreOpen((o) => !o)}
+                      aria-haspopup="menu"
+                      aria-expanded={moreOpen}
+                      aria-label={t("moreActions")}
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary sm:hidden"
+                    >
+                      <MoreHorizontal size={16} />
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -678,8 +765,9 @@ export function SelectionBar({
       <CollectionPicker
         open={collectionPickerOpen}
         drive={drive}
-        fileIds={ids}
+        fileIds={collectionMode ? eligibleIds : ids}
         onClose={() => setCollectionPickerOpen(false)}
+        onRunEnd={collectionMode ? showLeftOut : undefined}
       />
 
       <BatchRenameDialog
@@ -689,6 +777,65 @@ export function SelectionBar({
         onCancel={() => setRenameOpen(false)}
       />
     </>
+  );
+}
+
+function TagField({
+  tagInput,
+  running,
+  disabled,
+  ime,
+  onChange,
+  onSubmit,
+  onCancel,
+}: {
+  tagInput: string;
+  running: boolean;
+  disabled: boolean;
+  ime: ReturnType<typeof useImeKeyGuard>;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+  onCancel: () => void;
+}) {
+  const tc = useTranslations("common");
+  return (
+    <div className="flex items-center gap-1.5 rounded-2xl bg-bg-elevated px-2 py-1">
+      <Tag size={14} className="shrink-0 text-text-muted" />
+      <input
+        type="text"
+        autoFocus
+        value={tagInput}
+        disabled={running}
+        onChange={(e) => onChange(e.target.value)}
+        onCompositionEnd={ime.onCompositionEnd}
+        onKeyDown={(e) => {
+          if (ime.isImeKeystroke(e)) return;
+          if (e.key === "Enter") onSubmit();
+          if (e.key === "Escape") onCancel();
+        }}
+        placeholder="tag1, tag2..."
+        className="w-24 bg-transparent text-sm text-text-primary placeholder:text-text-muted/60 outline-none disabled:cursor-not-allowed disabled:text-warm-silver sm:w-36"
+      />
+      {/* Not an accent fill. This bar floats over a folder,
+          whose Add button already holds the screen's one. */}
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={onSubmit}
+        disabled={running || disabled}
+      >
+        {tc("apply")}
+      </Button>
+      <Button
+        iconOnly
+        variant="ghost"
+        aria-label={tc("cancel")}
+        onClick={onCancel}
+        disabled={running}
+      >
+        <X size={14} />
+      </Button>
+    </div>
   );
 }
 

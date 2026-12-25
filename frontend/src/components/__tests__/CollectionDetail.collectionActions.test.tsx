@@ -53,7 +53,7 @@ vi.mock("@/lib/api", () => ({
   updateCollection: vi.fn(),
   deleteCollection: vi.fn(),
   reorderCollectionItems: vi.fn(),
-  removeCollectionItem: vi.fn(),
+  removeCollectionItems: vi.fn(),
 }));
 
 vi.mock("@/components/folder/TwoPaneLayout", () => ({

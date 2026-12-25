@@ -12,6 +12,7 @@ from app.schemas import (
     CollectionCreateRequest,
     CollectionDetailResponse,
     CollectionItemAddRequest,
+    CollectionItemRemoveRequest,
     CollectionItemReorderRequest,
     CollectionItemResponse,
     CollectionSummaryResponse,
@@ -228,6 +229,30 @@ def add_collection_items(
             position=max_position,
         ))
 
+    db.commit()
+    db.refresh(collection)
+    ws.notify_drive("drive.collections_changed", drive_name)
+    return _to_detail(collection)
+
+
+@router.post(
+    "/{drive_name}/collections/{collection_id}/items/remove",
+    response_model=CollectionDetailResponse,
+)
+def remove_collection_items(
+    drive_name: str,
+    collection_id: str,
+    body: CollectionItemRemoveRequest,
+    db: Annotated[Session, Depends(get_db)],
+    unlocked_groups: Annotated[list[str], Depends(get_unlocked_groups)],
+):
+    _validate_drive(drive_name, unlocked_groups)
+    collection = _get_collection_or_404(db, collection_id, drive_name)
+
+    db.query(CollectionItem).filter(
+        CollectionItem.collection_id == collection.id,
+        CollectionItem.file_id.in_(body.file_ids),
+    ).delete(synchronize_session=False)
     db.commit()
     db.refresh(collection)
     ws.notify_drive("drive.collections_changed", drive_name)

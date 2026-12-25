@@ -867,6 +867,20 @@ class CollectionItemAddRequest(BaseModel):
         return v
 
 
+class CollectionItemRemoveRequest(BaseModel):
+    file_ids: list[str]
+
+    @field_validator("file_ids")
+    @classmethod
+    def validate_file_ids(cls, v: list[str]) -> list[str]:
+        if not v:
+            raise ValueError("At least one file ID is required")
+        for fid in v:
+            if not _NANOID_RE.match(fid):
+                raise ValueError(f"Invalid file ID: {fid}")
+        return v
+
+
 class CollectionItemReorderRequest(BaseModel):
     item_ids: list[int]
 

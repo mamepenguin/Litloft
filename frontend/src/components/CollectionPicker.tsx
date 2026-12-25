@@ -5,6 +5,7 @@ import { Library, Plus, X } from "lucide-react";
 
 import { useTranslations } from "next-intl";
 import { addCollectionItems, createCollection, getCollections } from "@/lib/api";
+import { CHUNK_SIZE } from "@/lib/batchChunks";
 import { emitCollectionChanged } from "@/lib/collectionChanged";
 import { useNameSubmission } from "@/hooks/useNameSubmission";
 import { useImeKeyGuard } from "@/lib/ime";
@@ -17,9 +18,11 @@ interface CollectionPickerProps {
   drive: string;
   fileIds: string[];
   onClose: () => void;
+  /** Called once when a run of add requests ends, whether or not it failed. */
+  onRunEnd?: () => void;
 }
 
-export function CollectionPicker({ open, drive, fileIds, onClose }: CollectionPickerProps) {
+export function CollectionPicker({ open, drive, fileIds, onClose, onRunEnd }: CollectionPickerProps) {
   const t = useTranslations("collection");
   const tc = useTranslations("common");
   const ime = useImeKeyGuard();
@@ -27,6 +30,8 @@ export function CollectionPicker({ open, drive, fileIds, onClose }: CollectionPi
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
   const [adding, setAdding] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
+  const [createdId, setCreatedId] = useState<string | null>(null);
   const createName = useNameSubmission();
   const { inUse: nameInUse, busy: nameBusy } = createName;
   const clearName = createName.clear;
@@ -44,6 +49,8 @@ export function CollectionPicker({ open, drive, fileIds, onClose }: CollectionPi
       getCollections(drive).then(setCollections).catch(() => setCollections([]));
       setCreating(false);
       setNewName("");
+      setAddError(null);
+      setCreatedId(null);
       resetName();
     }
   }, [open, drive, resetName]);
@@ -54,44 +61,71 @@ export function CollectionPicker({ open, drive, fileIds, onClose }: CollectionPi
 
   if (!open) return null;
 
+  async function addInBatches(collectionId: string) {
+    try {
+      for (let start = 0; start < fileIds.length; start += CHUNK_SIZE) {
+        await addCollectionItems(
+          drive,
+          collectionId,
+          fileIds.slice(start, start + CHUNK_SIZE),
+        );
+      }
+    } finally {
+      onRunEnd?.();
+    }
+  }
+
   async function handleAdd(collectionId: string) {
     if (adding) return;
     setAdding(true);
+    setAddError(null);
     try {
-      await addCollectionItems(drive, collectionId, fileIds);
+      await addInBatches(collectionId);
       emitCollectionChanged({ drive, collectionId });
       onClose();
     } catch {
-      // error
+      setAddError(t("errorAddToCollection"));
+    } finally {
+      setAdding(false);
     }
-    setAdding(false);
   }
 
   async function handleCreateAndAdd() {
     if (adding) return;
     const name = newName.trim();
     if (!name) return;
-    if (isNameBusy() || isNameRejected(name)) return;
-    beginName();
+    if (createdId === null && (isNameBusy() || isNameRejected(name))) return;
+    setAdding(true);
+    setAddError(null);
+    if (createdId === null) beginName();
     try {
-      const c = await createCollection(drive, name);
-      await addCollectionItems(drive, c.id, fileIds);
-      emitCollectionChanged({ drive, collectionId: c.id });
+      let collectionId = createdId;
+      if (collectionId === null) {
+        const collection = await createCollection(drive, name);
+        collectionId = collection.id;
+        setCreatedId(collection.id);
+      }
+      await addInBatches(collectionId);
+      emitCollectionChanged({ drive, collectionId });
+      setCreatedId(null);
       onClose();
     } catch (e) {
       if (isNameInUse(e)) {
         rejectName(name);
         return;
       }
-      // error
+      setAddError(t("errorAddToCollection"));
     } finally {
       settleName();
+      setAdding(false);
     }
   }
 
   function closeCreate() {
     setCreating(false);
     setNewName("");
+    setCreatedId(null);
+    setAddError(null);
     resetName();
   }
 
@@ -187,6 +221,11 @@ export function CollectionPicker({ open, drive, fileIds, onClose }: CollectionPi
             <Plus size={16} />
             {t("newCollection")}
           </button>
+        )}
+        {addError && (
+          <p role="alert" className="mt-2 text-xs text-danger">
+            {addError}
+          </p>
         )}
       </div>
     </div>

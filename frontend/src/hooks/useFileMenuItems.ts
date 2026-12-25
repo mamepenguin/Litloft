@@ -8,6 +8,7 @@ import {
   ExternalLink,
   EyeOff,
   Hash,
+  ListMinus,
   ListMusic,
   Move,
   Pencil,
@@ -38,6 +39,7 @@ export interface FileMenuContext {
   onMove: () => void;
   onRemoveFromContinue?: () => void;
   onRemoveFromHistory?: () => void;
+  onRemoveFromCollection?: () => void;
   onTrash: () => void;
 }
 
@@ -61,6 +63,7 @@ export function useFileMenuItems(
   const tf = useTranslations("file");
   const tcb = useTranslations("clipboard");
   const tt = useTranslations("trash");
+  const tCollection = useTranslations("collection");
   const clipboard = useClipboard();
 
   return useMemo(() => {
@@ -145,6 +148,14 @@ export function useFileMenuItems(
       });
     }
 
+    if (ctx.onRemoveFromCollection) {
+      items.push({
+        icon: ListMinus,
+        label: tCollection("removeItem"),
+        onClick: ctx.onRemoveFromCollection,
+      });
+    }
+
     items.push({
       icon: Trash2,
       label: tt("moveToTrash"),
@@ -153,5 +164,5 @@ export function useFileMenuItems(
     });
 
     return items;
-  }, [file, extraItems, ctx, clipboard, tc, tf, tcb, tt]);
+  }, [file, extraItems, ctx, clipboard, tc, tf, tcb, tt, tCollection]);
 }

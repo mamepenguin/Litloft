@@ -42,7 +42,7 @@ vi.mock("@/lib/api", () => ({
   updateCollection: vi.fn().mockResolvedValue({}),
   deleteCollection: vi.fn().mockResolvedValue(undefined),
   reorderCollectionItems: vi.fn().mockResolvedValue({}),
-  removeCollectionItem: vi.fn().mockResolvedValue(undefined),
+  removeCollectionItems: vi.fn().mockResolvedValue({}),
 }));
 
 import * as api from "@/lib/api";
@@ -51,7 +51,7 @@ const apiMocks = {
   updateCollection: vi.mocked(api.updateCollection),
   deleteCollection: vi.mocked(api.deleteCollection),
   reorderCollectionItems: vi.mocked(api.reorderCollectionItems),
-  removeCollectionItem: vi.mocked(api.removeCollectionItem),
+  removeCollectionItems: vi.mocked(api.removeCollectionItems),
 };
 
 vi.mock("@/components/folder/TwoPaneLayout", () => ({
@@ -465,7 +465,9 @@ describe("deleting a collection", () => {
     // items pane.
     render(<CollectionDetail drive="main" collectionId="c1" />);
     await openMenu();
-    expect(screen.getAllByRole("menuitem")).toHaveLength(2);
+    expect(
+      screen.getAllByRole("menuitem").map((el) => el.textContent?.trim()),
+    ).toEqual(["Selection mode", "Put on Home", "Delete collection"]);
   });
 
   it("still goes through the confirmation, and deletes on confirm", async () => {
