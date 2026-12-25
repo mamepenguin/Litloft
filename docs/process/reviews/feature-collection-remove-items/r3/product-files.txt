@@ -1,0 +1,3 @@
+frontend/src/components/CollectionDetail.tsx
+frontend/src/components/SelectionBar.tsx
+frontend/src/components/collection/useCollectionPage.ts

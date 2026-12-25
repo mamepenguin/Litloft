@@ -21,3 +21,9 @@ author_resolutions:
 - r2 claude-read:CR2-2 fix: a reorder exchanges positions too, and a failed removal is put back by position.
 - r2 claude-read:CR2-3 fix: same lock; reproduced by a test that presses Enter twice.
 - r2 claude-read:CR2-4 fix: an answer changes the selection only if it is still the one the run started from.
+- r3 claude-read:CR3-1 accept: needs a selected file removed from the pane during a slow tag run (frequency 1, impact 3); files stay selected and nothing is lost.
+- r3 claude-read:CR3-2 accept: Move down is correct by reading (it swaps `index` and `index + 1`) and had no page test before this change.
+- r3 claude-read:unspecified 1 accept: the count is true; only the selection made since is kept.
+- r3 claude-read:unspecified 2 accept: the same lock Move to Trash has; the page menu still ends the mode.
+- r3 claude-read:unspecified 3 accept: the viewer's newer selection wins, and the messages are true.
+- r3 claude-verify:unspecified 4 accept: the first run's answer leaves the new selection alone.

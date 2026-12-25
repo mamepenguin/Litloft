@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR3-1",
+      "status": "confirmed",
+      "note": "Reproduced by tracing, not executed. handleBatchTag keeps the onClear/onSelectOnly of the render it started in. The pane's remove button has no disabled state (CollectionItemsPane.tsx:193-203) and calls removeOne, which drops the item optimistically (useCollectionPage.ts:275-280). itemIds then changes, keepOnly runs (197-199) and returns a new Set because a selected id is gone (useSelection.ts:64-67). When the tag answer arrives, selectedIdsRef.current differs from the captured selectedIds, so clearSelection and selectOnly (useCollectionPage.ts:254-263) do nothing: the mode stays on, or the refused files are not narrowed to, while the tagSkipped toast is still shown (SelectionBar.tsx:395-406). It needs a removal from the pane of a selected file while the tag request is out. That the replaced session check allowed this case was not checked in git history; it is only consistent with the description in r2/triage.md."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR3-2",
+      "status": "confirmed",
+      "note": "CollectionDetail.tsx:285-302 calls swapNeighbours(detail.items, index) and Move up at 269 passes index - 1. A search of all spec and test files under frontend finds 'Move down' on the real page only as presence checks (CollectionDetail.queue.test.tsx:617, CollectionDetail.removeItems.single.test.tsx:300); the only click is in CollectionItemsPane.test.tsx:115-122 with a mock handler. The reorder test on the page (CollectionDetail.removeItems.single.test.tsx:341-365) presses Move up. By reading, the Move down code is correct, so this is a test gap and not a wrong result."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Cancelling the Move dialog during a slow move and then changing the selection leaves a toast with a number of files that did not move, without showing which ones."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 3,
+      "impact": 1,
+      "reason": "Every Tag run from this bar greys its controls until the answer arrives, normally for a moment, and the user can simply wait."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Clicking cards while a slow Tag run is out keeps the mode and the new selection, and the user sees a true but late toast about files no longer selected."
+    }
+  ],
+  "specification_compliance": [
+    "SPEC-CORE-205 I8 and the state table (a completed Tag ends the mode) are not met when a selected file leaves the collection during the Tag run (CR3-1).",
+    "I8's rule that a file leaving the collection leaves the selection is met by the keepOnly effect at useCollectionPage.ts:197-199.",
+    "I2 and I6 for single removals: positions are exchanged on reorder and a failed removal is restored by position (CollectionDetail.tsx:63-71, useCollectionPage.ts:290-303), consistent with the spec by reading.",
+    "I11 by reading: collection-mode Tag and Move send eligibleIds in batches of CHUNK_SIZE and Move to Trash runs over eligibleIds (SelectionBar.tsx:225-231, 301, 381)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Unticking the last selected file while a Tag run is out unmounts the selection bar, and selecting another file mounts a new bar that is not locked although the first run is still out.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Needs the whole selection to be changed during a slow Tag run; the user sees an enabled bar, and the first run's answer leaves the new selection alone."
+    }
+  ],
+  "regression_risks": [
+    "Comparing the identity of the selection Set treats any change, including automatic pruning by keepOnly, as a change made by the viewer.",
+    "The Move down path shares swapNeighbours with Move up and an index mistake there would not be caught by a page-level test."
+  ],
+  "test_coverage": [
+    "Page-level tests cover Move up followed by a failed removal, and two overlapping failed removals (CollectionDetail.removeItems.single.test.tsx:341-379).",
+    "Move down is not pressed on the real collection page in any test found.",
+    "Whether a test covers removing a selected file from the pane during a Tag run was not established."
+  ],
+  "not_verified": [
+    "Nothing was executed: no tests, type check, lint or browser run; both confirmations come from reading the code.",
+    "Git history was not available, so the behavior before commit bfbda2985 was not checked.",
+    "The working tree was read and assumed to equal commit 557945aa8, since git status shows only an untracked review directory.",
+    "The backend, CollectionPicker, FileGrid, FileList, the file menu, message files and documentation were not reviewed.",
+    "The I10 layout at 375px and 640px was not measured."
+  ],
+  "confidence": 90
+}
