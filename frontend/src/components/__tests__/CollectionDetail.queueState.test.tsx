@@ -54,7 +54,7 @@ vi.mock("@/lib/api", () => ({
   updateCollection: vi.fn().mockResolvedValue({}),
   deleteCollection: vi.fn().mockResolvedValue(undefined),
   reorderCollectionItems: vi.fn().mockResolvedValue({}),
-  removeCollectionItem: vi.fn().mockResolvedValue(undefined),
+  removeCollectionItems: vi.fn().mockResolvedValue({}),
   setHomeShortcut: vi.fn().mockResolvedValue(undefined),
   getThumbnailUrl: (id: string) => `/api/files/${id}/thumbnail`,
 }));

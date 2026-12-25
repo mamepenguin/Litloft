@@ -30,6 +30,7 @@ interface FileContextMenuProps {
   onUpdate?: () => void;
   onRemoveFromHistory?: () => Promise<void>;
   onRemoveFromContinue?: () => Promise<void>;
+  onRemoveFromCollection?: (file: FileItem) => void;
   onOpenInNewTab?: () => void;
   onStartInlineRename?: () => void;
   /** Rows a caller draws above the shared rows, then one divider. */
@@ -59,6 +60,7 @@ export function FileContextMenu({
   onUpdate,
   onRemoveFromHistory,
   onRemoveFromContinue,
+  onRemoveFromCollection,
   onOpenInNewTab,
   onStartInlineRename,
   extraMenuItems,
@@ -209,6 +211,10 @@ export function FileContextMenu({
           void handleRemoveFromContinue();
         }
       : undefined,
+    onRemoveFromCollection:
+      onRemoveFromCollection && target
+        ? () => onRemoveFromCollection(target)
+        : undefined,
     onTrash: () => setDeleteOpen(true),
   }, extra);
 

@@ -122,11 +122,11 @@ describe("CollectionItemsPane", () => {
     expect(handlers.onMoveDown).toHaveBeenCalledWith(0);
   });
 
-  it("invokes onRemove with the item id (not index)", () => {
+  it("invokes onRemove with the file id (not item id or index)", () => {
     render(<CollectionItemsPane items={items} {...handlers} />);
     const removeButtons = screen.getAllByLabelText("Remove from collection");
     fireEvent.click(removeButtons[2]);
-    expect(handlers.onRemove).toHaveBeenCalledWith(3);
+    expect(handlers.onRemove).toHaveBeenCalledWith("c");
   });
 
   it("disables the first row's move-up and the last row's move-down", () => {

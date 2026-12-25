@@ -19,6 +19,7 @@ A collection is an ordered list of files from one drive. Smart Collections share
 - A file can be in several collections, but only in collections of its own drive. Moving a file to another drive takes it out of this drive's collections.
 - Drag rows to reorder them. The list view numbers the rows from 01.
 - A collection chooses grid or list the same way a folder does ([file browsing](file-browsing.md#file-grid-and-list-modes)), and remembers what you choose.
+- To remove a file from the collection, choose **Remove from collection** in its menu or press the button beside it in the left pane. To remove several at once, open `…` beside **Play** and choose **Selection mode**, select the files, choose **Remove**, and confirm; the files themselves stay in the drive.
 - To delete a collection, open `…` beside **Play** and choose **Delete collection**. The files themselves are not deleted.
 
 ### Playing a collection

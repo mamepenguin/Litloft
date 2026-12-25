@@ -200,6 +200,7 @@ Served by the frontend, not the backend. This is the one endpoint outside `/api`
 | `PUT` | `/api/drives/{drive}/collections/{id}` | Body `{ name?, description? }`. `409` `Name already in use` as on `POST` when the request gives a name that differs and is in use. |
 | `DELETE` | `/api/drives/{drive}/collections/{id}` | `204`. |
 | `POST` | `/api/drives/{drive}/collections/{id}/items` | Body `{ "file_ids": [...] }`, 1 to 100. Ids already in the collection are skipped. A Missing or trashed file is `404`, a file from another drive `400`. Returns the collection with its items. |
+| `POST` | `/api/drives/{drive}/collections/{id}/items/remove` | Body `{ "file_ids": [...] }`. Removes those files' items from the collection in one transaction and returns the collection with its items and `on_home`. Ids not in the collection are ignored, and Missing and trashed files are removed like any other. An empty list or a malformed id is `422`; there is no upper count. |
 | `DELETE` | `/api/drives/{drive}/collections/{id}/items/{item_id}` | `204`. |
 | `PUT` | `/api/drives/{drive}/collections/{id}/items/reorder` | Body `{ "item_ids": [...] }`, exactly the current items in the new order (`409` otherwise). |
 

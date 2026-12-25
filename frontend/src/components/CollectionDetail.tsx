@@ -2,13 +2,19 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft, House, HousePlus, ListPlus, Play, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  CheckSquare,
+  House,
+  HousePlus,
+  ListPlus,
+  Play,
+  Trash2,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import {
   deleteCollection,
-  getCollection,
-  removeCollectionItem,
   reorderCollectionItems,
   setHomeShortcut,
   updateCollection,
@@ -22,9 +28,12 @@ import { OverflowMenu } from "@/components/OverflowMenu";
 import { PageFrame } from "@/components/PageFrame";
 import { PageHeader } from "@/components/PageHeader";
 import { CollectionItemsPane } from "@/components/CollectionItemsPane";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FileGrid } from "@/components/FileGrid";
 import { FileList } from "@/components/FileList";
+import { SelectionBar } from "@/components/SelectionBar";
 import { ViewToggle } from "@/components/ViewToggle";
+import { useCollectionPage } from "@/components/collection/useCollectionPage";
 import { QueuePageProvider, type QueuePageState } from "@/components/queue/QueuePageContext";
 import { QueuePane } from "@/components/queue/QueuePane";
 import { QueueTrail } from "@/components/queue/QueueTrail";
@@ -43,13 +52,23 @@ import { TwoPaneLayout } from "@/components/folder/TwoPaneLayout";
 import { useToast } from "@/components/ToastProvider";
 import { useCollectionViewMode } from "@/hooks/useCollectionViewMode";
 import { useSelectedFile } from "@/hooks/useSelectedFile";
-import { subscribeCollectionChanged } from "@/lib/collectionChanged";
 import { FileNavigationOverrideProvider } from "@/lib/fileNavigationOverride";
 import { useImeKeyGuard } from "@/lib/ime";
 import { focusEnd, isNameInUse } from "@/lib/nameInUse";
 import { treeNarrowOpenStore } from "@/lib/treeNarrowOpenStore";
 import { useNameSubmission } from "@/hooks/useNameSubmission";
-import type { CollectionDetail as CollectionDetailType } from "@/types";
+import type { CollectionItemEntry } from "@/types";
+
+/** `position` moves too: a file whose removal fails is put back by it. */
+function swapNeighbours(items: CollectionItemEntry[], index: number): CollectionItemEntry[] {
+  const [first, second] = [items[index], items[index + 1]];
+  return [
+    ...items.slice(0, index),
+    { ...second, position: first.position },
+    { ...first, position: second.position },
+    ...items.slice(index + 2),
+  ];
+}
 
 interface CollectionDetailProps {
   drive: string;
@@ -64,14 +83,38 @@ export function CollectionDetail({ drive, collectionId }: CollectionDetailProps)
   const tPlayback = useTranslations("playback");
   const tShell = useTranslations("appShell");
   const tCommon = useTranslations("common");
+  const tSelection = useTranslations("selection");
   const ime = useImeKeyGuard();
   const toast = useToast();
   const setOverrideDrive = useSetOverrideDrive();
   const { fileId, selectFile } = useSelectedFile();
+  const {
+    detail,
+    setDetail,
+    loading,
+    notFound,
+    load,
+    reload,
+    items,
+    itemIds,
+    selecting,
+    toggleSelectionMode,
+    selectedIds,
+    selectedCount,
+    leftOutIds,
+    onSelect,
+    onMetaSelect,
+    onShiftSelect,
+    onSelectAll,
+    onClear,
+    onSelectOnly,
+    removeOne,
+    removeDialog,
+    openRemoveDialog,
+    confirmRemove,
+    closeRemoveDialog,
+  } = useCollectionPage({ drive, collectionId, fileId });
 
-  const [detail, setDetail] = useState<CollectionDetailType | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [notFound, setNotFound] = useState(false);
   const [loop, setLoop] = useState(() => getLoop());
   const { viewMode, setViewMode } = useCollectionViewMode({
     drive,
@@ -112,42 +155,6 @@ export function CollectionDetail({ drive, collectionId }: CollectionDetailProps)
     return () => setQueuePage(drive, false);
   }, [drive, collectionLoaded, fileId]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setNotFound(false);
-    try {
-      const data = await getCollection(drive, collectionId);
-      setDetail(data);
-    } catch {
-      setNotFound(true);
-    } finally {
-      setLoading(false);
-    }
-  }, [drive, collectionId]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  const reload = useCallback(async () => {
-    try {
-      const data = await getCollection(drive, collectionId);
-      setDetail(data);
-    } catch {
-      // The old queue stays and nothing is shown.
-    }
-  }, [drive, collectionId]);
-
-  useEffect(
-    () =>
-      subscribeCollectionChanged((change) => {
-        if (change.drive !== drive) return;
-        if (change.collectionId && change.collectionId !== collectionId) return;
-        void reload();
-      }),
-    [drive, collectionId, reload],
-  );
-
   const handleSaveName = useCallback(async () => {
     if (!detail) return;
     const next = nameDraft.trim();
@@ -160,7 +167,9 @@ export function CollectionDetail({ drive, collectionId }: CollectionDetailProps)
     beginName();
     try {
       await updateCollection(drive, collectionId, { name: next });
-      setDetail({ ...detail, name: next });
+      setDetail((previous) =>
+        previous ? { ...previous, name: next } : previous,
+      );
       setEditingName(false);
     } catch (e) {
       if (isNameInUse(e)) {
@@ -173,7 +182,7 @@ export function CollectionDetail({ drive, collectionId }: CollectionDetailProps)
     } finally {
       settleName();
     }
-  }, [detail, drive, collectionId, nameDraft, load, toast, t, isNameBusy, isNameRejected, beginName, rejectName, settleName]);
+  }, [detail, drive, collectionId, nameDraft, load, setDetail, toast, t, isNameBusy, isNameRejected, beginName, rejectName, settleName]);
 
   const cancelNameEdit = useCallback(() => {
     setNameDraft(detail?.name ?? "");
@@ -188,12 +197,14 @@ export function CollectionDetail({ drive, collectionId }: CollectionDetailProps)
     if (next === detail.description) return;
     try {
       await updateCollection(drive, collectionId, { description: next });
-      setDetail({ ...detail, description: next });
+      setDetail((previous) =>
+        previous ? { ...previous, description: next } : previous,
+      );
     } catch {
       toast.error(t("errorDescription"));
       load();
     }
-  }, [detail, drive, collectionId, descriptionDraft, load, toast, t]);
+  }, [detail, drive, collectionId, descriptionDraft, load, setDetail, toast, t]);
 
   const handleDelete = useCallback(async () => {
     if (!detail) return;
@@ -224,7 +235,7 @@ export function CollectionDetail({ drive, collectionId }: CollectionDetailProps)
     } finally {
       homeInFlight.current = false;
     }
-  }, [detail, drive, collectionId, toast, tDrive]);
+  }, [detail, drive, collectionId, setDetail, toast, tDrive]);
 
   const playFile = useCallback(
     (id: string) => {
@@ -255,12 +266,7 @@ export function CollectionDetail({ drive, collectionId }: CollectionDetailProps)
   const handleMoveUp = useCallback(
     async (index: number) => {
       if (!detail || index <= 0) return;
-      const next = [
-        ...detail.items.slice(0, index - 1),
-        detail.items[index],
-        detail.items[index - 1],
-        ...detail.items.slice(index + 1),
-      ];
+      const next = swapNeighbours(detail.items, index - 1);
       setDetail({ ...detail, items: next });
       try {
         await reorderCollectionItems(
@@ -273,18 +279,13 @@ export function CollectionDetail({ drive, collectionId }: CollectionDetailProps)
         reload();
       }
     },
-    [detail, drive, collectionId, reload, toast, t],
+    [detail, drive, collectionId, reload, setDetail, toast, t],
   );
 
   const handleMoveDown = useCallback(
     async (index: number) => {
       if (!detail || index >= detail.items.length - 1) return;
-      const next = [
-        ...detail.items.slice(0, index),
-        detail.items[index + 1],
-        detail.items[index],
-        ...detail.items.slice(index + 2),
-      ];
+      const next = swapNeighbours(detail.items, index);
       setDetail({ ...detail, items: next });
       try {
         await reorderCollectionItems(
@@ -297,25 +298,9 @@ export function CollectionDetail({ drive, collectionId }: CollectionDetailProps)
         reload();
       }
     },
-    [detail, drive, collectionId, reload, toast, t],
+    [detail, drive, collectionId, reload, setDetail, toast, t],
   );
 
-  const handleRemove = useCallback(
-    async (itemId: number) => {
-      if (!detail) return;
-      const next = detail.items.filter((i) => i.id !== itemId);
-      setDetail({ ...detail, items: next });
-      try {
-        await removeCollectionItem(drive, collectionId, itemId);
-      } catch {
-        toast.error(t("errorRemoveItem"));
-        reload();
-      }
-    },
-    [detail, drive, collectionId, reload, toast, t],
-  );
-
-  const items = useMemo(() => detail?.items ?? [], [detail?.items]);
   const entries = useMemo(
     () => items.map((item) => queueEntryFromFile(item.file)),
     [items],
@@ -422,7 +407,7 @@ export function CollectionDetail({ drive, collectionId }: CollectionDetailProps)
         items={items}
         onMoveUp={handleMoveUp}
         onMoveDown={handleMoveDown}
-        onRemove={handleRemove}
+        onRemove={(id) => void removeOne(id)}
         onSelect={playFile}
         scrollCurrentIntoView={fileId !== null}
       />
@@ -575,6 +560,17 @@ export function CollectionDetail({ drive, collectionId }: CollectionDetailProps)
                 <OverflowMenu label={t("moreActions", { name: detail.name })}>
                   {(close) => (
                     <>
+                      {items.length > 0 && (
+                        <ActionMenuItem
+                          icon={CheckSquare}
+                          label={tSelection("selectMode")}
+                          active={selecting}
+                          onClick={() => {
+                            close();
+                            toggleSelectionMode();
+                          }}
+                        />
+                      )}
                       <ActionMenuItem
                         icon={detail.on_home ? House : HousePlus}
                         label={
@@ -624,14 +620,70 @@ export function CollectionDetail({ drive, collectionId }: CollectionDetailProps)
 
             <FileNavigationOverrideProvider onNavigate={selectWithoutPlay}>
               {viewMode === "grid" ? (
-                <FileGrid files={files} onRefresh={load} />
+                <FileGrid
+                  files={files}
+                  onRefresh={load}
+                  selectable={selecting}
+                  selectedIds={selectedIds}
+                  onSelect={onSelect}
+                  onMetaSelect={onMetaSelect}
+                  onShiftSelect={onShiftSelect}
+                  onRemoveFromCollection={(file) => void removeOne(file.id)}
+                />
               ) : (
-                <FileList files={files} onRefresh={load} showOrdinals />
+                <FileList
+                  files={files}
+                  onRefresh={load}
+                  showOrdinals
+                  selectable={selecting}
+                  selectedIds={selectedIds}
+                  onSelect={onSelect}
+                  onMetaSelect={onMetaSelect}
+                  onShiftSelect={onShiftSelect}
+                  onRemoveFromCollection={(file) => void removeOne(file.id)}
+                />
               )}
             </FileNavigationOverrideProvider>
           </>
         )}
         </div>
+
+        {selecting && selectedCount > 0 && (
+          <SelectionBar
+            count={selectedCount}
+            selectedIds={selectedIds}
+            totalCount={itemIds.length}
+            drive={drive}
+            currentPath=""
+            onSelectAll={onSelectAll}
+            onClear={onClear}
+            onComplete={() => {
+              void reload();
+            }}
+            onSelectOnly={onSelectOnly}
+            collection={{
+              onRemove: openRemoveDialog,
+              leftOutIds,
+            }}
+          />
+        )}
+
+        {removeDialog && (
+          <ConfirmDialog
+            open
+            title={t("removeItem")}
+            message={t("removeConfirmMessage", {
+              count: removeDialog.ids.length,
+            })}
+            confirmLabel={t("remove")}
+            busy={removeDialog.removing}
+            error={removeDialog.error ?? undefined}
+            onConfirm={() => {
+              void confirmRemove();
+            }}
+            onCancel={closeRemoveDialog}
+          />
+        )}
 
         {deletingCollection && (
           <div

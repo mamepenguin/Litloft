@@ -520,7 +520,12 @@
     "itemCount": "{count}件",
     "play": "再生",
     "deleteCollection": "コレクションを削除",
-    "removeItem": "コレクションから削除",
+    "removeItem": "コレクションから外す",
+    "remove": "外す",
+    "removeConfirmMessage": "{count}件をこのコレクションから外しますか？ファイル自体は削除されません。",
+    "leftOut": "見つからないファイルとゴミ箱のファイル {count}件は対象外にしました",
+    "notMoved": "{count}件を移動できませんでした",
+    "errorAddToCollection": "コレクションに追加できませんでした",
     "moveUp": "上へ",
     "moveDown": "下へ",
     "empty": "アイテムがありません",
@@ -538,7 +543,7 @@
     "errorDescription": "説明の保存に失敗しました",
     "errorDelete": "コレクションの削除に失敗しました",
     "errorReorder": "順序の変更に失敗しました",
-    "errorRemoveItem": "アイテムの削除に失敗しました"
+    "errorRemoveItem": "コレクションから外せませんでした"
   },
   "playback": {
     "tracks": "{current}/{total}トラック",

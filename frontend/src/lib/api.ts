@@ -1214,16 +1214,23 @@ export async function addCollectionItems(
   );
 }
 
-export async function removeCollectionItem(
+export async function removeCollectionItems(
   drive: string,
   collectionId: string,
-  itemId: number
-): Promise<void> {
-  const res = await fetch(
-    `${API_BASE}/drives/${encodeURIComponent(drive)}/collections/${collectionId}/items/${itemId}`,
-    { method: "DELETE", credentials: "include" }
+  fileIds: string[],
+  options?: RequestOptions,
+): Promise<CollectionDetail> {
+  const collection = await fetchJSON<CollectionDetail>(
+    `${API_BASE}/drives/${encodeURIComponent(drive)}/collections/${collectionId}/items/remove`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ file_ids: fileIds }),
+      ...(options?.signal ? { signal: options.signal } : {}),
+    }
   );
-  if (!res.ok) throw new Error(`API error: ${res.status}`);
+  seedFiles(collection.items?.map((entry) => entry.file));
+  return collection;
 }
 
 export async function reorderCollectionItems(

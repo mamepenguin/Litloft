@@ -1,0 +1,13 @@
+backend/tests/test_api_collections.py
+backend/tests/test_sidebar_change_events.py
+frontend/src/components/__tests__/CollectionDetail.collectionActions.test.tsx
+frontend/src/components/__tests__/CollectionDetail.queue.test.tsx
+frontend/src/components/__tests__/CollectionDetail.queueState.test.tsx
+frontend/src/components/__tests__/CollectionDetail.removeItems.actions.test.tsx
+frontend/src/components/__tests__/CollectionDetail.removeItems.bulk.test.tsx
+frontend/src/components/__tests__/CollectionDetail.removeItems.single.test.tsx
+frontend/src/components/__tests__/CollectionDetail.test.tsx
+frontend/src/components/__tests__/CollectionItemsPane.test.tsx
+frontend/src/components/__tests__/CollectionPicker.removeItems.test.tsx
+frontend/src/components/__tests__/helpers/collectionRemoveServer.ts
+frontend/src/components/__tests__/noHorizontalScrollFixtureParity.test.tsx

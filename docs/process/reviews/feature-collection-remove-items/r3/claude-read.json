@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "CR3-1",
+      "origin": "reviewer",
+      "claim": "A Tag run whose selection shrinks because a selected file left the collection during the run no longer ends selection mode or narrows the selection to the refused files.",
+      "impact": "A user who applies a tag to a slow batch and meanwhile removes one of the selected files with the left pane's button sees the tag field close, but all other files stay selected. If some were refused, the toast counts them while the selection still holds the tagged files too, so the refused ones cannot be told apart.",
+      "evidence": "frontend/src/components/collection/useCollectionPage.ts:254-263 compares the identity of the selection Set captured at the start of the run. Lines 197-199 call keepOnly whenever the items change, and frontend/src/hooks/useSelection.ts:64-67 returns a new Set when a selected file is gone. The pane's remove button stays enabled during a run (frontend/src/components/CollectionItemsPane.tsx:193-203); only the bar is locked. SelectionBar.tsx:396-397 and 405 then call onSelectOnly or onClear, which do nothing. The session check that commit bfbda2985 replaced let both through in this case.",
+      "repro": "Traced by reading, not executed. Select a1, b2 and c3, press Apply with PUT /files/batch/tags held, press the pane's Remove from collection on a1 and let it succeed, then answer the tag request with b2 refused. The toast says one file was not tagged, but b2 and c3 both stay selected. With no refusal, b2 and c3 stay selected and the mode stays on. The 'choosing other files' tests change the selection only by clicking cards.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "No file outside the collection is selected, so I8 holds. It departs from spec section 2 (exactly the refused files stay selected) and from the state table (a completed Tag ends the mode), but needs a pane removal during a slow tag run, and nothing is lost."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Treat a selection that only lost files which left the collection as the run's own selection, for example by changing the compared token only on the viewer's own selection actions."
+    },
+    {
+      "id": "CR3-2",
+      "origin": "reviewer",
+      "claim": "No test exercises Move down on the real collection page, although this round rewrote its reorder through the shared swapNeighbours helper with a different index from Move up.",
+      "impact": "A wrong index in handleMoveDown would move the wrong file and save that order to the server with every test still passing.",
+      "evidence": "frontend/src/components/CollectionDetail.tsx:285-302 calls swapNeighbours(detail.items, index), while Move up at 269 passes index - 1. A search of frontend/src, frontend/e2e and frontend/e2e-components for 'Move down', onMoveDown and handleMoveDown finds only checks that the button exists and a CollectionItemsPane unit test with a mock handler (CollectionItemsPane.test.tsx:115-122). CollectionDetail.queue.test.tsx:571 and 595 and CollectionDetail.removeItems.single.test.tsx:345 press Move up only.",
+      "repro": "Mutation by reading, not executed: change line 288 to swapNeighbours(detail.items, index - 1). Move up is unaffected and no test found presses Move down on the page, so the mutant should survive. The current code is correct by reading.",
+      "introduced": "pre-existing",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "A test gap, not a defect; the gap is older than this change, but the function was rewritten in this round."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Add one page test that presses Move down and checks both the drawn order and the item ids sent."
+    }
+  ],
+  "specification_compliance": [
+    "r2 CR2-1: fixed. A collection-mode Tag run sets runningRef and running (SelectionBar.tsx:373-377, 410-415), so the field's cancel button and the bar's actions are disabled until it ends; a test checks every bar button. If the viewer empties the selection and picks others, a new unlocked bar mounts, but the changed selection keeps the late answer from closing its dialog.",
+    "r2 CR2-2: fixed. A failed removal is put back by position, and a local reorder now exchanges positions (CollectionDetail.tsx:63-71), so the order no longer depends on which answer arrives first; tests cover two overlapping failures and a failure after a reorder.",
+    "r2 CR2-3: fixed. runningRef blocks a second Enter, with a test for one request and one left-out toast.",
+    "r2 CR2-4: fixed. Answers apply only when the selection Set is the one the run started from, with tests for refused and clean answers; the same check also ignores answers after the page itself dropped a file (CR3-1).",
+    "I2: pending and succeeded maps still filter re-reads and bulk answers; restoring by position keeps the relative order after local reorders.",
+    "I6: a bulk removal's dialog can no longer be closed by a Tag run started from the same mounted bar.",
+    "I8: replacing the selection from a late answer after the mode ended is still blocked, because clearing always creates a new Set.",
+    "I11: eligibleIds and batches of at most 100 are unchanged, and the left-out toast is shown once per run.",
+    "I12: holds while the selection is unchanged during the Move; if the dialog is cancelled and the selection changed, the files that did not move are counted but not selected."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "When the Move dialog is cancelled during a move and the selection is changed, the files that did not move are counted in a toast but are not selected.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Cancelling a slow move does not stop it, so a later toast gives a number of unmoved files without showing which ones they are."
+    },
+    {
+      "behavior": "While a Tag run is out, the bar's x, Select all and the tag field are disabled, although cards can still be clicked and the page menu can still end the mode.",
+      "frequency": 2,
+      "impact": 2,
+      "reason": "During a slow tag run the bar cannot be closed with its own x; the user waits or uses the page's menu."
+    },
+    {
+      "behavior": "A Tag run whose selection the viewer changed ends without ending selection mode, and its left-out and refused-files toasts are still shown.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Clicking cards during a slow tag run keeps the new selection, and a later message counts files that are not the ones selected."
+    }
+  ],
+  "regression_risks": [
+    "batchTag is called without a timeout, so a tag request that never answers keeps the collection bar disabled until the viewer uses the page menu, empties the selection or leaves the page.",
+    "The in-flight guard lives in the bar instance. If the bar unmounts and remounts with an unchanged selection during a Tag run (a failed rename or description save calls load, which draws the spinner), the new bar is unlocked and the late answer still matches, so the r2 CR2-1 case is possible there. It needs a failed save during a slow tag run, so it is not raised as a finding.",
+    "After a Tag request fails, the tag input has been disabled and re-enabled, so it may have lost keyboard focus.",
+    "Local positions now follow the drawn order but keep gaps, while the server renumbers from 0; the two mix only when a removed item is put back into a list re-read after a reorder, and the following re-read corrects it."
+  ],
+  "test_coverage": [
+    "By reading, the new overlapping-failure test fails with the previous putBack, and the reorder-then-fail test fails if swapNeighbours stops exchanging positions.",
+    "By reading, the second-Enter test fails without the runningRef check, and the retry after a failed tag request fails if the finally block does not release the lock.",
+    "By reading, the 'choosing other files' cases fail with the previous session check.",
+    "Gap: no test lets a selected file leave the collection during a Tag run (CR3-1).",
+    "Gap: no test presses Move down on the real page (CR3-2).",
+    "Gap: no test cancels the Move dialog during a move and changes the selection.",
+    "The backend event test table runs the new endpoint through the one-broadcast-after-commit test and the raising-broadcast test."
+  ],
+  "not_verified": [
+    "No test, type check, lint or build was run; every repro is derived from reading.",
+    "The bar's geometry (I10) was not measured in a browser.",
+    "The product files outside this round's list were not re-reviewed, apart from reading CollectionItemsPane.tsx, MoveDialog.tsx and useSelection.ts for context.",
+    "Whether a browser keeps focus on the tag input when it is disabled and enabled again.",
+    "Whether an aborted removal request still reaches the backend through the proxy."
+  ],
+  "coverage": [
+    {
+      "path": "frontend/src/components/CollectionDetail.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/SelectionBar.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/collection/useCollectionPage.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "backend/tests/test_sidebar_change_events.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionDetail.queue.test.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionDetail.removeItems.actions.test.tsx",
+      "read": "full",
+      "reason": "Read lines 590 to the end in the file and the rest in the supplied diff, which holds the whole new file."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionDetail.removeItems.single.test.tsx",
+      "read": "full",
+      "reason": "Read lines 200 to the end in the file and the rest in the supplied diff, which holds the whole new file."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionDetail.test.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    }
+  ],
+  "trajectory": "There are two code fix rounds. Round 1 (83c5ea9d6) added a selection session (state plus ref), dialogStepRef, a runningRef guard for Move, a name stored beside the created collection id, and putBack, which inferred a place from a snapshot. Round 2 (bfbda2985) removed two of these: the session state and its ref are gone, and so is putBack with its inferred place. In their place it compares the selection itself through one ref, and keeps position correct at the reorder so that a plain sort is enough. It also extends the existing runningRef and running lock to Tag instead of adding a new token. So round 2 does not repeat the pattern of adding one token per case; it removes more state than it adds. One prediction remains and was reshaped rather than removed: both rounds decide whether a late answer still belongs to the current selection, first by session and now by Set identity. The identity check is stricter and introduces a small opposite error, ignoring answers when the page itself dropped a file (CR3-1). That is one spot being adjusted twice, not a sign that the whole design is being patched.",
+  "confidence": 86
+}

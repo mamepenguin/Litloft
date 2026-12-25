@@ -521,6 +521,11 @@
     "play": "Play",
     "deleteCollection": "Delete collection",
     "removeItem": "Remove from collection",
+    "remove": "Remove",
+    "removeConfirmMessage": "Remove {count, plural, one {# file} other {# files}} from this collection? The files themselves are not deleted.",
+    "leftOut": "{count, plural, one {# missing or trashed file was left out} other {# missing or trashed files were left out}}",
+    "notMoved": "{count, plural, one {# file could not be moved} other {# files could not be moved}}",
+    "errorAddToCollection": "Could not add to the collection",
     "moveUp": "Move up",
     "moveDown": "Move down",
     "empty": "No items",
@@ -538,7 +543,7 @@
     "errorDescription": "Failed to save description",
     "errorDelete": "Failed to delete collection",
     "errorReorder": "Failed to reorder items",
-    "errorRemoveItem": "Failed to remove item"
+    "errorRemoveItem": "Could not remove from the collection"
   },
   "playback": {
     "tracks": "{current}/{total} tracks",

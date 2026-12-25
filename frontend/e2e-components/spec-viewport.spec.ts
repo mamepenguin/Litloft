@@ -99,6 +99,7 @@ const AT_THE_PHONE_WIDTH = [
   "clips-primary-action.spec.ts",
   "clips-view-menus.spec.ts",
   "clips-row.spec.ts",
+  "collection-remove-bar.spec.ts",
   "name-in-use.spec.ts",
   "file-header-row.spec.ts",
   "reading-text-size.spec.ts",

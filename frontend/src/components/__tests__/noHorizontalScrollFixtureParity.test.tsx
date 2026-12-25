@@ -41,7 +41,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/api", () => ({
   getCollection: vi.fn(),
   getDriveFiles: vi.fn(),
-  removeCollectionItem: vi.fn().mockResolvedValue(undefined),
+  removeCollectionItems: vi.fn().mockResolvedValue({}),
   reorderCollectionItems: vi.fn().mockResolvedValue({}),
   getThumbnailUrl: (id: string) => `/api/files/${id}/thumbnail`,
   getStreamUrl: (id: string) => `/api/files/${id}/stream`,

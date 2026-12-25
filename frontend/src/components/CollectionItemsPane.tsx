@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { ChevronDown, ChevronUp, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, ListMinus } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { useSelectedFile } from "@/hooks/useSelectedFile";
@@ -14,7 +14,7 @@ interface CollectionItemsPaneProps {
   items: CollectionItemEntry[];
   onMoveUp: (index: number) => void;
   onMoveDown: (index: number) => void;
-  onRemove: (itemId: number) => void;
+  onRemove: (fileId: string) => void;
   /** A queue action, so the file starts whatever the Autoplay preference says. */
   onSelect?: (id: string) => void;
   /** Keeps the open file's row in the pane as the selection moves. */
@@ -194,12 +194,12 @@ export function CollectionItemsPane({
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  onRemove(item.id);
+                  onRemove(item.file.id);
                 }}
-                className="flex h-7 w-[26px] items-center justify-center rounded text-text-muted hover:bg-bg-elevated hover:text-danger pointer-coarse:h-11 pointer-coarse:w-11"
+                className="flex h-7 w-[26px] items-center justify-center rounded text-text-muted hover:bg-bg-elevated hover:text-text-primary pointer-coarse:h-11 pointer-coarse:w-11"
                 aria-label={t("removeItem")}
               >
-                <Trash2 size={14} />
+                <ListMinus size={14} />
               </button>
             </div>
           </li>

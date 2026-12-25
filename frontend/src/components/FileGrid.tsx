@@ -31,6 +31,7 @@ export function FileGrid({
   onDragStart,
   onDragEnd,
   extraMenuItems,
+  onRemoveFromCollection,
 }: {
   files: FileItemWithMatch[];
   /** Whether a later page may still be appended to `files`. */
@@ -61,6 +62,7 @@ export function FileGrid({
   onDragEnd?: () => void;
   /** Rows a caller draws above the shared file menu's own rows. */
   extraMenuItems?: ExtraMenuItems;
+  onRemoveFromCollection?: (file: FileItem) => void;
 }) {
   const { menuState, close, handlers } = useContextMenu();
   const [target, setTarget] = useState<FileItem | null>(null);
@@ -156,6 +158,7 @@ export function FileGrid({
           onClose={close}
           onUpdate={onRefresh}
           extraMenuItems={extraMenuItems}
+          onRemoveFromCollection={onRemoveFromCollection}
           onOpenInNewTab={openInNewTab}
           immediateRows={appCardMenu}
         />
@@ -191,6 +194,7 @@ export function FileGrid({
         onClose={close}
         onUpdate={onRefresh}
         extraMenuItems={extraMenuItems}
+        onRemoveFromCollection={onRemoveFromCollection}
         onOpenInNewTab={openInNewTab}
         immediateRows={appCardMenu}
       />

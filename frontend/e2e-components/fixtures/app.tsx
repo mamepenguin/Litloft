@@ -139,6 +139,7 @@ import { APP_CARD_MENU_ARRANGEMENTS } from "./appCardMenu";
 import { FILE_GRID_APP_CARD_MENU_ARRANGEMENTS } from "./fileGridAppCardMenu";
 import { MOTION_ARRANGEMENTS } from "./motion";
 import { PRESS_MOTION_ARRANGEMENTS } from "./pressMotion";
+import { COLLECTION_REMOVE_ARRANGEMENTS } from "./collectionRemove";
 import { SubtitlesSectionPhoneArrangement } from "./subtitlesSection";
 import {
   QueuePageVideoArrangement,
@@ -2963,6 +2964,8 @@ const ARRANGEMENTS: Record<string, () => ReactElement> = {
   ...FILE_GRID_APP_CARD_MENU_ARRANGEMENTS,
   ...MOTION_ARRANGEMENTS,
   ...PRESS_MOTION_ARRANGEMENTS,
+  "collection-remove-en": COLLECTION_REMOVE_ARRANGEMENTS["collection-remove-en"],
+  "collection-remove-ja": COLLECTION_REMOVE_ARRANGEMENTS["collection-remove-ja"],
   "subtitles-section-phone": SubtitlesSectionPhoneArrangement,
   "queue-page-video": QueuePageVideoArrangement,
   "queue-page-note": QueuePageNoteArrangement,
