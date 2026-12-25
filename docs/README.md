@@ -103,3 +103,4 @@ For contributors and addon authors.
 ## Image assets
 
 Diagrams and screenshots referenced in these docs are tracked in [`IMAGES-NEEDED.md`](IMAGES-NEEDED.md). Contributions are welcome.
+
