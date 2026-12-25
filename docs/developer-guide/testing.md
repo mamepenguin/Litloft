@@ -80,7 +80,8 @@ docker run --rm knowledge-test
 
 `configure.py` is stdlib-only and is not in the backend test image. Its tests
 run on a bare interpreter with pytest and PyYAML installed, as CI runs them
-(PyYAML is for the test that reads `ci.yml`):
+(PyYAML is for the tests that read `ci.yml`). The tests of the frontend gate
+also need `node` on the `PATH`, with nothing installed for it:
 
 ```bash
 python3 -m pip install pytest PyYAML==6.0.2

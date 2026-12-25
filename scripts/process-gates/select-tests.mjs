@@ -97,6 +97,7 @@ async function getTestDependencies(project, specPath) {
         if (!existsSync(fsPath)) {
           const unresolved =
             dep.startsWith(".") ||
+            dep.startsWith("@/") ||
             (dep.startsWith("/") && !dep.startsWith("/@"));
           if (unresolved) {
             throw new Error(`cannot resolve ${dep} imported by ${filepath}`);

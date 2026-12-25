@@ -189,10 +189,17 @@ describe("SPEC-CORE-222 selection in a small tree", () => {
     expect(JSON.parse(stdout)).toEqual({ files: HEALTHY_FILES });
   }, GRAPH_TIMEOUT);
 
+  // SPEC-CORE-222 I11: the form the gate calls
+  it("runs everything for a deleted module given to the command", async () => {
+    const { stdout } = await runCommand(makeTree(HEALTHY), "D\tfrontend/src/lib/gone.ts\n");
+    expect(JSON.parse(stdout)).toEqual({ everything: expect.stringMatching(/\S/) });
+  }, GRAPH_TIMEOUT);
+
   // SPEC-CORE-222 I9
   it.each([
     ["a syntax error", "export const = ;\n"],
     ["an import that does not resolve", 'import "./missing";\n'],
+    ["an aliased import that does not resolve", 'import "@/missing";\n'],
   ])("runs everything when a module elsewhere has %s", async (_what, text) => {
     const root = makeTree({
       ...HEALTHY,

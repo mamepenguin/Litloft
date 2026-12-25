@@ -339,11 +339,34 @@ def test_addon_change_runs_the_gate_only_under_its_frontend(
     assert code == 0, output
 
 
+# SPEC-CORE-222 I11: every file of a removed addon's frontend is deleted
+def test_runs_everything_when_an_addon_was_removed(repo: Repo) -> None:
+    repo.git("rm", "-r", "-f", "addons/alpha")
+    repo.write(".gitmodules", "")
+    repo.commit("remove the addon")
+    _assert_ran_everything(repo.gate(), "alpha")
+
+
+# SPEC-CORE-222 item 1 step 2: git exports GIT_DIR to a hook run in a linked worktree
+def test_addons_are_read_when_a_hook_exports_git_dir(repo: Repo) -> None:
+    exported = {"GIT_DIR": str(repo.root / ".git")}
+    _assert_skipped(repo.gate(**exported))
+
+    repo.write("addons/alpha/frontend/Page.tsx", "export default 2;\n")
+    _, output, calls = repo.gate(**exported)
+    assert not EVERYTHING.search(output), output
+    assert _vitest_calls(calls), output
+
+
 # SPEC-CORE-222 I10
+@pytest.mark.parametrize("full", ["", "1"], ids=["narrowed", "everything"])
 @pytest.mark.parametrize("tool", ["vitest", "tsc", "lint"])
-def test_a_failing_tool_fails_the_gate_for_an_addon_change(repo: Repo, tool: str) -> None:
+def test_a_failing_tool_fails_the_gate_for_an_addon_change(
+    repo: Repo, tool: str, full: str
+) -> None:
     repo.write("addons/alpha/frontend/Page.tsx", "export default 2;\n")
     _move_pointer(repo)
-    code, output, calls = repo.gate(STUB_FAIL=tool)
+    code, output, calls = repo.gate(STUB_FAIL=tool, FRONTEND_GATE_FULL=full)
+    assert bool(EVERYTHING.search(output)) == bool(full), output
     assert any(tool in c for c in calls), output
     assert code != 0, output

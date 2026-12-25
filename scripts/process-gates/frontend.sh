@@ -9,6 +9,10 @@ set -uo pipefail
 root="$(git rev-parse --show-toplevel)" || exit 1
 cd "$root" || exit 1
 
+# Git exports GIT_DIR to a hook in a linked worktree, and `git -C <addon>` would then read
+# the core repository.
+unset $(git rev-parse --local-env-vars)
+
 base="$(sed -n 's/^[[:space:]]*base_ref[[:space:]]*=[[:space:]]*//p' process/process.conf 2>/dev/null | tail -n 1)"
 base="${base:-origin/develop}"
 
@@ -55,6 +59,13 @@ if mb="$(git merge-base "$base" HEAD 2>/dev/null)"; then
   else
     [ -n "$full_reason" ] || full_reason="cannot list untracked files"
   fi
+
+  while read -r _ addon_path; do
+    [ -n "${addon_path:-}" ] || continue
+    if ! git config -f .gitmodules --get-regexp '\.path$' 2>/dev/null | cut -d' ' -f2- | grep -qxF "$addon_path"; then
+      [ -n "$full_reason" ] || full_reason="addon ${addon_path##*/} was removed"
+    fi
+  done <<< "$(git config --blob "$mb:.gitmodules" --get-regexp '\.path$' 2>/dev/null)"
 
   if [ -f .gitmodules ]; then
     addon_paths="$(git config -f .gitmodules --get-regexp '\.path$' 2>/dev/null || true)"
