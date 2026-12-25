@@ -460,5 +460,5 @@ Approval is the commit sha from the spec file's Approval line, or empty while dr
 | SPEC-ADDON-234 | implemented | docs/specs/alignment-helper.md | sha256:827febb02f11f6e89a8b6b7a3f9f06de71e1d44c0802e442c36c430a3e742ef7 |
 | SPEC-CORE-219 | implemented | docs/specs/collection-remove-items.md | sha256:15d2f1ea443be238bab4da68ee4a0c4161429ddfcd24cfb6ee0d28e0cdce1049 |
 | SPEC-CORE-220 | implemented | docs/specs/collection-remove-items.md | sha256:15d2f1ea443be238bab4da68ee4a0c4161429ddfcd24cfb6ee0d28e0cdce1049 |
-| SPEC-CORE-221 | approved | docs/specs/test-scope.md | sha256:7d52256a158dc7be870379dafb4cbdebc0bc83963f09e416e03236c3fff255a6 |
-| SPEC-CORE-222 | approved | docs/specs/test-scope.md | sha256:7d52256a158dc7be870379dafb4cbdebc0bc83963f09e416e03236c3fff255a6 |
+| SPEC-CORE-221 | implemented | docs/specs/test-scope.md | sha256:7d52256a158dc7be870379dafb4cbdebc0bc83963f09e416e03236c3fff255a6 |
+| SPEC-CORE-222 | implemented | docs/specs/test-scope.md | sha256:7d52256a158dc7be870379dafb4cbdebc0bc83963f09e416e03236c3fff255a6 |

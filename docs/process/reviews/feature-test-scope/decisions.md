@@ -18,4 +18,8 @@ author_resolutions:
 - claude-read:2 / claude-deep:3 accept: an empty selection cannot arise while disk-reading tests exist, and running everything is the safe side.
 - claude-read:3 accept: an extra test file may run; none is left out.
 
-decision:
+- r2 claude-deep:F1 accept: the code is correct; removing an addon is rare and the pull request's full run is the second guard.
+- r2 claude-read:F1 accept: `tsc` in the same gate run normally reports a missing package.
+- r2 unspecified behavior accept: each entry only costs a longer run, or is reported by `tsc`.
+
+decision: ship. On 2026-12-26 the human answered "進めて" to the question whether to accept the two remaining findings and ship this branch, the two protected files included, after a throwaway docs-only pull request shows the required checks report.

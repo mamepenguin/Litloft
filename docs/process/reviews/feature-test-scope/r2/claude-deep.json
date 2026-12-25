@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-deep",
+  "role": "read",
+  "risk": "CRITICAL",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "The removed-addon test only removes the repository's sole addon, so no test fails if the gate stops comparing individual addon paths and only notices when no addon is left.",
+      "impact": "A later edit to that comparison could let the removal of one addon out of several be skipped or narrowed locally, while the test stays green. The current code is correct, and the pull request's full CI run is a second guard.",
+      "evidence": "scripts/process-gates/frontend.sh:65 compares each addon path from the merge base with the current list using `grep -qxF \"$addon_path\"`. tests/test_frontend_gate.py:343-347 empties .gitmodules completely, and the fixture (lines 82-85) has only the addon `alpha`. The real .gitmodules lists four addons, so a real removal leaves others behind.",
+      "repro": "Mutation by reading, not executed: replace `grep -qxF \"$addon_path\"` with `grep -q .` at frontend.sh:65. With .gitmodules empty the pipeline still fails, so the test still passes; with one of two addons removed the removal would go unnoticed.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "The code satisfies I11 today; only the precision of its new test is short of the realistic case.",
+        "invariant_ref": null
+      },
+      "severity": "LOW",
+      "proposed_fix": "Give that test a second addon entry in .gitmodules that stays after `alpha` is removed."
+    }
+  ],
+  "specification_compliance": [
+    "r1 GIT_DIR finding: fixed. frontend.sh:14 clears git's repository-local variables after the root is resolved and entered. By reading, reverting it makes the first assertion of test_addons_are_read_when_a_hook_exports_git_dir fail.",
+    "r1 removed-addon finding (I11): fixed. frontend.sh:63-68 reads the addon paths at the merge base and forces the whole suite when one is no longer listed; reverting it gives the skip line and fails the new test. See F1 for the test's limit.",
+    "r1 aliased-import finding (I9): fixed. Vite returns the original specifier for an unresolved alias in SSR (vite dep-D4NMHUTW.js:40498-40500), and select-tests.mjs:100 now throws on it; the new test row guards it.",
+    "r1 D-status gap (I11): fixed. A command-form case sends a deleted non-test module and expects the whole suite.",
+    "r1 whole-suite failure gap (I10): fixed. The failing-tool test runs both narrowed and with FRONTEND_GATE_FULL=1, and checks which branch was taken.",
+    "r1 Node prerequisite: documented in testing.md.",
+    "I1, I2, I3, I5, I6: no deviation by reading; the CI files were not touched by the fix commit.",
+    "I4: every COPY source in backend/Dockerfile.test is under backend/ or is a root file judged reachable.",
+    "I7: addon messages live in addons/<name>/frontend/messages and are merged from src/addons/<name>/messages, which matches both the gate's path mapping and the selector's message rule.",
+    "I8: chosen files are compared with the JSON report, and a missing or unreadable report fails the gate.",
+    "I9: an unresolved bare package name is still ignored by select-tests.mjs:97-105. It cannot be told apart from an external package there; it has no resolved project file behind it, and tsc in the same gate reports it, so this is noted and not filed."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "Removing or moving any addon submodule runs the whole suite, even when that addon had no frontend directory and nothing under a frontend changed.",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "Triggered by removing or moving an addon, which is rarer than a few times a year; the developer only waits for a longer run."
+    },
+    {
+      "behavior": "An import of a package that is not installed does not trigger the whole suite; the selection is narrowed as usual.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Triggered by a mistyped or uninstalled package import; the developer still sees the failure from tsc in the same gate run."
+    }
+  ],
+  "regression_risks": [
+    "frontend.sh:65 pipes into `grep -q` under pipefail. An early grep exit could in theory turn a match into a failure and report an addon as removed; with four short lines written in one buffer this is not expected, and the error would be on the side of running everything.",
+    "Clearing the repository-local variables also drops configuration passed with `git -c` on the push command; the gate's git commands use none of it.",
+    "An unresolved `@/` import anywhere in a test's module graph, for example into an addon that is not checked out, now forces the whole suite. This matches the spec but costs the saving in such a checkout.",
+    "The selector still depends on Vitest 3 internals; an exception after an upgrade falls back to the whole suite."
+  ],
+  "test_coverage": [
+    "Each fix in 70697cb90 has a test that, by reading, fails when the fix is reverted.",
+    "The GIT_DIR test covers both the skip and an addon edit, and rejects the whole-suite fallback.",
+    "The removed-addon test covers only a repository left with no addon (F1).",
+    "The unresolved-import table now covers a relative and an aliased specifier; a bare package name is not covered.",
+    "The CI tests run the real scope step for a moved base, a rename, unusual names, a missing base, a partial git list and non-pull-request events."
+  ],
+  "not_verified": [
+    "Nothing was executed: no test, mutation, gate, hook or CI run. All results are predictions from reading.",
+    "The gate through a real pre-push from a linked worktree was not observed.",
+    "How GitHub reports the skipped backend job and the addon jobs with skipped steps to branch protection; decisions.md records it as pending.",
+    "The live required checks on develop.",
+    "That the narrowed selection in this repository still succeeds with the new `@/` rule and all addons checked out; the existing real-graph test would show it.",
+    "The duration of the module-graph tests on CI runners and in the addon repositories.",
+    "The .claude/rules files and workflow.md were not read."
+  ],
+  "coverage": [
+    {
+      "path": ".github/scripts/test-scope.sh",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "scripts/process-gates/frontend.sh",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "scripts/process-gates/select-tests.mjs",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/__tests__/gateTestSelection.test.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "tests/test_ci_test_scope.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "tests/test_frontend_gate.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    }
+  ],
+  "perspectives": [
+    {
+      "name": "scope",
+      "notes": "Rechecked the path table, the job conditions, the selector's triggers and the new alias rule. No path was found that wrongly skips or narrows within the declared invariants."
+    },
+    {
+      "name": "submodules",
+      "notes": "Checked removed, moved, added, dirty and unavailable addons, plus an inherited GIT_DIR. The code handles each; the removal test is narrower than the real case (F1)."
+    },
+    {
+      "name": "persistence",
+      "notes": "Nothing is kept between runs. The two temporary files are still removed by the EXIT trap, and the fix adds no file."
+    },
+    {
+      "name": "concurrency",
+      "notes": "Temporary names are unique per run and the worker limit is unchanged. The fix adds no parallel work; the only timing remark is the grep pipeline in the regression risks."
+    }
+  ],
+  "trajectory": "There is only one round of code fixes so far (70697cb90; d1003dbd5 is titled as recording the review, and no diff for it was shown), so no round repeats an addition made by an earlier fix round. This round adds one more source of the whole-suite fallback (a removed addon), one more prefix to the selector's list of unresolved specifiers, and one reset of the git environment. It removes no branch or state. The prefix list is the one place that would look patched if another round extended it.",
+  "confidence": 86
+}

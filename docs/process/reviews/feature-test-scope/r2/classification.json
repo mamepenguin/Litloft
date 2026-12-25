@@ -1,0 +1,68 @@
+{
+  "risk": "CRITICAL",
+  "score": 14,
+  "base": 3,
+  "zone_max": "CRITICAL",
+  "modifiers": [
+    "persistence"
+  ],
+  "promotions": [],
+  "zones_touched": [
+    {
+      "path": ".github/scripts/test-scope.sh",
+      "level": "CRITICAL"
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "level": "CRITICAL"
+    },
+    {
+      "path": "docs/developer-guide/testing.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/process/PROJECT.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/specs/INDEX.md",
+      "level": "LOW"
+    },
+    {
+      "path": "docs/specs/test-scope.md",
+      "level": "LOW"
+    },
+    {
+      "path": "frontend/src/__tests__/gateTestSelection.test.ts",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "scripts/process-gates/frontend.sh",
+      "level": "CRITICAL"
+    },
+    {
+      "path": "scripts/process-gates/select-tests.mjs",
+      "level": "CRITICAL"
+    },
+    {
+      "path": "tests/test_ci_test_scope.py",
+      "level": "MEDIUM"
+    },
+    {
+      "path": "tests/test_frontend_gate.py",
+      "level": "MEDIUM"
+    }
+  ],
+  "human_zones_touched": [],
+  "protected_paths_touched": [
+    "scripts/process-gates/frontend.sh",
+    "scripts/process-gates/select-tests.mjs"
+  ],
+  "docs_only": false,
+  "reasons": [
+    "highest zone CRITICAL (10 points)",
+    "modifiers: persistence",
+    "protected path changed: scripts/process-gates/frontend.sh",
+    "protected path changed: scripts/process-gates/select-tests.mjs"
+  ]
+}

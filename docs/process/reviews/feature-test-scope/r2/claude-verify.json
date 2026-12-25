@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "CRITICAL",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "Confirmed by code trace in vite 6.4.1 (dep-D4NMHUTW.js). For a package that is not installed, shouldExternalize gives false (15633-15635), so import analysis reaches normalizeUrl, which returns [url, null] in SSR (40498-40500), and ssrTransform records the bare name in deps (25624). In select-tests.mjs the joined path fails existsSync at line 97, matches none of the prefixes at 99-101, and returns silently at 105. gateTestSelection.test.ts:199-203 has no bare-name row. Context: builtins and externalized installed packages also stay bare and take the same return, so the string alone cannot tell them from a missing package. The files that import the missing name are still walked, the gate's own tsc run (frontend.sh:255) covers the whole frontend, and changes to package.json or the lockfile already run everything."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "Confirmed by tracing a mutant, not by running it. Replace the per-path grep -qxF at frontend.sh:65 with a test that the current list is non-empty. test_frontend_gate.py:343-347 empties .gitmodules, so the mutant still sets 'addon alpha was removed' and the test passes. The Repo fixture (lines 82-85) defines only alpha, and a grep of tests/ finds no other test that rewrites .gitmodules for the gate. With the real four-addon .gitmodules, removing one addon would go unnoticed under that mutant. The current code at line 65 is correct; the gap is in the test."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 0,
+      "impact": 2,
+      "reason": "It needs the removal or move of an addon without a frontend directory, and all four current addons have one; the developer would only see a slower full run."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "It needs a chosen path that is a substring of another test's path, such as x.test.ts beside x.test.tsx, and the developer only sees an extra test run."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 0,
+      "impact": 2,
+      "reason": "The disk-reading tests are always chosen, so an empty list has no ordinary trigger, and the developer would only see a slower full run."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 0,
+      "frequency": 0,
+      "impact": 2,
+      "reason": "It needs the removal or move of an addon without a frontend directory, and all four current addons have one; the developer would only see a slower full run."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 1,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Triggered when node_modules lags behind a dependency added on the base branch; tests that import the missing package may be left out of the narrowed run, but the gate's full tsc run normally reports the missing module."
+    }
+  ],
+  "specification_compliance": [
+    "I9 and spec item 2 (an import that does not resolve runs the whole suite) are met for relative, absolute and @/ imports, but not for a bare package name that is not installed: select-tests.mjs:97-105.",
+    "I11 for a removed addon is met by the current code at frontend.sh:63-68, which compares each addon path at the merge base with the current list.",
+    "By reading, test-scope.sh and the scope, backend and addon-backends conditions in ci.yml match I1 to I4; no deviation was found."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "A later edit of the removed-addon check could stop comparing individual paths without any test failing.",
+    "A fix that throws on every missing bare specifier would also hit builtins and externalized installed packages, and would make every run a full run."
+  ],
+  "test_coverage": [
+    "No row covers an unresolved bare package import in gateTestSelection.test.ts:199-203.",
+    "No gate test removes one addon while another remains; the fixture has a single addon.",
+    "The r1 gaps now have tests: GIT_DIR exported, a failing tool on the whole-suite branch, a D status through the command form, and an unresolved @/ import."
+  ],
+  "not_verified": [
+    "No command was run: both confirmations are code traces, and no test, mutant or gate run was executed.",
+    "The vitest plugin layer was not read for a resolver that would change how a bare specifier is handled.",
+    "The checked-out files were assumed to match commit d1003dbd5, as the git status snapshot shows only untracked review files.",
+    "How GitHub reports the skipped backend job and the addon backend checks on a real pull request (I5).",
+    "The live required checks configured on develop."
+  ],
+  "confidence": 90
+}
