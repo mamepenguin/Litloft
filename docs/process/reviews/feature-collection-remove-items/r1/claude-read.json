@@ -1,0 +1,348 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "CR-1",
+      "origin": "reviewer",
+      "claim": "The collection-mode Move has no in-flight guard, so a second press of Move here while the first request is out starts a second run that reports files as not moved, and selects them, although they did move.",
+      "impact": "A user who double-clicks Move here, or presses it again because a slow move shows no progress, sees '{count} files could not be moved' and has files selected that are in fact already in the destination folder.",
+      "evidence": "frontend/src/components/SelectionBar.tsx:294-322: handleBatchMove in collection mode checks and sets neither runningRef nor running, and closes the dialog only after every batch has answered. frontend/src/components/MoveDialog.tsx:226-231: Move here is disabled only when the target equals the current path, and there is no busy prop. backend/app/services/fileops.py:669-674: a file whose target path already exists, which is the case once the first run has moved it, answers 409 'File already exists at target'; backend/app/routers/files.py:424-429 returns that as an errors entry. SelectionBar.tsx:302-317 turns each entry into failed, shows the notMoved toast and calls onSelectOnly(failed). The first run's onClear has by then set selecting to false (useCollectionPage.ts:251-256), so the ids re-enter the selection while the mode is off.",
+      "repro": "Derived by reading, not executed. Select two movable files on a collection page, open Move, choose another folder and click Move here twice before the first answer. Expected per I12: both files move, nothing is selected and no not-moved toast appears. By the code: the second PUT gets 409 for the files the first moved, the toast gives their number and onSelectOnly re-selects them. No test in CollectionDetail.removeItems.actions.test.tsx presses Move here a second time; the existing second-confirm test (SelectionBar.batchRun.test.tsx:251) covers runBatch only.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "invariant_ref": "I12",
+        "reason": "I12 says that after a Move exactly the files that did not move are selected and their number is shown; here files that did move are selected and counted. The folder path has the same missing guard but ignores these errors, so the wrong report is new."
+      },
+      "severity": "MEDIUM",
+      "proposed_fix": "Return early from the collection-mode Move while a run is in flight, using a ref as runBatch does, and add a test that presses Move here twice with the first answer held."
+    },
+    {
+      "id": "CR-2",
+      "origin": "reviewer",
+      "claim": "The collection-mode Move discards the server's sidecar_errors, so a video that moved without its subtitles is reported as a plain success.",
+      "impact": "After moving videos from the collection bar the user is not told that some subtitle files stayed behind; the same move from a folder's bar or from the file's own menu shows 'Some subtitles could not be moved' with the names.",
+      "evidence": "frontend/src/components/SelectionBar.tsx:300-307 reads only answer.errors. The folder and Inbox path collects answer.sidecar_errors at lines 331 and 336 and shows sidecarErrorMessage at 344-346. backend/app/services/fileops.py:726-728 fills the list for a move that otherwise succeeded, and backend/app/routers/files.py:445 returns it.",
+      "repro": "By reading: answer PUT /api/files/batch/move with {moved:1, errors:[], sidecar_errors:['movie.ja.srt']} on the collection page. No toast is shown, the selection clears and the dialog closes. No collection-page test uses a non-empty sidecar_errors, so the suite passes. Not executed.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "No declared invariant covers subtitle notices. Spec section 1 item 6 says Move does what it does in a folder; section 2 suppresses 'the existing subtitle toast' only when describing files that do not move, which is a different message (moveSkipped)."
+      },
+      "severity": "MEDIUM",
+      "proposed_fix": "Collect sidecar_errors across the batches and show sidecarErrorMessage as the folder path does."
+    },
+    {
+      "id": "CR-3",
+      "origin": "reviewer",
+      "claim": "The diff adds frontend/src/components/collection/useCollectionPage.ts, which is not in the touch-point list.",
+      "impact": "No direct user effect; the loading, re-read, overlap filtering, selection and removal logic behind I2, I6 and I8 now lives in a file the approved plan does not name.",
+      "evidence": "frontend/src/components/collection/useCollectionPage.ts:1-395 is a new file. The touch points name CollectionDetail.tsx and useSelection.ts, but no path under frontend/src/components/collection/.",
+      "repro": "Compare the product file list with the Touch points section of docs/specs/collection-remove-items.md.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "An unplanned place, reported in answer to the first-review question. It is state extracted from CollectionDetail.tsx and breaks no invariant by itself."
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "CR-4",
+      "origin": "reviewer",
+      "claim": "The diff changes the global next-intl mock in frontend/src/test/setup.ts, which is not in the touch-point list and applies to every Vitest file.",
+      "impact": "Tests of unrelated features that use the shared mock now see plural messages resolved instead of raw ICU text; a user is not affected.",
+      "evidence": "frontend/src/test/setup.ts:118-124 adds a one/other plural replacement ahead of the placeholder substitution. Existing keys it now affects include fileCount, passageCount, filesCount, deleteOthers, pasteFailed, videoCount and bookCount in messages-core/en.json.",
+      "repro": "Compare the product file list with the Touch points section. The full Vitest suite was not run, so whether any existing assertion depended on the raw text is unknown.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "An unplanned place, reported in answer to the first-review question. The replacement matches the one several test files already carry locally."
+      },
+      "severity": "INFO"
+    },
+    {
+      "id": "CR-5",
+      "origin": "reviewer",
+      "claim": "After a failed single removal the item is put back by sorting on position, but a reorder made on the page leaves the local position values stale, so the whole list returns to its order before the reorder.",
+      "impact": "With the server unreachable, a user who had reordered the collection and then fails to remove a file sees the earlier order. The next Move up or Move down sends that displayed order and overwrites the saved one.",
+      "evidence": "frontend/src/components/collection/useCollectionPage.ts:288-293 sorts every item by position. frontend/src/components/CollectionDetail.tsx:257-269 and 281-293 swap array entries without updating position and ignore the reorder response. The re-read at useCollectionPage.ts:297 corrects the order only when it succeeds, and lines 148-150 keep the state when it fails.",
+      "repro": "By reading: load a, b, c; Move c up, which succeeds and shows a, c, b; make the remove POST and the detail GET fail; remove a. The restored list is sorted by the stale positions and shows a, b, c. The 're-read fails' case in CollectionDetail.removeItems.single.test.tsx does not reorder first, so it passes. Not executed.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "I6 requires only that every remaining file is shown, and it is. The wrong order needs a prior reorder plus a failed removal and a failed re-read."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Reinsert the item relative to its former neighbours, or renumber position locally when reordering."
+    },
+    {
+      "id": "CR-6",
+      "origin": "reviewer",
+      "claim": "After the picker creates a collection and the add fails, changing the name and pressing Create adds the files to the collection created under the first name.",
+      "impact": "The files go into a collection whose name is not the one in the field, with no message; a collection with the typed name is never created.",
+      "evidence": "frontend/src/components/CollectionPicker.tsx:102-108 uses createdId whenever it is set. The input's onChange at lines 182-185 updates newName and clears only the name-in-use state. createdId is cleared only on open (line 53), on success (line 110) and in closeCreate (line 127).",
+      "repro": "By reading: create 'Reading' with the first add answering 500, change the field to 'Books' and press Create. No second POST /collections is sent, and the add goes to the 'Reading' collection. CollectionPicker.removeItems.test.tsx retries only with the name unchanged. Not executed.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "The spec requires pressing Create again to reuse the created collection and does not say what an edited name means. No invariant covers it."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Clear createdId when the name changes, or make the field read-only once the collection exists."
+    },
+    {
+      "id": "CR-7",
+      "origin": "reviewer",
+      "claim": "With the tag field open and only Missing or trashed files selected, Enter still runs the tag action although Apply is disabled.",
+      "impact": "Nothing is tagged, yet the field closes, the selection is dropped and selection mode ends; the only message is the left-out count.",
+      "evidence": "frontend/src/components/SelectionBar.tsx:811-815 calls onSubmit on Enter without checking disabled, while the Apply button at 821-826 is disabled. handleBatchTag at 357-391 has no check for an empty eligibleIds, so the loop sends nothing and the code reaches onClear.",
+      "repro": "By reading: select one normal and one Missing file, open Tag, type a tag, untick the normal file and press Enter. No request is sent and the mode ends. The disabled-state test in CollectionDetail.removeItems.bulk.test.tsx checks the buttons only, before the field is opened. Not executed.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "The spec says the four actions are disabled when the selection holds nothing else. No wrong id is sent, so I11 holds."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Ignore Enter while Apply is disabled."
+    }
+  ],
+  "specification_compliance": [
+    "I1, I3, I4, I5: by reading, the endpoint validates the drive and the collection, deletes only collection_items rows of that collection with one statement, commits, then broadcasts once; the validator rejects an empty list and malformed ids before the handler runs.",
+    "I2: the pending and succeeded maps filter re-reads and bulk answers as described; no ordinary path that draws a removed file again was found.",
+    "I6: a failed bulk removal keeps the files shown and selected, shows the error in the dialog, re-reads, and ends the mode when none is left; removingRef blocks a second confirm.",
+    "I7 and I9: the menu row is pushed directly above Move to Trash and only when the handler is passed; the menu row, pane button and bar button all use ListMinus and collection.removeItem.",
+    "I10: the action list and its order match, and the overflow holds Collection and Move to Trash; the geometry itself was not measured in this review.",
+    "I11: the four actions use eligibleIds and batches of at most 100.",
+    "I12: holds for one run; a second Move here during the first breaks it (CR-1).",
+    "Touch points: two changed paths are outside the list, useCollectionPage.ts (CR-3) and src/test/setup.ts (CR-4).",
+    "No remaining importer of the removed removeCollectionItem export was found in ts, tsx, js or mjs files."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "A selected file that is already in the chosen destination folder is counted as 'could not be moved' and stays selected.",
+      "frequency": 2,
+      "impact": 2,
+      "reason": "A collection mixes files from several folders, so moving a selection into a folder that already holds one of them gives a not-moved toast for a file that is where the user wanted it."
+    },
+    {
+      "behavior": "A Move from the collection bar gives no notice when a video moved but its subtitle files could not follow.",
+      "frequency": 0,
+      "impact": 5,
+      "reason": "It needs a subtitle file that fails to move after its video did, which ordinary use does not produce; the user would see a clean success."
+    },
+    {
+      "behavior": "After the picker creates a collection and the add fails, editing the name and pressing Create adds to the collection created under the first name.",
+      "frequency": 0,
+      "impact": 4,
+      "reason": "It needs an add failure straight after a successful create followed by a name edit; the files then land in a differently named collection."
+    },
+    {
+      "behavior": "Leaving the collection page aborts a removal request that is still in flight, and no message is shown if it did not take effect.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Removing a file and leaving within the request's short life may leave the file in the collection; the user finds it there later and removes it again."
+    },
+    {
+      "behavior": "When both a single removal and its re-read fail after a reorder on the page, the list is shown in the order before the reorder.",
+      "frequency": 0,
+      "impact": 5,
+      "reason": "It needs a reorder on the page and then two failed requests in a row; the user sees an old order that a later reorder would save."
+    }
+  ],
+  "regression_risks": [
+    "Tag has no in-flight guard either: Enter pressed twice sends the batches twice and can show the left-out toast twice. Tagging is additive, so the stored result is the same.",
+    "If a tag run ends with refused files after the user has already left selection mode (the bar's x, opening a file from the pane, or changing collection), onSelectOnly writes those ids into the selection while the mode is off (SelectionBar.tsx:380-386, useCollectionPage.ts:388). This would contradict I8, but it needs both a refused file and that timing, so it is not raised as a finding.",
+    "Going to another collection and back while a single removal is pending clears the pending map (useCollectionPage.ts:158-160), so the file can be drawn until the next re-read. This needs unusual timing.",
+    "The shared CollectionPicker now shows an error line and disables its rows while creating on every surface that opens it.",
+    "The overflow rows of the shared selection bar are now disabled while a batch run is in progress, on folders as well."
+  ],
+  "test_coverage": [
+    "Backend tests cover other collections, file rows and bytes, more than 100 ids, Missing and trashed files, absent ids, order and positions, 422 bodies, the three 404 cases, on_home and the single broadcast.",
+    "Frontend tests cover the menu position, icons, optimistic removal, failure with and without a re-read, bulk success, failure, timeout and retry, dialog dismissal, the exits from the mode, overlapping answers, batches of 100 and the left-out toast.",
+    "Gap: no test presses Move here a second time during a move, so CR-1 passes the suite.",
+    "Gap: no collection-page test uses a non-empty sidecar_errors, so CR-2 passes the suite.",
+    "Gap: the failed single removal test does not reorder first (CR-5), the picker retry test does not change the name (CR-6), and no test presses Enter with only left-out files selected (CR-7).",
+    "The e2e component spec measures the bar at 375px and 640px in both languages with the tag field closed and open, with a selection count of 1."
+  ],
+  "not_verified": [
+    "No test, type check, lint or build was run; every repro is derived from reading.",
+    "The bar's geometry was not measured in a browser (I10).",
+    "Whether existing tests that share the next-intl mock still pass after the plural change in setup.ts.",
+    "The effect of SQLite's bound-parameter limit on a very large removal; the SQLite version in the image was not checked.",
+    "Whether an aborted removal request still reaches the backend through the Next.js proxy.",
+    "The screenshots recorded for the in-app run were not opened."
+  ],
+  "coverage": [
+    {
+      "path": "backend/app/routers/collections.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "backend/app/schemas.py",
+      "read": "full",
+      "reason": "Read the changed hunk with its whole class and the neighbouring collection request classes."
+    },
+    {
+      "path": "frontend/e2e-components/collection-remove-bar.spec.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/app.tsx",
+      "read": "full",
+      "reason": "Read both changed hunks (an import and two entries in the ARRANGEMENTS table) with surrounding lines; the rest of the file was not read."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/collectionRemove.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/e2e-components/spec-viewport.spec.ts",
+      "read": "full",
+      "reason": "Read the changed hunk with the enclosing list and the test that uses it."
+    },
+    {
+      "path": "frontend/src/components/CollectionDetail.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/CollectionItemsPane.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/CollectionPicker.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/FileContextMenu.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/FileGrid.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/FileList.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/SelectionBar.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/collection/useCollectionPage.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/hooks/useFileMenuItems.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/lib/api.ts",
+      "read": "full",
+      "reason": "Read the changed hunk with its whole function and the neighbouring collection functions."
+    },
+    {
+      "path": "frontend/src/messages-core/en.json",
+      "read": "full",
+      "reason": "Read the changed hunks with the whole collection block."
+    },
+    {
+      "path": "frontend/src/messages-core/ja.json",
+      "read": "full",
+      "reason": "Read the changed hunks with the whole collection block."
+    },
+    {
+      "path": "frontend/src/test/setup.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "backend/tests/test_api_collections.py",
+      "read": "full",
+      "reason": "Read every changed hunk, including the whole new test class, in the supplied diff."
+    },
+    {
+      "path": "backend/tests/test_sidebar_change_events.py",
+      "read": "partial",
+      "reason": "Read the changed hunks in the supplied diff; the test functions that consume the case table were not opened."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionDetail.collectionActions.test.tsx",
+      "read": "full",
+      "reason": "Read the only changed hunk, one line of the API mock, in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionDetail.queue.test.tsx",
+      "read": "partial",
+      "reason": "Read the changed hunk in the supplied diff; the rest of the enclosing answer function was not opened."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionDetail.queueState.test.tsx",
+      "read": "full",
+      "reason": "Read the only changed hunk, one line of the API mock, in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionDetail.removeItems.actions.test.tsx",
+      "read": "full",
+      "reason": "New file, read in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionDetail.removeItems.bulk.test.tsx",
+      "read": "full",
+      "reason": "New file, read in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionDetail.removeItems.single.test.tsx",
+      "read": "full",
+      "reason": "New file, read in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionDetail.test.tsx",
+      "read": "partial",
+      "reason": "Read the changed hunks in the supplied diff; the rest of the file was not opened."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionItemsPane.test.tsx",
+      "read": "full",
+      "reason": "Read the only changed hunk, which contains the whole changed test, in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionPicker.removeItems.test.tsx",
+      "read": "full",
+      "reason": "New file, read in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/helpers/collectionRemoveServer.ts",
+      "read": "full",
+      "reason": "New file, read in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/noHorizontalScrollFixtureParity.test.tsx",
+      "read": "full",
+      "reason": "Read the only changed hunk, one line of the API mock, in the supplied diff."
+    }
+  ],
+  "confidence": 82
+}

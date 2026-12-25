@@ -293,7 +293,11 @@ export function SelectionBar({
 
   async function handleBatchMove(path: string) {
     if (collectionMode) {
+      if (runningRef.current) return;
+      runningRef.current = true;
+      setRunning(true);
       const failed: string[] = [];
+      const leftBehind: string[] = [];
       const batches = inBatches(eligibleIds, CHUNK_SIZE);
       for (let i = 0; i < batches.length; i++) {
         const batch = batches[i];
@@ -305,13 +309,19 @@ export function SelectionBar({
           for (const id of batch) {
             if (errored.has(id)) failed.push(id);
           }
+          leftBehind.push(...(answer.sidecar_errors ?? []));
         } catch {
           for (let j = i; j < batches.length; j++) failed.push(...batches[j]);
           break;
         }
       }
+      runningRef.current = false;
+      setRunning(false);
       setMoveOpen(false);
       showLeftOut();
+      if (leftBehind.length > 0) {
+        toast.error(sidecarErrorMessage(ts, leftBehind));
+      }
       if (failed.length > 0) {
         toast.error(tCollection("notMoved", { count: failed.length }));
         onSelectOnly?.(failed);
@@ -810,7 +820,7 @@ function TagField({
         onCompositionEnd={ime.onCompositionEnd}
         onKeyDown={(e) => {
           if (ime.isImeKeystroke(e)) return;
-          if (e.key === "Enter") onSubmit();
+          if (e.key === "Enter" && !disabled) onSubmit();
           if (e.key === "Escape") onCancel();
         }}
         placeholder="tag1, tag2..."

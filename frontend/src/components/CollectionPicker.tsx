@@ -31,7 +31,7 @@ export function CollectionPicker({ open, drive, fileIds, onClose, onRunEnd }: Co
   const [newName, setNewName] = useState("");
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
-  const [createdId, setCreatedId] = useState<string | null>(null);
+  const [created, setCreated] = useState<{ id: string; name: string } | null>(null);
   const createName = useNameSubmission();
   const { inUse: nameInUse, busy: nameBusy } = createName;
   const clearName = createName.clear;
@@ -50,7 +50,7 @@ export function CollectionPicker({ open, drive, fileIds, onClose, onRunEnd }: Co
       setCreating(false);
       setNewName("");
       setAddError(null);
-      setCreatedId(null);
+      setCreated(null);
       resetName();
     }
   }, [open, drive, resetName]);
@@ -94,6 +94,7 @@ export function CollectionPicker({ open, drive, fileIds, onClose, onRunEnd }: Co
     if (adding) return;
     const name = newName.trim();
     if (!name) return;
+    const createdId = created?.name === name ? created.id : null;
     if (createdId === null && (isNameBusy() || isNameRejected(name))) return;
     setAdding(true);
     setAddError(null);
@@ -103,11 +104,11 @@ export function CollectionPicker({ open, drive, fileIds, onClose, onRunEnd }: Co
       if (collectionId === null) {
         const collection = await createCollection(drive, name);
         collectionId = collection.id;
-        setCreatedId(collection.id);
+        setCreated({ id: collection.id, name });
       }
       await addInBatches(collectionId);
       emitCollectionChanged({ drive, collectionId });
-      setCreatedId(null);
+      setCreated(null);
       onClose();
     } catch (e) {
       if (isNameInUse(e)) {
@@ -124,7 +125,7 @@ export function CollectionPicker({ open, drive, fileIds, onClose, onRunEnd }: Co
   function closeCreate() {
     setCreating(false);
     setNewName("");
-    setCreatedId(null);
+    setCreated(null);
     setAddError(null);
     resetName();
   }

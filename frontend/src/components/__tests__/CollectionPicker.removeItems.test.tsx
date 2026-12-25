@@ -183,4 +183,25 @@ describe("SPEC-CORE-220 CollectionPicker after creating a collection", () => {
     }
     expect(server.collection(createdId)!.items).toHaveLength(120);
   });
+
+  it("SPEC-CORE-220 pressing Create with another name after an add failure creates that collection", async () => {
+    let adds = 0;
+    server.on("POST", ADD, () => {
+      adds += 1;
+      return adds === 1 ? json({ detail: "boom" }, 500) : undefined;
+    });
+    const onClose = openPicker(idsOf(2));
+    await screen.findByRole("button", { name: /Trip/ });
+    fireEvent.click(screen.getByText("New collection"));
+    const input = await screen.findByPlaceholderText("New collection name...");
+    fireEvent.change(input, { target: { value: "Reading" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(screen.getByText(PICKER_ERROR)).toBeInTheDocument());
+
+    fireEvent.change(input, { target: { value: "Books" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    const books = [...server.collections.values()].find((coll) => coll.name === "Books");
+    expect(books?.items).toHaveLength(2);
+  });
 });

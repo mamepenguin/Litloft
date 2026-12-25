@@ -338,6 +338,32 @@ describe("SPEC-CORE-219 single removal failures", () => {
     },
   );
 
+  it("SPEC-CORE-219 a failed single removal after a reorder keeps the new order when the re-read fails", async () => {
+    await loadPage();
+    server.on("PUT", /\/collections\/c1\/items\/reorder$/, () => json(server.body("c1")));
+    fireEvent.click(
+      within(paneRemove("File c3").closest("li")!).getByRole("button", { name: "Move up" }),
+    );
+    await waitFor(() => {
+      const text = content().textContent ?? "";
+      expect(text.indexOf("File c3")).toBeLessThan(text.indexOf("File b2"));
+    });
+    server.on("POST", REMOVE, () => json({ detail: "boom" }, 500));
+    server.on("GET", DETAIL, () => json({ detail: "boom" }, 500));
+
+    fireEvent.click(paneRemove("File c3"));
+
+    await waitFor(() =>
+      expect(toast.error.mock.calls.map((call) => call[0])).toContain(ERROR_REMOVE),
+    );
+    await waitFor(() =>
+      expect(within(content()).getByText("File c3")).toBeInTheDocument(),
+    );
+    const text = content().textContent ?? "";
+    expect(text.indexOf("File a1")).toBeLessThan(text.indexOf("File c3"));
+    expect(text.indexOf("File c3")).toBeLessThan(text.indexOf("File b2"));
+  });
+
   it("SPEC-CORE-219 a failed single removal keeps the open file mounted", async () => {
     nav.state.params = new URLSearchParams("file=a1");
     page();

@@ -26,6 +26,21 @@ function keyOf(drive: string, collectionId: string) {
   return `${drive}\u0000${collectionId}`;
 }
 
+/** Local reorders do not renumber `position`, so the drawn order decides. */
+function putBack(
+  items: CollectionItemEntry[],
+  removed: CollectionItemEntry,
+  before: CollectionItemEntry[],
+): CollectionItemEntry[] {
+  const earlier = new Set(
+    before
+      .slice(0, before.findIndex((item) => item.file.id === removed.file.id))
+      .map((item) => item.file.id),
+  );
+  const at = items.findLastIndex((item) => earlier.has(item.file.id)) + 1;
+  return [...items.slice(0, at), removed, ...items.slice(at)];
+}
+
 export function useCollectionPage({
   drive,
   collectionId,
@@ -61,6 +76,9 @@ export function useCollectionPage({
   const pendingRef = useRef(new Map<string, number>());
   const succeededRef = useRef(new Map<string, number>());
   const removingRef = useRef(false);
+  const [session, setSession] = useState(0);
+  const sessionRef = useRef(0);
+  const dialogStepRef = useRef(0);
   const controllersRef = useRef(new Set<AbortController>());
 
   useEffect(() => {
@@ -150,6 +168,16 @@ export function useCollectionPage({
     }
   }, [drive, collectionId, filterItems]);
 
+  const endSelection = useCallback(() => {
+    sessionRef.current += 1;
+    setSession(sessionRef.current);
+    dialogStepRef.current += 1;
+    removingRef.current = false;
+    setSelecting(false);
+    setRemoveDialog(null);
+    clearSelected();
+  }, [clearSelected]);
+
   const previousKeyRef = useRef<string | null>(null);
   useEffect(() => {
     if (previousKeyRef.current === key) return;
@@ -160,13 +188,10 @@ export function useCollectionPage({
       succeededRef.current.clear();
       detailRef.current = null;
       setDetail(null);
-      setSelecting(false);
-      setRemoveDialog(null);
-      removingRef.current = false;
-      clearSelected();
+      endSelection();
     }
     void load();
-  }, [key, load, clearSelected]);
+  }, [key, load, endSelection]);
 
   useEffect(
     () =>
@@ -180,11 +205,8 @@ export function useCollectionPage({
 
   useEffect(() => {
     if (fileId === null) return;
-    setSelecting(false);
-    setRemoveDialog(null);
-    removingRef.current = false;
-    clearSelected();
-  }, [fileId, clearSelected]);
+    endSelection();
+  }, [fileId, endSelection]);
 
   const items = useMemo(() => detail?.items ?? [], [detail?.items]);
   const itemIds = useMemo(() => items.map((item) => item.file.id), [items]);
@@ -195,11 +217,8 @@ export function useCollectionPage({
 
   useEffect(() => {
     if (detail === null || detail.items.length > 0) return;
-    setSelecting(false);
-    setRemoveDialog(null);
-    removingRef.current = false;
-    clearSelected();
-  }, [detail, clearSelected]);
+    endSelection();
+  }, [detail, endSelection]);
 
   const missingOrTrashedIds = useMemo(() => {
     const ids = new Set<string>();
@@ -221,13 +240,12 @@ export function useCollectionPage({
 
   const toggleSelectionMode = useCallback(() => {
     if (selecting) {
-      setSelecting(false);
-      clearSelected();
+      endSelection();
       return;
     }
     clearSelected();
     setSelecting(true);
-  }, [selecting, clearSelected]);
+  }, [selecting, clearSelected, endSelection]);
 
   const handleMetaSelect = useCallback(
     (id: string) => {
@@ -248,12 +266,18 @@ export function useCollectionPage({
     selectAll(itemIds);
   }, [selectAll, itemIds]);
 
+  // A batch run holds the callbacks of the session it started in, so an answer
+  // that arrives after that session ended leaves the current one alone.
   const clearSelection = useCallback(() => {
-    setSelecting(false);
-    setRemoveDialog(null);
-    removingRef.current = false;
-    clearSelected();
-  }, [clearSelected]);
+    if (sessionRef.current === session) endSelection();
+  }, [session, endSelection]);
+
+  const selectOnly = useCallback(
+    (ids: string[]) => {
+      if (sessionRef.current === session) replace(ids);
+    },
+    [session, replace],
+  );
 
   const removeOne = useCallback(
     async (targetFileId: string) => {
@@ -287,9 +311,7 @@ export function useCollectionPage({
         ) {
           const restored = {
             ...latest,
-            items: [...latest.items, removedItem].sort(
-              (a, b) => a.position - b.position,
-            ),
+            items: putBack(latest.items, removedItem, current.items),
           };
           detailRef.current = restored;
           setDetail(restored);
@@ -302,11 +324,13 @@ export function useCollectionPage({
 
   const openRemoveDialog = useCallback((ids: string[]) => {
     if (ids.length === 0) return;
+    dialogStepRef.current += 1;
     setRemoveDialog({ ids, removing: false, error: null });
   }, []);
 
   const closeRemoveDialog = useCallback(() => {
     if (removingRef.current) return;
+    dialogStepRef.current += 1;
     setRemoveDialog(null);
   }, []);
 
@@ -315,13 +339,14 @@ export function useCollectionPage({
     const targetIds = removeDialog.ids;
     const keyAtStart = keyRef.current;
     const requestStart = ++clockRef.current;
+    const step = ++dialogStepRef.current;
+    const onThisPage = () => aliveRef.current && keyRef.current === keyAtStart;
+    const dialogUntouched = () => dialogStepRef.current === step;
     removingRef.current = true;
-    setRemoveDialog((previous) =>
-      previous ? { ...previous, removing: true, error: null } : previous,
-    );
+    setRemoveDialog({ ids: targetIds, removing: true, error: null });
     try {
       const data = await sendRemove(targetIds);
-      if (!aliveRef.current || keyRef.current !== keyAtStart) return;
+      if (!onThisPage()) return;
       const answeredAt = ++clockRef.current;
       for (const id of targetIds) succeededRef.current.set(id, answeredAt);
       const next = {
@@ -330,41 +355,28 @@ export function useCollectionPage({
       };
       detailRef.current = next;
       setDetail(next);
-      removingRef.current = false;
-      setRemoveDialog(null);
-      setSelecting(false);
-      clearSelected();
+      if (dialogUntouched()) endSelection();
     } catch {
-      removingRef.current = false;
-      if (!aliveRef.current || keyRef.current !== keyAtStart) return;
-      setRemoveDialog((previous) =>
-        previous
-          ? { ...previous, removing: false, error: t("errorRemoveItem") }
-          : previous,
-      );
+      if (!onThisPage()) return;
+      if (dialogUntouched()) {
+        removingRef.current = false;
+        setRemoveDialog({
+          ids: targetIds,
+          removing: false,
+          error: t("errorRemoveItem"),
+        });
+      }
       const latest = await reload();
-      if (!aliveRef.current || keyRef.current !== keyAtStart) return;
-      if (latest === null) return;
+      if (latest === null || !onThisPage() || !dialogUntouched()) return;
       const present = new Set(latest.items.map((item) => item.file.id));
       const left = targetIds.filter((id) => present.has(id));
       if (left.length === 0) {
-        setRemoveDialog(null);
-        setSelecting(false);
-        clearSelected();
+        endSelection();
         return;
       }
-      setRemoveDialog((previous) =>
-        previous && !previous.removing ? { ...previous, ids: left } : previous,
-      );
+      setRemoveDialog((previous) => previous && { ...previous, ids: left });
     }
-  }, [
-    clearSelected,
-    filterItems,
-    reload,
-    removeDialog,
-    sendRemove,
-    t,
-  ]);
+  }, [endSelection, filterItems, reload, removeDialog, sendRemove, t]);
 
   return {
     detail,
@@ -385,7 +397,7 @@ export function useCollectionPage({
     onShiftSelect: handleShiftSelect,
     onSelectAll: handleSelectAll,
     onClear: clearSelection,
-    onSelectOnly: replace,
+    onSelectOnly: selectOnly,
     removeOne,
     removeDialog,
     openRemoveDialog,

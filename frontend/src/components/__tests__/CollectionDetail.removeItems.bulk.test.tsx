@@ -824,6 +824,40 @@ describe("SPEC-CORE-220 bulk removal", () => {
     expect(server.callsTo("POST", REMOVE)[1].body).toEqual({ file_ids: ["b2"] });
   });
 
+  it("SPEC-CORE-220 a late re-read after a failure leaves a dialog opened since for other files alone", async () => {
+    await loadPage();
+    await enterSelectionMode();
+    select("File a1");
+    await waitFor(() => expect(screen.getByText("1 selected")).toBeInTheDocument());
+    const first = await openRemoveDialog();
+    let attempts = 0;
+    server.on("POST", REMOVE, () => {
+      attempts += 1;
+      return attempts === 1 ? json({ detail: "boom" }, 500) : undefined;
+    });
+    const reread = deferred<Response | undefined>();
+    server.on("GET", DETAIL, () => reread.promise);
+    confirmRemove(first);
+    await waitFor(() => expect(screen.getByText(ERROR_REMOVE)).toBeInTheDocument());
+    fireEvent.click(within(first).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(removeDialog()).toBeFalsy());
+
+    select("File a1");
+    select("File b2");
+    select("File c3");
+    await waitFor(() => expect(screen.getByText("2 selected")).toBeInTheDocument());
+    await openRemoveDialog();
+    await act(async () => {
+      reread.resolve(undefined);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(screen.getByText(expectedRemoveMessage(2))).toBeInTheDocument();
+    confirmRemove(removeDialog()!);
+    await waitFor(() => expect(server.callsTo("POST", REMOVE)).toHaveLength(2));
+    expect(server.callsTo("POST", REMOVE)[1].body).toEqual({ file_ids: ["b2", "c3"] });
+  });
+
   it("SPEC-CORE-220 I6 a re-read during a bulk removal that then fails leaves the files shown and selected", async () => {
     await loadPage();
     await enterSelectionMode();

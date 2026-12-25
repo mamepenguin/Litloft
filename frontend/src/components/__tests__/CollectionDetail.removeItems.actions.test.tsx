@@ -655,6 +655,108 @@ describe("SPEC-CORE-220 I12 Move failures and the collection picker", () => {
     expect([...ids].sort()).toEqual(["a1", "b2"]);
   });
 
+  it("SPEC-CORE-220 I12 pressing Move here again while the files are moving sends nothing and reports no failure", async () => {
+    seed();
+    await loadPage();
+    await enterSelectionMode();
+    select("File a1");
+    await waitFor(() => expect(screen.getByText("1 selected")).toBeInTheDocument());
+    const release = await gateFirst("PUT", MOVE);
+    fireEvent.click(actionButton("move"));
+    await screen.findByRole("heading", { name: "Select destination" });
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    const moveHere = screen.getByRole("button", { name: "Move here" });
+    fireEvent.click(moveHere);
+    await waitFor(() => expect(server.callsTo("PUT", MOVE)).toHaveLength(1));
+
+    fireEvent.click(moveHere);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(server.callsTo("PUT", MOVE)).toHaveLength(1);
+
+    await act(async () => release());
+    await waitFor(() => expect(selectionBar()).toBeNull());
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("SPEC-CORE-220 a move that leaves subtitle files behind names them", async () => {
+    seed();
+    await loadPage();
+    await enterSelectionMode();
+    select("File a1");
+    await waitFor(() => expect(screen.getByText("1 selected")).toBeInTheDocument());
+    server.on("PUT", MOVE, () =>
+      json({ moved: 1, errors: [], sidecar_errors: ["movie.ja.srt"] }),
+    );
+    fireEvent.click(actionButton("move"));
+    await screen.findByRole("heading", { name: "Select destination" });
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move here" }));
+
+    await waitFor(() =>
+      expect(toastTexts().some((text) => text.includes("movie.ja.srt"))).toBe(true),
+    );
+    expect(selectionBar()).toBeNull();
+  });
+
+  it.each(["refused", "done"] as const)(
+    "SPEC-CORE-220 I8 a tag run that ends (%s) after its selection was left changes nothing in the next one",
+    async (outcome) => {
+      seed();
+      await loadPage();
+      await enterSelectionMode();
+      select("File a1");
+      await waitFor(() => expect(screen.getByText("1 selected")).toBeInTheDocument());
+      const answer = deferred<Response>();
+      server.on("PUT", TAGS, () => answer.promise);
+      fireEvent.click(actionButton("tag"));
+      fireEvent.change(screen.getByPlaceholderText("tag1, tag2..."), {
+        target: { value: "x" },
+      });
+      fireEvent.click(barButton("Apply"));
+      await waitFor(() => expect(server.callsTo("PUT", TAGS)).toHaveLength(1));
+
+      fireEvent.click(barButton("Deselect"));
+      await waitFor(() => expect(selectionBar()).toBeNull());
+      fireEvent.click(within(content()).getByText("File b2"), { metaKey: true });
+      fireEvent.click(within(content()).getByText("File c3"), { metaKey: true });
+      await waitFor(() => expect(screen.getByText("2 selected")).toBeInTheDocument());
+
+      await act(async () => {
+        answer.resolve(
+          json({
+            updated: 0,
+            errors: outcome === "refused" ? [{ id: "a1", error: "no" }] : [],
+          }),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(screen.getByText("2 selected")).toBeInTheDocument();
+    },
+  );
+
+  it("SPEC-CORE-220 Enter in the tag field does nothing while only Missing files are selected", async () => {
+    seed([makeFile("a1"), makeFile("m1", { missing_since: "2026-01-01T00:00:00Z" })]);
+    await loadPage();
+    await enterSelectionMode();
+    select("File a1");
+    select("File m1");
+    await waitFor(() => expect(screen.getByText("2 selected")).toBeInTheDocument());
+    fireEvent.click(actionButton("tag"));
+    const field = screen.getByPlaceholderText("tag1, tag2...");
+    fireEvent.change(field, { target: { value: "x" } });
+    select("File a1");
+    await waitFor(() => expect(screen.getByText("1 selected")).toBeInTheDocument());
+
+    fireEvent.keyDown(field, { key: "Enter" });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(server.callsTo("PUT", TAGS)).toEqual([]);
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+  });
+
   it("SPEC-CORE-220 I12 files not reached because a later move request failed stay selected and their count is shown", async () => {
     seed(Array.from({ length: 101 }, (_, i) => makeFile(`f${String(i).padStart(3, "0")}`)));
     await loadPage("File f000");
