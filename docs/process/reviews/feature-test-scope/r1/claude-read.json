@@ -1,0 +1,181 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "CRITICAL",
+  "findings": [
+    {
+      "id": "F1",
+      "origin": "reviewer",
+      "claim": "When the gate runs from the pre-push hook of a linked git worktree, the inherited GIT_DIR makes every `git -C addons/<name>` command read the core repository, so every addon commit looks unavailable and the gate runs the whole suite.",
+      "impact": "Every push from a linked worktree, including one that touches only docs or backend, runs setup-addons, the whole vitest suite (about 480 s by the spec's own measure), tsc and eslint. Before this change such a push printed `frontend-gate: skipped`, and the narrowing never takes effect for those pushes.",
+      "evidence": "scripts/process-gates/frontend.sh:69 runs `git -C \"$addon_path\" cat-file -e \"$old^{commit}\"` (and lines 76 and 97 run diff and ls-files) without clearing GIT_DIR. Neither .githooks/pre-push:42 nor scripts/process/precheck.sh:159 clears it. Git exports GIT_DIR to hooks when the git directory is not the plain `.git`, which is the case in a linked worktree; this checkout is one (its .git file holds `gitdir: /Users/libre/Sources/video_share/.git/worktrees/video_share-test-scope`). The addon's pinned commit does not exist in the core object store, so line 70 sets full_reason, and line 118 then bypasses the skip check. tests/test_frontend_gate.py:100 strips every GIT_* variable, so no test sees it.",
+      "repro": "not_reproduced (read only). Expected steps: in a linked worktree with initialized addons and a docs-only commit, run `GIT_DIR=\"$(git rev-parse --absolute-git-dir)\" bash scripts/process-gates/frontend.sh`; it should print `running everything, addon intelligence commit ... is not available`, while the same command without GIT_DIR prints the skip line.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "It breaks item 1 step 2 of the spec (skip when nothing under a frontend changed), but the result is an over-run and no declared invariant forbids that.",
+        "invariant_ref": null
+      },
+      "severity": "MEDIUM",
+      "proposed_fix": "Unset the repository-local variables before the addon commands, for example `unset $(git rev-parse --local-env-vars)` once root is known and the script has changed to it, and add a gate test that sets GIT_DIR."
+    },
+    {
+      "id": "F2",
+      "origin": "reviewer",
+      "claim": "An addon that the change removes from .gitmodules is never examined, so the deletion of all its frontend files is not seen by the gate.",
+      "impact": "Removing or renaming an addon submodule without another frontend/ change prints `frontend-gate: skipped`. Together with a frontend/ change it runs a narrowed selection instead of the whole suite, so tests that import the removed addon's modules can fail for the first time in CI.",
+      "evidence": "scripts/process-gates/frontend.sh:60 lists addons only from the working tree's .gitmodules. For a removed addon the root diff yields only `D addons/<name>` and `M .gitmodules`, which match neither the skip grep at line 119 (`frontend/`) nor any trigger in scripts/process-gates/select-tests.mjs:29-44. Core tests import addon modules directly, for example frontend/src/components/videoapp/__tests__/VideoCard.compat.test.tsx:14. No case in tests/test_frontend_gate.py removes an addon.",
+      "repro": "not_reproduced (read only). Expected steps: `git rm addons/media_import`, commit, edit one leaf module under frontend/src/lib, run the gate; it narrows instead of printing `running everything`.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "reason": "Files other than tests were deleted under an addon's frontend/, and when a frontend/ change keeps step 2 from skipping, the gate still does not run the whole suite.",
+        "invariant_ref": "I11"
+      },
+      "severity": "LOW",
+      "proposed_fix": "Also read the addon paths from `$mb:.gitmodules`, and set full_reason when a path present there is missing from the working tree."
+    },
+    {
+      "id": "F3",
+      "origin": "reviewer",
+      "claim": "The selector ignores an import that does not resolve when it is written with the `@/` alias, and narrows from an incomplete module graph.",
+      "impact": "The gate reports a narrowed run although part of the graph could not be built, so a test broken by such an import may not be chosen. In most cases `tsc --noEmit` still fails the gate for the same import, which limits what gets through.",
+      "evidence": "scripts/process-gates/select-tests.mjs:97-104 throws only when the dependency starts with `.` or with `/` but not `/@`; any other missing dependency returns silently. In SSR, Vite's import analysis returns the original specifier for an unresolved alias (`if (!resolved || resolved.meta?.[\"vite:alias\"]?.noResolved) { if (ssr) return [url, null]`, frontend/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40498-40501), so `@/lib/missing` stays `@/lib/missing` and takes the silent path. frontend/src/__tests__/gateTestSelection.test.ts:195 covers only `./missing`.",
+      "repro": "not_reproduced (read only). Expected steps: in the test's small tree, set broken.ts to `import \"@/missing\";`; selectTests returns `files` instead of `everything`.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "reason": "The spec's failure cases name an import that does not resolve as a graph that cannot be built, for which the gate must run the whole suite.",
+        "invariant_ref": "I9"
+      },
+      "severity": "LOW",
+      "proposed_fix": "Treat a missing dependency that starts with `@/` as unresolved too, and add that case to the I9 test table."
+    },
+    {
+      "id": "F4",
+      "origin": "reviewer",
+      "claim": "No test fails if the selector's command form stops recognizing the `D` status, which is the only way the real gate reports a deleted module.",
+      "impact": "A later edit could make the gate narrow after a module is deleted or renamed, and the suite would stay green.",
+      "evidence": "scripts/process-gates/select-tests.mjs:184 computes `deleted: line.slice(0, tab) === \"D\"`. The only test of the command form, frontend/src/__tests__/gateTestSelection.test.ts:185-190, sends `D` for `frontend/src/gone.test.ts`, a deleted test file, whose result is the same with deleted true or false. The deletion triggers at lines 151-154 call selectTests directly with objects, and tests/test_frontend_gate.py:245-281 replaces the selector with a stub.",
+      "repro": "Mutation reasoned by reading, not executed: change line 184 to `deleted: false`; every existing test should still pass, while `D\\tfrontend/src/lib/x.ts` on stdin no longer yields `everything`.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "The code is correct today; the gap is in the tests that guard I11.",
+        "invariant_ref": null
+      },
+      "severity": "MEDIUM",
+      "proposed_fix": "Add a command-form case that sends `D\\tfrontend/src/lib/gone.ts` and expects `everything`."
+    },
+    {
+      "id": "F5",
+      "origin": "reviewer",
+      "claim": "No test fails if a vitest failure in the run-everything branch stops failing the gate.",
+      "impact": "A later edit could let a red full run pass the pre-push gate whenever tsc and eslint are green. The expect_regex in process/gates.conf would not catch it when the summary has the form `Tests  N passed`, nor for a file that fails to load.",
+      "evidence": "scripts/process-gates/frontend.sh:198 holds `pnpm exec vitest run || exit 1`. tests/test_frontend_gate.py:343-349 sets STUB_FAIL only with the default narrowed selection, and every case that goes through _assert_ran_everything (lines 170-180) leaves STUB_FAIL empty and expects exit code 0.",
+      "repro": "Mutation reasoned by reading, not executed: remove `|| exit 1` from line 198; every existing test should still pass.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "reason": "The code is correct today; the gap is in the tests that guard I10.",
+        "invariant_ref": null
+      },
+      "severity": "MEDIUM",
+      "proposed_fix": "Parametrize the failing-tool test over a narrowed run and a FRONTEND_GATE_FULL=1 run."
+    }
+  ],
+  "specification_compliance": [
+    "Touch-point question: no path in the diff falls outside the declared touch points; the spec, its INDEX rows and the review records are implicit ones.",
+    "I1: test-scope.sh sets the reachable flags per path and never resets them, so position does not matter; a final line without a newline is read.",
+    "I2: a failed git command, a failed script, an empty list and empty output all lead to run, and both job conditions require scope success together with the value skip.",
+    "I3: outside pull_request the scope job writes run for both values and no other job depends on scope.",
+    "I4: every COPY source in backend/Dockerfile.test is under backend/ or is a root file, and all of them are judged reachable.",
+    "I5: the addon matrix job is never skipped as a whole; only its steps are. How GitHub reports this was not observed.",
+    "I6: the frontend, mcp-server, bootstrap and images jobs are unchanged.",
+    "I7: the graph walk matches vitest 3.2.4's own getTestDependencies, with the generated messages added when a message source changes.",
+    "I8: chosen files are compared with the JSON report by real path, and a missing or unreadable report fails the gate.",
+    "I9: not fully met for unresolved alias imports, see F3.",
+    "I10: every tool failure exits 1 in both branches; the full branch lacks a test, see F5.",
+    "I11: met except for an addon removed from .gitmodules, see F2.",
+    "Item 1 step 2: not met from a linked worktree's pre-push hook, see F1."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "The gate writes two temporary files, the change list and the vitest JSON report, under TMPDIR and removes them on exit.",
+      "frequency": 5,
+      "impact": 1,
+      "reason": "Triggered by each gate run; the developer sees nothing because the files are removed."
+    },
+    {
+      "behavior": "When the selector returns an empty list of files, the gate runs the whole suite.",
+      "frequency": 0,
+      "impact": 1,
+      "reason": "It needs a tree with no disk-reading test, which this repository never is, and would only cost time."
+    },
+    {
+      "behavior": "Vitest treats the chosen paths as substring filters, so test files that were not chosen can also run and the printed count can be lower than the number that ran.",
+      "frequency": 1,
+      "impact": 1,
+      "reason": "Triggered when one test path is contained in another; the developer sees a slightly longer run."
+    }
+  ],
+  "regression_risks": [
+    "Pushes from linked worktrees that used to skip the frontend gate now run the whole suite (F1).",
+    "gateTestSelection.test.ts builds the whole module graph inside a vitest worker in core CI, in the shuffled job and in the core-vitest jobs of the addon repositories, adding time and memory use there.",
+    "The narrowing test names real files in core and in the knowledge addon, so renaming one of them turns the test red.",
+    "The backend and addon backend jobs now wait for the scope job to be scheduled and to finish."
+  ],
+  "test_coverage": [
+    "tests/test_ci_test_scope.py covers the path table, position independence, the empty list, renames, unusual names, a missing base commit, a partial git list, push and dispatch events, the job conditions and the check names.",
+    "tests/test_frontend_gate.py covers the skip, the narrowed run, a missing or unreadable report, selector failure, an unknown merge base, an unavailable addon commit, moved and dirty addons and tool failures in a narrowed run.",
+    "gateTestSelection.test.ts covers direct and transitive importers, an addon file, messages, disk readers, each trigger, a syntax error and an unresolved relative import.",
+    "Not covered: GIT_DIR set by a hook (F1), a removed addon (F2), an unresolved alias import (F3), the D status in the command form (F4) and a vitest failure in the full branch (F5)."
+  ],
+  "not_verified": [
+    "No command was run: neither the tests, the gate, the selector nor any mutation was executed.",
+    "How GitHub reports the skipped backend job and the addon matrix jobs with skipped steps to branch protection (I5); decisions.md records this as pending.",
+    "That git exports GIT_DIR to the pre-push hook in this worktree with the installed git version; F1 rests on git's documented behavior.",
+    "Whether the module graph build fits the 300 s test timeout on CI runners and in the addon repositories' CI.",
+    "The actual required checks configured on develop."
+  ],
+  "coverage": [
+    {
+      "path": ".github/scripts/test-scope.sh",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "scripts/process-gates/frontend.sh",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "scripts/process-gates/select-tests.mjs",
+      "read": "full",
+      "reason": "Read the whole file and compared the graph walk with vitest 3.2.4's own."
+    },
+    {
+      "path": "frontend/src/__tests__/gateTestSelection.test.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "tests/test_ci_test_scope.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "tests/test_frontend_gate.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    }
+  ],
+  "confidence": 82
+}

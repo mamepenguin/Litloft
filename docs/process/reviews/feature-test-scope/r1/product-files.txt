@@ -1,0 +1,4 @@
+.github/scripts/test-scope.sh
+.github/workflows/ci.yml
+scripts/process-gates/frontend.sh
+scripts/process-gates/select-tests.mjs

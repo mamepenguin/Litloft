@@ -1,0 +1,3 @@
+frontend/src/__tests__/gateTestSelection.test.ts
+tests/test_ci_test_scope.py
+tests/test_frontend_gate.py

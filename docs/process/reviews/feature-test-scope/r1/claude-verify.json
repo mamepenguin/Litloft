@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "CRITICAL",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "Confirmed by code trace. githooks(5) installed here (man5/githooks.5:43) says GIT_DIR and similar are exported to hooks and must be cleared for a foreign repository. A repository-wide grep finds no clearing in .githooks/pre-push, precheck.sh or frontend.sh. The addon git dirs are separate (addons/*/.git point to worktrees/video_share-test-scope/modules/addons/*). So cat-file at frontend.sh:69 queries core, line 70 sets full_reason, and lines 118 and 196 run everything. The direction is safe (slow, not wrong)."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "Confirmed by code trace. frontend.sh:59-60 enumerates addons only from the working-tree .gitmodules. The root diff gives D addons/<name> and M .gitmodules, neither of which matches the grep at frontend.sh:119, so a removal-only change is skipped; with other frontend changes, select-tests.mjs:42 also ignores the entry. VideoCard.compat.test.tsx:14 imports an addon module."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F3",
+      "status": "confirmed",
+      "note": "Confirmed by code trace. vite dep-D4NMHUTW.js:42033-42035 marks an unresolved alias noResolved and 40498-40500 returns the original url in SSR. vite-node server.mjs:316 uses ssr for ts/tsx. The dependency '@/lib/missing' then fails existsSync at select-tests.mjs:97, matches neither prefix at 98-100, and returns silently at 104."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F4",
+      "status": "confirmed",
+      "note": "gateTestSelection.test.ts:80-90 and 185-190 send D only for gone.test.ts. isVitestTest exempts that at select-tests.mjs:42, so the result is the same if deleted is always false. The deletion triggers at lines 151-154 bypass main(), and the gate tests that check statuses use a stub selector."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "F5",
+      "status": "confirmed",
+      "note": "Removing '|| exit 1' at frontend.sh:198 breaks no test: _assert_ran_everything callers never set STUB_FAIL, and test_frontend_gate.py:343-349 uses the default narrowed selection, whose failure is handled at frontend.sh:241."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "F1",
+      "status": "confirmed",
+      "note": "Same defect as claude-read F3. The cited chunk dep-Cohbwjf9.js is not in this checkout, but the same code is in dep-D4NMHUTW.js:40498-40500 and 42033-42035 (vite 6.4.1). select-tests.mjs:97-104 returns silently for '@/...'."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "F2",
+      "status": "confirmed",
+      "note": "Same defect as claude-read F2. frontend.sh:59-62 never visits an addon that is absent from the current .gitmodules, and frontend.sh:119 does not match 'D addons/<name>'."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "F3",
+      "status": "confirmed",
+      "note": "Same gap as claude-read F5. The whole-suite branch at frontend.sh:198 has no failing-vitest test."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "F4",
+      "status": "confirmed",
+      "note": "Same defect as claude-read F1. githooks(5) documents the export, no script clears GIT_DIR, frontend.sh:69-70 sets full_reason, and test_frontend_gate.py:97-101 strips GIT_ variables. Shown by code trace, not by running the hook."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "source_finding_id": "F5",
+      "status": "confirmed",
+      "note": "tests/test_frontend_gate.py:141-142 runs the real gate, which calls node at frontend.sh:127, 134, 135 and 206. There is no tests/conftest.py and no skip guard. ci.yml:529-546 sets up only Python, and testing.md:81-83 names only pytest and PyYAML. In CI the job relies on whatever Node the runner image provides."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 5,
+      "impact": 1,
+      "reason": "Every gate run creates one or two small files in TMPDIR and an EXIT trap removes them, so the developer sees nothing."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 0,
+      "impact": 2,
+      "reason": "The disk-reading tests are always chosen, so an empty list has no ordinary trigger, and the result would only be a slower full run."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 1,
+      "reason": "It needs a chosen path that is a substring of another test's path, such as x.test.ts beside x.test.tsx, and only runs an extra test."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 0,
+      "frequency": 5,
+      "impact": 3,
+      "reason": "Each push from a linked worktree, which this project uses, runs the whole suite for about eight minutes even with no frontend change, but gives no wrong result."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 1,
+      "frequency": 1,
+      "impact": 5,
+      "reason": "Removing an addon submodule is rare; the gate then reports skipped although core tests or types may be broken, and the pull request's full CI finds it before merge."
+    },
+    {
+      "source_reviewer": "claude-deep",
+      "index": 2,
+      "frequency": 0,
+      "impact": 2,
+      "reason": "The disk-reading tests are always chosen, so an empty list has no ordinary trigger, and the result would only be a slower full run."
+    }
+  ],
+  "specification_compliance": [
+    "I9 and spec item 2 (an import that does not resolve runs the whole suite) are not met for imports written with the @/ alias: select-tests.mjs:97-104.",
+    "I11 and item 1 step 4 (deleted addon frontend files) are not met when the whole addon submodule is removed: frontend.sh:59-62 and 119.",
+    "I1 to I6 match the text of ci.yml and test-scope.sh by reading; no deviation was found."
+  ],
+  "unspecified_behavior_found": false,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "Pushes from a linked worktree lose the saving and the skip, because GIT_DIR reaches the addon probes.",
+    "The bootstrap job now depends on Node being present in the runner image."
+  ],
+  "test_coverage": [
+    "No test sends a deleted non-test file through the selector's command form.",
+    "No test makes vitest fail on the whole-suite branch.",
+    "No test removes an addon from .gitmodules.",
+    "No test runs the gate with GIT_DIR exported.",
+    "The unresolved-import test covers only a relative path, not the @/ alias."
+  ],
+  "not_verified": [
+    "No command was run: all confirmations are code traces, and neither the gate, the hook nor any test was executed.",
+    "GIT_DIR was not observed in a real pre-push run from this worktree; the export is taken from githooks(5).",
+    "The core object store was not searched for the addons' pinned commits; separate module git directories were seen and no alternates file was found.",
+    "Whether the ubuntu-latest runner image currently provides Node on PATH.",
+    "How GitHub reports the skipped backend job and the addon backend checks on a real pull request.",
+    "The checked-out files were assumed to match the commit under review, as the git status snapshot shows only untracked review files."
+  ],
+  "confidence": 90
+}
