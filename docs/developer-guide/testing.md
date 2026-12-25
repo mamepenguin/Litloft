@@ -4,7 +4,10 @@ Litloft is tested by package: the core backend (pytest in Docker), the core
 frontend (vitest, which also runs every addon's frontend tests), the MCP server
 (vitest), each addon backend (pytest in its own image), and two Playwright
 suites that run against static fixtures. CI runs all of them on every pull
-request.
+request, except the backend and addon backend jobs, which a `test scope` job
+skips when every changed path cannot reach them; a push to `develop` or `main`
+runs everything. The local frontend gate runs only the vitest files a change
+can affect.
 
 ## Coverage by package
 
@@ -252,8 +255,11 @@ pnpm test && pnpm exec tsc --noEmit && pnpm lint
 ```
 
 The `.githooks/pre-push` hook runs `scripts/process/precheck.sh`, whose
-frontend gate runs exactly that when the change touches `frontend/` or an
-addon's `frontend/`. Enable it once per clone:
+frontend gate runs `merge-addon-messages`, the vitest test files the change can
+affect, `tsc --noEmit` and `pnpm lint` when the change touches `frontend/` or
+an addon's `frontend/`. It runs the whole vitest suite when it cannot narrow the
+change any further; set `FRONTEND_GATE_FULL=1` to force that. The manual command
+above always runs the whole suite. Enable the hook once per clone:
 
 ```bash
 git config core.hooksPath .githooks
@@ -332,6 +338,7 @@ and `main`. Each addon repository has its own workflow.
 
 | Job name | What it runs |
 |---|---|
+| `test scope` | on a pull request, lists the paths changed between `HEAD^1` and `HEAD` and decides whether the backend and addon backend jobs can be skipped; prints `run` for both on a push; not a required check |
 | `frontend (vitest 1/4)` … `(vitest 4/4)` | `setup-addons.sh`, install, merge translations, then a quarter of the suite: `vitest run --coverage --retry=1 --shard=k/4` with thresholds zeroed |
 | `frontend (coverage floor and denominator)` | merges the four shard reports (`vitest --merge-reports --coverage`), applies the thresholds, runs `check-coverage-denominator.mjs` |
 | `frontend (tsc / eslint)` | checks every addon contributed tests (`vitest list --filesOnly`), then `tsc --noEmit` and `pnpm lint` |
@@ -339,9 +346,9 @@ and `main`. Each addon repository has its own workflow.
 | `frontend (browser components 1/2)`, `(browser components 2/2)` | `setup-addons.sh`, install, `check-playwright-browsers.mjs`, `.github/playwright-fonts.conf` as the user fontconfig (the fallback is pinned to Liberation Sans), then half of the component suite (`playwright test --config=playwright-components.config.ts --shard=k/2`) in Chromium |
 | `frontend (layout invariants and EPUB reader in a browser)` | `setup-addons.sh`, install, `check-playwright-browsers.mjs`, `.github/playwright-fonts.conf` as the user fontconfig (the fallback is pinned to Liberation Sans), then `pnpm test:e2e:layout` (Chromium) and `pnpm test:e2e:epub` (Chromium and WebKit); the EPUB step runs after a layout failure |
 | `mcp-server (vitest / tsc)` | vitest with coverage, the population check, `tsc` |
-| `backend (pytest in the test image)` | builds and runs `backend/Dockerfile.test` with the floor, then `check-coverage-population.py` |
+| `backend (pytest in the test image)` | builds and runs `backend/Dockerfile.test` with the floor, then `check-coverage-population.py`; skipped on a pull request when every changed path cannot reach it |
 | `bootstrap (configure.py)` | `python -m pytest tests -v` on Python 3.12 |
-| `addon backend (cloud-sync)`, `addon backend (media_import)` | builds and runs that addon's test image from the repository root |
+| `addon backend (cloud-sync)`, `addon backend (media_import)` | builds and runs that addon's test image from the repository root; each step is skipped on a pull request when every changed path cannot reach it |
 | `production images` | builds `frontend/Dockerfile` and `backend/Dockerfile` |
 
 The frontend jobs check out submodules recursively, so they test the pinned
@@ -382,9 +389,11 @@ it once core has the fix.
 ### Branch protection
 
 Core's `develop` uses classic branch protection (the `branches/*/protection`
-API, not a ruleset). Every job in the core table above is a required status
-check. There are no required reviewers, `enforce_admins` is off, and `strict` is
-off (a branch need not be up to date before merging).
+API, not a ruleset). Every job in the core table above except `test scope` is a
+required status check; `test scope` is not required because its own failure
+runs the tests instead of skipping them. There are no required reviewers,
+`enforce_admins` is off, and `strict` is off (a branch need not be up to date
+before merging).
 
 When `frontend (shuffled order)` goes red, take the seed from its log, reproduce
 it (see [Order dependence](#order-dependence)), and fix the cause. Do not re-run

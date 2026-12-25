@@ -33,11 +33,15 @@ as written.
 ## How to run the gates
 
 `scripts/process/precheck.sh --profile local` runs one project gate,
-`scripts/process-gates/frontend.sh`. It runs `merge-addon-messages`, vitest, `tsc` and
-eslint in `frontend/` only when the change since the merge base with `base_ref` (plus
-uncommitted and untracked files) touches `frontend/` or `addons/*/frontend/`; otherwise
-it prints `frontend-gate: skipped`. It needs `frontend/node_modules` (`pnpm install` in
-`frontend/`) and, for addon frontends, `./setup-addons.sh`.
+`scripts/process-gates/frontend.sh`. It runs `merge-addon-messages`, `tsc` and
+eslint in `frontend/`, and vitest only over the test files
+`scripts/process-gates/select-tests.mjs` finds the change can affect, when the
+change since the merge base with `base_ref` (plus uncommitted and untracked
+files) touches `frontend/` or `addons/*/frontend/`; otherwise it prints
+`frontend-gate: skipped`. It runs the whole vitest suite when the selector cannot
+build the module graph or the change has a trigger it cannot narrow, and
+`FRONTEND_GATE_FULL=1` forces that. It needs `frontend/node_modules` (`pnpm
+install` in `frontend/`) and, for addon frontends, `./setup-addons.sh`.
 
 The backend tests are not a local gate: they need Docker and run in `ci.yml`, as do the
 coverage floors and the Playwright suites. `process.yml` runs precheck with the `ci`

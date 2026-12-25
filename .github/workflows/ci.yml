@@ -21,6 +21,38 @@ permissions:
   contents: read
 
 jobs:
+  scope:
+    name: test scope
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.scope.outputs.backend }}
+      addon_backends: ${{ steps.scope.outputs.addon_backends }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - id: scope
+        shell: bash
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
+            echo "not a pull request; running backend and addon backend tests"
+            printf 'backend=run\naddon_backends=run\n' | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          paths="$RUNNER_TEMP/changed-paths"
+          if git -c core.quotePath=false diff --no-renames --name-only HEAD^1 HEAD > "$paths"; then
+            cat "$paths"
+          else
+            echo "cannot list changed paths; running backend and addon backend tests"
+            printf 'run\nrun\n' > "$paths"
+          fi
+          if ! values="$(bash .github/scripts/test-scope.sh < "$paths")"; then
+            echo "test-scope.sh failed; running backend and addon backend tests"
+            values="$(printf 'backend=run\naddon_backends=run')"
+          fi
+          printf '%s\n' "$values" | tee -a "$GITHUB_OUTPUT"
+
   frontend:
     name: frontend (vitest ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
@@ -446,6 +478,8 @@ jobs:
 
   backend:
     name: backend (pytest in the test image)
+    needs: scope
+    if: ${{ !cancelled() && !(needs.scope.result == 'success' && needs.scope.outputs.backend == 'skip') }}
     runs-on: ubuntu-latest
     steps:
       # No submodules: backend/Dockerfile.test copies backend/ and the repo-root
@@ -520,6 +554,8 @@ jobs:
     # from here; their repositories test them. The split follows the direction
     # of the dependency, not a blanket "addon tests belong to the addon" rule.
     name: addon backend (${{ matrix.addon }})
+    needs: scope
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -527,15 +563,18 @@ jobs:
         addon: [cloud-sync, media_import]
     steps:
       - uses: actions/checkout@v4
+        if: ${{ !(needs.scope.result == 'success' && needs.scope.outputs.addon_backends == 'skip') }}
         with:
           submodules: recursive
 
       # Context is the repository root: the addon and the core `app` package it
       # imports have to land in one tree.
       - name: Build the test image
+        if: ${{ !(needs.scope.result == 'success' && needs.scope.outputs.addon_backends == 'skip') }}
         run: docker build -f addons/${{ matrix.addon }}/Dockerfile.test -t addon-test .
 
       - name: Test
+        if: ${{ !(needs.scope.result == 'success' && needs.scope.outputs.addon_backends == 'skip') }}
         run: docker run --rm addon-test
 
   images:
