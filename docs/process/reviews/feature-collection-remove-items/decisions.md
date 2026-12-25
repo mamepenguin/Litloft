@@ -17,3 +17,7 @@ author_resolutions:
 - claude-read:CR-7 fix: Enter does nothing while Apply is disabled.
 - claude-read:CR-3 accept: the hook holds what would otherwise be in CollectionDetail.tsx, a listed touch point.
 - claude-read:CR-4 accept: the mock now resolves plurals as next-intl does; the full suite passes with it.
+- r2 claude-read:CR2-1 fix: a tag run locks the bar as move and trash do, so Remove waits for it.
+- r2 claude-read:CR2-2 fix: a reorder exchanges positions too, and a failed removal is put back by position.
+- r2 claude-read:CR2-3 fix: same lock; reproduced by a test that presses Enter twice.
+- r2 claude-read:CR2-4 fix: an answer changes the selection only if it is still the one the run started from.

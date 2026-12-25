@@ -370,6 +370,11 @@ export function SelectionBar({
       .map((t) => t.trim())
       .filter(Boolean);
     if (tags.length === 0) return;
+    if (collectionMode) {
+      if (runningRef.current) return;
+      runningRef.current = true;
+      setRunning(true);
+    }
     try {
       const errors: { id: string; error: string }[] = [];
       if (collectionMode) {
@@ -402,6 +407,11 @@ export function SelectionBar({
     } catch {
       if (collectionMode) showLeftOut();
       // keep input open
+    } finally {
+      if (collectionMode) {
+        runningRef.current = false;
+        setRunning(false);
+      }
     }
   }
 

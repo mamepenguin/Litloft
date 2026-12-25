@@ -1,0 +1,304 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-read",
+  "role": "read",
+  "risk": "HIGH",
+  "findings": [
+    {
+      "id": "CR2-1",
+      "origin": "reviewer",
+      "claim": "A Tag run from the collection bar that finishes after the viewer has opened or confirmed the Remove dialog closes that dialog, and if the removal then fails no error is shown.",
+      "impact": "With a slow tag run (several batches, or Markdown files that are rewritten), a user who closes the tag field, presses Remove and confirms sees the dialog vanish mid-removal. If that removal fails, the files are still in the collection, the selection is gone and nothing says so.",
+      "evidence": "frontend/src/components/SelectionBar.tsx:367-406: handleBatchTag sets neither runningRef nor running, so the field's cancel button and then Remove stay usable while tag requests are out; on success it calls onClear (400). frontend/src/components/collection/useCollectionPage.ts:271-273: clearSelection only compares the session, which opening or confirming the dialog does not advance (325-329, 337-346), so endSelection (171-179) runs: it sets removingRef to false, drops the dialog and bumps dialogStepRef. The removal's catch branch then finds dialogUntouched() false (361) and skips the error line, and no toast replaces it.",
+      "repro": "Traced by reading, not executed. Select a file, open Tag, type a tag, press Apply with PUT /files/batch/tags held; press the field's cancel button, press Remove, confirm with POST items/remove held; release the tag answer with no errors: the dialog closes and selection mode ends while the removal is pending. Answer the removal with 500: no message is shown. No test combines a pending tag run with the Remove dialog.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "A",
+        "invariant_ref": "I6",
+        "reason": "I6 says the dialog stays open while a removal is running, and that after a failed bulk removal it is open with the error and the files are still selected. It needs a tag run slower than the user's next few clicks."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Give the collection-mode Tag run the same in-flight guard as Move (runningRef and running), so the bar's other actions wait for it."
+    },
+    {
+      "id": "CR2-2",
+      "origin": "reviewer",
+      "claim": "When two single removals overlap and both fail, putBack can restore the files in the wrong relative order, because the later removal's snapshot no longer contains the earlier removed file.",
+      "impact": "With the server unreachable, removing two neighbouring files from the top down puts them back swapped when the re-read fails too. The wrong order stays on screen, and a later Move up or Move down would save it.",
+      "evidence": "frontend/src/components/collection/useCollectionPage.ts:284-297 takes `current` after the first optimistic removal, and 30-42 places the file after the last item that preceded it in that snapshot. The first removed file is missing from the snapshot, so it does not count as earlier. The sort by position that commit 83c5ea9d6 replaced restored this case correctly when no reorder had been made.",
+      "repro": "Traced by reading, not executed. Items a, b, c; remove a, then b, before either answers. Snapshot for a is [a,b,c], for b is [b,c]. a fails: [c] becomes [a,c]. b fails: nothing preceded b in its snapshot, so it is inserted at index 0, giving [b,a,c]. With the re-read failing this remains. The tests cover overlapping successes and one failed removal at a time, never two failures.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "Every remaining file is shown, so I6 holds, and I2 speaks of the state after a removal that took effect. Spec section 2 does require the item back in its old place whether or not the re-read succeeds. It needs two failed removals and a failed re-read."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Decide the place from an order that still includes files with a pending removal, for example by keeping pending files in the list and hiding them when drawing."
+    },
+    {
+      "id": "CR2-3",
+      "origin": "reviewer",
+      "claim": "The collection-mode Tag run has no in-flight guard, so pressing Enter or Apply twice sends every batch twice and shows the left-out toast and the refused-files toast twice.",
+      "impact": "A double press on a slow tag run shows the same count messages twice. The stored tags are unaffected, because tagging is additive.",
+      "evidence": "frontend/src/components/SelectionBar.tsx:367-406 never checks or sets runningRef, and `running` stays false, so the input and Apply (818, 823, 835) remain enabled during the run. showLeftOut (389) and the tagSkipped toast (391) are called unconditionally by each run; only onClear and onSelectOnly are session-gated. The fix commit added this guard to Move only (296-298).",
+      "repro": "Traced by reading, not executed. Select one normal and one Missing file, open Tag, type a tag, press Enter twice with the first PUT held: two PUT requests go out and two left-out toasts appear. No test presses Apply or Enter twice.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "Close to I11 (the number is shown once), but each run shows it once and only a second press starts a second run. The missing guard also exists on the folder path; the duplicated left-out toast is new."
+      },
+      "severity": "LOW",
+      "proposed_fix": "Same guard as CR2-1."
+    },
+    {
+      "id": "CR2-4",
+      "origin": "reviewer",
+      "claim": "The session token advances only when selection mode ends, so a Tag or Move run whose selection the viewer has since changed inside the same mode still clears or replaces the new selection.",
+      "impact": "A user who applies a tag to a slow batch and meanwhile unticks those files and picks others loses the new selection when the answer arrives, or sees it replaced by the refused files.",
+      "evidence": "frontend/src/components/collection/useCollectionPage.ts:171-179 is the only place that increments sessionRef; 271-280 compare only that. Toggling files (toggle) and unticking the last one, which unmounts the bar (frontend/src/components/CollectionDetail.tsx:649) but keeps the mode on, do not advance it. Cards stay clickable during a Tag run, and during a Move once its dialog is cancelled, which frontend/src/components/SelectionBar.tsx:772 allows while running.",
+      "repro": "Traced by reading, not executed. In selection mode select a1, Apply a tag with the answer held, click a1 to untick it, click b2 and c3, then answer with no errors: onClear passes the session check and ends the mode. The I8 test in CollectionDetail.removeItems.actions.test.tsx leaves only through Deselect, which advances the session.",
+      "introduced": "introduced",
+      "bucket_proposal": {
+        "bucket": "B",
+        "invariant_ref": null,
+        "reason": "No file outside the collection stays selected, so I8 holds, and the folder bar also clears on completion. It is what remains of the case the fix commit describes as keeping late answers from changing a later selection."
+      },
+      "severity": "LOW"
+    }
+  ],
+  "specification_compliance": [
+    "r1 CR-1: fixed. Move returns early on runningRef (SelectionBar.tsx:296-298), and a test presses Move here twice with the first answer held.",
+    "r1 CR-2: fixed. sidecar_errors are collected and named (SelectionBar.tsx:312, 322-324), with a test.",
+    "r1 CR-3 and CR-4: unchanged. useCollectionPage.ts and src/test/setup.ts are still outside the touch-point list; informational only.",
+    "r1 CR-5: fixed for one failed removal after a reorder, with a test; the replacement loses the order for two overlapping failures (CR2-2).",
+    "r1 CR-6: fixed. The created collection is reused only while the trimmed name matches (CollectionPicker.tsx:97), with a test.",
+    "r1 CR-7: fixed. Enter is ignored while Apply is disabled (SelectionBar.tsx:823), with a test.",
+    "r1 V-1: fixed. A dialog step token ties the re-read's result to the dialog that failed (useCollectionPage.ts:342-377), with a test.",
+    "r1 V-2: fixed for a run whose mode has ended, with tests for refused and clean tag answers; a selection changed inside the same mode is not covered (CR2-4).",
+    "I1, I3, I4, I5: by reading, the endpoint checks the drive and the collection, deletes only that collection's items in one statement, commits, then notifies once; the validator rejects an empty list and malformed ids first.",
+    "I2: pending and succeeded maps filter re-reads and bulk answers; no path that redraws a successfully removed file was found.",
+    "I6: holds for a bulk removal on its own; a pending Tag run can close the dialog during a removal (CR2-1).",
+    "I7, I9: the row is drawn directly above Move to Trash only when the handler is passed, and the three controls share ListMinus and collection.removeItem.",
+    "I10: the action list, its order and the overflow split match by reading; the geometry was not measured.",
+    "I11: the four actions send eligibleIds in batches of at most 100.",
+    "I12: after a Move, errored files and files not reached are counted and selected."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [
+    {
+      "behavior": "After the picker creates a collection and the add fails, changing the name and pressing Create makes a second collection and leaves the first one behind empty.",
+      "frequency": 0,
+      "impact": 2,
+      "reason": "It needs an add failure right after a successful create followed by a name edit; the user later finds an empty collection and can delete it."
+    },
+    {
+      "behavior": "The Move dialog can be cancelled while its move is running; the move continues, and when it ends it clears or replaces the selection made since.",
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Cancelling during a slow move does not stop it, so the files still move and a newer selection in the same mode disappears."
+    },
+    {
+      "behavior": "A Tag run whose selection mode has ended still shows its left-out and refused-files toasts, although no refused file is then selected.",
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Leaving selection mode during a slow tag run gives a later count of untagged files without showing which ones they were."
+    },
+    {
+      "behavior": "A selected file that is already in the chosen destination folder is counted as could not be moved and stays selected.",
+      "frequency": 2,
+      "impact": 3,
+      "reason": "A collection mixes files from several folders, so a move into a folder that already holds one of them reports a failure for a file that is where the user wanted it."
+    }
+  ],
+  "regression_risks": [
+    "putBack replaced the sort by position; overlapping failed removals now depend on the order the answers arrive in (CR2-2).",
+    "Move now sets `running`, which disables the bar's x and Select all until it ends. batchMove is called without a timeout, so a hung move keeps them disabled; unticking files or using the page menu still leaves the mode.",
+    "The CollectionPicker batching, error line and created-name logic apply on every surface that opens the picker.",
+    "The overflow rows of the shared bar are now disabled during a batch run on folder pages as well.",
+    "If a Trash chunk's answer is lost after the write, the re-read marks its files trashed, so Process remaining sends none of them while the line shown during the retry still counts the whole selection (SelectionBar.tsx:627 uses count)."
+  ],
+  "test_coverage": [
+    "Each r1 finding that was fixed in code has a new test that, by reading, would fail without its fix.",
+    "Gap: no test has a Tag run pending while the Remove dialog is open or confirmed (CR2-1).",
+    "Gap: no test fails two overlapping single removals (CR2-2); the overlap test covers successes only.",
+    "Gap: no test presses Apply or Enter twice in the tag field (CR2-3).",
+    "Gap: the late-tag test leaves only through Deselect; none changes the selection inside the same mode, and none ends the mode during a Move (CR2-4).",
+    "Backend tests cover other collections, file rows and bytes, more than 100 ids, Missing and trashed files, absent ids, order and positions, 422 bodies, the 404 cases, on_home and the single broadcast after commit.",
+    "The component e2e spec measures the bar at 375px and 640px in both languages with the tag field closed and open, for one selected file."
+  ],
+  "not_verified": [
+    "No test, type check, lint or build was run; every repro is derived from reading.",
+    "The bar's geometry (I10) was not measured in a browser.",
+    "Whether every supported browser has Array.prototype.findLastIndex, which useCollectionPage.ts uses and no other file in src does.",
+    "Whether the whole Vitest suite passes with the plural change in src/test/setup.ts.",
+    "Whether Next.js remounts the page when the collection id in the URL changes.",
+    "Whether an aborted removal request still reaches the backend through the proxy.",
+    "docs/reference/api.md and docs/user-guide/playlists-favorites.md were seen only in the diff."
+  ],
+  "coverage": [
+    {
+      "path": "backend/app/routers/collections.py",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "backend/app/schemas.py",
+      "read": "full",
+      "reason": "Read the only changed hunk, the whole new request class, with its neighbours and the id pattern."
+    },
+    {
+      "path": "frontend/e2e-components/collection-remove-bar.spec.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/app.tsx",
+      "read": "full",
+      "reason": "Read both changed hunks (an import and two table entries) with surrounding lines; the rest of the file was not read."
+    },
+    {
+      "path": "frontend/e2e-components/fixtures/collectionRemove.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/e2e-components/spec-viewport.spec.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/CollectionDetail.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/CollectionItemsPane.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/CollectionPicker.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/FileContextMenu.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/FileGrid.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/FileList.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/SelectionBar.tsx",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/components/collection/useCollectionPage.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/hooks/useFileMenuItems.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "frontend/src/lib/api.ts",
+      "read": "full",
+      "reason": "Read the only changed hunk with its whole function and the neighbouring collection functions."
+    },
+    {
+      "path": "frontend/src/messages-core/en.json",
+      "read": "full",
+      "reason": "Read the changed hunks with the whole collection block."
+    },
+    {
+      "path": "frontend/src/messages-core/ja.json",
+      "read": "full",
+      "reason": "Read the changed hunks with the whole collection block."
+    },
+    {
+      "path": "frontend/src/test/setup.ts",
+      "read": "full",
+      "reason": "Read the whole file."
+    },
+    {
+      "path": "backend/tests/test_api_collections.py",
+      "read": "full",
+      "reason": "Read every changed hunk, including the whole new test class, in the supplied diff."
+    },
+    {
+      "path": "backend/tests/test_sidebar_change_events.py",
+      "read": "partial",
+      "reason": "Read the changed hunks in the supplied diff and, by search excerpts, the start of the test functions that consume the case table."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionDetail.collectionActions.test.tsx",
+      "read": "full",
+      "reason": "Read the only changed hunk, one line of the API mock, in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionDetail.queue.test.tsx",
+      "read": "partial",
+      "reason": "Read the changed hunk in the supplied diff; the rest of the enclosing answer function was not opened."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionDetail.queueState.test.tsx",
+      "read": "full",
+      "reason": "Read the only changed hunk, one line of the API mock, in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionDetail.removeItems.actions.test.tsx",
+      "read": "full",
+      "reason": "New file, read in the supplied diff, with the fix commit's additions."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionDetail.removeItems.bulk.test.tsx",
+      "read": "full",
+      "reason": "New file, read in the supplied diff, with the fix commit's additions."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionDetail.removeItems.single.test.tsx",
+      "read": "full",
+      "reason": "New file, read in the supplied diff, with the fix commit's additions."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionDetail.test.tsx",
+      "read": "partial",
+      "reason": "Read the changed hunks in the supplied diff; the rest of the file was not opened."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionItemsPane.test.tsx",
+      "read": "full",
+      "reason": "Read the only changed hunk, which holds the whole changed test, in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/CollectionPicker.removeItems.test.tsx",
+      "read": "full",
+      "reason": "New file, read in the supplied diff, with the fix commit's addition."
+    },
+    {
+      "path": "frontend/src/components/__tests__/helpers/collectionRemoveServer.ts",
+      "read": "full",
+      "reason": "New file, read in the supplied diff."
+    },
+    {
+      "path": "frontend/src/components/__tests__/noHorizontalScrollFixtureParity.test.tsx",
+      "read": "full",
+      "reason": "Read the only changed hunk, one line of the API mock, in the supplied diff."
+    }
+  ],
+  "trajectory": "There is one code fix round (83c5ea9d6); 6e074de01 is described as recording the review run. That round adds state of the same kind the original already had. The original guards late answers with clockRef, pendingRef, succeededRef, removingRef and keyRef; the round adds a selection session (state plus ref) and dialogStepRef, a second use of runningRef for Move, a name stored beside the created collection id, and an Enter condition. So yes, for late answers the design is being patched: each case gets its own token, and the cases without one remain (CR2-1 and CR2-4). They share one cause, that a Tag run does not lock the bar as Trash and now Move do; one shared in-flight guard would replace several of these tokens. The round also removed things: four copies of the selection reset became one endSelection, and the sort by a stale position is gone, although its replacement putBack infers the place from a snapshot and fails for overlapping failures (CR2-2). With only one fix round, a pattern across rounds cannot be shown yet.",
+  "confidence": 84
+}

@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "reviewer": "claude-verify",
+  "role": "verify",
+  "risk": "HIGH",
+  "findings": [],
+  "verification": [
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR2-1",
+      "status": "confirmed",
+      "note": "Confirmed by code trace, not executed. SelectionBar.tsx:367-406 never sets running, so the tag field can be closed (694) and Remove confirmed while tag requests are out. Tag success calls onClear (400); useCollectionPage.ts:271-273 passes because neither openRemoveDialog nor confirmRemove advances sessionRef. endSelection (171-179) drops the dialog, clears the selection and advances dialogStepRef, so the catch branch of confirmRemove skips the error (361) and returns at 370. There is no toast in that branch."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR2-2",
+      "status": "confirmed",
+      "note": "Confirmed by code trace, not executed. Items [X,A,B]: remove A (snapshot [X,A,B]), then B (snapshot [X,B]). A fails first: [X,A]. B fails: the earlier set is {X}, so putBack inserts after X and gives [X,B,A]. It needs adjacent files, the earlier one removed first and failing first. A successful re-read (line 319) repairs it; when the re-read also fails the wrong order stays, although spec section 2 requires the old place whether or not the re-read succeeds. The remark about the code before commit 83c5ea9d6 was not checked."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR2-3",
+      "status": "confirmed",
+      "note": "Confirmed by code trace, not executed. handleBatchTag (SelectionBar.tsx:367-406) neither reads nor sets runningRef or running, so Enter (823) and Apply (835) stay active during the run. showLeftOut (389) and the tagSkipped toast (391) are unconditional, and ToastProvider.tsx:108-118 does not merge equal messages, so each toast is shown twice. Repeated tagging itself is a harmless merge on the server."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "source_finding_id": "CR2-4",
+      "status": "confirmed",
+      "note": "Confirmed by code trace, not executed. sessionRef advances only at useCollectionPage.ts:172; toggle, range selection and unmounting the bar by unticking the last file do not advance it, and 271-280 compare nothing else. MoveDialog cancel (SelectionBar.tsx:772) has no running guard, and abortRef is set only in runBatch, so Tag and Move runs continue. The spec says a completed Tag or Move ends the mode and does not address a selection changed during the run, so whether this breaks an invariant is a triage question."
+    }
+  ],
+  "unspecified_scores": [
+    {
+      "source_reviewer": "claude-read",
+      "index": 0,
+      "frequency": 1,
+      "impact": 3,
+      "reason": "Needs an add request to fail right after the picker created the collection and the user to change the name before retrying; an extra empty collection is then left in the sidebar and can be deleted."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 1,
+      "frequency": 1,
+      "impact": 4,
+      "reason": "Cancelling the Move dialog during a slow move of many or large files suggests the move stopped, but the files still move and the selection made since is cleared or replaced."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 2,
+      "frequency": 1,
+      "impact": 2,
+      "reason": "Leaving selection mode while a Tag run is still out shows a true but late toast about refused or left-out files, with none of them selected."
+    },
+    {
+      "source_reviewer": "claude-read",
+      "index": 3,
+      "frequency": 2,
+      "impact": 2,
+      "reason": "Moving a selection gathered from several folders into a folder that already holds one of them gets a 409 for that file (fileops.py:673), so a toast says it could not be moved and it stays selected although it is already there."
+    }
+  ],
+  "specification_compliance": [
+    "I1, I3, I4 and I5 hold by reading backend/app/routers/collections.py:238-259 and backend/app/schemas.py:870-881: one scoped delete, commit, then one notification.",
+    "I6 is not met when a Tag run finishes during a bulk removal that then fails (CR2-1).",
+    "The section 2 rule that a failed single removal returns to its old place whether or not the re-read succeeds is not met for two overlapping failures of adjacent files (CR2-2).",
+    "The I11 rule that the left-out number is shown once is not met when Tag is submitted twice during one run (CR2-3)."
+  ],
+  "unspecified_behavior_found": true,
+  "potential_unspecified_behavior": [],
+  "regression_risks": [
+    "Adding an in-flight guard to handleBatchTag also affects the folder, search and Inbox bars unless it is limited to collection mode.",
+    "selectOnly replaces the selection without filtering against the current items, so an id that left the collection during the run stays selected until the next re-read changes the item list."
+  ],
+  "test_coverage": [
+    "A name search of the collection and SelectionBar tests found a second-confirm test for the bulk removal and for the trash run, but none for a second Tag submit during a run.",
+    "The same search found a test for two overlapping removals never drawing either file again, but no test title for two overlapping removals that both fail.",
+    "No test title found covers a Tag run that ends while the Remove dialog is open or removing."
+  ],
+  "not_verified": [
+    "Nothing was executed; all confirmations come from reading the code.",
+    "The claim in CR2-2 about the behavior before commit 83c5ea9d6 was not checked, because git history was not available.",
+    "Test coverage was judged from test titles only; test bodies were not read.",
+    "The I10 layout at 375px and 640px was not measured.",
+    "The working tree was read and assumed to equal commit 6e074de01, as the git status shows only an untracked review directory.",
+    "The file menu, grid, list, pane, message files and documentation were not reviewed."
+  ],
+  "confidence": 90
+}

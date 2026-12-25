@@ -700,9 +700,14 @@ describe("SPEC-CORE-220 I12 Move failures and the collection picker", () => {
     expect(selectionBar()).toBeNull();
   });
 
-  it.each(["refused", "done"] as const)(
-    "SPEC-CORE-220 I8 a tag run that ends (%s) after its selection was left changes nothing in the next one",
-    async (outcome) => {
+  it.each([
+    ["leaving the mode", "refused"],
+    ["leaving the mode", "done"],
+    ["choosing other files", "refused"],
+    ["choosing other files", "done"],
+  ] as const)(
+    "SPEC-CORE-220 I8 after %s during a tag run, its answer (%s) leaves the new selection alone",
+    async (change, outcome) => {
       seed();
       await loadPage();
       await enterSelectionMode();
@@ -717,10 +722,15 @@ describe("SPEC-CORE-220 I12 Move failures and the collection picker", () => {
       fireEvent.click(barButton("Apply"));
       await waitFor(() => expect(server.callsTo("PUT", TAGS)).toHaveLength(1));
 
-      fireEvent.click(barButton("Deselect"));
-      await waitFor(() => expect(selectionBar()).toBeNull());
-      fireEvent.click(within(content()).getByText("File b2"), { metaKey: true });
-      fireEvent.click(within(content()).getByText("File c3"), { metaKey: true });
+      if (change === "leaving the mode") {
+        await enterSelectionMode();
+        await waitFor(() => expect(selectionBar()).toBeNull());
+        fireEvent.click(within(content()).getByText("File b2"), { metaKey: true });
+      } else {
+        select("File a1");
+        select("File b2");
+      }
+      select("File c3");
       await waitFor(() => expect(screen.getByText("2 selected")).toBeInTheDocument());
 
       await act(async () => {
@@ -735,6 +745,31 @@ describe("SPEC-CORE-220 I12 Move failures and the collection picker", () => {
       expect(screen.getByText("2 selected")).toBeInTheDocument();
     },
   );
+
+  it("SPEC-CORE-220 while a tag run is out the bar's controls are disabled and a second Enter sends nothing", async () => {
+    seed([makeFile("a1"), makeFile("m1", { missing_since: "2026-01-01T00:00:00Z" })]);
+    await loadPage();
+    await enterSelectionMode();
+    select("File a1");
+    select("File m1");
+    await waitFor(() => expect(screen.getByText("2 selected")).toBeInTheDocument());
+    const release = await gateFirst("PUT", TAGS);
+    fireEvent.click(actionButton("tag"));
+    const field = screen.getByPlaceholderText("tag1, tag2...");
+    fireEvent.change(field, { target: { value: "x" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(server.callsTo("PUT", TAGS)).toHaveLength(1));
+
+    for (const button of within(bar()).getAllByRole("button")) {
+      expect(button).toBeDisabled();
+    }
+
+    await act(async () => release());
+    await waitFor(() => expect(selectionBar()).toBeNull());
+    expect(server.callsTo("PUT", TAGS)).toHaveLength(1);
+    expect(toastTexts().filter((text) => text.includes("left out"))).toHaveLength(1);
+  });
 
   it("SPEC-CORE-220 Enter in the tag field does nothing while only Missing files are selected", async () => {
     seed([makeFile("a1"), makeFile("m1", { missing_since: "2026-01-01T00:00:00Z" })]);

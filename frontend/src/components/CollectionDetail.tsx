@@ -57,6 +57,18 @@ import { useImeKeyGuard } from "@/lib/ime";
 import { focusEnd, isNameInUse } from "@/lib/nameInUse";
 import { treeNarrowOpenStore } from "@/lib/treeNarrowOpenStore";
 import { useNameSubmission } from "@/hooks/useNameSubmission";
+import type { CollectionItemEntry } from "@/types";
+
+/** `position` moves too: a file whose removal fails is put back by it. */
+function swapNeighbours(items: CollectionItemEntry[], index: number): CollectionItemEntry[] {
+  const [first, second] = [items[index], items[index + 1]];
+  return [
+    ...items.slice(0, index),
+    { ...second, position: first.position },
+    { ...first, position: second.position },
+    ...items.slice(index + 2),
+  ];
+}
 
 interface CollectionDetailProps {
   drive: string;
@@ -254,12 +266,7 @@ export function CollectionDetail({ drive, collectionId }: CollectionDetailProps)
   const handleMoveUp = useCallback(
     async (index: number) => {
       if (!detail || index <= 0) return;
-      const next = [
-        ...detail.items.slice(0, index - 1),
-        detail.items[index],
-        detail.items[index - 1],
-        ...detail.items.slice(index + 1),
-      ];
+      const next = swapNeighbours(detail.items, index - 1);
       setDetail({ ...detail, items: next });
       try {
         await reorderCollectionItems(
@@ -278,12 +285,7 @@ export function CollectionDetail({ drive, collectionId }: CollectionDetailProps)
   const handleMoveDown = useCallback(
     async (index: number) => {
       if (!detail || index >= detail.items.length - 1) return;
-      const next = [
-        ...detail.items.slice(0, index),
-        detail.items[index + 1],
-        detail.items[index],
-        ...detail.items.slice(index + 2),
-      ];
+      const next = swapNeighbours(detail.items, index);
       setDetail({ ...detail, items: next });
       try {
         await reorderCollectionItems(

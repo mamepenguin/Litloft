@@ -364,6 +364,20 @@ describe("SPEC-CORE-219 single removal failures", () => {
     expect(text.indexOf("File c3")).toBeLessThan(text.indexOf("File b2"));
   });
 
+  it("SPEC-CORE-219 two overlapping removals that both fail put both files back in order when the re-read fails", async () => {
+    await loadPage();
+    server.on("POST", REMOVE, () => json({ detail: "boom" }, 500));
+    server.on("GET", DETAIL, () => json({ detail: "boom" }, 500));
+
+    fireEvent.click(paneRemove("File a1"));
+    fireEvent.click(paneRemove("File b2"));
+
+    await waitFor(() => expect(screen.getByText("3 items")).toBeInTheDocument());
+    const text = content().textContent ?? "";
+    expect(text.indexOf("File a1")).toBeLessThan(text.indexOf("File b2"));
+    expect(text.indexOf("File b2")).toBeLessThan(text.indexOf("File c3"));
+  });
+
   it("SPEC-CORE-219 a failed single removal keeps the open file mounted", async () => {
     nav.state.params = new URLSearchParams("file=a1");
     page();

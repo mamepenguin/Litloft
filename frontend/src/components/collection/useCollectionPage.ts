@@ -26,21 +26,6 @@ function keyOf(drive: string, collectionId: string) {
   return `${drive}\u0000${collectionId}`;
 }
 
-/** Local reorders do not renumber `position`, so the drawn order decides. */
-function putBack(
-  items: CollectionItemEntry[],
-  removed: CollectionItemEntry,
-  before: CollectionItemEntry[],
-): CollectionItemEntry[] {
-  const earlier = new Set(
-    before
-      .slice(0, before.findIndex((item) => item.file.id === removed.file.id))
-      .map((item) => item.file.id),
-  );
-  const at = items.findLastIndex((item) => earlier.has(item.file.id)) + 1;
-  return [...items.slice(0, at), removed, ...items.slice(at)];
-}
-
 export function useCollectionPage({
   drive,
   collectionId,
@@ -76,8 +61,8 @@ export function useCollectionPage({
   const pendingRef = useRef(new Map<string, number>());
   const succeededRef = useRef(new Map<string, number>());
   const removingRef = useRef(false);
-  const [session, setSession] = useState(0);
-  const sessionRef = useRef(0);
+  const selectedIdsRef = useRef(selectedIds);
+  selectedIdsRef.current = selectedIds;
   const dialogStepRef = useRef(0);
   const controllersRef = useRef(new Set<AbortController>());
 
@@ -169,8 +154,6 @@ export function useCollectionPage({
   }, [drive, collectionId, filterItems]);
 
   const endSelection = useCallback(() => {
-    sessionRef.current += 1;
-    setSession(sessionRef.current);
     dialogStepRef.current += 1;
     removingRef.current = false;
     setSelecting(false);
@@ -266,17 +249,17 @@ export function useCollectionPage({
     selectAll(itemIds);
   }, [selectAll, itemIds]);
 
-  // A batch run holds the callbacks of the session it started in, so an answer
-  // that arrives after that session ended leaves the current one alone.
+  // A batch run holds the callbacks of the render it started in, so an answer
+  // that arrives after the selection changed leaves the new one alone.
   const clearSelection = useCallback(() => {
-    if (sessionRef.current === session) endSelection();
-  }, [session, endSelection]);
+    if (selectedIdsRef.current === selectedIds) endSelection();
+  }, [selectedIds, endSelection]);
 
   const selectOnly = useCallback(
     (ids: string[]) => {
-      if (sessionRef.current === session) replace(ids);
+      if (selectedIdsRef.current === selectedIds) replace(ids);
     },
-    [session, replace],
+    [selectedIds, replace],
   );
 
   const removeOne = useCallback(
@@ -311,7 +294,9 @@ export function useCollectionPage({
         ) {
           const restored = {
             ...latest,
-            items: putBack(latest.items, removedItem, current.items),
+            items: [...latest.items, removedItem].sort(
+              (a, b) => a.position - b.position,
+            ),
           };
           detailRef.current = restored;
           setDetail(restored);
