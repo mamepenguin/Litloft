@@ -41,14 +41,13 @@ jobs:
             exit 0
           fi
           paths="$RUNNER_TEMP/changed-paths"
+          values=""
           if git -c core.quotePath=false diff --no-renames --name-only HEAD^1 HEAD > "$paths"; then
             cat "$paths"
-          else
-            echo "cannot list changed paths; running backend and addon backend tests"
-            printf 'run\nrun\n' > "$paths"
+            values="$(bash .github/scripts/test-scope.sh < "$paths")" || values=""
           fi
-          if ! values="$(bash .github/scripts/test-scope.sh < "$paths")"; then
-            echo "test-scope.sh failed; running backend and addon backend tests"
+          if [ -z "$values" ]; then
+            echo "the change could not be judged; running backend and addon backend tests"
             values="$(printf 'backend=run\naddon_backends=run')"
           fi
           printf '%s\n' "$values" | tee -a "$GITHUB_OUTPUT"
